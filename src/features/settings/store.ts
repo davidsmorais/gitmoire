@@ -171,11 +171,33 @@ function defaultProfile(provider: AiProviderKind): AiProfile {
 
 export const DEFAULT_TERMINAL_FONT = "'JetBrains Mono', monospace";
 
+export const DEFAULT_INTERFACE_FONT =
+  "'Iosevka', 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif";
+export const INTERFACE_FONT_SIZE_DEFAULT = 16;
+export const INTERFACE_FONT_SIZE_MIN = 12;
+export const INTERFACE_FONT_SIZE_MAX = 20;
+
+export function applyInterfaceFont(font: string): void {
+  const el = document.documentElement;
+  if (font.trim()) el.style.setProperty('--font-sans', font);
+  else el.style.removeProperty('--font-sans');
+}
+
+export function applyInterfaceFontSize(size: number): void {
+  const clamped = Math.min(
+    INTERFACE_FONT_SIZE_MAX,
+    Math.max(INTERFACE_FONT_SIZE_MIN, Math.round(size)),
+  );
+  document.documentElement.style.fontSize = `${clamped}px`;
+}
+
 interface SettingsState {
   theme: Theme;
   accent: string;
   customAccents: string[];
   terminalFont: string;
+  interfaceFont: string;
+  interfaceFontSize: number;
   zoom: number;
   sshKeyPath: string;
   sshUseAgent: boolean;
@@ -197,6 +219,8 @@ interface SettingsState {
   addCustomAccent: (color: string) => void;
   removeCustomAccent: (color: string) => void;
   setTerminalFont: (font: string) => void;
+  setInterfaceFont: (font: string) => void;
+  setInterfaceFontSize: (size: number) => void;
   setZoom: (zoom: number) => void;
   zoomIn: () => void;
   zoomOut: () => void;
@@ -263,6 +287,8 @@ export const useSettings = create<SettingsState>()(
       accent: 'purple',
       customAccents: [],
       terminalFont: DEFAULT_TERMINAL_FONT,
+      interfaceFont: DEFAULT_INTERFACE_FONT,
+      interfaceFontSize: INTERFACE_FONT_SIZE_DEFAULT,
       zoom: 1,
       sshKeyPath: '',
       sshUseAgent: true,
@@ -309,6 +335,18 @@ export const useSettings = create<SettingsState>()(
         set({ customAccents: next, accent: nextAccent });
       },
       setTerminalFont: (terminalFont) => set({ terminalFont }),
+      setInterfaceFont: (interfaceFont) => {
+        applyInterfaceFont(interfaceFont);
+        set({ interfaceFont });
+      },
+      setInterfaceFontSize: (interfaceFontSize) => {
+        const clamped = Math.min(
+          INTERFACE_FONT_SIZE_MAX,
+          Math.max(INTERFACE_FONT_SIZE_MIN, Math.round(interfaceFontSize)),
+        );
+        applyInterfaceFontSize(clamped);
+        set({ interfaceFontSize: clamped });
+      },
       setZoom: (zoom) => {
         const clamped = clampZoom(zoom);
         applyZoom(clamped);
@@ -397,6 +435,8 @@ export const useSettings = create<SettingsState>()(
           ...stored,
           customAccents: stored.customAccents ?? [],
           terminalFont: stored.terminalFont ?? DEFAULT_TERMINAL_FONT,
+          interfaceFont: stored.interfaceFont ?? DEFAULT_INTERFACE_FONT,
+          interfaceFontSize: stored.interfaceFontSize ?? INTERFACE_FONT_SIZE_DEFAULT,
           ai: { ...current.ai, ...(stored.ai ?? {}) },
           aiStyle: {
             ...current.aiStyle,
@@ -412,6 +452,8 @@ export const useSettings = create<SettingsState>()(
         if (zoom !== 1) applyZoom(zoom);
         applyAccent(state?.accent ?? 'purple');
         applyReduceMotion(state?.reduceMotion ?? false);
+        applyInterfaceFont(state?.interfaceFont ?? DEFAULT_INTERFACE_FONT);
+        applyInterfaceFontSize(state?.interfaceFontSize ?? INTERFACE_FONT_SIZE_DEFAULT);
         if (state && Object.keys(state.aiProfiles ?? {}).length === 0) {
           const { provider, profile } = splitProvider(state.ai);
           state.aiProfiles = { [provider]: profile };
