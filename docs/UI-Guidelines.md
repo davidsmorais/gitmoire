@@ -12,23 +12,23 @@ gitmoire's interface should feel like a professional developer tool: minimal, fa
 ## Design tokens
 
 Everything visual flows from CSS variables: the base dark/light palettes live in
-`packages/design-system/src/tokens.css`, and every other theme (including the
-default **Moire Dusk** and its light counterpart **Moire Dawn**) redefines the
-same tokens in `packages/design-system/src/themes.css`. Sixteen themes ship in
-total; a change must hold up at least in the default Moire Dusk plus one light
+`packages/design-system/src/tokens.css`, and every other theme (on top of the
+default **gitmoire Dark**) redefines the
+same tokens in `packages/design-system/src/themes.css`. Fourteen themes ship in
+total; a change must hold up at least in the default gitmoire Dark plus one light
 theme.
 
 | Token | Base dark values | Purpose |
 | --- | --- | --- |
 | `--primary` | Purple `#8C15F9` | actions, HEAD, brand |
-| `--background` / `--surface` / `--surface-raised` / `--surface-overlay` | slate scale around `#111827` (Moire Dusk: warm laterite around `#1e150d`) | depth levels 0–3 |
+| `--background` / `--surface` / `--surface-raised` / `--surface-overlay` | slate scale around `#111827` | depth levels 0–3 |
 | `--danger` | `#EF4444` | destructive actions, deletions |
 | `--success` | `#22C55E` | additions, confirmations |
 | `--graph-0…9` | 10-color wheel | commit graph lanes |
 
 The kbach colonnade ornament (`TemplePattern`) appears only on the welcome and
-splash screens, only in the Moire Dusk/Dawn themes, at low opacity — never
-behind the graph, diffs, or code, and invisible in every other theme.
+splash screens at low opacity — never
+behind the graph, diffs, or code.
 
 Rules:
 
