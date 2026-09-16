@@ -441,7 +441,7 @@ export function laneLabel(lane: Lane): string {
 >>>>>>> feature/lane-colors
 }
 
-export const defaultPalette = paletteFor('moire-dusk');
+export const defaultPalette = paletteFor('dark');
 `;
 
 const DEMO_CONFLICT_FILES = new Map<string, string>();
