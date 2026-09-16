@@ -65,7 +65,7 @@ import { Avatar } from '@/components/Avatar';
 import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
-import { ACCENTS, DEFAULT_TERMINAL_FONT, THEMES, hexToHslTriplet, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile } from './store';
+import { ACCENTS, DEFAULT_INTERFACE_FONT, DEFAULT_TERMINAL_FONT, INTERFACE_FONT_SIZE_DEFAULT, INTERFACE_FONT_SIZE_MAX, INTERFACE_FONT_SIZE_MIN, THEMES, hexToHslTriplet, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile } from './store';
 import { applyProfileToRepo } from './profiles';
 import { installCliTool } from './cliTool';
 import { useEditors } from './editors';
@@ -82,7 +82,7 @@ const SECTIONS: Array<{
   description: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'appearance', label: 'Appearance', description: 'Theme, accent color, zoom and motion', icon: Palette },
+  { id: 'appearance', label: 'Appearance', description: 'Theme, accent color, fonts, zoom and motion', icon: Palette },
   { id: 'git', label: 'Git', description: 'Auto fetch, pull requests, command line, identity and profiles', icon: User },
   { id: 'accounts', label: 'Authentication', description: 'https:// remotes use accounts · git@ remotes use SSH keys', icon: Github },
   { id: 'ai', label: 'AI Assistant', description: 'Provider, connection and message style', icon: Sparkles },
@@ -857,6 +857,121 @@ function AccentCard() {
   );
 }
 
+const INTERFACE_FONT_PRESETS: Array<{ label: string; font: string }> = [
+  { label: 'Default', font: DEFAULT_INTERFACE_FONT },
+  { label: 'Inter', font: "'Inter Variable', 'Inter', system-ui, sans-serif" },
+  { label: 'System', font: 'system-ui, -apple-system, sans-serif' },
+];
+
+function InterfaceFontCard() {
+  const settings = useSettings();
+  const isDefault =
+    settings.interfaceFont === DEFAULT_INTERFACE_FONT &&
+    settings.interfaceFontSize === INTERFACE_FONT_SIZE_DEFAULT;
+
+  return (
+    <SettingCard
+      title="Interface font"
+      description="Font family and size for the app interface"
+      action={
+        !isDefault ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              settings.setInterfaceFont(DEFAULT_INTERFACE_FONT);
+              settings.setInterfaceFontSize(INTERFACE_FONT_SIZE_DEFAULT);
+            }}
+          >
+            Reset
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {INTERFACE_FONT_PRESETS.map((preset) => {
+            const isActive = settings.interfaceFont === preset.font;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => settings.setInterfaceFont(preset.font)}
+                style={{ fontFamily: preset.font }}
+                className={cn(
+                  'rounded-md px-2.5 py-1 text-xs transition-colors',
+                  isActive
+                    ? 'bg-primary font-medium text-primary-foreground'
+                    : 'bg-surface-raised text-muted hover:bg-surface-overlay hover:text-foreground',
+                )}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <Field label="Font family">
+          <Input
+            value={settings.interfaceFont}
+            onChange={(e) => settings.setInterfaceFont(e.target.value)}
+            placeholder={DEFAULT_INTERFACE_FONT}
+            className="font-mono text-xs"
+          />
+        </Field>
+
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs font-medium text-muted">Font size</span>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="secondary"
+              size="icon-sm"
+              aria-label="Decrease interface font size"
+              disabled={settings.interfaceFontSize <= INTERFACE_FONT_SIZE_MIN}
+              onClick={() => settings.setInterfaceFontSize(settings.interfaceFontSize - 1)}
+            >
+              <Minus className="size-3.5" />
+            </Button>
+            <span className="w-14 text-center font-mono text-xs text-muted">
+              {settings.interfaceFontSize}px
+            </span>
+            <Button
+              variant="secondary"
+              size="icon-sm"
+              aria-label="Increase interface font size"
+              disabled={settings.interfaceFontSize >= INTERFACE_FONT_SIZE_MAX}
+              onClick={() => settings.setInterfaceFontSize(settings.interfaceFontSize + 1)}
+            >
+              <Plus className="size-3.5" />
+            </Button>
+          </div>
+        </div>
+        <input
+          type="range"
+          aria-label="Interface font size"
+          min={INTERFACE_FONT_SIZE_MIN}
+          max={INTERFACE_FONT_SIZE_MAX}
+          step={1}
+          value={settings.interfaceFontSize}
+          onChange={(e) => settings.setInterfaceFontSize(Number(e.target.value))}
+          className="w-full accent-primary"
+        />
+
+        <div
+          className="rounded-md border border-border-subtle bg-surface p-2.5 text-foreground"
+          style={{
+            fontFamily: settings.interfaceFont || DEFAULT_INTERFACE_FONT,
+            fontSize: settings.interfaceFontSize,
+          }}
+        >
+          <span className="text-muted">Preview: </span>
+          <span>Branches, commits and diffs in your typeface</span>
+        </div>
+      </div>
+    </SettingCard>
+  );
+}
+
 const TERMINAL_FONT_PRESETS: Array<{ label: string; font: string }> = [
   { label: 'JetBrains Mono', font: "'JetBrains Mono', monospace" },
   { label: 'Iosevka', font: "'Iosevka', monospace" },
@@ -1148,6 +1263,8 @@ export function SettingsDialog() {
                   </SettingCard>
 
                   <AccentCard />
+
+                  <InterfaceFontCard />
 
                   <TerminalFontCard />
 
