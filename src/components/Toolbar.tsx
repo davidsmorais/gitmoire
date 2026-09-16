@@ -107,7 +107,7 @@ function RepoSwitcher() {
           disabled={!!busy}
           aria-label="Switch repository"
         >
-          <Logo size={22} className="text-foreground" />
+          <Logo size={22} className="text-primary" />
           <span className="leading-tight">
             <span className="flex items-center gap-1 text-sm font-semibold">
               {repo.name}

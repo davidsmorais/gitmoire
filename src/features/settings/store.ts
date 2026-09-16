@@ -13,20 +13,15 @@ import {
 import { ipc, isTauri } from '@/core/ipc';
 
 export type Theme =
-  | 'dark'
-  | 'light'
-  | 'vscode-dark'
-  | 'vscode-light'
-  | 'github-dark'
-  | 'github-light'
-  | 'one-dark-pro'
-  | 'tokyo-night'
-  | 'catppuccin-mocha'
-  | 'catppuccin-latte'
-  | 'dracula'
-  | 'nord'
-  | 'ayu-dark'
-  | 'ayu-light';
+  | 'dark-magic'
+  | 'dark-magic-light'
+  | 'dark-magic-night'
+  | 'dark-magic-nord'
+  | 'dark-magic-dracula'
+  | 'dark-magic-frankenstein'
+  | 'dark-magic-tokyo'
+  | 'dark-magic-midnight'
+  | 'dark-magic-oled';
 
 export interface ThemeMeta {
   id: Theme;
@@ -36,20 +31,15 @@ export interface ThemeMeta {
 }
 
 export const THEMES: ThemeMeta[] = [
-  { id: 'dark', label: 'gitmoire Dark', base: 'dark', swatch: { bg: '#0d1220', fg: '#e5e9f0', dots: ['#8c15f9', '#22c55e', '#38bdf8'] } },
-  { id: 'light', label: 'gitmoire Light', base: 'light', swatch: { bg: '#f5f7fa', fg: '#1b2437', dots: ['#8c15f9', '#15803d', '#0369a1'] } },
-  { id: 'vscode-dark', label: 'VS Code Dark+', base: 'dark', swatch: { bg: '#1e1e1e', fg: '#d4d4d4', dots: ['#569cd6', '#ce9178', '#dcdcaa'] } },
-  { id: 'vscode-light', label: 'VS Code Light+', base: 'light', swatch: { bg: '#ffffff', fg: '#333333', dots: ['#0000ff', '#a31515', '#795e26'] } },
-  { id: 'github-dark', label: 'GitHub Dark', base: 'dark', swatch: { bg: '#0d1117', fg: '#c9d1d9', dots: ['#ff7b72', '#a5d6ff', '#d2a8ff'] } },
-  { id: 'github-light', label: 'GitHub Light', base: 'light', swatch: { bg: '#ffffff', fg: '#24292f', dots: ['#cf222e', '#0a3069', '#8250df'] } },
-  { id: 'one-dark-pro', label: 'One Dark Pro', base: 'dark', swatch: { bg: '#282c34', fg: '#abb2bf', dots: ['#c678dd', '#98c379', '#61afef'] } },
-  { id: 'tokyo-night', label: 'Tokyo Night', base: 'dark', swatch: { bg: '#1a1b26', fg: '#c0caf5', dots: ['#bb9af7', '#9ece6a', '#7aa2f7'] } },
-  { id: 'catppuccin-mocha', label: 'Catppuccin Mocha', base: 'dark', swatch: { bg: '#1e1e2e', fg: '#cdd6f4', dots: ['#cba6f7', '#a6e3a1', '#89b4fa'] } },
-  { id: 'catppuccin-latte', label: 'Catppuccin Latte', base: 'light', swatch: { bg: '#eff1f5', fg: '#4c4f69', dots: ['#8839ef', '#40a02b', '#1e66f5'] } },
-  { id: 'dracula', label: 'Dracula', base: 'dark', swatch: { bg: '#282a36', fg: '#f8f8f2', dots: ['#ff79c6', '#f1fa8c', '#50fa7b'] } },
-  { id: 'nord', label: 'Nord', base: 'dark', swatch: { bg: '#2e3440', fg: '#d8dee9', dots: ['#81a1c1', '#a3be8c', '#88c0d0'] } },
-  { id: 'ayu-dark', label: 'Ayu Dark', base: 'dark', swatch: { bg: '#0a0e14', fg: '#b3b1ad', dots: ['#ff8f40', '#c2d94c', '#ffb454'] } },
-  { id: 'ayu-light', label: 'Ayu Light', base: 'light', swatch: { bg: '#fafafa', fg: '#5c6773', dots: ['#fa8d3e', '#86b300', '#399ee6'] } },
+  { id: 'dark-magic', label: 'Dark Magic', base: 'dark', swatch: { bg: '#0f0f17', fg: '#bbccee', dots: ['#cfa3f5', '#6bc7f5', '#db6797'] } },
+  { id: 'dark-magic-light', label: 'Dark Magic Light', base: 'light', swatch: { bg: '#eaeaff', fg: '#3e3f54', dots: ['#1b27db', '#9900ff', '#ff00fb'] } },
+  { id: 'dark-magic-night', label: 'Dark Magic Night', base: 'dark', swatch: { bg: '#111111', fg: '#cccccc', dots: ['#cfa3f5', '#6bc7f5', '#db6797'] } },
+  { id: 'dark-magic-nord', label: 'Dark Magic Nord', base: 'dark', swatch: { bg: '#2e3440', fg: '#d8dee9', dots: ['#88c0d0', '#b48ead', '#ebcb8b'] } },
+  { id: 'dark-magic-dracula', label: 'Dark Magic Dracula', base: 'dark', swatch: { bg: '#282a36', fg: '#cce3f5', dots: ['#ff80b8', '#81fff4', '#ffff81'] } },
+  { id: 'dark-magic-frankenstein', label: 'Dark Magic Frankenstein', base: 'dark', swatch: { bg: '#0f1715', fg: '#b6e8cf', dots: ['#cfa3f5', '#6bc7f5', '#db6797'] } },
+  { id: 'dark-magic-tokyo', label: 'Dark Magic Tokyo', base: 'dark', swatch: { bg: '#16161e', fg: '#c0caf5', dots: ['#00bad9', '#bb9af7', '#f7768e'] } },
+  { id: 'dark-magic-midnight', label: 'Dark Magic Midnight', base: 'dark', swatch: { bg: '#08080e', fg: '#a8b8d8', dots: ['#b08ad8', '#58aacf', '#bb5882'] } },
+  { id: 'dark-magic-oled', label: 'Dark Magic OLED', base: 'dark', swatch: { bg: '#000000', fg: '#bbccee', dots: ['#cfa3f5', '#6bc7f5', '#db6797'] } },
 ];
 
 export const themeBase = (id: Theme): 'dark' | 'light' =>
@@ -58,14 +48,14 @@ export const themeBase = (id: Theme): 'dark' | 'light' =>
 export function applyTheme(theme: Theme): void {
   const el = document.documentElement;
   const known = THEMES.some((t) => t.id === theme);
-  const effective = known ? theme : 'dark';
+  const effective = known ? theme : 'dark-magic';
   const base = themeBase(effective);
   el.classList.toggle('dark', base === 'dark');
   el.classList.toggle('light', base === 'light');
   for (const cls of Array.from(el.classList)) {
     if (cls.startsWith('theme-')) el.classList.remove(cls);
   }
-  if (effective !== 'dark' && effective !== 'light') el.classList.add(`theme-${effective}`);
+  el.classList.add(`theme-${effective}`);
 }
 
 export type AccentId = 'purple' | 'jade' | 'sapphire' | 'lotus' | 'crimson';
@@ -80,14 +70,65 @@ export const ACCENTS: Array<{ id: AccentId; label: string; color: string }> = [
 
 const ACCENT_CLASSES = ACCENTS.filter((a) => a.id !== 'purple').map((a) => `accent-${a.id}`);
 
+export function hexToHslTriplet(hex: string): string | null {
+  const clean = hex.replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r:
+        h = (g - b) / d + (g < b ? 6 : 0);
+        break;
+      case g:
+        h = (b - r) / d + 2;
+        break;
+      case b:
+        h = (r - g) / d + 4;
+        break;
+    }
+    h *= 60;
+  }
+  return `${Math.round(h * 10) / 10} ${Math.round(s * 1000) / 10}% ${Math.round(l * 1000) / 10}%`;
+}
+
+export function contrastForegroundHsl(hex: string): string {
+  const clean = hex.replace('#', '').trim();
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+  return yiq >= 140 ? '0 0% 10%' : '0 0% 100%';
+}
+
 export function applyReduceMotion(reduceMotion: boolean): void {
   const el = document.documentElement;
   el.classList.toggle('reduce-motion', reduceMotion);
 }
 
-function applyAccent(accent: AccentId): void {
+export function applyAccent(accent: string): void {
   const el = document.documentElement;
   el.classList.remove(...ACCENT_CLASSES);
+  if (accent.startsWith('#')) {
+    const hsl = hexToHslTriplet(accent);
+    if (hsl) {
+      el.style.setProperty('--primary', hsl);
+      el.style.setProperty('--primary-foreground', contrastForegroundHsl(accent));
+      return;
+    }
+  }
+  el.style.removeProperty('--primary');
+  el.style.removeProperty('--primary-foreground');
   if (accent !== 'purple') el.classList.add(`accent-${accent}`);
 }
 
@@ -128,9 +169,13 @@ function defaultProfile(provider: AiProviderKind): AiProfile {
   return { apiKey: '', model: AI_PROVIDER_PRESETS[provider].defaultModel, baseUrl: '' };
 }
 
+export const DEFAULT_TERMINAL_FONT = "'JetBrains Mono', monospace";
+
 interface SettingsState {
   theme: Theme;
-  accent: AccentId;
+  accent: string;
+  customAccents: string[];
+  terminalFont: string;
   zoom: number;
   sshKeyPath: string;
   sshUseAgent: boolean;
@@ -148,7 +193,10 @@ interface SettingsState {
   aiKeysMigrated: boolean;
   aiStyle: AiStyleConfig;
   setTheme: (theme: Theme) => void;
-  setAccent: (accent: AccentId) => void;
+  setAccent: (accent: string) => void;
+  addCustomAccent: (color: string) => void;
+  removeCustomAccent: (color: string) => void;
+  setTerminalFont: (font: string) => void;
   setZoom: (zoom: number) => void;
   zoomIn: () => void;
   zoomOut: () => void;
@@ -211,8 +259,10 @@ const staleStatus = (status: AiConnectionStatus): AiConnectionStatus =>
 export const useSettings = create<SettingsState>()(
   persist(
     (set, get) => ({
-      theme: 'dark',
+      theme: 'dark-magic',
       accent: 'purple',
+      customAccents: [],
+      terminalFont: DEFAULT_TERMINAL_FONT,
       zoom: 1,
       sshKeyPath: '',
       sshUseAgent: true,
@@ -233,12 +283,32 @@ export const useSettings = create<SettingsState>()(
       aiStyle: DEFAULT_AI_STYLE,
       setTheme: (theme) => {
         applyTheme(theme);
+        applyAccent(get().accent);
         set({ theme });
       },
       setAccent: (accent) => {
         applyAccent(accent);
         set({ accent });
       },
+      addCustomAccent: (color) => {
+        const clean = color.trim().startsWith('#') ? color.trim() : `#${color.trim()}`;
+        if (!hexToHslTriplet(clean)) return;
+        const normalized = clean.toLowerCase();
+        const s = get();
+        const next = s.customAccents.includes(normalized)
+          ? s.customAccents
+          : [...s.customAccents, normalized];
+        applyAccent(normalized);
+        set({ customAccents: next, accent: normalized });
+      },
+      removeCustomAccent: (color) => {
+        const s = get();
+        const next = s.customAccents.filter((c) => c !== color);
+        const nextAccent = s.accent === color ? 'purple' : s.accent;
+        if (s.accent === color) applyAccent('purple');
+        set({ customAccents: next, accent: nextAccent });
+      },
+      setTerminalFont: (terminalFont) => set({ terminalFont }),
       setZoom: (zoom) => {
         const clamped = clampZoom(zoom);
         applyZoom(clamped);
@@ -313,12 +383,20 @@ export const useSettings = create<SettingsState>()(
       }),
       merge: (persisted, current) => {
         const stored = (persisted ?? {}) as Partial<SettingsState>;
-        if (stored.theme === 'moire-dusk' as Theme || stored.theme === 'moire-dawn' as Theme) {
-          stored.theme = 'dark';
+        if (
+          stored.theme === ('moire-dusk' as Theme) ||
+          stored.theme === ('moire-dawn' as Theme) ||
+          stored.theme === ('dark' as Theme) ||
+          !stored.theme ||
+          !THEMES.some((t) => t.id === stored.theme)
+        ) {
+          stored.theme = stored.theme === ('light' as Theme) ? 'dark-magic-light' : 'dark-magic';
         }
         return {
           ...current,
           ...stored,
+          customAccents: stored.customAccents ?? [],
+          terminalFont: stored.terminalFont ?? DEFAULT_TERMINAL_FONT,
           ai: { ...current.ai, ...(stored.ai ?? {}) },
           aiStyle: {
             ...current.aiStyle,
@@ -329,7 +407,7 @@ export const useSettings = create<SettingsState>()(
         };
       },
       onRehydrateStorage: () => (state) => {
-        applyTheme(state?.theme ?? 'dark');
+        applyTheme(state?.theme ?? 'dark-magic');
         const zoom = state?.zoom ?? 1;
         if (zoom !== 1) applyZoom(zoom);
         applyAccent(state?.accent ?? 'purple');

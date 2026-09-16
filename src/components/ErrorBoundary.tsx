@@ -30,7 +30,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 bg-background p-8 text-center">
-        <Logo size={48} className="text-foreground" />
+        <Logo size={48} className="text-primary" />
         <div className="flex items-center gap-2 text-danger">
           <AlertTriangle className="size-5" />
           <h1 className="text-lg font-semibold text-foreground">Something went wrong</h1>

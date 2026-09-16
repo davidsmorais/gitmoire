@@ -537,7 +537,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             label={themeBase(theme) === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             onSelect={() => {
               close();
-              setTheme(themeBase(theme) === 'dark' ? 'light' : 'dark');
+              setTheme(themeBase(theme) === 'dark' ? 'dark-magic-light' : 'dark-magic');
             }}
           />
           <PaletteItem

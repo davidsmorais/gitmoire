@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Check,
@@ -23,6 +23,7 @@ import {
   UserRound,
   UsersRound,
   Wifi,
+  X,
 } from 'lucide-react';
 import {
   AI_PROVIDER_PRESETS,
@@ -64,7 +65,7 @@ import { Avatar } from '@/components/Avatar';
 import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
-import { ACCENTS, THEMES, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile } from './store';
+import { ACCENTS, DEFAULT_TERMINAL_FONT, THEMES, hexToHslTriplet, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile } from './store';
 import { applyProfileToRepo } from './profiles';
 import { installCliTool } from './cliTool';
 import { useEditors } from './editors';
@@ -729,6 +730,205 @@ const SHORTCUTS: Array<[string, string[]]> = [
   ['Close diff view', ['Esc']],
 ];
 
+function AccentCard() {
+  const settings = useSettings();
+  const [customHexDraft, setCustomHexDraft] = useState('#8C15F9');
+  const colorInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAddCustom = (value?: string) => {
+    const raw = (value ?? customHexDraft).trim();
+    const normalized = raw.startsWith('#') ? raw : `#${raw}`;
+    if (!hexToHslTriplet(normalized)) {
+      toast.error('Enter a valid hex color code (e.g. #FE5F55)');
+      return;
+    }
+    settings.addCustomAccent(normalized);
+  };
+
+  return (
+    <SettingCard
+      title="Accent color"
+      description="Buttons, highlights and focus follow your accent. Graph and diff colors keep their meaning."
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {ACCENTS.map((accent) => (
+            <Hint key={accent.id} label={accent.label}>
+              <button
+                type="button"
+                aria-label={`Accent: ${accent.label}`}
+                onClick={() => settings.setAccent(accent.id)}
+                className={cn(
+                  'flex size-8 items-center justify-center rounded-full transition-transform hover:scale-110',
+                  settings.accent === accent.id &&
+                    'ring-2 ring-foreground/70 ring-offset-2 ring-offset-background',
+                )}
+                style={{ background: accent.color }}
+              >
+                {settings.accent === accent.id && <Check className="size-4 text-white drop-shadow" />}
+              </button>
+            </Hint>
+          ))}
+
+          {settings.customAccents.map((color) => (
+            <div key={color} className="group relative">
+              <Hint label={`Custom: ${color.toUpperCase()}`}>
+                <button
+                  type="button"
+                  aria-label={`Custom accent: ${color}`}
+                  onClick={() => settings.setAccent(color)}
+                  className={cn(
+                    'flex size-8 items-center justify-center rounded-full transition-transform hover:scale-110',
+                    settings.accent === color &&
+                      'ring-2 ring-foreground/70 ring-offset-2 ring-offset-background',
+                  )}
+                  style={{ background: color }}
+                >
+                  {settings.accent === color && <Check className="size-4 text-white drop-shadow" />}
+                </button>
+              </Hint>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  settings.removeCustomAccent(color);
+                }}
+                aria-label={`Remove accent ${color}`}
+                className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-surface-raised text-muted opacity-0 shadow transition-opacity hover:text-danger group-hover:opacity-100"
+              >
+                <X className="size-2.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2 pt-1">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => colorInputRef.current?.click()}
+              className="flex size-7 items-center justify-center rounded-md border border-border-subtle shadow-sm transition-transform hover:scale-105"
+              style={{
+                backgroundColor:
+                  customHexDraft.startsWith('#') && customHexDraft.length >= 4
+                    ? customHexDraft
+                    : '#8C15F9',
+              }}
+              title="Open color picker"
+              aria-label="Open color picker"
+            />
+            <input
+              ref={colorInputRef}
+              type="color"
+              value={
+                customHexDraft.startsWith('#') && customHexDraft.length === 7
+                  ? customHexDraft
+                  : '#8C15F9'
+              }
+              onChange={(e) => {
+                const col = e.target.value.toLowerCase();
+                setCustomHexDraft(col);
+                settings.addCustomAccent(col);
+              }}
+              className="sr-only"
+              aria-label="Custom color picker"
+            />
+          </div>
+          <Input
+            className="h-7 w-28 font-mono text-xs"
+            placeholder="#8C15F9"
+            value={customHexDraft}
+            onChange={(e) => setCustomHexDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleAddCustom();
+            }}
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-7 px-2.5 text-xs"
+            onClick={() => handleAddCustom()}
+          >
+            Add
+          </Button>
+        </div>
+      </div>
+    </SettingCard>
+  );
+}
+
+const TERMINAL_FONT_PRESETS: Array<{ label: string; font: string }> = [
+  { label: 'JetBrains Mono', font: "'JetBrains Mono', monospace" },
+  { label: 'Iosevka', font: "'Iosevka', monospace" },
+  { label: 'Fira Code', font: "'Fira Code', monospace" },
+  { label: 'Cascadia Code', font: "'Cascadia Code', monospace" },
+  { label: 'SF Mono', font: "'SF Mono', monospace" },
+  { label: 'Menlo', font: "'Menlo', monospace" },
+  { label: 'Consolas', font: "'Consolas', monospace" },
+];
+
+function TerminalFontCard() {
+  const settings = useSettings();
+
+  return (
+    <SettingCard
+      title="Terminal font"
+      description="Monospace font family for the built-in terminal"
+      action={
+        settings.terminalFont !== DEFAULT_TERMINAL_FONT ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => settings.setTerminalFont(DEFAULT_TERMINAL_FONT)}
+          >
+            Reset
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {TERMINAL_FONT_PRESETS.map((preset) => {
+            const isActive = settings.terminalFont === preset.font;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => settings.setTerminalFont(preset.font)}
+                className={cn(
+                  'rounded-md px-2.5 py-1 text-xs transition-colors',
+                  isActive
+                    ? 'bg-primary text-primary-foreground font-medium'
+                    : 'bg-surface-raised text-muted hover:bg-surface-overlay hover:text-foreground',
+                )}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <Field label="Font family">
+          <Input
+            value={settings.terminalFont}
+            onChange={(e) => settings.setTerminalFont(e.target.value)}
+            placeholder="'JetBrains Mono', monospace"
+            className="font-mono text-xs"
+          />
+        </Field>
+
+        <div
+          className="rounded-md border border-border-subtle bg-surface p-2.5 text-xs text-foreground"
+          style={{ fontFamily: settings.terminalFont || DEFAULT_TERMINAL_FONT }}
+        >
+          <span className="text-muted">Preview: </span>
+          <span>git commit -m "feat: dark magic themes" · 0123456789 != === =&gt;</span>
+        </div>
+      </div>
+    </SettingCard>
+  );
+}
+
 export function SettingsDialog() {
   const repo = useRepo((s) => s.repo);
   const { dialog, dialogContext, closeDialog } = useUi();
@@ -880,7 +1080,7 @@ export function SettingsDialog() {
             </div>
             <div className="border-t border-border-subtle px-4 py-3">
               <div className="flex items-center gap-2">
-                <Logo size={18} className="text-foreground" />
+                <Logo size={18} className="text-primary" />
                 <span className="text-xs text-faint">gitmoire</span>
               </div>
             </div>
@@ -896,7 +1096,7 @@ export function SettingsDialog() {
                 <div className="flex flex-col gap-4">
                   <SettingCard
                     title="Theme"
-                    description="Popular editor palettes — surfaces and syntax colors follow the theme."
+                    description="Dark Magic palettes — surfaces and syntax colors follow the theme."
                   >
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                       {THEMES.map((t) => (
@@ -947,29 +1147,9 @@ export function SettingsDialog() {
                     </div>
                   </SettingCard>
 
-                  <SettingCard
-                    title="Accent color"
-                    description="Buttons, highlights and focus follow your accent. Graph and diff colors keep their meaning."
-                  >
-                    <div className="flex items-center gap-3">
-                      {ACCENTS.map((accent) => (
-                        <Hint key={accent.id} label={accent.label}>
-                          <button
-                            aria-label={`Accent: ${accent.label}`}
-                            onClick={() => settings.setAccent(accent.id)}
-                            className={cn(
-                              'flex size-8 items-center justify-center rounded-full transition-transform hover:scale-110',
-                              settings.accent === accent.id &&
-                                'ring-2 ring-foreground/70 ring-offset-2 ring-offset-background',
-                            )}
-                            style={{ background: accent.color }}
-                          >
-                            {settings.accent === accent.id && <Check className="size-4 text-white drop-shadow" />}
-                          </button>
-                        </Hint>
-                      ))}
-                    </div>
-                  </SettingCard>
+                  <AccentCard />
+
+                  <TerminalFontCard />
 
                   <SettingCard
                     title="Zoom"

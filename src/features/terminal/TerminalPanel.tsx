@@ -16,7 +16,7 @@ function newSession(): TerminalSession {
   container.style.width = '100%';
   container.style.height = '100%';
   const terminal = new Terminal({
-    fontFamily: "'JetBrains Mono', monospace",
+    fontFamily: useSettings.getState().terminalFont || "'JetBrains Mono', monospace",
     fontSize: 12,
     cursorBlink: true,
     scrollback: 5000,
@@ -89,12 +89,23 @@ export function TerminalPanel() {
   const toggleTerminal = useUi((s) => s.toggleTerminal);
   const theme = useSettings((s) => s.theme);
   const accent = useSettings((s) => s.accent);
+  const terminalFont = useSettings((s) => s.terminalFont);
   const hostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const next = terminalThemeFromTokens();
     for (const session of sessions.values()) session.terminal.options.theme = next;
   }, [theme, accent]);
+
+  useEffect(() => {
+    const font = terminalFont || "'JetBrains Mono', monospace";
+    for (const session of sessions.values()) {
+      session.terminal.options.fontFamily = font;
+      try {
+        session.fit.fit();
+      } catch {}
+    }
+  }, [terminalFont]);
 
   useEffect(() => {
     const host = hostRef.current;
