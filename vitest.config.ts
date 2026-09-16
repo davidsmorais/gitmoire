@@ -5,8 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@darkmagicstudios/core': path.resolve(__dirname, 'packages/core/src/index.ts'),
-      '@': path.resolve(__dirname, 'apps/desktop/src'),
-      'highlight.js': path.resolve(__dirname, 'apps/desktop/node_modules/highlight.js'),
+      '@': path.resolve(__dirname, 'src'),
     },
   },
   test: {
