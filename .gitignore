@@ -1,0 +1,22 @@
+node_modules/
+dist/
+target/
+*.local
+.DS_Store
+coverage/
+playwright-report/
+test-results/
+apps/desktop/src-tauri/gen/
+
+# Secrets & credentials — never commit
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+.env
+.env.*
+!*.env.example
+
+.claude/settings.local.json

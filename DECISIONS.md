@@ -1,0 +1,537 @@
+# DECISIONS.md — GitMoire Architecture Decisions & Hard-Won Gotchas
+
+> Brand rename: gitmoire → GitMoire. Code identifiers (`@darkmagicstudios/*`, `gitmoire.*`, `gitmoire.app`) still use old prefix — rename pending.
+> Website gotchas G14/G15 removed — desktop-only doc.
+
+## Design Principles
+
+- **25 features done well** — minimal, GitKraken-inspired but not clone. Never copy assets/layouts.
+- **Repo-local identity only** — never touch global gitconfig (G6). Profiles stored per-repo.
+- **No OAuth device-flow** — deliberate removal (G18): GitHub-only, fork-breaking, expires in 2h for GitLab/Bitbucket, Atlassian has no device grant.
+- **No in-app PR review** — parked (PRODUCT.md); "Open in browser" is the path.
+- **No telemetry / no cloud** — MIT, local only.
+- **Commit signing is config-driven, zero UI** — reads git config, never reimplements (G33).
+
+---
+
+## Hard-Won Gotchas (do not re-learn these) — G1–G45 (G14/G15 website-only removed)
+
+- **G1 — libgit2 pathspecs are fnmatch**: `"*"` matches everything, `"."` matches NOTHING
+  (unlike git CLI). Caused the unstage-all bug.
+- **G2 — HTML5 drag-and-drop needs `"dragDropEnabled": false`** on the window in
+  tauri.conf.json, or Tauri's native file-drop handler swallows all drag events.
+- **G3 — `window.confirm` is unreliable in the Tauri webview** — always use
+  `confirmDialog()` from `@/components/confirm`.
+- **G4 — tokens.css must be imported by RELATIVE path** in globals.css (postcss can't
+  resolve the package alias).
+- **G5 — Tauri command args are camelCase** end-to-end; crate has `allow(non_snake_case)`.
+- **G6 — GitKraken (and others) rewrite the GLOBAL gitconfig** when switching profiles.
+  GitMoire identity profiles therefore write **repo-local config only** — never change this.
+- **G7 — dialog animation**: animating `transform` overrides the `-translate-x/y-1/2`
+  centering → visible jump. `dialog-in` keyframes include `translate(-50%,-50%)`.
+- **G8 — stage/unstage hunk indices** refer to the compact (3-context-line) diff; per-hunk
+  actions are hidden in whole-file view on purpose.
+- **G9 — graph store `lastPath` guard**: switching repos resets commits/filters/selection
+  atomically; CommitGraph is keyed by repo.path to reset input drafts. Prevents one repo's
+  history showing under another's header. Same class of bug hit the commit box (drafts
+  leaked across repos) and the AI explanations (stuck to the previous commit/conflict):
+  any state that is conceptually per-<something> must not outlive that something —
+  commit drafts + amend live in `features/commit/draftStore.ts` keyed by repo.path
+  (drafts persisted, amend transient single-active); ConflictResolver is keyed by
+  file so its aiText dies with the selection. AI review and commit-explain results
+  moved the other way BY DESIGN (owner request): they live in
+  `features/ai/workStore.ts` keyed by repo path / repo+oid, so navigating away does
+  NOT kill them — the keying is what prevents cross-contamination, not the
+  component lifetime.
+- **G10 — discard cannot touch submodules** from the parent repo; engine returns leftover
+  paths and the UI names submodules explicitly.
+- **G11 — wrap mode in diffs is NOT virtualized** (variable heights); the default no-wrap
+  path is. Keep large-file work on the no-wrap path. Guards for huge files (e.g. giant
+  SQL data files): diffs over 3000 lines force the virtualized path and disable the wrap
+  toggle (`wrapUnavailable` in diffShared); `highlightLine` skips hljs above 5000 chars
+  and LRU-caches results; `wordDiff` degrades to whole-line equal segments past
+  `WORD_DIFF_MAX_CELLS` (500k LCS cells) — its O(m×n) table on two long INSERT lines
+  would otherwise allocate 100MB+ and freeze scrolling.
+- **G12 — first icon build**: `pnpm icons` then `pnpm --filter @darkmagicstudios/desktop exec
+  tauri icon src-tauri/icons/icon.png` (release workflow does this).
+- **G13 — files without a trailing newline**: libgit2 diffs contain `\ No newline at end
+  of file` marker lines (origins `<`, `>`, `=`) whose content lacks its own `\n`. Any
+  hand-built patch text must re-emit those markers (and terminate the unterminated line
+  first) or `git apply` fails with "invalid patch instruction". `single_line_patch`
+  restores markers from content; staging an addition below the old unterminated last
+  line auto-drags in that line's newline-fix pair (like `git add -p`); `pair_partner`
+  must NOT treat markers as block boundaries; `file_diff` filters marker rows out of
+  UI lines. Regression tests: `*_handle_missing_trailing_newline`.
+- **G16 — GUI apps on macOS don't inherit the shell PATH**, so `which claude` from the
+  webview/Rust would miss CLIs installed via npm/homebrew/nvm when the app is launched
+  from Finder. `ai_cli.rs::search_path` augments PATH with well-known install dirs
+  (~/.local/bin, ~/.npm-global/bin, /opt/homebrew/bin, ~/.nvm/versions/node/*/bin,
+  ~/.opencode/bin, pnpm homes, mise shims, …) and falls back to a
+  `$SHELL -lc 'command -v …'` login-shell lookup — but note `-lc` is login
+  NON-interactive: zsh reads .zprofile, NOT .zshrc, so a CLI whose installer only
+  adds PATH to .zshrc (OpenCode's curl installer does exactly this, installing to
+  ~/.opencode/bin) is invisible to BOTH nets unless its dir is in the well-known
+  list. When a "CLI not detected" report arrives, ask HOW it was installed and add
+  the installer's dir; don't switch the fallback to `-lic` (interactive rcs can be
+  slow/noisy and would break under the timeout); `run()` reuses the
+  augmented PATH (npm shims need `node` resolvable) and prepends the binary's own dir.
+  Also: killing a timed-out CLI can leave a grandchild holding the stdout pipe — never
+  join the reader threads on the timeout path or the kill blocks until the grandchild
+  exits. And the `{OUTPUT_FILE}` placeholder must be substituted only when an argument
+  IS the placeholder (exact match, never `contains`) — prompts passed as args can
+  legitimately contain the literal text, e.g. a staged diff of ai_cli.rs/cliAgents.ts
+  themselves (regression test: `leaves_prompt_args_containing_placeholder_text_untouched`).
+
+- **G17 — hosting credentials in the API-token era**: Bitbucket Cloud removed app
+  passwords 2026-07-28; the replacement is an Atlassian **API token with scopes**
+  (`read:repository:bitbucket` + `write:repository:bitbucket` — write does NOT imply
+  read). The identity differs per surface: **git over HTTPS wants the Bitbucket
+  username** (case-sensitive) or the static `x-bitbucket-api-token-auth`, while the
+  **REST API wants the Atlassian account email**. AccountsTab therefore asks for the
+  email, verifies via Basic auth against `api.bitbucket.org/2.0/user`, and stores the
+  `username` the API returns — never the email, which fails for git. Related traps:
+  API tokens **expire** (app passwords never did), so accounts silently rot and
+  nothing warns yet; `accounts::add` keys by host alone and `retain`s away any
+  existing row, so adding a second account for the same host **deletes** the first
+  (blocks work+personal on one host); the account is only offered on libgit2 attempt
+  0, so a wrong username falls through to the credential helper and the account
+  silently stops participating. Finally, HTTP **402 is not auth** — a free Bitbucket
+  workspace over its 5-user limit turns private repos read-only while public repos
+  still accept pushes, and the user count includes per-repo and group grants, not
+  just the members list.
+
+- **G18 — the two supported credential methods are SSH keys and access tokens**;
+  OAuth sign-in was built (GitHub device flow) and then **deliberately removed** —
+  it only ever helps github.com, ties the client id to the maintainer's personal
+  OAuth app registration (forks cannot use it, deleting it breaks every user), and
+  leaves Bitbucket/self-hosted second-class. Do not re-add it without a reason that
+  survives those three points. Consequences to keep in mind: GitLab and Bitbucket
+  OAuth tokens expire in **2 hours** with refresh tokens (GitHub's do not), so any
+  future OAuth work needs refresh support in the credential callback FIRST — a bare
+  access token there is worse than a PAT. Atlassian has no device grant at all.
+- **G19 — credential preferences reach the engine through a process-global**, not
+  through command arguments: `make_callbacks()` takes no parameters, so `App.tsx`
+  pushes `{sshKeyPath, sshUseAgent, useCredentialHelper}` via
+  `ipc.setCredentialPrefs` → `commands::credential_prefs_set` →
+  `remote::set_credential_prefs` (an `OnceLock<RwLock<CredentialPrefs>>`), mirroring
+  `accounts::CONFIG_DIR`. Any new credential setting goes in that struct. The SSH
+  branch is **attempt-aware**: attempt 0 tries the agent (when enabled), later
+  attempts walk `ssh_key_candidates()` one key per retry — without that, a
+  present-but-useless agent credential is re-offered forever and the configured key
+  is never reached; the candidate index shifts by one when the agent is disabled.
+  `Cred::ssh_key` passes `None` for the passphrase, so **passphrase-protected keys
+  only work via the agent**. `ssh_key_generate` shells out to `ssh-keygen -t ed25519
+  -N ""` and REFUSES to overwrite an existing file — never relax that.
+- **G22 — AI settings are per provider**: `ai` holds the ACTIVE config, `aiProfiles`
+  keeps one `AiProfile` (model/baseUrl/apiKey/cliAgent/cliPath) per `AiProviderKind`.
+  `setAi` write-through-caches into the active provider's profile; `setAiProvider`
+  saves the outgoing profile and restores the incoming one (preset defaults on first
+  use). Never reset model/baseUrl inline in the UI on provider change — that was the
+  original bug, and it also carried one provider's API key over to the next. Old
+  persisted settings with no `aiProfiles` are seeded from `ai` in `onRehydrateStorage`.
+- **G21 — do NOT conclude an SSH algorithm is unsupported from the absence of a
+  build define.** `libssh2-sys` never sets `LIBSSH2_ED25519`, but it does not need
+  to: `crypto.c` includes `openssl.c`, and `openssl.h` derives the define from the
+  OpenSSL version (`>= 1.1.1` → 1). With `vendored-openssl` (3.6.x) **ed25519 and
+  ECDSA are fully supported** — verified with `nm` on
+  `target/*/build/libssh2-sys-*/out/build/libssh2.a` (23 ed25519 symbols) and by an
+  end-to-end probe. An earlier release briefly shipped an "SSH keys must be RSA"
+  gate based on this wrong inference; it was removed. To diagnose SSH auth for real,
+  add a temporary `#[ignore]`d test in `remote.rs` that calls
+  `remote.connect_auth(Direction::Fetch, Some(make_callbacks()), None)` against a
+  real host (fast — authenticates without fetching objects) and vary key/URL via env
+  vars. Remember the final `Err` in `make_callbacks` MASKS libgit2's own message, so
+  never diagnose from the toast alone.
+- **G23 — libssh2 does NOT read `~/.ssh/config`**: `Host` aliases, `IdentityFile`,
+  `Port`, `ProxyCommand` — none of it applies inside GitMoire, only in the user's
+  terminal. Verified: with `~/.ssh/config` mapping github.com to a working key and
+  the agent off, auth FAILED; with the agent on holding the same key it succeeded.
+  So the SSH agent is the multi-key/per-host path. Without the agent,
+  `ssh_key_candidates` offers the configured key, the two defaults, then any other
+  keypair discovered in `~/.ssh` (a file with a matching `.pub`), capped at
+  `MAX_SSH_KEYS` = 5 because servers refuse after a handful of failed attempts.
+- **G24 — never resolve a branch name with `resolve_reference_from_short_name`
+  alone**: libgit2's dwim follows gitrevisions precedence, where **tags shadow
+  branches** (`refs/tags/x` before `refs/heads/x`). Real repos routinely carry
+  deployment tags named `demo`/`production` next to the branches — merge then
+  reported "Already up to date" (tag commit was an ancestor) and the graph's
+  branch filter showed the tag's stale history, i.e. "merge doesn't work but
+  GitKraken is fine". `branch::resolve_branch_ref` tries `refs/heads/<name>`,
+  then `refs/remotes/<name>`, then falls back to dwim (kept so filtering by tag
+  still works) — use it for every branch-name lookup (merge, rebase, history
+  filter use it today). Related: the fast-forward merge path must use SAFE
+  checkout (checkout_tree before set_target) — it originally force-checked-out
+  and silently destroyed uncommitted changes. Regression tests:
+  `*_prefers_branch_over_same_named_tag`, `merge_fast_forward_preserves_uncommitted_changes`.
+- **G25 — explicit merges are no-ff; only pull fast-forwards by default**: in
+  merge-flow teams (feature→staging→demo→production) the target often already
+  contains the source, so git's default fast-forward moves the pointer and
+  leaves NO merge commit — users read the empty graph as "merge didn't work"
+  (verified via a user repo's reflog: `fast-forward merge production` followed
+  by their manual reset + a GitKraken no-ff redo). `branch::merge` takes
+  `no_ff`; drag-merge and both "Merge into current" menus pass `true`, the drop
+  dialog's "Fast-forward if possible" and `remote.rs` pull paths pass `false`.
+  Issue #20 (2026-09-12, a fork owner wanting GitHub's "Sync fork" result) asked
+  for GitKraken's second option, so both menus ALSO carry "Fast-forward current
+  to this" (sidebar) / "Fast-forward current branch to this" (graph chip): it
+  passes `no_ff = false` and is DISABLED unless `merge_can_ff(HEAD, source)` is
+  true — the menu effect asks the engine on open (branchMenuFf / refMenuFf,
+  null while loading, `cancelled` flag against a stale answer) and the item is
+  never hidden. Demo mode answers from commit indices (demoCanFastForward:
+  source newer than target), so with `main` at the tip every demo entry is
+  disabled and the e2e asserts that state; the engine tests cover the true
+  case. The no-ff default itself is unchanged.
+  Regression test: `merge_no_ff_creates_merge_commit_when_fast_forward_possible`.
+- **G20 — accounts are HTTPS-only; SSH remotes never consult them**:
+  `accounts::host_of_url` parses only `://` URLs (scp-style `git@host:path` returns
+  `None`) and the lookup lives inside the `USER_PASS_PLAINTEXT` branch, which the
+  SSH transport does not offer. A user who adds a verified account and then pushes
+  an SSH remote gets `class=Ssh; code=Auth` and no hint that the account was never
+  involved. Keep the Accounts and SSH cards clearly separated in copy.
+- **G28 — a paused libgit2 rebase never concludes by committing**: when
+  `branch::rebase` pauses on conflicts, resolving the files and committing by
+  hand leaves `.git/rebase-merge` behind, so `repo.state()` reports "rebase"
+  forever (the original bug: rebase → resolve → merge → red badge stuck).
+  `commit()` cleans up MERGE state but not rebase. The toolbar state badge
+  (Toolbar.tsx `StateActions`) is therefore an ACTION menu: continue rebase
+  (rebase_continue), abort rebase (rewinds — destructive confirm), abort
+  merge, and "clear state, keep everything as is" (`repo::cleanup_state` →
+  libgit2 `git_repository_state_cleanup`, which removes state markers without
+  touching HEAD/worktree). Never auto-clear state; a paused rebase may be
+  genuinely in progress. Regression test:
+  `cleanup_state_clears_a_stale_rebase_without_touching_files`.
+- **G26 — every store action that awaits MUST re-validate before set()**: a slow
+  response resolving after a repo switch/newer request used to overwrite fresh state —
+  a stale `refresh()` flipped the whole app back to the previous repo, `loadMore`
+  appended repo A's page under repo B, older filter results replaced newer ones, and
+  an in-flight watcher handler (closure over `repoPath`) reloaded the old repo's graph
+  after `unlisten()`. The convention now: capture a module-level sequence token
+  (`++seq`) before the await and bail if it moved or `get().repo?.path !== path`
+  after; repository/store.ts (openSeq/fullSeq/statusSeq — statusSeq is shared between
+  refresh and refreshStatus so an older full refresh can't clobber a newer status),
+  graph/store.ts (requestSeq + `get().layout !== layout` before mutating the shared
+  GraphLayout), DiffPanel (requestSeq ref), and RepositoryPage's watcher handler
+  (`stillCurrent()` after every await + trailing `pending` re-run instead of dropping
+  events mid-refresh) all follow it. Apply the same pattern to any new async store
+  action. Related: the `void listen(...).then((fn) => unlisten = fn)` pattern leaks
+  the subscription if cleanup runs first — always `if (cancelled) fn(); else unlisten = fn`.
+- **G27 — conflict markers are exactly 7 chars; the parser must be lossless**:
+  `startsWith('=======')` once consumed legitimate content (setext/RST underlines,
+  `========` dividers) as the separator and silently deleted it on resolve. parse.ts
+  now matches `/^={7}\r?$/` etc. (7 chars + space-or-EOL), stores the RAW marker
+  lines on each block (`markers.open/base/separator/close`), and serializes
+  unresolved blocks from those raw lines — preserving diff3 base labels, CRLF, and
+  bare markers byte-for-byte. A close marker without a separator is malformed and
+  falls back to plain text. Never rebuild marker lines from labels.
+- **G30 — the diff auto-jump must be pre-paint AND virtualizer-reset-proof**:
+  the "open at first change" jump looked fine in code twice and was broken both
+  times in the running app; the failure chain (found by frame-tracing scrollTop
+  via Playwright, not by reading code): (1) `setDiff` (.then) and
+  `setLoading(false)` (.finally) resolve in DIFFERENT microtasks → separate
+  commits, so an effect gated only on `diff` fires while the scroller still
+  shows the loading spinner (scrollHeight = clientHeight, jump silently
+  no-ops) — gate on `!loading` too; (2) the jump must be a `useLayoutEffect` +
+  instant `behavior: 'auto'`, or the user watches the top of the file paint
+  first and then travel (the original useEffect+rAF+smooth version); (3)
+  tanstack `useVirtualizer._willUpdate` calls `_scrollToOffset(cached ?? 0)`
+  whenever its scroll element (re)attaches — under StrictMode double-effects
+  in dev this re-attach runs right after the parent's jump and silently
+  resets scrollTop to 0, so the jump re-asserts once on the next
+  animation frame (no-op in production builds). Regression e2e:
+  `clicking a file opens the diff already at its first change` — it traces
+  scrollTop every frame from before the click and fails on ANY intermediate
+  value, so it catches both smooth-scroll regressions and lost jumps; the
+  demo repo's `src/data/palette-seed.sql` (change ~480 rows deep) exists for
+  this test.
+- **G29 — profiles are REPO-BOUND, never a global mode switch**: a profile
+  (identity + per-host account picks) is assigned to a repo once and stored in
+  that repo's local config (`gitmoire.profile` = id, `gitmoire.accounts` =
+  `host=username,...`) — deliberately NOT GitKraken's global active-profile
+  model (G6), so "forgot to switch profiles" cannot happen. The credential
+  callback has no repo context (G19: `make_callbacks()` takes no params), so
+  each remote op (fetch/push/push_tag; clone clears) calls
+  `prime_account_bindings(&repo)` which parses `gitmoire.accounts` into a
+  **thread_local** — safe because libgit2 invokes the credentials callback on
+  the same spawn_blocking thread as the operation; a process-global here would
+  race concurrent ops on different repos. Related invariants: accounts are
+  keyed (host, username) with keyring entries `acct:<host>:<username>` — the
+  legacy bare-host entry migrates on first read ONLY when a single account owns
+  that host (ambiguous = skip, never guess a token's owner); every host keeps
+  exactly ONE `isDefault` (ensure_defaults runs on every load/save);
+  `ensureRepoProfile` runs before commit and push — assigned repo → no-op,
+  exactly one profile → silent stamp (existing single-profile users never see
+  the dialog), two+ → ask once, cancel → proceed unassigned without blocking
+  the action. The SILENT stamp never clobbers a manual identity: if the repo's
+  effective user.email differs from the global one (a deliberate repo-local
+  override set outside GitMoire), applyProfileToRepo runs with
+  preserveIdentity and writes only the profile id + account bindings. account_check flips `verified` on 401 ONLY — network errors and
+  odd statuses never mark an account broken (offline must not rot accounts);
+  Bitbucket re-checks need the stored Atlassian `email` (G17) and are skipped
+  without it.
+
+- **G31 — on Windows every `Command` needs `CREATE_NO_WINDOW`**: GitMoire is a
+  GUI-subsystem process with no console, so spawning a console-subsystem child
+  (`git.exe`, `ssh-keygen`, an AI CLI) makes Windows allocate one — and on
+  Win11 22H2+ that opens the *default terminal application*, i.e. a real
+  Windows Terminal/PowerShell window that flashes on screen and **steals
+  keyboard focus** (issue #1). The reported "PowerShell window every ~20
+  seconds" was a feedback loop, not a timer: auto-fetch's `window.focus`
+  handler (RepositoryPage, 30s throttle) fetches → the credential chain falls
+  through accounts/SSH to `credentials_from_git_cli`'s `git credential fill`
+  → the console flash steals focus → the user clicks back into the app →
+  focus event → another fetch ~30s later. So a flashing child process is
+  self-sustaining; fixing the flash fixes the frequency. All spawns therefore
+  go through `proc::hidden()`. Notes: `git2`'s own `Cred::credential_helper`
+  already sets the flag (verified in git2-0.20.4 `src/cred.rs`), so step 4 of
+  the credential chain was never the culprit; `portable_pty`'s ConPTY child is
+  also fine. The guard is a source-scan module test in `proc.rs`
+  (`every_spawn_goes_through_hidden`) because the real symptom is invisible on
+  macOS/Linux CI — it was verified to fail by temporarily adding a bare
+  `Command::new` elsewhere. Cross-compiling to check the `cfg(windows)` arm
+  isn't possible locally (no Windows target/SDK); CI's windows clippy job is
+  the gate.
+
+- **G39 — a Radix `asChild` trigger needs a child that FORWARDS ITS REF**: the graph's
+  `+n` HoverCard opened but its content sat at `transform: translate(0, -200%)` — the
+  popper's "not positioned yet" parking spot — because `Badge` was a plain function
+  component, so Slot could not attach the anchor ref and floating-ui never measured
+  the trigger. Playwright reported the chips as "outside of the viewport" while
+  `toBeVisible` passed. `Badge` is `forwardRef` now; any design-system primitive used
+  as an `asChild` trigger (Tooltip, DropdownMenu, HoverCard) must be too. Debugging tip:
+  read the popper wrapper's inline style — `translate(0, -200%)` means "no anchor".
+- **G38 — confirmDialog labels are user-controlled strings too**: confirm.tsx's
+  footer is `flex-wrap` and the confirm Button is `min-w-0 max-w-full` with a
+  truncating span, so a long confirmLabel can never spill past the dialog edge —
+  but the real fix is upstream: keep confirmLabel a short verb phrase and put
+  branch/file names in `path` or the description. E2E `double-clicking a
+  separated origin chip…` measures the button's right edge against the dialog.
+- **G32 — `break-words` is NOT enough inside a flex container; use
+  `overflow-wrap: anywhere`**: a file path has no spaces, so it is one
+  unbreakable word and bleeds straight out of a fixed-width dialog (issue #2,
+  the "Discard changes?" popup). The subtlety that cost a second round: CSS
+  `overflow-wrap: break-word` breaks a long word visually but **does not
+  reduce the element's min-content width**, while `anywhere` does. Dialog
+  descriptions are plain blocks, so `break-words` fixed them — but
+  `DialogTitle` in `confirm.tsx` is `flex items-center gap-2` (it holds the
+  warning icon), and its bare text node becomes an anonymous flex item whose
+  `min-width: auto` resolves to min-content, so `break-words` left
+  `Delete "<long path>"?` overflowing by 225px. Both primitives therefore use
+  `[overflow-wrap:anywhere]`. Sonner already sets that property on the toast
+  container and it inherits, so toasts were never affected. Dropdown menus
+  clip instead (`overflow-hidden`) and their path labels already truncate
+  (`max-w-64 truncate`), so they widen rather than bleed. Regression e2e:
+  `long paths stay inside confirmation dialogs` — it measures every `h2`/`p`
+  in the dialog for both `scrollWidth - clientWidth` and spill past the
+  dialog's right edge, covering the title and the description, and it was
+  verified to fail with either primitive's class removed. The demo repo
+  carries a deeply nested untracked file for it.
+
+- **G33 — libgit2 never signs, and empty-string git config must read as unset**:
+  git2's `repo.commit()` ignores `commit.gpgSign` completely (it also never reads
+  `gpg.format`/`user.signingKey`), so every signable commit goes through
+  `sign::create_commit`. Traps found building it: (1) `commit_signed` does NOT
+  move any ref — the caller updates HEAD itself, resolving the symbolic target
+  first (force-update the branch; unborn HEAD → create the ref; detached →
+  `set_head_detached`). Never `repo.reference("HEAD", …)` — that overwrites HEAD
+  with a direct ref and detaches the user. (2) Real global gitconfigs carry
+  empty-string values (`gpg.format =`, `gpg.ssh.program =`); git CLI itself
+  fatals on the empty `gpg.format` during `verify-commit` (integration tests
+  isolate with `GIT_CONFIG_GLOBAL=/dev/null`), so `signing_config` filters empty
+  strings to defaults instead of erroring. (3) Amend keeps the unsigned path
+  byte-identical (`commit.amend`, original committer preserved) and only
+  hand-builds the commit when signing is on — the signed amend passes the
+  ORIGINAL author and committer to match. (4) A signing failure returns an error
+  BEFORE anything moves — index and HEAD stay untouched, matching git CLI's
+  block-the-commit behavior; never fall back to committing unsigned.
+
+- **G34 — libgit2 worktrees: the traps that shaped `core/worktree.rs`**: (1) a
+  linked worktree's `repo.path()` is `<main>/.git/worktrees/<name>` and its
+  `commondir()` is the main `.git` — open the MAIN repo via
+  `Repository::open(commondir)` before listing/adding/removing, and never trust
+  `repo.path()` to be `<workdir>/.git`. (2) `git_worktree_add` creates the target
+  folder with `mkdir EXCL` and does NOT create parents, so the engine pre-creates
+  the parent and turns "folder exists" into a plain message. (3) libgit2 does
+  NOT stop a checkout of a branch another worktree has checked out (git CLI does);
+  `branch::checkout_branch` runs `worktree::checked_out_elsewhere` first, and
+  `worktree::add` does the same before touching disk. (4) `Worktree::prune` needs
+  `valid(true)` to remove a VALID worktree and `working_tree(true)` to delete
+  the folder — without the flag only the `.git/worktrees/<name>` entry goes and
+  the folder stays as an orphan; pass `working_tree` only when the folder still
+  exists (rmdir on a missing path errors). (5) A missing worktree cannot be
+  opened, so its branch is read from `.git/worktrees/<name>/HEAD` by hand. (6)
+  The watcher watches the WORKDIR recursively, so a linked worktree never saw
+  its own index/HEAD (they live under the main `.git`) — `watcher.rs` now watches
+  the extra gitdir roots and filters them with the same metadata rules, and
+  `worktrees/*/HEAD|gitdir` under the main `.git` count as relevant so the main
+  tab notices a sibling worktree's checkout; `ref_fingerprint` folds worktree
+  name/path/HEAD in so that change becomes a FULL refresh (the worktree list is
+  loaded by `refresh`, not `refreshStatus`). (7) macOS temp paths differ from
+  their canonical form (`/var` vs `/private/var`), so `is_current` compares
+  canonicalized paths — tests compare canonicalized `main_path` for the same
+  reason. Frontend invariant: a worktree opened in the app is just another repo
+  tab (same store, watcher, terminal session, drafts keyed by its own path), and
+  `RepositoryInfo.isWorktree/mainPath` is the only thing that tells it apart.
+
+- **G36 — react-resizable-panels saves ONE layout per SET of panels**: the
+  `autoSaveId` layout is keyed by the ids/order of the panels currently
+  mounted, so conditionally rendering the Sidebar `<Panel>` (folded away for a
+  diff) or the Inspector (file-history focus mode) created two or three
+  independent layouts and the inspector "remembered" a different width in each
+  (owner report 2026-09-05). RepositoryPage therefore keeps all three panels
+  MOUNTED with stable ids (`sidebar`/`center`/`inspector`), marks the outer two
+  `collapsible collapsedSize={0}`, and drives them through
+  `ImperativePanelHandle.collapse()/expand(default)` from effects on
+  `showSidebar` / `focusMode`; only the panel CONTENT and the resize handle
+  are conditional (`hidden` class). Collapsing hands the freed space to the
+  neighbouring center panel, so the inspector's share never moves. The
+  autoSaveId was bumped to `gitmoire-main-v2` so stale per-set layouts are
+  ignored. `onCollapse` on the sidebar syncs `ui.setSidebarOpen(false)` when the
+  user drags it shut (guarded so the programmatic diff-fold does not flip the
+  persisted preference — see the ui store notes on sidebarHiddenForDiff).
+  `expand(minSizeOverride)` is used because a panel restored collapsed from
+  storage has no remembered pre-collapse size and would otherwise open at
+  minSize. TRAP (owner report 2026-09-07, "sidebar off after every new
+  install/relaunch"): the library fires `onCollapse` while RESTORING a saved
+  layout, so quitting with a diff open (sidebar folded → layout saved at 0)
+  made the next launch's restore-collapse run the handler at a moment when
+  `sidebarHiddenForDiff` had already reset to false — it wrote
+  `sidebarOpen=false` to the persisted store and the sidebar stayed hidden
+  until ⌘B. The handler now trusts a collapse ONLY while the sidebar handle is
+  being dragged (`sidebarDragging` ref set from `PanelResizeHandle.onDragging`)
+  and otherwise re-expands on the next frame when the store wants the sidebar
+  visible. Regression e2e: `the sidebar comes back after a relaunch that
+  happened with a diff open` (opens a diff, reloads, asserts the sidebar is
+  visible AND `gitmoire-ui.state.sidebarOpen` is still true). The mirror
+  image (owner report 2026-09-10): dragging the sidebar shut and back open in
+  ONE gesture re-expanded the panel while `sidebarOpen` stayed false, so an
+  empty column sat where the sidebar belonged until ⌘B — `onExpand` now flips
+  `sidebarOpen` back on when the drag caused it. INSPECTOR: `collapsible` is
+  `{focusMode}`, not always on — a collapsible panel snaps to 0 once a drag
+  crosses half its minSize (library `resizePanel`), and nothing re-expanded
+  it inside the same repo. With collapsible off the library clamps the drag
+  at `INSPECTOR_MIN_SIZE`; when file history opens the prop flips true and
+  the effect collapses it; when it closes, the Panel's own layout effect
+  (`reevaluatePanelConstraints`, child-first) resizes it to minSize and
+  RepositoryPage's useLayoutEffect then `resize()`s it to the width captured
+  before the collapse (`expand()` is a no-op on a non-collapsible panel).
+  Regression e2e: `the inspector stops at its minimum width when dragged and
+  comes back after file history`, `dragging the sidebar shut and back open
+  shows its content again`.
+- **G37 — neither libgit2 nor `git stash push -- <paths>` gives a truthful partial
+  stash**: libgit2's `git_stash_save_with_opts` + paths resets the WHOLE working
+  tree (verified: stashing only `a.txt` reverted the dirty `b.txt`, silent data
+  loss) and git2 0.20.4's `StashSaveOptions` has no `message` setter. The git CLI
+  was tried next and is wrong differently: with other files STAGED, `git stash
+  push -- a.txt` builds the stash tree from the whole index, so the stash shows
+  b.txt too and popping it re-applies b.txt (owner report 2026-09-07, reproduced
+  with `git diff --name-status stash@{0}^ stash@{0}`). misc.rs::stash_paths
+  therefore assembles the three stash trees itself (see the misc.rs entry).
+  Regression tests: `stash_selected_files_leaves_the_rest_in_place`,
+  `stash_selected_untracked_file_only`,
+  `stash_selected_staged_file_leaves_other_staged_files_alone` (also asserts
+  `git stash list` sees the hand-built stash and the message reads "On master:
+  only a"), `stash_selected_new_staged_file_is_removed_and_restored` (`git stash
+  show --name-only` lists exactly that file). Do not move it back to either
+  primitive without re-running those.
+- **G35 — diff highlighting is PER LINE, so multi-line comments need carried
+  state**: hljs is run on each diff line alone (cache-friendly, virtualizer-
+  friendly), which rendered the inner lines of a `/** … */` block as code (issue
+  seen on a TS enum's JSDoc). hljs 11 dropped the public `continuation`
+  parameter, so `highlightLineState(code, lang, startsInComment)` fakes it:
+  when a line starts inside a block comment it highlights `opener + code`
+  (`/*` or `<!--` per language, BLOCK_COMMENT_OPENERS) and strips the opener's
+  escaped text from the first span; whether a line ENDS inside a comment comes
+  from the result's `_top` mode chain (walk `parent`s for scope 'comment') and
+  the mode's `endRe` must NOT match the empty string — that is what separates
+  `/* */` from `//` (whose end is `$`), and it also keeps TS's JSDoc mode
+  (`/**` begin) in scope, which an "opener matches beginRe" check missed.
+  `diffShared.prepareCommentStates(diff, language)` (called from DiffViewer's
+  render, memoised per diff in a WeakMap, capped at 8000 lines) walks each hunk
+  with SEPARATE old/new running states (deletions advance old, additions new,
+  context both) and stores per-DiffLine flags in a WeakMap that CodeLine and the
+  word-diff segment renderer read; state resets at every hunk boundary, so a
+  hunk that starts mid-comment still misrenders unless whole-file view is on.
+  Languages without a block opener (python, yaml, bash, json, markdown, ruby)
+  ignore the flag. FALSE-POSITIVE GUARD (owner found SettingsDialog.tsx greyed
+  out from a JSX text node `feature/*` — same symptom in GitKraken): hljs has
+  no JSX grammar, so `/*` inside JSX text opens a "comment"; `openerGluedToCode`
+  reads the text before the last `hljs-comment` span in hljs's own output and
+  refuses to carry the state when that opener is glued to a word char, `/` or
+  `>` (real comments follow whitespace/punctuation — `foo(/*`, `; /*` and
+  line-start `/*` still carry). The line itself still renders as hljs paints
+  it; only the continuation is suppressed. Unit tests: `tests/unit/
+  highlight.test.ts` (vitest aliases `@/shared/highlight` and `highlight.js` to
+  the desktop package for this).
+
+- **G40 — do not ls-remote before a push to detect "nothing to send"**: two
+  traps killed that approach for issue #17. (1) git2 0.20's `Remote::list()`
+  builds a slice from the raw pointer libgit2 returns, which is NULL for a
+  remote with zero refs (the first push to an empty bare repo) — debug builds
+  abort with a `from_raw_parts` precondition panic inside the test, release
+  builds run undefined behaviour; git2 0.21 adds the null check but also drops
+  the default `ssh`/`https`/`cred` features, so the bump is its own change.
+  (2) `RemoteConnection::default_branch()` is no guard: neither libgit2's local
+  transport nor git's receive-pack advertises HEAD in the PUSH direction, so it
+  returns not-found for every non-empty remote too. `remote::push` therefore
+  compares against the remote-tracking ref offline (`tracking_ref_matches`);
+  if a real advertisement check is ever wanted, connect with
+  `Direction::Fetch` for the listing and only after the git2 bump.
+
+- **G42 — the tab-switch auto fetch must wait for the remotes to load**: the
+  RepositoryPage auto-fetch effect keys on `repoPath` and runs `tick()` at once,
+  but `useRepo.open()` sets `repo` with `remotes: []` and only then awaits
+  `refresh()`, so on a real repo the immediate tick saw zero remotes, returned,
+  and nothing fetched until the interval — a 15-minute setting meant a tab switch
+  never fetched (issue #20 follow-up, 2026-09-13, reproduced by `akg open`-ing
+  another tab and back while a remote had moved). Demo mode hides it because the
+  demo refresh resolves before React commits. The effect now also depends on
+  `autoFetchRemotes` (the remote names joined, a STRING so re-setting the same
+  list does not re-run it) and bails while it is empty; when the names arrive the
+  effect re-runs and fetches. Playwright cannot see this one — verify against the
+  installed app with a remote that moved: `akg open <other>` then `akg open <repo>`
+  and check `.git/FETCH_HEAD`'s mtime. TRAP while doing that: `tick()` also returns
+  on `document.hidden`, and WebKit reports the page hidden while the window is
+  fully covered (VS Code in front), so a switch driven from a terminal often
+  fetches nothing and the 1-minute interval later does — that looked like the fix
+  failing twice on 2026-09-13; a temporary localStorage guard log proved every
+  skipped tick was `hidden: true` and every visible switch fetched. Bring the
+  window to the front (`open -a GitMoire`) before switching.
+- **G44 — `BlameHunk::final_signature()` can be NULL after `blame_buffer`**: libgit2
+  splits a committed hunk around an uncommitted edit and the split halves keep a
+  non-zero `final_commit_id` but NO signature; git2 0.20's `final_signature()`
+  dereferences it and raises a NON-UNWINDING panic, so the whole app aborted the
+  first time anyone blamed a tracked file with WIP edits (issue #21, one day after
+  blame shipped in 0.13.0; the existing test appended a line, which never splits).
+  blame.rs reads author/email/time from `repo.find_commit(oid).author()` instead,
+  cached per oid next to the summary. Regression test:
+  `blame_of_an_uncommitted_edit_inside_a_committed_block_keeps_the_author`.
+- **G45 — an isolated hunk must be re-anchored before `git_apply`**: split_patch
+  keeps each `@@ -a,b +c,d @@` header from the FULL diff, so a later hunk's `+c`
+  includes the line shift of the earlier hunks — libgit2's apply starts its search
+  at `c` and, unlike `git apply`, does not hunt for the preimage elsewhere, so
+  "hunk at line N did not apply" for every hunk after the first (issue #22: Stage
+  hunk and Unstage hunk both hit it). isolated_hunk_patch rebuilds the header with
+  `+a` (the index side is the old side for both the forward stage diff and the
+  reversed unstage diff), keeping `+c` only when the old side is empty. This is what
+  single_line_patch already did for line ops. Regression test:
+  `stage_and_unstage_a_later_hunk_in_a_multi_hunk_file`.
+- **G43 — sidebar drag-and-drop does not work on Linux under Wayland**: a user on
+  Debian sid / GNOME 50 / Mutter (Wayland) reported that dragging `upstream/main`
+  onto `main` shows GTK's no-drop X cursor and never opens the drop dialog (issue
+  #20, 2026-09-13). Our drop target is gated on React state, not on dataTransfer
+  types, and with `dragDropEnabled: false` wry attaches no GTK drag handlers, so
+  WebKitGTK's own HTML5 DnD is in charge — and that has been unreliable under
+  Wayland for years. Nothing to fix in the app; every drag gesture must have a menu
+  equivalent (merge, rebase and fast-forward all live in the branch right-click
+  menu, which is what the user settled on). Untested on X11.
+- **G41 — the local gate is macOS; two things only CI catches**: (1) an import used
+  solely inside a `#[cfg(target_os = "macos")]` item is an unused import on Linux
+  and Windows, and clippy runs with `-D warnings` there — qualify the type inline
+  (`std::path::PathBuf`) or gate the `use` with the same cfg. (2) A test fixture
+  that shells out to `git clone` gets Windows git's `core.autocrlf=true` checkout,
+  so setting autocrlf off AFTER the clone is too late: the next `commit_all` in
+  the clone silently commits the CRLF file and a rebase onto LF content reports
+  conflicts on Windows only. Clone with `git -c core.autocrlf=false clone …`
+  (see `clone_of` in tests/git_engine.rs). Both broke the 0.13.0 release commit's
+  CI on 2026-09-12 and were fixed in follow-up commits; the Release workflow only
+  runs `tauri build`, so the tagged artifacts were unaffected.

@@ -1,0 +1,211 @@
+#![allow(non_snake_case)] // command args mirror camelCase IPC payloads
+
+mod account_check;
+mod ai_cli;
+mod cli;
+mod commands;
+mod core;
+mod editors;
+mod error;
+mod forge;
+mod http;
+mod proc;
+mod state;
+mod terminal;
+mod watcher;
+
+pub mod test_api {
+    pub use crate::core::blame::blame_file;
+    pub use crate::core::branch::{
+        can_fast_forward, checkout_branch, cherry_pick, cherry_pick_many, create as branch_create,
+        list as branches, merge, rebase, rebase_commits, rebase_interactive, reset,
+    };
+    pub use crate::core::commit::{amend, commit, merge_message, revert};
+    pub use crate::core::conflict::{
+        list as conflict_list, read as conflict_read, resolve as conflict_resolve,
+    };
+    pub use crate::core::diff::{commit_file_diff, commit_files, file_diff};
+    pub use crate::core::history::{
+        file_history, list as history, position as history_position, search as history_search,
+    };
+    pub use crate::core::misc::{
+        stash_create, stash_files, stash_list, stash_pop, stash_restore_files, tag_create,
+        tag_delete, tag_list,
+    };
+    pub use crate::core::remote::{checkout_remote_ref, fetch, pull, push};
+    pub use crate::core::repo::{
+        cleanup_state, discover, info as repo_info, init, ref_fingerprint, set_config, status,
+    };
+    pub use crate::core::stage::{
+        discard_all, discard_line, discard_staged_all, discard_staged_file, stage_all, stage_file,
+        stage_hunk, stage_line, unstage_all, unstage_file, unstage_hunk, unstage_line,
+    };
+    pub use crate::core::types::HistoryQuery;
+    pub use crate::core::types::HistorySearchQuery;
+    pub use crate::core::types::RebaseTodoEntry;
+    pub use crate::core::types::WorktreeAddRequest;
+    pub use crate::core::worktree::{
+        add as worktree_add, list as worktree_list, prune as worktree_prune,
+        remove as worktree_remove,
+    };
+}
+
+pub fn run() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            cli::on_second_instance(app, argv, cwd);
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+            use tauri::Manager;
+            if let Ok(dir) = app.path().app_config_dir() {
+                let _ = core::accounts::CONFIG_DIR.set(dir);
+            }
+            let args: Vec<String> = std::env::args().collect();
+            if let Some(request) = cli::parse_args(&args, None) {
+                cli::queue(request);
+            }
+            Ok(())
+        })
+        .manage(terminal::TerminalState::default())
+        .manage(watcher::WatcherState::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::repo_open,
+            commands::repo_info,
+            commands::repo_ref_fingerprint,
+            commands::repo_init,
+            commands::repo_status,
+            commands::state_cleanup,
+            commands::repo_clone,
+            commands::recent_repositories,
+            commands::recent_remove,
+            commands::config_get,
+            commands::config_set,
+            commands::stage_file,
+            commands::unstage_file,
+            commands::stage_all,
+            commands::unstage_all,
+            commands::discard_file,
+            commands::discard_all,
+            commands::discard_staged_file,
+            commands::discard_staged_all,
+            commands::stage_hunk,
+            commands::unstage_hunk,
+            commands::stage_line,
+            commands::unstage_line,
+            commands::discard_line,
+            commands::open_path,
+            commands::read_file,
+            commands::write_file,
+            commands::reveal_path,
+            commands::paths_exist,
+            commands::delete_file,
+            commands::commit_create,
+            commands::commit_amend,
+            commands::merge_message,
+            commands::merge_can_ff,
+            commands::commit_revert,
+            commands::history_list,
+            commands::history_position,
+            commands::history_search,
+            commands::history_commit,
+            commands::history_file,
+            commands::repo_files,
+            commands::branch_list,
+            commands::branch_create,
+            commands::branch_delete,
+            commands::branch_rename,
+            commands::branch_checkout,
+            commands::checkout_detached,
+            commands::branch_merge,
+            commands::merge_abort,
+            commands::branch_rebase,
+            commands::rebase_continue,
+            commands::rebase_abort,
+            commands::rebase_commits,
+            commands::rebase_interactive,
+            commands::cherry_pick,
+            commands::cherry_pick_many,
+            commands::reset_to,
+            commands::remote_list,
+            commands::remote_edit,
+            commands::remote_remove,
+            commands::remote_fetch,
+            commands::remote_pull,
+            commands::remote_pull_branch,
+            commands::remote_push,
+            commands::remote_push_tag,
+            commands::stash_list,
+            commands::stash_create,
+            commands::stash_apply,
+            commands::stash_pop,
+            commands::stash_drop,
+            commands::stash_files,
+            commands::stash_restore_files,
+            commands::tag_list,
+            commands::tag_create,
+            commands::tag_delete,
+            commands::submodule_list,
+            commands::submodule_update,
+            commands::worktree_list,
+            commands::worktree_add,
+            commands::worktree_remove,
+            commands::worktree_prune,
+            commands::diff_file,
+            commands::diff_commit,
+            commands::diff_commit_files,
+            commands::diff_commit_file,
+            commands::staged_patch,
+            commands::conflict_list,
+            commands::conflict_read,
+            commands::conflict_resolve,
+            commands::term_create,
+            commands::term_write,
+            commands::term_resize,
+            commands::term_kill,
+            commands::watch_repo,
+            commands::watch_stop,
+            commands::credential_store,
+            commands::credential_prefs_set,
+            commands::ssh_public_key,
+            commands::ssh_key_generate,
+            commands::account_list,
+            commands::account_add,
+            commands::account_remove,
+            commands::account_set_default,
+            commands::account_check,
+            commands::ai_key_get,
+            commands::ai_key_set,
+            commands::ai_key_delete,
+            commands::http_request,
+            commands::forge_request,
+            commands::pr_checkout,
+            commands::ai_cli_detect,
+            commands::ai_cli_run,
+            commands::cli_pending_open,
+            commands::cli_status,
+            commands::cli_install,
+            commands::cli_uninstall,
+            commands::editors_detect,
+            commands::editor_open,
+            commands::file_blame,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while running gitmoire");
+
+    app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Opened { urls } = event {
+            for url in urls {
+                if let Ok(path) = url.to_file_path() {
+                    cli::request_open(app, path.to_string_lossy().into_owned());
+                }
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (app, event);
+    });
+}

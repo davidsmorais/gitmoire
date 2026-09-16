@@ -1,0 +1,39 @@
+{
+  "name": "gitmoire",
+  "version": "0.14.0",
+  "private": true,
+  "description": "GitMoire — a modern, fast, beautiful cross-platform Git client.",
+  "license": "MIT",
+  "packageManager": "pnpm@10.32.1",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "sharp"
+    ]
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @darkmagicstudios/desktop dev",
+    "tauri": "pnpm --filter @darkmagicstudios/desktop tauri",
+    "tauri:dev": "pnpm --filter @darkmagicstudios/desktop tauri dev",
+    "tauri:build": "pnpm --filter @darkmagicstudios/desktop tauri build",
+    "release:mac": "pnpm tauri:build && open apps/desktop/src-tauri/target/release/bundle/dmg",
+    "install:mac": "rm -rf /Applications/GitMoire.app && ditto apps/desktop/src-tauri/target/release/bundle/macos/GitMoire.app /Applications/GitMoire.app && open -a /Applications/GitMoire.app",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
+    "icons": "node scripts/generate-icons.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "@types/node": "^22.10.0",
+    "sharp": "^0.33.5",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

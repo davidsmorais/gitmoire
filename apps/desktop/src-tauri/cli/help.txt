@@ -1,0 +1,8 @@
+Usage:
+  gitmoire                            Open the current directory
+  gitmoire open [path]                Open the provided path
+  gitmoire clone [-b branch] <url>    Clone the repository by url or owner/repo
+                                       (ex torvalds/linux), optionally checking out
+                                       the branch
+
+akg is a short alias for gitmoire
