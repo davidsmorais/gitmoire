@@ -1,6 +1,6 @@
 # DECISIONS.md — GitMoire Architecture Decisions & Hard-Won Gotchas
 
-> Brand rename: gitmoire → GitMoire. Code identifiers (`@darkmagicstudios/*`, `gitmoire.*`, `gitmoire.app`) still use old prefix — rename pending.
+> Brand rename: gitmoire → gitmoire. Code identifiers (`@darkmagicstudios/*`, `gitmoire.*`, `gitmoire.app`) still use old prefix — rename pending.
 > Website gotchas G14/G15 removed — desktop-only doc.
 
 ## Design Principles
