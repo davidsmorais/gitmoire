@@ -15,8 +15,6 @@ import { ipc, isTauri } from '@/core/ipc';
 export type Theme =
   | 'dark'
   | 'light'
-  | 'moire-dusk'
-  | 'moire-dawn'
   | 'vscode-dark'
   | 'vscode-light'
   | 'github-dark'
@@ -40,8 +38,6 @@ export interface ThemeMeta {
 export const THEMES: ThemeMeta[] = [
   { id: 'dark', label: 'gitmoire Dark', base: 'dark', swatch: { bg: '#0d1220', fg: '#e5e9f0', dots: ['#8c15f9', '#22c55e', '#38bdf8'] } },
   { id: 'light', label: 'gitmoire Light', base: 'light', swatch: { bg: '#f5f7fa', fg: '#1b2437', dots: ['#8c15f9', '#15803d', '#0369a1'] } },
-  { id: 'moire-dusk', label: 'Moire Dusk', base: 'dark', swatch: { bg: '#1e150d', fg: '#eae1d1', dots: ['#e08c16', '#22c55e', '#38bdf8'] } },
-  { id: 'moire-dawn', label: 'Moire Dawn', base: 'light', swatch: { bg: '#f3edde', fg: '#31251a', dots: ['#b45f06', '#15803d', '#0369a1'] } },
   { id: 'vscode-dark', label: 'VS Code Dark+', base: 'dark', swatch: { bg: '#1e1e1e', fg: '#d4d4d4', dots: ['#569cd6', '#ce9178', '#dcdcaa'] } },
   { id: 'vscode-light', label: 'VS Code Light+', base: 'light', swatch: { bg: '#ffffff', fg: '#333333', dots: ['#0000ff', '#a31515', '#795e26'] } },
   { id: 'github-dark', label: 'GitHub Dark', base: 'dark', swatch: { bg: '#0d1117', fg: '#c9d1d9', dots: ['#ff7b72', '#a5d6ff', '#d2a8ff'] } },
@@ -61,13 +57,15 @@ export const themeBase = (id: Theme): 'dark' | 'light' =>
 
 export function applyTheme(theme: Theme): void {
   const el = document.documentElement;
-  const base = themeBase(theme);
+  const known = THEMES.some((t) => t.id === theme);
+  const effective = known ? theme : 'dark';
+  const base = themeBase(effective);
   el.classList.toggle('dark', base === 'dark');
   el.classList.toggle('light', base === 'light');
   for (const cls of Array.from(el.classList)) {
     if (cls.startsWith('theme-')) el.classList.remove(cls);
   }
-  if (theme !== 'dark' && theme !== 'light') el.classList.add(`theme-${theme}`);
+  if (effective !== 'dark' && effective !== 'light') el.classList.add(`theme-${effective}`);
 }
 
 export type AccentId = 'purple' | 'jade' | 'sapphire' | 'lotus' | 'crimson';
@@ -315,6 +313,9 @@ export const useSettings = create<SettingsState>()(
       }),
       merge: (persisted, current) => {
         const stored = (persisted ?? {}) as Partial<SettingsState>;
+        if (stored.theme === 'moire-dusk' as Theme || stored.theme === 'moire-dawn' as Theme) {
+          stored.theme = 'dark';
+        }
         return {
           ...current,
           ...stored,
