@@ -972,6 +972,45 @@ fn hunk_ops_handle_missing_trailing_newline() {
 }
 
 #[test]
+fn discard_hunk_reverts_only_that_hunk() {
+    let repo = TempRepo::new();
+    let base: String = (1..=40).map(|i| format!("line {i}\n")).collect();
+    repo.write("a.txt", &base);
+    commit_all(&repo, "base");
+    let mut lines: Vec<String> = (1..=40).map(|i| format!("line {i}")).collect();
+    lines.insert(2, "inserted near top".to_string());
+    lines[30] = "line 31 changed".to_string();
+    repo.write("a.txt", &(lines.join("\n") + "\n"));
+    assert_eq!(
+        core::file_diff(repo.path(), "a.txt", false, 3)
+            .unwrap()
+            .hunks
+            .len(),
+        2
+    );
+
+    core::discard_hunk(repo.path(), "a.txt", 0).unwrap();
+    let content = repo.read("a.txt");
+    assert!(!content.contains("inserted near top"));
+    assert!(content.contains("line 31 changed"));
+    assert_eq!(
+        core::file_diff(repo.path(), "a.txt", false, 3)
+            .unwrap()
+            .hunks
+            .len(),
+        1
+    );
+
+    core::discard_hunk(repo.path(), "a.txt", 0).unwrap();
+    assert_eq!(repo.read("a.txt"), base);
+    assert_eq!(
+        core::status(repo.path()).unwrap().files.len(),
+        0,
+        "discarding every hunk leaves a clean tree"
+    );
+}
+
+#[test]
 fn file_history_lists_only_touching_commits() {
     let repo = TempRepo::new();
     repo.write("a.txt", "a1\n");

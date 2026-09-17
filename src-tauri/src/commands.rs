@@ -154,6 +154,11 @@ pub async fn discard_line(path: String, file: String, kind: String, lineNo: u32)
     blocking(move || stage::discard_line(&path, &file, &kind, lineNo)).await
 }
 
+#[tauri::command]
+pub async fn discard_hunk(path: String, file: String, hunkIndex: usize) -> AppResult<()> {
+    blocking(move || stage::discard_hunk(&path, &file, hunkIndex)).await
+}
+
 const MAX_EDITABLE_BYTES: u64 = 5 * 1024 * 1024;
 
 #[tauri::command]

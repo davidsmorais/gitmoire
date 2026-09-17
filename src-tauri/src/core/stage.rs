@@ -517,3 +517,26 @@ pub fn unstage_hunk(path: &str, file: &str, hunk_index: usize) -> AppResult<()> 
     repo.apply(&patch, ApplyLocation::Index, None)?;
     Ok(())
 }
+
+pub fn discard_hunk(path: &str, file: &str, hunk_index: usize) -> AppResult<()> {
+    let repo = super::repo::open(path)?;
+    let diff = file_diff_workdir_to_index(&repo, file)?;
+    let patch = git2::Patch::from_diff(&diff, 0)?
+        .ok_or_else(|| AppError::other("no textual diff for this file"))?;
+    let (_, line_count) = patch
+        .hunk(hunk_index)
+        .map_err(|_| AppError::other(format!("hunk {hunk_index} not found")))?;
+    let mut selected = Vec::new();
+    for j in 0..line_count {
+        if matches!(patch.line_in_hunk(hunk_index, j)?.origin(), '+' | '-') {
+            selected.push(j);
+        }
+    }
+    if selected.is_empty() {
+        return Err(AppError::other("that hunk has no changes to discard"));
+    }
+    let patch_text = single_line_patch(&diff, hunk_index, &selected, true)?;
+    let patch = git2::Diff::from_buffer(patch_text.as_bytes())?;
+    repo.apply(&patch, ApplyLocation::WorkDir, None)?;
+    Ok(())
+}
