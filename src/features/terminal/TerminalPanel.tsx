@@ -1,6 +1,15 @@
-import { useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
-import { Button, Hint } from '@darkmagicstudios/design-system';
+import { useEffect, useRef, useState } from 'react';
+import { ClipboardPaste, Copy, Eraser, TextSelect, X } from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Hint,
+} from '@darkmagicstudios/design-system';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
@@ -91,6 +100,7 @@ export function TerminalPanel() {
   const accent = useSettings((s) => s.accent);
   const terminalFont = useSettings((s) => s.terminalFont);
   const hostRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; hasSelection: boolean } | null>(null);
 
   useEffect(() => {
     const next = terminalThemeFromTokens();
@@ -142,6 +152,10 @@ export function TerminalPanel() {
     };
   }, [repoPath]);
 
+  function sessionForMenu() {
+    return repoPath ? (sessions.get(repoPath) ?? null) : null;
+  }
+
   return (
     <div className="flex h-full flex-col bg-surface">
       <div className="flex h-7 shrink-0 items-center border-b border-border-subtle px-3">
@@ -153,7 +167,83 @@ export function TerminalPanel() {
           </Button>
         </Hint>
       </div>
-      <div ref={hostRef} className="terminal-host min-h-0 flex-1" />
+      <div
+        ref={hostRef}
+        className="terminal-host min-h-0 flex-1"
+        onContextMenu={(e) => {
+          e.preventDefault();
+          const session = sessionForMenu();
+          if (!session) return;
+          setMenu({ x: e.clientX, y: e.clientY, hasSelection: session.terminal.hasSelection() });
+        }}
+      />
+      {menu && (
+        <DropdownMenu open onOpenChange={(o) => !o && setMenu(null)}>
+          <DropdownMenuTrigger asChild>
+            <span style={{ position: 'fixed', left: menu.x, top: menu.y }} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="bottom">
+            <DropdownMenuItem
+              disabled={!menu.hasSelection}
+              onClick={() => {
+                const session = sessionForMenu();
+                if (!session) return;
+                const text = session.terminal.getSelection();
+                if (!text) return;
+                void navigator.clipboard
+                  .writeText(text)
+                  .then(() => {
+                    session.terminal.clearSelection();
+                    session.terminal.focus();
+                  })
+                  .catch(() => {
+                    toast.error('Could not copy to clipboard');
+                  });
+              }}
+            >
+              <Copy /> Copy
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                const session = sessionForMenu();
+                if (!session) return;
+                void (async () => {
+                  try {
+                    const text = await navigator.clipboard.readText();
+                    if (text) session.terminal.paste(text);
+                    session.terminal.focus();
+                  } catch {
+                    toast.error('Could not read clipboard');
+                  }
+                })();
+              }}
+            >
+              <ClipboardPaste /> Paste
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => {
+                const session = sessionForMenu();
+                if (!session) return;
+                session.terminal.selectAll();
+                session.terminal.focus();
+              }}
+            >
+              <TextSelect /> Select all
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                const session = sessionForMenu();
+                if (!session) return;
+                session.terminal.clear();
+                session.terminal.focus();
+              }}
+            >
+              <Eraser /> Clear
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }
