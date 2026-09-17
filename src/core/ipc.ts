@@ -219,6 +219,10 @@ export const ipc = {
     if (!isTauri()) return;
     return invoke('discard_line', { path, file, kind, lineNo });
   },
+  async discardHunk(path: string, file: string, hunkIndex: number): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('discard_hunk', { path, file, hunkIndex });
+  },
   async readFile(path: string, file: string): Promise<string> {
     if (!isTauri()) return '// demo mode — editing is available in the desktop app\n';
     return invoke('read_file', { path, file });

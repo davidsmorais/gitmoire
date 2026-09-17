@@ -141,6 +141,10 @@ export interface SearchRange {
 
 export type SearchRanges = Map<DiffLine, SearchRange[]>;
 
+export function stableHunkId(hunk: DiffHunk): string {
+  return `${hunk.header}|${hunk.oldStart}:${hunk.oldLines}->${hunk.newStart}:${hunk.newLines}`;
+}
+
 export function lineBg(kind: DiffLine['kind']): string {
   if (kind === 'addition') return 'bg-diff-add/15';
   if (kind === 'deletion') return 'bg-diff-del/15';

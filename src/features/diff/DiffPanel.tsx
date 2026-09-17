@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Columns2, Copy, FileText, History, Minus, Plus, Rows3, TextSelect, Trash2, UserRoundSearch, WholeWord, WrapText, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Columns2, Copy, FileText, GitMerge, History, Minus, Plus, RotateCcw, Rows3, TextSelect, Trash2, UserRoundSearch, WholeWord, WrapText, X } from 'lucide-react';
 import type { CommitFileInfo, FileDiff } from '@darkmagicstudios/core';
 import { hasCommittedHistory } from '@darkmagicstudios/core';
 import {
@@ -26,7 +26,7 @@ import { useShortcuts } from '@/shared/useShortcuts';
 import { captureSelectionRanges, useKeepSelection } from '@/shared/useKeepSelection';
 import { useUi, type CenterDiffTarget } from '@/features/ui/store';
 import { DiffViewer } from './DiffViewer';
-import { wrapUnavailable } from './diffShared';
+import { stableHunkId, wrapUnavailable } from './diffShared';
 import { useDiffFind } from './diffSearch';
 import { useDiffSelectAll } from './diffCopy';
 import { changeBlocks, DiffMinimap, scrollToFraction } from './DiffMinimap';
@@ -52,6 +52,9 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const [pickMode, setPickMode] = useState(false);
+  const [picks, setPicks] = useState<Record<string, 'old' | 'new'>>({});
+  const [applying, setApplying] = useState(false);
   const loadedKey = useRef<string | null>(null);
   const requestSeq = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -71,6 +74,41 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   const isWorkingCopy = target.oid === undefined;
   const [commitFileList, setCommitFileList] = useState<CommitFileInfo[]>([]);
   const commitFiles = useMemo(() => commitFileList.map((f) => f.path), [commitFileList]);
+  const pickEligible =
+    isWorkingCopy && !target.staged && !!textDiff && textDiff.hunks.length > 0 && !fullFileDiff;
+  const hunkIds = useMemo(() => (textDiff ? textDiff.hunks.map(stableHunkId) : []), [textDiff]);
+  const pickedCount = useMemo(() => hunkIds.filter((id) => picks[id]).length, [hunkIds, picks]);
+  const revertCount = useMemo(
+    () => hunkIds.filter((id) => picks[id] === 'old').length,
+    [hunkIds, picks],
+  );
+  const allDecided = hunkIds.length > 0 && pickedCount === hunkIds.length;
+
+  useEffect(() => {
+    setPicks({});
+    setApplying(false);
+  }, [path, target.path]);
+
+  useEffect(() => {
+    setPicks((prev) => {
+      const ids = new Set(hunkIds);
+      const next: Record<string, 'old' | 'new'> = {};
+      let changed = false;
+      for (const [id, side] of Object.entries(prev)) {
+        if (ids.has(id)) next[id] = side;
+        else changed = true;
+      }
+      if (!changed && Object.keys(next).length === Object.keys(prev).length) return prev;
+      return next;
+    });
+  }, [hunkIds]);
+
+  useEffect(() => {
+    if (!pickEligible) {
+      setPickMode(false);
+      setPicks({});
+    }
+  }, [pickEligible]);
 
   useEffect(() => {
     if (!path || !target.oid) {
@@ -247,6 +285,56 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
       await refreshStatus();
     } catch (error) {
       toast.error(`${label} failed: ${(error as { message?: string }).message ?? error}`);
+    }
+  };
+
+  const togglePick = (id: string, side: 'old' | 'new') => {
+    setPicks((prev) => {
+      if (prev[id] === side) {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      }
+      return { ...prev, [id]: side };
+    });
+  };
+
+  const takeAllPicks = (side: 'old' | 'new') => {
+    const next: Record<string, 'old' | 'new'> = {};
+    for (const id of hunkIds) next[id] = side;
+    setPicks(next);
+  };
+
+  const applyPicks = async () => {
+    if (!allDecided || revertCount === 0 || applying || !textDiff) return;
+    const ok = await confirmDialog({
+      title: `Revert ${revertCount} hunk${revertCount === 1 ? '' : 's'}?`,
+      description:
+        'Hunks picked as old go back to the indexed version. Hunks picked as new stay in your working tree. This cannot be undone.',
+      path: target.path,
+      confirmLabel: 'Revert hunks',
+      destructive: true,
+    });
+    if (!ok) return;
+    setApplying(true);
+    try {
+      const idToIndex = new Map(hunkIds.map((id, index) => [id, index] as const));
+      const revertIndices = [...idToIndex.entries()]
+        .filter(([id]) => picks[id] === 'old')
+        .map(([, index]) => index)
+        .sort((a, b) => b - a);
+      for (const hunkIndex of revertIndices) {
+        await ipc.discardHunk(path, target.path, hunkIndex);
+      }
+      setPicks({});
+      await refreshStatus();
+      toast.success(
+        revertCount === 1 ? 'Hunk reverted' : `${revertCount} hunks reverted`,
+      );
+    } catch (error) {
+      toast.error(`Revert hunks failed: ${(error as { message?: string }).message ?? error}`);
+    } finally {
+      setApplying(false);
     }
   };
 
@@ -450,6 +538,33 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
             </Hint>
           </>
         )}
+        {isWorkingCopy && !target.staged && (
+          <Hint
+            label={
+              !textDiff || textDiff.hunks.length === 0
+                ? 'Pick old or new per hunk once changes load'
+                : fullFileDiff
+                  ? 'Turn off whole-file view to pick hunks'
+                  : pickMode
+                    ? 'Exit hunk pick mode'
+                    : 'Pick old or new for each hunk'
+            }
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Toggle hunk pick mode"
+              disabled={!textDiff || textDiff.hunks.length === 0 || fullFileDiff}
+              className={cn(pickMode && 'bg-surface-raised text-primary')}
+              onClick={() => {
+                setPickMode((on) => !on);
+                setPicks({});
+              }}
+            >
+              <GitMerge className="size-3" /> {pickMode ? 'Picking' : 'Pick'}
+            </Button>
+          </Hint>
+        )}
         {isWorkingCopy && (
           <>
             <Separator orientation="vertical" className="mx-1 h-4" />
@@ -473,6 +588,58 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
           </>
         )}
       </div>
+      {pickMode && pickEligible && textDiff && (
+        <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border-subtle bg-surface px-3">
+          <Badge tone="info">Live</Badge>
+          <span className="text-xs text-muted">
+            {pickedCount} of {hunkIds.length} hunks decided
+          </span>
+          <span className="h-1.5 w-24 overflow-hidden rounded-full bg-surface-raised">
+            <span
+              className={cn(
+                'block h-full rounded-full transition-[width] duration-300',
+                allDecided ? 'bg-success' : 'bg-primary',
+              )}
+              style={{ width: `${hunkIds.length === 0 ? 0 : Math.round((pickedCount / hunkIds.length) * 100)}%` }}
+            />
+          </span>
+          <span className="ml-1 flex items-center gap-1">
+            <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" onClick={() => takeAllPicks('old')}>
+              Take all old
+            </Button>
+            <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" onClick={() => takeAllPicks('new')}>
+              Take all new
+            </Button>
+            <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" onClick={() => setPicks({})}>
+              <RotateCcw className="size-3" /> Reset
+            </Button>
+          </span>
+          <span className="ml-auto">
+            <Hint
+              label={
+                !allDecided
+                  ? 'Decide every hunk first'
+                  : revertCount === 0
+                    ? 'Every hunk keeps the new version — nothing to revert'
+                    : `Revert ${revertCount} hunk${revertCount === 1 ? '' : 's'} to the old version`
+              }
+            >
+              <span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-6 text-[11px]"
+                  disabled={!allDecided || revertCount === 0 || applying}
+                  onClick={() => void applyPicks()}
+                >
+                  {applying ? <Spinner className="size-3" /> : <Check className="size-3" />}
+                  {applying ? 'Reverting…' : `Revert ${revertCount} to old`}
+                </Button>
+              </span>
+            </Hint>
+          </span>
+        </div>
+      )}
 
       <div className="relative flex min-h-0 flex-1">
         {findBar}
@@ -508,32 +675,68 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
             }}
             hunkActions={
               isWorkingCopy && !fullFileDiff
-                ? (hunkIndex) => (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-5 px-1.5 text-[10px]"
-                      onClick={() =>
-                        void runStage(
-                          () =>
-                            target.staged
-                              ? ipc.unstageHunk(path, target.path, hunkIndex)
-                              : ipc.stageHunk(path, target.path, hunkIndex),
-                          'Hunk operation',
-                        )
-                      }
-                    >
-                      {target.staged ? (
-                        <>
-                          <Minus className="size-3" /> Unstage hunk
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="size-3" /> Stage hunk
-                        </>
-                      )}
-                    </Button>
-                  )
+                ? (hunkIndex) => {
+                    if (pickMode && pickEligible && textDiff) {
+                      const hunk = textDiff.hunks[hunkIndex];
+                      if (!hunk) return null;
+                      const id = stableHunkId(hunk);
+                      const picked = picks[id];
+                      return (
+                        <span className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Keep old version of hunk ${hunkIndex + 1}`}
+                            className={cn(
+                              'h-5 px-1.5 text-[10px]',
+                              picked === 'old' && 'bg-info/15 text-info',
+                            )}
+                            onClick={() => togglePick(id, 'old')}
+                          >
+                            {picked === 'old' && <Check className="size-3" />} Old
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Keep new version of hunk ${hunkIndex + 1}`}
+                            className={cn(
+                              'h-5 px-1.5 text-[10px]',
+                              picked === 'new' && 'bg-success/15 text-success',
+                            )}
+                            onClick={() => togglePick(id, 'new')}
+                          >
+                            {picked === 'new' && <Check className="size-3" />} New
+                          </Button>
+                        </span>
+                      );
+                    }
+                    return (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-5 px-1.5 text-[10px]"
+                        onClick={() =>
+                          void runStage(
+                            () =>
+                              target.staged
+                                ? ipc.unstageHunk(path, target.path, hunkIndex)
+                                : ipc.stageHunk(path, target.path, hunkIndex),
+                            'Hunk operation',
+                          )
+                        }
+                      >
+                        {target.staged ? (
+                          <>
+                            <Minus className="size-3" /> Unstage hunk
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="size-3" /> Stage hunk
+                          </>
+                        )}
+                      </Button>
+                    );
+                  }
                 : undefined
             }
             />
