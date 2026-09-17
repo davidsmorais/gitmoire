@@ -122,13 +122,13 @@ Grab the file for your platform from the [releases page](https://github.com/dark
 brew install --cask dark-magic-studios/tap/gitmoire
 
 # macOS, direct download
-curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.14.0/GitMoire_0.14.0_universal.dmg -o ~/Downloads/GitMoire.dmg && xattr -cr ~/Downloads/GitMoire.dmg && open ~/Downloads/GitMoire.dmg
+curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.1.1/GitMoire_0.1.1_universal.dmg -o ~/Downloads/GitMoire.dmg && xattr -cr ~/Downloads/GitMoire.dmg && open ~/Downloads/GitMoire.dmg
 
 # Windows (PowerShell)
-curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.14.0/GitMoire_0.14.0_x64-setup.exe -o "$env:TEMP\GitMoire-setup.exe"; Start-Process "$env:TEMP\GitMoire-setup.exe"
+curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.1.1/GitMoire_0.1.1_x64-setup.exe -o "$env:TEMP\GitMoire-setup.exe"; Start-Process "$env:TEMP\GitMoire-setup.exe"
 
 # Linux (AppImage)
-curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.14.0/GitMoire_0.14.0_amd64.AppImage -o ~/Downloads/GitMoire.AppImage && chmod +x ~/Downloads/GitMoire.AppImage && ~/Downloads/GitMoire.AppImage
+curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.1.1/GitMoire_0.1.1_amd64.AppImage -o ~/Downloads/GitMoire.AppImage && chmod +x ~/Downloads/GitMoire.AppImage && ~/Downloads/GitMoire.AppImage
 ```
 
 The builds aren't signed with a paid certificate, so your OS asks once on first launch. After that the app updates itself, and every update is verified with a signature before it installs. All releases are built in public by GitHub Actions from this source tree. The full first-launch walkthrough is on the [getting started page](https://gitmoire.app/docs/getting-started/).
