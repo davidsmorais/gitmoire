@@ -1,7 +1,37 @@
-# AGENTS.md — GitMoire Desktop App Guide
+# AGENTS.md — GitMoire Desktop App Guide & Multi-Agent Harness
 
-> For product vision see `PRODUCT.md`, for gotchas/decisions see `DECISIONS.md`, for testing/release/history see `MEMORY.md`.
+> For product vision see `PRODUCT.md`, for gotchas/decisions see `DECISIONS.md`, for testing/release/history see `MEMORY.md`, for active sprint tasks see `TASKS.md`.
 > **Scope: `apps/desktop` only.** `apps/website` (Astro marketing site) is out of scope and stripped from this doc.
+
+## Multi-Agent Harness & Agent Registry (Silicon Valley Cast)
+
+GitMoire uses a multi-agent harness configured with the Silicon Valley cast. Subagents are discovered natively from `.agents/agents/<slug>/agent.md`.
+
+| Agent | Slug | Role | Core Responsibility | Key Tools / Skills |
+| :--- | :--- | :--- | :--- | :--- |
+| **Jared** | `jared` | Orchestrator | Maintains battle plans (`.hocus/_potions/*.md`), tracks task dependencies, and delegates discrete work packages to subagents with exact context. | `invoke_subagent`, `send_message`, `/jared-orchestrate` |
+| **Richard** | `richard` | Planner | System architecture, algorithmic correctness, drafting comprehensive battle plans, ensuring clean separation between Rust engine and TypeScript domain. | `view_file`, `write_to_file`, `/richard-draft-potion` |
+| **Gilfoyle** | `gilfoyle` | Reviewer & Systems | libgit2 safety, memory safety, keyring security, audit of diff/conflict edge cases, cynical performance reviews. | `run_command`, `/gilfoyle-pr-review`, `/gilfoyle-codebase-review` |
+| **Dinesh** | `dinesh` | Feature Dev | React components, Tailwind styling, Zustand store interactions, keyboard navigation, and IPC bridge consumption. | `edit`, `write`, `run_command`, `/dinesh-pr-open`, `/dinesh-pr-feedback` |
+| **Erlich** | `erlich` | Product Strategist | Release notes, `PRODUCT.md` evolution, `CHANGELOG.md` curation, documentation clarity, and keeping marketing alignment crisp. | `write`, `read`, `/erlich-readme`, `/erlich-changelog`, `/erlich-update-product` |
+| **Jian-Yang** | `jian-yang` | QA & Tester | Vitest edge cases, Cargo git-engine integration tests, and Playwright synthetic demo validations. | `run_command`, `read`, `/jianyang-smart-test` |
+| **Gavin** | `gavin` | Executive | Maintaining and rendering `dashboard.html` to visualize harness readiness, agent states, active potions, and system metrics. | `write`, `read`, `/gavin-render-dashboard` |
+| **Laurie** | `laurie` | Configurator | Enforcing exact schema alignment across Antigravity, Claude Code, Cursor, OpenCode, Codex, and Copilot. | `read`, `write`, `run_command`, `/laurie-resolve-config` |
+
+### Specialized Repository Skills (`.agents/skills/`)
+- `gitmoire-tauri-command`: Rust engine command scaffolding, `blocking()` wrapper, typed IPC bridge in `ipc.ts`, demo mode mock.
+- `gitmoire-ui-component`: Token-based component generation with Radix primitives, forwardRef, CVA, and tooltip invariants.
+- `gitmoire-zustand-store`: Feature store architecture with explicit view-preferences vs transient state boundaries.
+- `gitmoire-git-engine-test`: Rust engine integration tests against real temporary git repositories via `test_api`.
+
+### Active Guardrails & Spells (`_spells/`)
+- `no-inline-comments`: Strictly forbids inline comments and docstrings in code files.
+- `no-raw-hex-colors`: Blocks hardcoded hex colors; CSS variables from `tokens.css` required.
+- `no-bare-command-new`: Requires `proc::hidden(program)` for process execution on Windows.
+- `no-in-app-pr-review`: Preserves the non-goal status of in-app pull request review workflows.
+- `tauri-command-signature`: Standardized pattern for native IPC endpoints.
+- `design-system-component`: Standardized pattern for Radix/CVA tokenized UI primitives.
+
 
 ## Monorepo Layout (desktop only)
 
@@ -160,3 +190,16 @@ Source files contain **no comments** — not doc-comments, not explainers. Expre
 - Every icon button gets `Hint` tooltip; destructive menu items use `destructive` prop. Exception: icon button inside row with `Hint` loses its own — Radix would open two.
 - **User strings (paths, branch names, URLs) need wrap/truncate**: dialog copy wraps via primitives (G32), menu labels `max-w-64 truncate`, toasts `overflow-wrap: anywhere`. File rows: name `max-w-full shrink-0 truncate`, dir `min-w-0 flex-1 truncate` — name wins.
 - Sentence case for all UI text.
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
+
+Rules:
+- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
