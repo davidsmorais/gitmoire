@@ -37,3 +37,21 @@ export function Logo({
     </>
   );
 }
+
+export function Wordmark({
+  size = 24,
+  className,
+  style,
+  ...props
+}: React.HTMLAttributes<HTMLSpanElement> & { size?: number }) {
+  return (
+    <span
+      className={cn('inline-flex items-center font-semibold tracking-tight text-foreground', className)}
+      style={{ fontSize: size, ...style }}
+      {...props}
+    >
+      git<span className="text-primary">moire</span>
+    </span>
+  );
+}
+

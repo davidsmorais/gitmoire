@@ -9,8 +9,10 @@ export const Badge = React.forwardRef<
   HTMLSpanElement,
   React.HTMLAttributes<HTMLSpanElement> & {
     tone?: 'neutral' | 'primary' | 'success' | 'danger' | 'info';
+    head?: boolean;
+    dashed?: boolean;
   }
->(({ className, tone = 'neutral', ...props }, ref) => {
+>(({ className, tone = 'neutral', head = false, dashed = false, ...props }, ref) => {
   const tones = {
     neutral: 'bg-surface-raised text-muted border-border',
     primary: 'bg-primary/15 text-primary border-primary/30',
@@ -22,8 +24,10 @@ export const Badge = React.forwardRef<
     <span
       ref={ref}
       className={cn(
-        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4',
+        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4 [&_svg]:size-2.5 [&_svg]:shrink-0',
         tones[tone],
+        head && 'border-success bg-success text-background font-semibold',
+        dashed && 'border-dashed',
         className,
       )}
       {...props}
@@ -62,8 +66,8 @@ export function Kbd({ className, ...props }: React.HTMLAttributes<HTMLElement>) 
   );
 }
 
-export function Spinner({ className }: { className?: string }) {
-  return <Loader2 className={cn('size-4 animate-spin text-muted', className)} />;
+export function Spinner({ size = 16, className }: { size?: number; className?: string }) {
+  return <Loader2 style={{ width: size, height: size }} className={cn('animate-spin text-muted', className)} />;
 }
 
 export const Switch = React.forwardRef<
