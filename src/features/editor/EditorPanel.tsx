@@ -1,53 +1,85 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Pencil, Save, X } from 'lucide-react';
-import { Badge, Button, Hint, Kbd, Spinner } from '@darkmagicstudios/design-system';
+import { Spinner } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
 import { confirmDialog } from '@/components/confirm';
-import { modKey } from '@/shared/utils';
+import { useEditorStore } from './editorStore';
+import { editorSaveAction } from '@/components/CenterTabs';
+import { highlightCode, languageOf } from '@/shared/highlight';
+import { basename } from '@/shared/utils';
 
 export const editorCloseShortcut = { current: null as (() => void) | null };
+
+const editorFontStyles: React.CSSProperties = {
+  fontFamily: 'var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace)',
+  fontSize: '12px',
+  lineHeight: '20px',
+  letterSpacing: '0px',
+  tabSize: 2,
+  whiteSpace: 'pre',
+  boxSizing: 'border-box',
+};
 
 export function EditorPanel({ file }: { file: string }) {
   const repo = useRepo((s) => s.repo);
   const refreshStatus = useRepo((s) => s.refreshStatus);
-  const closeEditor = useUi((s) => s.closeEditor);
-  const [content, setContent] = useState<string | null>(null);
-  const [savedContent, setSavedContent] = useState<string>('');
+  const closeCenterTab = useUi((s) => s.closeCenterTab);
+  const centerTabs = useUi((s) => s.centerTabs);
+  const draft = useEditorStore((s) => s.drafts[file]);
+  const initDraft = useEditorStore((s) => s.initDraft);
+  const setDraft = useEditorStore((s) => s.setDraft);
+  const setSaved = useEditorStore((s) => s.setSaved);
+  const discardDraft = useEditorStore((s) => s.discardDraft);
+
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(draft === undefined);
+  const [cursor, setCursor] = useState({ line: 1, col: 1 });
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const preRef = useRef<HTMLPreElement>(null);
+  const gutterRef = useRef<HTMLDivElement>(null);
 
   const path = repo?.path ?? '';
-  const dirty = content !== null && content !== savedContent;
+  const content = draft ? draft.content : null;
+  const dirty = draft ? draft.content !== draft.savedContent : false;
+
+  const currentTab = centerTabs.find((t) => t.kind === 'editor' && t.file === file);
+  const currentTabId = currentTab?.id ?? `editor:${file}`;
 
   useEffect(() => {
+    if (draft !== undefined) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
+    setLoading(true);
     void ipc
       .readFile(path, file)
       .then((text) => {
         if (!cancelled) {
-          setContent(text);
-          setSavedContent(text);
+          initDraft(file, text);
+          setLoading(false);
         }
       })
       .catch((error) => {
         toast.error(`Could not open ${file}: ${(error as { message?: string }).message ?? error}`);
-        closeEditor();
+        closeCenterTab(currentTabId);
       });
     return () => {
       cancelled = true;
     };
-  }, [path, file, closeEditor]);
+  }, [path, file, draft, initDraft, closeCenterTab, currentTabId]);
 
   const save = async () => {
     if (content === null || saving) return;
     setSaving(true);
     try {
       await ipc.writeFile(path, file, content);
-      setSavedContent(content);
-      toast.success(`${file} saved`);
+      setSaved(file, content);
+      toast.success(`${basename(file)} saved`);
       await refreshStatus();
     } catch (error) {
       toast.error(`Save failed: ${(error as { message?: string }).message ?? error}`);
@@ -58,7 +90,7 @@ export function EditorPanel({ file }: { file: string }) {
 
   const requestClose = () => {
     if (!dirty) {
-      closeEditor();
+      closeCenterTab(currentTabId);
       return;
     }
     void confirmDialog({
@@ -68,88 +100,187 @@ export function EditorPanel({ file }: { file: string }) {
       confirmLabel: 'Close without saving',
       destructive: true,
     }).then((ok) => {
-      if (ok) closeEditor();
+      if (ok) {
+        discardDraft(file);
+        closeCenterTab(currentTabId);
+      }
     });
   };
 
   useEffect(() => {
     editorCloseShortcut.current = requestClose;
+    editorSaveAction.current = save;
     return () => {
-      editorCloseShortcut.current = null;
+      if (editorCloseShortcut.current === requestClose) {
+        editorCloseShortcut.current = null;
+      }
+      if (editorSaveAction.current === save) {
+        editorSaveAction.current = null;
+      }
     };
   });
+
+  const language = useMemo(() => languageOf(file), [file]);
+  const highlighted = useMemo(
+    () => highlightCode(content ?? '', language),
+    [content, language],
+  );
+
+  const lines = useMemo(() => {
+    if (content === null) return [1];
+    const count = content.split('\n').length;
+    return Array.from({ length: Math.max(1, count) }, (_, i) => i + 1);
+  }, [content]);
+
+  const handleScroll = () => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    if (preRef.current) {
+      preRef.current.scrollTop = ta.scrollTop;
+      preRef.current.scrollLeft = ta.scrollLeft;
+    }
+    if (gutterRef.current) {
+      gutterRef.current.scrollTop = ta.scrollTop;
+    }
+  };
+
+  const updateCursor = (target: HTMLTextAreaElement) => {
+    const { selectionStart, value } = target;
+    const before = value.slice(0, selectionStart);
+    const line = before.split('\n').length;
+    const lastNl = before.lastIndexOf('\n');
+    const col = selectionStart - (lastNl >= 0 ? lastNl : -1);
+    setCursor({ line, col });
+  };
+
+  const gutterWidth =
+    lines.length > 9999 ? 'w-16' : lines.length > 999 ? 'w-14' : lines.length > 99 ? 'w-12' : 'w-10';
 
   return (
     <motion.section
       className="flex h-full flex-col bg-background"
-      initial={{ opacity: 0, y: 6 }}
+      initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
       aria-label={`Editing ${file}`}
     >
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border-subtle bg-surface px-3">
-        <Hint
-          label={
-            <span className="flex items-center gap-1">
-              Close <Kbd>Esc</Kbd>
-            </span>
-          }
-        >
-          <Button variant="ghost" size="icon-sm" aria-label="Close editor" onClick={requestClose}>
-            <X className="size-4" />
-          </Button>
-        </Hint>
-        <Pencil className="size-3.5 shrink-0 text-primary" />
-        <span className="min-w-0 flex-1 truncate font-mono text-xs">{file}</span>
-        {dirty && <Badge tone="primary">unsaved</Badge>}
-        <Hint
-          label={
-            <span className="flex items-center gap-1">
-              Save <Kbd>{modKey()}</Kbd>
-              <Kbd>S</Kbd>
-            </span>
-          }
-        >
-          <Button size="sm" disabled={!dirty || saving} onClick={() => void save()}>
-            {saving ? <Spinner className="text-primary-foreground" /> : <Save />}
-            Save
-          </Button>
-        </Hint>
-      </div>
-
-      {content === null ? (
+      {loading || content === null ? (
         <div className="flex flex-1 items-center justify-center">
-          <Spinner className="size-5" />
+          <Spinner className="size-5 text-primary" />
         </div>
       ) : (
-        <textarea
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          spellCheck={false}
-          autoFocus
-          aria-label={`Contents of ${file}`}
-          className="min-h-0 flex-1 resize-none bg-transparent px-4 py-3 font-mono text-xs leading-5 text-foreground focus:outline-none"
-          style={{ tabSize: 4 }}
-          onKeyDown={(e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-              e.preventDefault();
-              void save();
-            } else if (e.key === 'Escape') {
-              e.preventDefault();
-              requestClose();
-            } else if (e.key === 'Tab') {
-              e.preventDefault();
-              const el = e.currentTarget;
-              const { selectionStart, selectionEnd, value } = el;
-              const next = `${value.slice(0, selectionStart)}\t${value.slice(selectionEnd)}`;
-              setContent(next);
-              requestAnimationFrame(() => {
-                el.selectionStart = el.selectionEnd = selectionStart + 1;
-              });
-            }
-          }}
-        />
+        <div className="relative flex min-h-0 flex-1">
+          <div
+            ref={gutterRef}
+            aria-hidden="true"
+            className={`scrollbar-none shrink-0 select-none overflow-hidden border-r border-border-subtle bg-surface/30 py-3 pr-2.5 text-right text-muted/40 transition-[width] ${gutterWidth}`}
+            style={editorFontStyles}
+          >
+            {lines.map((num) => (
+              <div key={num}>{num}</div>
+            ))}
+          </div>
+
+          <div className="relative min-h-0 flex-1 overflow-hidden">
+            <pre
+              ref={preRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 m-0 overflow-hidden p-3 select-none"
+              style={editorFontStyles}
+            >
+              <code
+                className={language ? `language-${language}` : undefined}
+                dangerouslySetInnerHTML={{
+                  __html: highlighted + (content.endsWith('\n') ? '\n\u200B' : ''),
+                }}
+              />
+            </pre>
+
+            <textarea
+              ref={textareaRef}
+              value={content}
+              onChange={(e) => {
+                setDraft(file, e.target.value);
+                updateCursor(e.target);
+              }}
+              onScroll={handleScroll}
+              onClick={(e) => updateCursor(e.currentTarget)}
+              onKeyUp={(e) => updateCursor(e.currentTarget)}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoComplete="off"
+              autoCorrect="off"
+              autoFocus
+              aria-label={`Contents of ${file}`}
+              className="absolute inset-0 m-0 resize-none overflow-auto bg-transparent p-3 text-transparent caret-foreground selection:bg-primary/25 focus:outline-none"
+              style={editorFontStyles}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                  e.preventDefault();
+                  void save();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  requestClose();
+                } else if (
+                  e.key === 'Tab' ||
+                  e.key === 'BackTab' ||
+                  e.key === 'ISO_Left_Tab' ||
+                  e.code === 'Tab'
+                ) {
+                  if (e.ctrlKey || e.metaKey) {
+                    e.preventDefault();
+                    const isBackward =
+                      e.shiftKey ||
+                      e.key === 'BackTab' ||
+                      e.key === 'ISO_Left_Tab';
+                    useUi.getState().cycleCenterTab(isBackward ? -1 : 1);
+                    return;
+                  }
+                  e.preventDefault();
+                  const el = e.currentTarget;
+                  const { selectionStart, selectionEnd, value } = el;
+                  if (e.shiftKey) {
+                    const before = value.slice(0, selectionStart);
+                    const lastNl = before.lastIndexOf('\n');
+                    const lineStart = lastNl >= 0 ? lastNl + 1 : 0;
+                    if (value.startsWith('  ', lineStart)) {
+                      const next = value.slice(0, lineStart) + value.slice(lineStart + 2);
+                      setDraft(file, next);
+                      requestAnimationFrame(() => {
+                        el.selectionStart = Math.max(lineStart, selectionStart - 2);
+                        el.selectionEnd = Math.max(lineStart, selectionEnd - 2);
+                        updateCursor(el);
+                      });
+                    }
+                  } else {
+                    const tabStr = '  ';
+                    const next = `${value.slice(0, selectionStart)}${tabStr}${value.slice(selectionEnd)}`;
+                    setDraft(file, next);
+                    requestAnimationFrame(() => {
+                      el.selectionStart = el.selectionEnd = selectionStart + tabStr.length;
+                      updateCursor(el);
+                    });
+                  }
+                }
+              }}
+            />
+          </div>
+        </div>
       )}
+
+      <div className="flex h-6 shrink-0 items-center justify-between border-t border-border-subtle bg-surface/50 px-3 font-mono text-[10px] text-muted">
+        <div className="flex items-center gap-3">
+          <span>
+            Ln {cursor.line}, Col {cursor.col}
+          </span>
+          <span>{lines.length} lines</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <span>{language ? language.toUpperCase() : 'PLAIN TEXT'}</span>
+          <span>UTF-8</span>
+          <span>Spaces: 2</span>
+        </div>
+      </div>
     </motion.section>
   );
 }

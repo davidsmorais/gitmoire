@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { basename } from '@/shared/utils';
 
 export type DiffViewMode = 'inline' | 'split';
 
@@ -50,6 +51,21 @@ export interface CenterDiffTarget {
   oid?: string;
   oldPath?: string | null;
 }
+
+export type CenterTabKind = 'editor' | 'diff' | 'history';
+
+export interface CenterTab {
+  id: string;
+  kind: CenterTabKind;
+  title: string;
+  file?: string;
+  target?: CenterDiffTarget;
+}
+
+export const tabIdForEditor = (file: string) => `editor:${file}`;
+export const tabIdForDiff = (target: CenterDiffTarget) =>
+  `diff:${target.oid ?? 'wc'}:${target.staged ? '1' : '0'}:${target.path}`;
+export const tabIdForHistory = (file: string) => `history:${file}`;
 
 export interface InteractiveRebasePreset {
   baseOid: string;
@@ -112,6 +128,8 @@ interface UiState {
   centerDiff: CenterDiffTarget | null;
   centerEditor: string | null;
   centerFileHistory: string | null;
+  centerTabs: CenterTab[];
+  activeCenterTabId: string;
   fileHistoryPreset: FileHistoryPreset | null;
   conflictFile: string | null;
   repoTabs: string[];
@@ -143,6 +161,15 @@ interface UiState {
   setFullFileDiff: (on: boolean) => void;
   setWrapLines: (on: boolean) => void;
   selectFile: (file: { path: string; staged: boolean } | null) => void;
+  openEditorTab: (file: string) => void;
+  openDiffTab: (target: CenterDiffTarget) => void;
+  openHistoryTab: (file: string, preset?: FileHistoryPreset | null) => void;
+  setActiveCenterTab: (id: string) => void;
+  closeCenterTab: (id: string) => void;
+  closeAllCenterTabs: () => void;
+  closeOtherCenterTabs: (keepId: string) => void;
+  moveCenterTab: (fromId: string, toId: string) => void;
+  cycleCenterTab: (direction: 1 | -1) => void;
   openCenterDiff: (target: CenterDiffTarget) => void;
   closeCenterDiff: () => void;
   openEditor: (file: string) => void;
@@ -214,6 +241,8 @@ export const useUi = create<UiState>()(
   centerDiff: null,
   centerEditor: null,
   centerFileHistory: null,
+  centerTabs: [],
+  activeCenterTabId: 'graph',
   fileHistoryPreset: null,
   conflictFile: null,
   repoTabs: [],
@@ -256,20 +285,190 @@ export const useUi = create<UiState>()(
   setFullFileDiff: (fullFileDiff) => set({ fullFileDiff }),
   setWrapLines: (wrapLines) => set({ wrapLines }),
   selectFile: (selectedFile) => set({ selectedFile }),
-  openCenterDiff: (centerDiff) => set({ centerDiff, sidebarHiddenForDiff: true }),
-  closeCenterDiff: () => set({ centerDiff: null, sidebarHiddenForDiff: false }),
-  openEditor: (centerEditor) => set({ centerEditor }),
-  closeEditor: () => set({ centerEditor: null }),
-  openFileHistory: (centerFileHistory) =>
-    set({ centerFileHistory, fileHistoryPreset: null, centerDiff: null, sidebarHiddenForDiff: false }),
-  closeFileHistory: () => set({ centerFileHistory: null, fileHistoryPreset: null }),
-  openBlame: (file, rev = null) =>
+  openEditorTab: (file) => {
+    const id = tabIdForEditor(file);
+    set((s) => {
+      const exists = s.centerTabs.some((t) => t.id === id);
+      const centerTabs = exists
+        ? s.centerTabs
+        : [...s.centerTabs, { id, kind: 'editor' as const, file, title: basename(file) }];
+      return {
+        centerTabs,
+        activeCenterTabId: id,
+        centerEditor: file,
+        centerDiff: null,
+        centerFileHistory: null,
+        sidebarHiddenForDiff: false,
+      };
+    });
+  },
+  openDiffTab: (target) => {
+    const id = tabIdForDiff(target);
+    set((s) => {
+      const exists = s.centerTabs.some((t) => t.id === id);
+      const centerTabs = exists
+        ? s.centerTabs
+        : [...s.centerTabs, { id, kind: 'diff' as const, target, title: basename(target.path) }];
+      return {
+        centerTabs,
+        activeCenterTabId: id,
+        centerDiff: target,
+        centerEditor: null,
+        centerFileHistory: null,
+        sidebarHiddenForDiff: true,
+      };
+    });
+  },
+  openHistoryTab: (file, preset = null) => {
+    const id = tabIdForHistory(file);
+    set((s) => {
+      const exists = s.centerTabs.some((t) => t.id === id);
+      const centerTabs = exists
+        ? s.centerTabs
+        : [...s.centerTabs, { id, kind: 'history' as const, file, title: basename(file) }];
+      return {
+        centerTabs,
+        activeCenterTabId: id,
+        centerFileHistory: file,
+        fileHistoryPreset: preset,
+        centerEditor: null,
+        centerDiff: null,
+        sidebarHiddenForDiff: false,
+      };
+    });
+  },
+  setActiveCenterTab: (id) =>
+    set((s) => {
+      if (id === 'graph') {
+        return {
+          activeCenterTabId: 'graph',
+          centerEditor: null,
+          centerDiff: null,
+          centerFileHistory: null,
+          sidebarHiddenForDiff: false,
+        };
+      }
+      const tab = s.centerTabs.find((t) => t.id === id);
+      if (!tab) return s;
+      return {
+        activeCenterTabId: id,
+        centerEditor: tab.kind === 'editor' ? tab.file ?? null : null,
+        centerDiff: tab.kind === 'diff' ? tab.target ?? null : null,
+        centerFileHistory: tab.kind === 'history' ? tab.file ?? null : null,
+        sidebarHiddenForDiff: tab.kind === 'diff',
+      };
+    }),
+  closeCenterTab: (id) =>
+    set((s) => {
+      const idx = s.centerTabs.findIndex((t) => t.id === id);
+      if (idx < 0) return s;
+      const centerTabs = s.centerTabs.filter((t) => t.id !== id);
+      if (s.activeCenterTabId !== id) {
+        return { centerTabs };
+      }
+      if (centerTabs.length === 0) {
+        return {
+          centerTabs: [],
+          activeCenterTabId: 'graph',
+          centerEditor: null,
+          centerDiff: null,
+          centerFileHistory: null,
+          fileHistoryPreset: null,
+          sidebarHiddenForDiff: false,
+        };
+      }
+      const nextIdx = Math.min(idx, centerTabs.length - 1);
+      const nextTab = centerTabs[nextIdx];
+      return {
+        centerTabs,
+        activeCenterTabId: nextTab.id,
+        centerEditor: nextTab.kind === 'editor' ? nextTab.file ?? null : null,
+        centerDiff: nextTab.kind === 'diff' ? nextTab.target ?? null : null,
+        centerFileHistory: nextTab.kind === 'history' ? nextTab.file ?? null : null,
+        sidebarHiddenForDiff: nextTab.kind === 'diff',
+      };
+    }),
+  closeAllCenterTabs: () =>
     set({
-      centerFileHistory: file,
-      fileHistoryPreset: { pane: 'blame', rev },
+      centerTabs: [],
+      activeCenterTabId: 'graph',
+      centerEditor: null,
       centerDiff: null,
+      centerFileHistory: null,
+      fileHistoryPreset: null,
       sidebarHiddenForDiff: false,
     }),
+  closeOtherCenterTabs: (keepId) =>
+    set((s) => {
+      const tab = s.centerTabs.find((t) => t.id === keepId);
+      if (!tab) return s;
+      return {
+        centerTabs: [tab],
+        activeCenterTabId: keepId,
+        centerEditor: tab.kind === 'editor' ? tab.file ?? null : null,
+        centerDiff: tab.kind === 'diff' ? tab.target ?? null : null,
+        centerFileHistory: tab.kind === 'history' ? tab.file ?? null : null,
+        sidebarHiddenForDiff: tab.kind === 'diff',
+      };
+    }),
+  moveCenterTab: (fromId, toId) =>
+    set((s) => {
+      const fromIdx = s.centerTabs.findIndex((t) => t.id === fromId);
+      const toIdx = s.centerTabs.findIndex((t) => t.id === toId);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return s;
+      const centerTabs = [...s.centerTabs];
+      const [moved] = centerTabs.splice(fromIdx, 1);
+      centerTabs.splice(toIdx, 0, moved);
+      return { centerTabs };
+    }),
+  cycleCenterTab: (direction) => {
+    const s = useUi.getState();
+    if (s.centerTabs.length === 0) return;
+    const tabIds = ['graph', ...s.centerTabs.map((t) => t.id)];
+    let currentIdx = tabIds.indexOf(s.activeCenterTabId);
+    if (currentIdx < 0) {
+      if (s.centerEditor) {
+        currentIdx = tabIds.indexOf(tabIdForEditor(s.centerEditor));
+      } else if (s.centerDiff) {
+        currentIdx = tabIds.indexOf(tabIdForDiff(s.centerDiff));
+      } else if (s.centerFileHistory) {
+        currentIdx = tabIds.indexOf(tabIdForHistory(s.centerFileHistory));
+      }
+    }
+    const activeIdx = currentIdx >= 0 ? currentIdx : 0;
+    const nextIdx = (activeIdx + direction + tabIds.length) % tabIds.length;
+    s.setActiveCenterTab(tabIds[nextIdx]);
+  },
+  openCenterDiff: (target) => {
+    useUi.getState().openDiffTab(target);
+  },
+  closeCenterDiff: () => {
+    const s = useUi.getState();
+    const diffTab = s.centerTabs.find((t) => t.id === s.activeCenterTabId && t.kind === 'diff');
+    if (diffTab) s.closeCenterTab(diffTab.id);
+    else set({ centerDiff: null, sidebarHiddenForDiff: false });
+  },
+  openEditor: (file) => {
+    useUi.getState().openEditorTab(file);
+  },
+  closeEditor: () => {
+    const s = useUi.getState();
+    const edTab = s.centerTabs.find((t) => t.id === s.activeCenterTabId && t.kind === 'editor');
+    if (edTab) s.closeCenterTab(edTab.id);
+    else set({ centerEditor: null });
+  },
+  openFileHistory: (file) => {
+    useUi.getState().openHistoryTab(file);
+  },
+  closeFileHistory: () => {
+    const s = useUi.getState();
+    const hTab = s.centerTabs.find((t) => t.id === s.activeCenterTabId && t.kind === 'history');
+    if (hTab) s.closeCenterTab(hTab.id);
+    else set({ centerFileHistory: null, fileHistoryPreset: null });
+  },
+  openBlame: (file, rev = null) => {
+    useUi.getState().openHistoryTab(file, { pane: 'blame', rev });
+  },
   clearFileHistoryPreset: () => set({ fileHistoryPreset: null }),
   openConflict: (conflictFile) => set({ conflictFile }),
   addRepoTab: (path) =>

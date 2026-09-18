@@ -1,11 +1,11 @@
-# AGENTS.md — GitMoire Desktop App Guide & Multi-Agent Harness
+# AGENTS.md — gitmoire Desktop App Guide & Multi-Agent Harness
 
 > For product vision see `PRODUCT.md`, for gotchas/decisions see `DECISIONS.md`, for testing/release/history see `MEMORY.md`, for active sprint tasks see `TASKS.md`.
 > **Scope: `apps/desktop` only.** `apps/website` (Astro marketing site) is out of scope and stripped from this doc.
 
 ## Multi-Agent Harness & Agent Registry (Silicon Valley Cast)
 
-GitMoire uses a multi-agent harness configured with the Silicon Valley cast. Subagents are discovered natively from `.agents/agents/<slug>/agent.md`.
+gitmoire uses a multi-agent harness configured with the Silicon Valley cast. Subagents are discovered natively from `.agents/agents/<slug>/agent.md`.
 
 | Agent | Slug | Role | Core Responsibility | Key Tools / Skills |
 | :--- | :--- | :--- | :--- | :--- |

@@ -9,11 +9,13 @@ import { sidebarVisible, useUi } from '@/features/ui/store';
 import { RepoTabs } from '@/components/RepoTabs';
 import { StatusBar } from '@/components/StatusBar';
 import { Toolbar } from '@/components/Toolbar';
+import { CenterTabs, editorSaveAction } from '@/components/CenterTabs';
 import { Sidebar } from '@/features/sidebar/Sidebar';
 import { CommitGraph } from '@/features/graph/CommitGraph';
 import { InteractiveRebaseDialog } from '@/features/graph/InteractiveRebaseDialog';
 import { DiffPanel } from '@/features/diff/DiffPanel';
 import { EditorPanel, editorCloseShortcut } from '@/features/editor/EditorPanel';
+import { useEditorStore } from '@/features/editor/editorStore';
 import { commitShortcut } from '@/features/commit/WorkingCopyPanel';
 import { FileHistoryPanel } from '@/features/history/FileHistoryPanel';
 import { Inspector } from '@/features/inspector/Inspector';
@@ -97,6 +99,8 @@ export function RepositoryPage() {
   const centerDiff = useUi((s) => s.centerDiff);
   const centerEditor = useUi((s) => s.centerEditor);
   const centerFileHistory = useUi((s) => s.centerFileHistory);
+  const centerTabs = useUi((s) => s.centerTabs);
+  const activeCenterTabId = useUi((s) => s.activeCenterTabId);
   const closeCenterDiff = useUi((s) => s.closeCenterDiff);
 
   const repoPath = repo?.path ?? null;
@@ -107,9 +111,8 @@ export function RepositoryPage() {
     }
     useGraph.getState().select(null);
     const ui = useUi.getState();
-    ui.closeCenterDiff();
-    ui.closeEditor();
-    ui.closeFileHistory();
+    ui.closeAllCenterTabs();
+    useEditorStore.getState().clearAllDrafts();
     ui.selectFile(null);
     ui.openConflict(null);
     void reload(repoPath);
@@ -265,6 +268,42 @@ export function RepositoryPage() {
       { combo: 'mod+r', handler: () => void refreshAll() },
       { combo: 'mod+enter', handler: () => commitShortcut.current?.() },
       {
+        combo: 'mod+s',
+        handler: () => {
+          void editorSaveAction.current?.();
+        },
+      },
+      {
+        combo: 'mod+w',
+        handler: () => {
+          const ui = useUi.getState();
+          if (ui.activeCenterTabId !== 'graph') {
+            if (ui.centerEditor) editorCloseShortcut.current?.();
+            else ui.closeCenterTab(ui.activeCenterTabId);
+          }
+        },
+      },
+      {
+        combo: 'ctrl+shift+tab',
+        allowInInput: true,
+        handler: () => useUi.getState().cycleCenterTab(-1),
+      },
+      {
+        combo: 'ctrl+tab',
+        allowInInput: true,
+        handler: () => useUi.getState().cycleCenterTab(1),
+      },
+      {
+        combo: 'mod+shift+tab',
+        allowInInput: true,
+        handler: () => useUi.getState().cycleCenterTab(-1),
+      },
+      {
+        combo: 'mod+tab',
+        allowInInput: true,
+        handler: () => useUi.getState().cycleCenterTab(1),
+      },
+      {
         combo: 'mod+,',
         handler: () => useUi.getState().openDialog('settings'),
       },
@@ -278,8 +317,7 @@ export function RepositoryPage() {
           }
           if (ui.conflictFile) return;
           if (ui.centerEditor) editorCloseShortcut.current?.();
-          else if (ui.centerDiff) closeCenterDiff();
-          else if (ui.centerFileHistory) ui.closeFileHistory();
+          else if (ui.activeCenterTabId !== 'graph') ui.closeCenterTab(ui.activeCenterTabId);
         },
       },
     ],
@@ -395,18 +433,23 @@ export function RepositoryPage() {
           <Panel id="center" order={2} defaultSize={54} minSize={30}>
             <PanelGroup direction="vertical" autoSaveId="gitmoire-center">
               <Panel minSize={30}>
-                <div className={centerDiff || centerEditor || centerFileHistory ? 'hidden' : 'h-full'}>
-                  <CommitGraph key={repo.path} />
+                <div className="flex h-full flex-col">
+                  {centerTabs.length > 0 && <CenterTabs />}
+                  <div className="relative min-h-0 flex-1">
+                    <div className={activeCenterTabId === 'graph' ? 'h-full' : 'hidden'}>
+                      <CommitGraph key={repo.path} />
+                    </div>
+                    {centerEditor ? (
+                      <EditorPanel key={centerEditor} file={centerEditor} />
+                    ) : centerDiff ? (
+                      <DiffPanel target={centerDiff} />
+                    ) : (
+                      centerFileHistory && (
+                        <FileHistoryPanel key={centerFileHistory} file={centerFileHistory} />
+                      )
+                    )}
+                  </div>
                 </div>
-                {centerEditor ? (
-                  <EditorPanel key={centerEditor} file={centerEditor} />
-                ) : centerDiff ? (
-                  <DiffPanel target={centerDiff} />
-                ) : (
-                  centerFileHistory && (
-                    <FileHistoryPanel key={centerFileHistory} file={centerFileHistory} />
-                  )
-                )}
               </Panel>
               {terminalOpen && (
                 <>

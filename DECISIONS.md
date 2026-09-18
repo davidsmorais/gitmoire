@@ -1,4 +1,4 @@
-# DECISIONS.md — GitMoire Architecture Decisions & Hard-Won Gotchas
+# DECISIONS.md — gitmoire Architecture Decisions & Hard-Won Gotchas
 
 > Brand rename: gitmoire → gitmoire. Code identifiers (`@darkmagicstudios/*`, `gitmoire.*`, `gitmoire.app`) still use old prefix — rename pending.
 > Website gotchas G14/G15 removed — desktop-only doc.
@@ -26,7 +26,7 @@
   resolve the package alias).
 - **G5 — Tauri command args are camelCase** end-to-end; crate has `allow(non_snake_case)`.
 - **G6 — GitKraken (and others) rewrite the GLOBAL gitconfig** when switching profiles.
-  GitMoire identity profiles therefore write **repo-local config only** — never change this.
+  gitmoire identity profiles therefore write **repo-local config only** — never change this.
 - **G7 — dialog animation**: animating `transform` overrides the `-translate-x/y-1/2`
   centering → visible jump. `dialog-in` keyframes include `translate(-50%,-50%)`.
 - **G8 — stage/unstage hunk indices** refer to the compact (3-context-line) diff; per-hunk
@@ -143,7 +143,7 @@
   vars. Remember the final `Err` in `make_callbacks` MASKS libgit2's own message, so
   never diagnose from the toast alone.
 - **G23 — libssh2 does NOT read `~/.ssh/config`**: `Host` aliases, `IdentityFile`,
-  `Port`, `ProxyCommand` — none of it applies inside GitMoire, only in the user's
+  `Port`, `ProxyCommand` — none of it applies inside gitmoire, only in the user's
   terminal. Verified: with `~/.ssh/config` mapping github.com to a working key and
   the agent off, auth FAILED; with the agent on holding the same key it succeeded.
   So the SSH agent is the multi-key/per-host path. Without the agent,
@@ -263,13 +263,13 @@
   the dialog), two+ → ask once, cancel → proceed unassigned without blocking
   the action. The SILENT stamp never clobbers a manual identity: if the repo's
   effective user.email differs from the global one (a deliberate repo-local
-  override set outside GitMoire), applyProfileToRepo runs with
+  override set outside gitmoire), applyProfileToRepo runs with
   preserveIdentity and writes only the profile id + account bindings. account_check flips `verified` on 401 ONLY — network errors and
   odd statuses never mark an account broken (offline must not rot accounts);
   Bitbucket re-checks need the stored Atlassian `email` (G17) and are skipped
   without it.
 
-- **G31 — on Windows every `Command` needs `CREATE_NO_WINDOW`**: GitMoire is a
+- **G31 — on Windows every `Command` needs `CREATE_NO_WINDOW`**: gitmoire is a
   GUI-subsystem process with no console, so spawning a console-subsystem child
   (`git.exe`, `ssh-keygen`, an AI CLI) makes Windows allocate one — and on
   Win11 22H2+ that opens the *default terminal application*, i.e. a real
@@ -495,7 +495,7 @@
   fetches nothing and the 1-minute interval later does — that looked like the fix
   failing twice on 2026-09-13; a temporary localStorage guard log proved every
   skipped tick was `hidden: true` and every visible switch fetched. Bring the
-  window to the front (`open -a GitMoire`) before switching.
+  window to the front (`open -a gitmoire`) before switching.
 - **G44 — `BlameHunk::final_signature()` can be NULL after `blame_buffer`**: libgit2
   splits a committed hunk around an uncommitted edit and the split halves keep a
   non-zero `final_commit_id` but NO signature; git2 0.20's `final_signature()`

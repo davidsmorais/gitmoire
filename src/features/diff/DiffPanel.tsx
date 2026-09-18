@@ -38,6 +38,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   const refreshStatus = useRepo((s) => s.refreshStatus);
   const closeCenterDiff = useUi((s) => s.closeCenterDiff);
   const openCenterDiff = useUi((s) => s.openCenterDiff);
+  const hasTabs = useUi((s) => s.centerTabs.length > 0);
   const openFileHistory = useUi((s) => s.openFileHistory);
   const openBlame = useUi((s) => s.openBlame);
   const diffView = useUi((s) => s.diffView);
@@ -346,19 +347,28 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
       aria-label={`Diff for ${target.path}`}
     >
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border-subtle bg-surface px-3">
-        <Hint
-          label={
-            <span className="flex items-center gap-1">
-              Back to graph <Kbd>Esc</Kbd>
-            </span>
-          }
-        >
-          <Button variant="ghost" size="icon-sm" aria-label="Close diff" onClick={closeCenterDiff}>
-            <X className="size-4" />
-          </Button>
-        </Hint>
-        <span className="min-w-0 flex-1 truncate font-mono text-xs">{target.path}</span>
+      <div
+        className={cn(
+          'flex shrink-0 items-center gap-2 border-b border-border-subtle bg-surface px-3',
+          hasTabs ? 'h-8' : 'h-10',
+        )}
+      >
+        {!hasTabs && (
+          <Hint
+            label={
+              <span className="flex items-center gap-1">
+                Back to graph <Kbd>Esc</Kbd>
+              </span>
+            }
+          >
+            <Button variant="ghost" size="icon-sm" aria-label="Close diff" onClick={closeCenterDiff}>
+              <X className="size-4" />
+            </Button>
+          </Hint>
+        )}
+        <span className={cn('min-w-0 flex-1 truncate font-mono text-xs', hasTabs && 'text-muted')}>
+          {target.path}
+        </span>
         {target.oid ? (
           <Badge tone="neutral" className="font-mono">
             {target.oid.slice(0, 8)}

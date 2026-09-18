@@ -58,6 +58,6 @@ jobs:
         with:
           projectPath: apps/desktop
           tagName: ${{ github.ref_name }}
-          releaseName: 'GitMoire ${{ github.ref_name }}'
+          releaseName: 'gitmoire ${{ github.ref_name }}'
           releaseDraft: true
           args: ${{ matrix.args }}

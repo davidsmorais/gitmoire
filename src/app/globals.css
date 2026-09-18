@@ -73,6 +73,10 @@ body {
 .hljs-title, .hljs-function { color: hsl(var(--syntax-function)); }
 .hljs-attr, .hljs-property, .hljs-variable { color: hsl(var(--syntax-variable)); }
 .hljs-type, .hljs-class { color: hsl(var(--syntax-type)); }
+.hljs-tag, .hljs-name { color: hsl(var(--syntax-keyword)); }
+.hljs-symbol, .hljs-bullet { color: hsl(var(--syntax-string)); }
+.hljs-params { color: hsl(var(--foreground)); }
+.hljs-meta { color: hsl(var(--muted-foreground)); }
 
 /* xterm fills its panel */
 .terminal-host .xterm {

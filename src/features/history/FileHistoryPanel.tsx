@@ -70,6 +70,7 @@ function VirtualCommitList({
 export function FileHistoryPanel({ file }: { file: string }) {
   const repo = useRepo((s) => s.repo);
   const closeFileHistory = useUi((s) => s.closeFileHistory);
+  const hasTabs = useUi((s) => s.centerTabs.length > 0);
   const preset = useUi((s) => s.fileHistoryPreset);
   const [pane, setPane] = useState<'diff' | 'blame'>(() => useUi.getState().fileHistoryPreset?.pane ?? 'diff');
   const pendingRev = useRef<string | null>(null);
@@ -223,20 +224,27 @@ export function FileHistoryPanel({ file }: { file: string }) {
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
       aria-label={`History of ${file}`}
     >
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border-subtle bg-surface px-3">
-        <Hint
-          label={
-            <span className="flex items-center gap-1">
-              Back to graph <Kbd>Esc</Kbd>
-            </span>
-          }
-        >
-          <Button variant="ghost" size="icon-sm" aria-label="Close file history" onClick={closeFileHistory}>
-            <X className="size-4" />
-          </Button>
-        </Hint>
-        <History className="size-4 shrink-0 text-muted" />
-        <span className="min-w-0 flex-1 truncate font-mono text-xs">{file}</span>
+      <div
+        className={cn(
+          'flex shrink-0 items-center gap-2 border-b border-border-subtle bg-surface px-3',
+          hasTabs ? 'h-8' : 'h-10',
+        )}
+      >
+        {!hasTabs && (
+          <Hint
+            label={
+              <span className="flex items-center gap-1">
+                Back to graph <Kbd>Esc</Kbd>
+              </span>
+            }
+          >
+            <Button variant="ghost" size="icon-sm" aria-label="Close file history" onClick={closeFileHistory}>
+              <X className="size-4" />
+            </Button>
+          </Hint>
+        )}
+        <History className="size-3.5 shrink-0 text-muted" />
+        <span className={cn('min-w-0 flex-1 truncate font-mono text-xs', hasTabs && 'text-muted')}>{file}</span>
         {diff && !diff.isBinary && !diff.isImage && (
           <span className="shrink-0 text-xs">
             <span className="text-success">+{diff.additions}</span>{' '}

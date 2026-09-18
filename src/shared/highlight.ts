@@ -70,16 +70,36 @@ const EXT_TO_LANG: Record<string, string> = {
   zsh: 'bash',
   bash: 'bash',
   md: 'markdown',
+  mdx: 'markdown',
   sql: 'sql',
   rb: 'ruby',
   php: 'php',
   kt: 'kotlin',
   swift: 'swift',
+  toml: 'yaml',
+  json5: 'json',
+  env: 'bash',
 };
 
 export function languageOf(path: string): string | null {
-  const ext = path.split('.').pop()?.toLowerCase() ?? '';
+  const normalized = path.replace(/\\/g, '/');
+  const base = normalized.split('/').pop()?.toLowerCase() ?? '';
+  if (base === 'dockerfile' || base.startsWith('dockerfile.')) return 'bash';
+  if (base === '.gitignore' || base === '.npmignore' || base === '.dockerignore') return 'bash';
+  if (base === '.env' || base.startsWith('.env.')) return 'bash';
+  const ext = base.split('.').pop()?.toLowerCase() ?? '';
   return EXT_TO_LANG[ext] ?? null;
+}
+
+export function highlightCode(code: string, language: string | null): string {
+  if (!language || code.length > 500_000) {
+    return escapeHtml(code);
+  }
+  try {
+    return hljs.highlight(code, { language, ignoreIllegals: true }).value;
+  } catch {
+    return escapeHtml(code);
+  }
 }
 
 const MAX_HIGHLIGHT_LENGTH = 5000;

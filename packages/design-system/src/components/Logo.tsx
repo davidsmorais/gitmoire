@@ -28,7 +28,7 @@ export function Logo({
         height={size}
         viewBox="0 0 512 512"
         role="img"
-        aria-label="GitMoire"
+        aria-label="gitmoire"
         className={cn('text-primary', className)}
         style={animation ? { width: size, height: size, animation } : { width: size, height: size }}
       >

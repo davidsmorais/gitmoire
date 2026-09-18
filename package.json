@@ -2,7 +2,7 @@
   "name": "gitmoire",
   "version": "0.2.0",
   "private": true,
-  "description": "GitMoire — a modern, fast, beautiful cross-platform Git client.",
+  "description": "gitmoire — a modern, fast, beautiful cross-platform Git client.",
   "license": "MIT",
   "packageManager": "pnpm@10.32.1",
   "pnpm": {
@@ -26,7 +26,7 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "scripts/tauri-build.sh",
     "release:mac": "pnpm tauri:build && open src-tauri/target/release/bundle/dmg",
-    "install:mac": "rm -rf /Applications/GitMoire.app && ditto src-tauri/target/release/bundle/macos/GitMoire.app /Applications/GitMoire.app && open -a /Applications/GitMoire.app",
+    "install:mac": "rm -rf /Applications/gitmoire.app && ditto src-tauri/target/release/bundle/macos/gitmoire.app /Applications/gitmoire.app && open -a /Applications/gitmoire.app",
     "lint": "pnpm -r lint",
     "test": "vitest run",
     "test:watch": "vitest",

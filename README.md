@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="apps/desktop/src-tauri/icons/icon.png" width="96" alt="GitMoire" />
+  <img src="apps/desktop/src-tauri/icons/icon.png" width="96" alt="gitmoire" />
 </p>
 
-<h1 align="center">GitMoire</h1>
+<h1 align="center">gitmoire</h1>
 
 <p align="center">
   <b>Everyday Git, made delightful.</b> Your 1 GB Electron client called — it's embarrassed.
@@ -24,11 +24,11 @@
 
 Look, I'm going to be honest with you: every Git client I tried was a website wearing a trench coat. Slow to open, a gigabyte on disk, and a login screen before I could even commit a typo fix. Insulting.
 
-So I built GitMoire. It's **14 MB**. It opens instantly. No account, no telemetry, no cloud, no upsell popup begging you to go Pro. Just the 25 things you actually do in Git every day, executed so well you'll wonder what the other guys were doing with all that RAM.
+So I built gitmoire. It's **14 MB**. It opens instantly. No account, no telemetry, no cloud, no upsell popup begging you to go Pro. Just the 25 things you actually do in Git every day, executed so well you'll wonder what the other guys were doing with all that RAM.
 
 Free. MIT. Yours.
 
-## Why GitMoire?
+## Why gitmoire?
 
 - **Tiny, because I respect your SSD.** 14 MB universal `.dmg`, ~28 MB installed. GitKraken needs ~1 GB. Do the math, I'll wait.
 - **Fast, because it's native.** Git runs on Rust + libgit2, not a pile of shell scripts. 100k commits scroll like 50.
@@ -79,13 +79,13 @@ From the [releases page](https://github.com/dark-magic-studios/gitmoire/releases
 brew install --cask dark-magic-studios/tap/gitmoire
 
 # macOS, direct download
-curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.2.0/GitMoire_0.2.0_universal.dmg -o ~/Downloads/GitMoire.dmg && xattr -cr ~/Downloads/GitMoire.dmg && open ~/Downloads/GitMoire.dmg
+curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.2.0/gitmoire_0.2.0_universal.dmg -o ~/Downloads/gitmoire.dmg && xattr -cr ~/Downloads/gitmoire.dmg && open ~/Downloads/gitmoire.dmg
 
 # Windows (PowerShell)
-curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.2.0/GitMoire_0.2.0_x64-setup.exe -o "$env:TEMP\GitMoire-setup.exe"; Start-Process "$env:TEMP\GitMoire-setup.exe"
+curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.2.0/gitmoire_0.2.0_x64-setup.exe -o "$env:TEMP\gitmoire-setup.exe"; Start-Process "$env:TEMP\gitmoire-setup.exe"
 
 # Linux (AppImage)
-curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.2.0/GitMoire_0.2.0_amd64.AppImage -o ~/Downloads/GitMoire.AppImage && chmod +x ~/Downloads/GitMoire.AppImage && ~/Downloads/GitMoire.AppImage
+curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.2.0/gitmoire_0.2.0_amd64.AppImage -o ~/Downloads/gitmoire.AppImage && chmod +x ~/Downloads/gitmoire.AppImage && ~/Downloads/gitmoire.AppImage
 ```
 
 Unsigned builds, so your OS asks once: macOS → System Settings → Privacy & Security → Open Anyway. Windows SmartScreen → More info → Run anyway. Linux needs WebKitGTK 4.1 + libssl (you almost certainly have them). After that the app updates itself with signature-verified releases. Full walkthrough: [getting started](https://gitmoire.app/docs/getting-started/).

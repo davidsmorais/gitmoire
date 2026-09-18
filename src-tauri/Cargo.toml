@@ -1,8 +1,8 @@
 [package]
 name = "gitmoire"
 version = "0.1.1"
-description = "GitMoire — a modern, fast, beautiful Git client"
-authors = ["GitMoire Contributors"]
+description = "gitmoire — a modern, fast, beautiful Git client"
+authors = ["gitmoire Contributors"]
 license = "MIT"
 edition = "2021"
 rust-version = "1.77"
