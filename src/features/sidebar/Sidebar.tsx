@@ -69,6 +69,7 @@ import { forgeNoun, pullRequestCheckoutSpec, remoteWebUrl } from '@darkmagicstud
 import type { BranchInfo, PullRequestInfo, RemoteInfo, StashInfo, SubmoduleInfo, TagInfo, WorktreeInfo } from '@darkmagicstudios/core';
 import { capCount, isMac } from '@/shared/utils';
 import { killTerminalSession } from '@/features/terminal/sessions';
+import { runMergeSequence } from '@/features/repository/mergeActions';
 
 interface BranchTreeNode {
   key: string;
@@ -152,7 +153,7 @@ function SidebarEmpty({
   return (
     <div className="mx-1 mb-1 mt-0.5 flex flex-col gap-2 rounded-lg border border-dashed border-border-subtle bg-surface-raised/40 p-3">
       <div className="flex items-start gap-2.5">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary [&_svg]:size-3.5">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary [&_svg]:size-5">
           {icon}
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
@@ -366,20 +367,7 @@ export function Sidebar() {
 
   const dropMerge = async (source: string, target: string, noFf: boolean) => {
     setDropAction(null);
-    try {
-      const info = await ipc.repoInfo(path);
-      if (info.headBranch !== target) {
-        await useUndo.getState().tracked({
-          path,
-          kind: 'checkout',
-          label: `Checkout ${target}`,
-          action: () => ipc.checkout(path, target),
-        });
-      }
-      await act(`Merge ${source} into ${target}`, () => ipc.merge(path, source, noFf), { kind: 'merge' });
-    } catch (error) {
-      toast.error(`Merge failed: ${(error as { message?: string }).message ?? error}`);
-    }
+    if (await runMergeSequence(source, target, noFf)) await refreshAll();
   };
 
   const dropRebase = async (source: string, target: string) => {

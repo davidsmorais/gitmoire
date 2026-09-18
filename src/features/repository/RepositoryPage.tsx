@@ -31,6 +31,8 @@ import { CreatePrDialog } from '@/features/forge/CreatePrDialog';
 import { CreateWorktreeDialog } from '@/features/worktrees/CreateWorktreeDialog';
 import { useForge } from '@/features/forge/store';
 import { useShortcuts } from '@/shared/useShortcuts';
+import { fetchAllRemotes, pullDefault, pushDefault, requestMergePicker, requestResetArm } from './syncActions';
+import { requestDiscardAllUnstaged, stageAllChanges, toggleCommitFocus, yoloAmend } from '@/features/commit/workingCopyActions';
 import { useUndo } from '@/features/history/undoStore';
 import { useSettings } from '@/features/settings/store';
 import { ipc, listen } from '@/core/ipc';
@@ -88,6 +90,7 @@ export function RepositoryPage() {
   const toggleTerminal = useUi((s) => s.toggleTerminal);
   const toggleSidebar = useUi((s) => s.toggleSidebar);
   const sidebarOpen = useUi(sidebarVisible);
+  const inspectorOpen = useUi((s) => s.inspectorOpen);
   const setPaletteOpen = useUi((s) => s.setPaletteOpen);
   const terminalOpen = useUi((s) => s.terminalOpen);
   const conflictFile = useUi((s) => s.conflictFile);
@@ -237,6 +240,8 @@ export function RepositoryPage() {
       { combo: 'mod+p', handler: () => setPaletteOpen(true) },
       { combo: 'mod+`', handler: () => toggleTerminal() },
       { combo: 'mod+b', handler: () => toggleSidebar() },
+      { combo: 'mod+shift+b', handler: () => useUi.getState().toggleInspector() },
+      { combo: 'mod+shift+e', handler: () => useUi.getState().toggleFileExplorer() },
       {
         combo: 'mod+z',
         skipInInput: true,
@@ -267,6 +272,10 @@ export function RepositoryPage() {
         combo: 'escape',
         handler: () => {
           const ui = useUi.getState();
+          if (ui.resetPending) {
+            ui.setResetPending(null);
+            return;
+          }
           if (ui.conflictFile) return;
           if (ui.centerEditor) editorCloseShortcut.current?.();
           else if (ui.centerDiff) closeCenterDiff();
@@ -278,8 +287,32 @@ export function RepositoryPage() {
   );
   useShortcuts(shortcuts);
 
+  const gitFlow = useMemo(() => {
+    const suspended = () => {
+      const ui = useUi.getState();
+      if (ui.centerDiff || ui.centerEditor || ui.centerFileHistory || ui.paletteOpen || ui.dialog || ui.conflictFile)
+        return true;
+      const active = document.activeElement as HTMLElement | null;
+      return !!active?.closest?.('.terminal-host, .xterm, [role="menu"]');
+    };
+    return [
+      { combo: 'f', handler: () => { if (!suspended()) void fetchAllRemotes(refreshAll); } },
+      { combo: 'l', handler: () => { if (!suspended()) void pullDefault(refreshAll); } },
+      { combo: 'p', handler: () => { if (!suspended()) void pushDefault(refreshAll); } },
+      { combo: 'a', handler: () => { if (!suspended()) void stageAllChanges(); } },
+      { combo: 'd', handler: () => { if (!suspended()) void requestDiscardAllUnstaged(); } },
+      { combo: 'c', handler: () => { if (!suspended()) toggleCommitFocus(); } },
+      { combo: 'y', handler: () => { if (!suspended()) void yoloAmend(refreshAll); } },
+      { combo: 'r', handler: () => { if (!suspended()) requestResetArm(); } },
+      { combo: 'm', handler: () => { if (!suspended()) requestMergePicker('intoCurrent'); } },
+      { combo: 'i', handler: () => { if (!suspended()) requestMergePicker('intoTarget'); } },
+    ];
+  }, [refreshAll]);
+  useShortcuts(gitFlow);
+
   const focusMode = !!centerFileHistory && !centerEditor && !centerDiff;
   const showSidebar = sidebarOpen && !focusMode;
+  const showInspector = inspectorOpen && !focusMode;
   const focusModeRef = useRef(focusMode);
   focusModeRef.current = focusMode;
   const showSidebarRef = useRef(showSidebar);
@@ -287,7 +320,7 @@ export function RepositoryPage() {
   const sidebarDragging = useRef(false);
   const sidebarPanel = useRef<ImperativePanelHandle>(null);
   const inspectorPanel = useRef<ImperativePanelHandle>(null);
-  const inspectorSizeBeforeFocus = useRef<number | null>(null);
+  const inspectorSizeBeforeCollapse = useRef<number | null>(null);
   useEffect(() => {
     const panel = sidebarPanel.current;
     if (!panel) return;
@@ -300,17 +333,14 @@ export function RepositoryPage() {
   useLayoutEffect(() => {
     const panel = inspectorPanel.current;
     if (!panel) return;
-    if (focusMode) {
-      if (!panel.isCollapsed()) {
-        inspectorSizeBeforeFocus.current = panel.getSize();
-        panel.collapse();
-      }
-    } else {
-      const restore = inspectorSizeBeforeFocus.current;
-      inspectorSizeBeforeFocus.current = null;
-      if (restore != null && restore >= INSPECTOR_MIN_SIZE) panel.resize(restore);
+    if (showInspector) {
+      if (panel.isCollapsed()) panel.resize(inspectorSizeBeforeCollapse.current ?? INSPECTOR_DEFAULT_SIZE);
+      inspectorSizeBeforeCollapse.current = null;
+    } else if (!panel.isCollapsed()) {
+      inspectorSizeBeforeCollapse.current = panel.getSize();
+      panel.collapse();
     }
-  }, [focusMode, repo]);
+  }, [showInspector, repo]);
 
   if (!repo) return null;
 
@@ -390,7 +420,7 @@ export function RepositoryPage() {
               )}
             </PanelGroup>
           </Panel>
-          <PanelResizeHandle className={cn('w-px bg-border-subtle', focusMode && 'hidden')} />
+          <PanelResizeHandle className={cn('w-px bg-border-subtle', !showInspector && 'hidden')} />
           <Panel
             ref={inspectorPanel}
             id="inspector"
@@ -398,10 +428,10 @@ export function RepositoryPage() {
             defaultSize={INSPECTOR_DEFAULT_SIZE}
             minSize={INSPECTOR_MIN_SIZE}
             maxSize={45}
-            collapsible={focusMode}
+            collapsible={!showInspector}
             collapsedSize={0}
           >
-            {!focusMode && <Inspector />}
+            {showInspector && <Inspector />}
           </Panel>
         </PanelGroup>
       </div>

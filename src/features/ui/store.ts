@@ -30,7 +30,19 @@ export type DialogKind =
   | 'createPullRequest'
   | 'cherryPick'
   | 'createWorktree'
+  | 'reset'
+  | 'mergePicker'
   | null;
+
+export interface ResetPending {
+  mode: 'soft' | 'mixed' | 'hard';
+}
+
+export type MergePickerDirection = 'intoCurrent' | 'intoTarget';
+
+export interface MergePickerPreset {
+  direction: MergePickerDirection;
+}
 
 export interface CenterDiffTarget {
   path: string;
@@ -81,6 +93,7 @@ export type DialogContext =
   | CreateWorktreePreset
   | StashPreset
   | ClonePreset
+  | MergePickerPreset
   | null;
 
 interface UiState {
@@ -90,6 +103,7 @@ interface UiState {
   paletteOpen: boolean;
   dialog: DialogKind;
   dialogContext: DialogContext;
+  resetPending: ResetPending | null;
   diffView: DiffViewMode;
   wordDiff: boolean;
   fullFileDiff: boolean;
@@ -107,8 +121,12 @@ interface UiState {
   fileFilterFocusSeq: number;
   inspectorFocusSeq: number;
   graphFocusSeq: number;
+  commitFocusSeq: number;
   sidebarSections: Record<string, boolean>;
   sidebarCollapseEpoch: number;
+  inspectorOpen: boolean;
+  inspectorSections: Record<string, boolean>;
+  fileExplorerFocusSeq: number;
   commitBoxHeight: number | null;
   graphColumns: GraphColumns;
   graphTail: boolean;
@@ -119,6 +137,7 @@ interface UiState {
   setPaletteOpen: (open: boolean) => void;
   openDialog: (dialog: DialogKind, context?: DialogContext) => void;
   closeDialog: () => void;
+  setResetPending: (pending: ResetPending | null) => void;
   setDiffView: (mode: DiffViewMode) => void;
   setWordDiff: (on: boolean) => void;
   setFullFileDiff: (on: boolean) => void;
@@ -139,6 +158,10 @@ interface UiState {
   markWorktreeTab: (path: string, isWorktree: boolean) => void;
   setSidebarSection: (id: string, open: boolean) => void;
   collapseSidebarSections: (ids: readonly string[]) => void;
+  toggleInspector: () => void;
+  setInspectorSection: (id: string, open: boolean) => void;
+  toggleFileExplorer: () => void;
+  focusFileExplorer: () => void;
   setCommitBoxHeight: (height: number | null) => void;
   setGraphColumn: (column: keyof GraphColumns, on: boolean) => void;
   setGraphTail: (on: boolean) => void;
@@ -146,9 +169,15 @@ interface UiState {
   setFileFilterOpen: (on: boolean) => void;
   focusInspector: () => void;
   focusGraph: () => void;
+  focusCommit: () => void;
 }
 
 export const sidebarVisible = (s: UiState) => s.sidebarOpen && !s.sidebarHiddenForDiff;
+
+export const INSPECTOR_SECTIONS = ['files', 'changes'] as const;
+
+export const inspectorSectionOpen = (s: UiState, id: (typeof INSPECTOR_SECTIONS)[number]) =>
+  s.inspectorSections[id] ?? true;
 
 export const focusRequests = { inspectorConsumed: 0 };
 
@@ -176,6 +205,7 @@ export const useUi = create<UiState>()(
   paletteOpen: false,
   dialog: null,
   dialogContext: null,
+  resetPending: null,
   diffView: 'inline',
   wordDiff: true,
   fullFileDiff: false,
@@ -193,8 +223,12 @@ export const useUi = create<UiState>()(
   fileFilterFocusSeq: 0,
   inspectorFocusSeq: 0,
   graphFocusSeq: 0,
+  commitFocusSeq: 0,
   sidebarSections: {},
   sidebarCollapseEpoch: 0,
+  inspectorOpen: true,
+  inspectorSections: {},
+  fileExplorerFocusSeq: 0,
   commitBoxHeight: null,
   graphColumns: DEFAULT_GRAPH_COLUMNS,
   graphTail: true,
@@ -216,6 +250,7 @@ export const useUi = create<UiState>()(
     set({ dialog: null, dialogContext: null });
     restoreDialogFocus();
   },
+  setResetPending: (resetPending) => set({ resetPending }),
   setDiffView: (diffView) => set({ diffView }),
   setWordDiff: (wordDiff) => set({ wordDiff }),
   setFullFileDiff: (fullFileDiff) => set({ fullFileDiff }),
@@ -269,6 +304,21 @@ export const useUi = create<UiState>()(
       sidebarSections: { ...s.sidebarSections, ...Object.fromEntries(ids.map((id) => [id, false])) },
       sidebarCollapseEpoch: s.sidebarCollapseEpoch + 1,
     })),
+  toggleInspector: () => set((s) => ({ inspectorOpen: !s.inspectorOpen })),
+  setInspectorSection: (id, open) =>
+    set((s) => (s.inspectorSections[id] === open ? s : { inspectorSections: { ...s.inspectorSections, [id]: open } })),
+  toggleFileExplorer: () =>
+    set((s) => {
+      const open = s.inspectorSections.files ?? true;
+      if (open) return { inspectorSections: { ...s.inspectorSections, files: false } };
+      return {
+        inspectorOpen: true,
+        inspectorSections: { ...s.inspectorSections, files: true },
+        fileExplorerFocusSeq: s.fileExplorerFocusSeq + 1,
+      };
+    }),
+  focusFileExplorer: () =>
+    set((s) => ({ inspectorOpen: true, fileExplorerFocusSeq: s.fileExplorerFocusSeq + 1 })),
   setCommitBoxHeight: (commitBoxHeight) => set({ commitBoxHeight }),
   setGraphColumn: (column, on) =>
     set((s) => ({ graphColumns: { ...s.graphColumns, [column]: on } })),
@@ -276,6 +326,7 @@ export const useUi = create<UiState>()(
   setFileTree: (fileTree) => set({ fileTree }),
   focusInspector: () => set((s) => ({ inspectorFocusSeq: s.inspectorFocusSeq + 1 })),
   focusGraph: () => set((s) => ({ graphFocusSeq: s.graphFocusSeq + 1 })),
+  focusCommit: () => set((s) => ({ commitFocusSeq: s.commitFocusSeq + 1 })),
   setFileFilterOpen: (fileFilterOpen) =>
     set((s) => ({ fileFilterOpen, fileFilterFocusSeq: fileFilterOpen ? s.fileFilterFocusSeq + 1 : s.fileFilterFocusSeq })),
     }),
@@ -299,6 +350,8 @@ export const useUi = create<UiState>()(
         worktreeTabs: state.worktreeTabs,
         fileTree: state.fileTree,
         sidebarSections: state.sidebarSections,
+        inspectorOpen: state.inspectorOpen,
+        inspectorSections: state.inspectorSections,
         commitBoxHeight: state.commitBoxHeight,
         graphColumns: state.graphColumns,
         graphTail: state.graphTail,

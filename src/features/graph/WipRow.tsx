@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Pencil } from 'lucide-react';
+import { toast } from 'sonner';
 import { Badge, cn } from '@darkmagicstudios/design-system';
 import { useRepo } from '@/features/repository/store';
 import { GUTTER_GAP, laneX, REF_COL_WIDTH } from './GraphRow';
@@ -32,7 +33,11 @@ export function WipRow({
   if (counts.total === 0) return null;
 
   const focusWorkingCopy = () => {
-    select(null); // inspector falls back to the working-copy panel
+    if (useUi.getState().resetPending) {
+      toast.info('Reset is armed — click a commit to finish the reset');
+      return;
+    }
+    select(null);
     closeCenterDiff();
   };
 
@@ -49,7 +54,7 @@ export function WipRow({
         'sticky top-0 z-10 flex h-9 cursor-pointer select-none items-center gap-2 border-b border-dashed border-primary/40 pr-4 text-sm',
         showRefs ? 'pl-1' : 'pl-4',
         'bg-surface/95 backdrop-blur-sm transition-colors hover:bg-primary/10',
-        selectedOid === null && 'bg-primary/10',
+        selectedOid === null && 'bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]',
       )}
     >
       {showRefs && <span className="h-full shrink-0" style={{ width: REF_COL_WIDTH }} />}

@@ -34,24 +34,28 @@ import { openInEditor, preferredEditor, useEditors } from '@/features/settings/e
 import { useUndo } from '@/features/history/undoStore';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { useCommitDraft } from './draftStore';
+import { requestDiscardAllUnstaged, stageAllChanges } from './workingCopyActions';
 import { confirmDialog } from '@/components/confirm';
 import { FileFilterInput } from '@/components/FileFilterInput';
+import { FileExplorer } from '@/features/inspector/FileExplorer';
+import { InspectorSection } from '@/features/inspector/InspectorSection';
 import { FileTree, treeIndent as sharedTreeIndent, FileTreeFoldButton, INITIAL_FOLD, nextFold, type FileTreeFold, type FileTreeFoldState } from '@/components/FileTree';
 import { basename, dirname, isMac } from '@/shared/utils';
 
 function statusBadge(kind: string | null) {
+  const badgeCls = 'w-5 shrink-0 justify-center px-0 font-mono';
   switch (kind) {
     case 'new':
     case 'untracked':
-      return <Badge tone="success">A</Badge>;
+      return <Badge tone="success" className={badgeCls}>A</Badge>;
     case 'modified':
-      return <Badge tone="info">M</Badge>;
+      return <Badge tone="info" className={badgeCls}>M</Badge>;
     case 'deleted':
-      return <Badge tone="danger">D</Badge>;
+      return <Badge tone="danger" className={badgeCls}>D</Badge>;
     case 'renamed':
-      return <Badge tone="primary">R</Badge>;
+      return <Badge tone="primary" className={badgeCls}>R</Badge>;
     case 'conflicted':
-      return <Badge tone="danger">!</Badge>;
+      return <Badge tone="danger" className={badgeCls}>!</Badge>;
     default:
       return null;
   }
@@ -86,7 +90,7 @@ const FileRow = memo(function FileRow({
         title={treeMode ? file.path : undefined}
         className={cn(
           'group flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs transition-colors',
-          selected ? 'bg-primary/10' : 'hover:bg-surface-raised',
+          selected ? 'bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]' : 'hover:bg-surface-raised',
         )}
         style={indent !== undefined ? { paddingLeft: indent } : undefined}
         onClick={(e) => onClick(file, staged, e)}
@@ -99,7 +103,7 @@ const FileRow = memo(function FileRow({
           onClick={(e) => e.stopPropagation()}
         />
         {statusBadge(conflicted && !staged ? 'conflicted' : kind)}
-        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5 font-mono">
           <span className="max-w-full shrink-0 truncate text-foreground">{basename(file.path)}</span>
           {!treeMode && dirname(file.path) && (
             <span className="min-w-0 flex-1 truncate text-faint">{dirname(file.path)}</span>
@@ -211,6 +215,7 @@ export function WorkingCopyPanel() {
   const editor = preferredEditor(editors, editorId);
   const openConflict = useUi((s) => s.openConflict);
   const fileTree = useUi((s) => s.fileTree);
+  const changesOpen = useUi((s) => s.inspectorSections.changes ?? true);
   const path = repo?.path ?? '';
   const message = useCommitDraft((s) => (path ? (s.drafts[path] ?? '') : ''));
   const amend = useCommitDraft((s) => !!path && s.amendFor === path);
@@ -391,27 +396,6 @@ export function WorkingCopyPanel() {
     },
     [path, refreshStatus],
   );
-
-  const discardEverything = async () => {
-    const before = allUnstaged.length;
-    try {
-      const remaining = await ipc.discardAll(path);
-      await refreshStatus();
-      if (remaining.length > 0) {
-        const submoduleCount = remaining.filter(isSubmodule).length;
-        const listed = remaining.slice(0, 3).join(', ') + (remaining.length > 3 ? ` +${remaining.length - 3} more` : '');
-        toast.error(
-          submoduleCount > 0
-            ? `${remaining.length} change${remaining.length === 1 ? '' : 's'} could not be discarded (${listed}). Submodule changes must be discarded inside the submodule repository.`
-            : `${remaining.length} change${remaining.length === 1 ? '' : 's'} could not be discarded: ${listed}`,
-        );
-      } else if (before > 0) {
-        toast.success(`Discarded ${before} change${before === 1 ? '' : 's'}`);
-      }
-    } catch (error) {
-      toast.error(`Discard all failed: ${(error as { message?: string }).message ?? error}`);
-    }
-  };
 
   const run = useCallback(
     async (op: () => Promise<unknown>, errorLabel: string) => {
@@ -623,7 +607,7 @@ export function WorkingCopyPanel() {
     try {
       await ensureRepoProfile(path);
       if (amend) {
-        await ipc.amend(path, message.trim() ? message.trim() : null);
+        await ipc.amend(path, message.trim() ? message.trim() : null, false);
         toast.success('Commit amended');
       } else {
         const summary = message.trim().split('\n')[0].slice(0, 50);
@@ -733,6 +717,12 @@ export function WorkingCopyPanel() {
     if (!useUi.getState().selectedFile && visibleOrder[0]) showDiff(visibleOrder[0].file, visibleOrder[0].staged);
   }, [inspectorFocusSeq, visibleOrder, showDiff]);
 
+  const commitFocusSeq = useUi((s) => s.commitFocusSeq);
+  useEffect(() => {
+    if (commitFocusSeq === 0) return;
+    summaryRef.current?.focus();
+  }, [commitFocusSeq]);
+
   const onListKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
@@ -830,6 +820,13 @@ export function WorkingCopyPanel() {
 
   return (
     <div className="flex h-full flex-col">
+      <FileExplorer />
+      <InspectorSection
+        title="Changes"
+        count={status === null ? undefined : files.length}
+        open={changesOpen}
+        onToggle={() => useUi.getState().setInspectorSection('changes', !changesOpen)}
+      >
       {status !== null && fileFilterOpen && (
         <div className="shrink-0 px-2 pt-2">
           <FileFilterInput
@@ -899,7 +896,7 @@ export function WorkingCopyPanel() {
                   onFold={(mode) => setUnstagedFold((f) => nextFold(f, mode))}
                 />
               )}
-              <Button variant="ghost" size="sm" onClick={() => void run(() => ipc.stageAll(path), 'Stage all failed')}>
+              <Button variant="ghost" size="sm" onClick={() => void stageAllChanges()}>
                 <Plus className="size-3" /> Stage all
               </Button>
               <Hint label="Discard all changes">
@@ -908,17 +905,7 @@ export function WorkingCopyPanel() {
                   size="icon-sm"
                   aria-label="Discard all changes"
                   className="text-muted hover:text-danger"
-                  onClick={() => {
-                    void confirmDialog({
-                      title: `Discard all ${allUnstaged.length} change${allUnstaged.length === 1 ? '' : 's'}?`,
-                      description:
-                        'Every unstaged change will be reverted and untracked files will be deleted. This cannot be undone — not even with ⌘Z.',
-                      confirmLabel: 'Discard all',
-                      destructive: true,
-                    }).then((ok) => {
-                      if (ok) void discardEverything();
-                    });
-                  }}
+                  onClick={() => void requestDiscardAllUnstaged()}
                 >
                   <Trash2 className="size-3.5" />
                 </Button>
@@ -1010,6 +997,7 @@ export function WorkingCopyPanel() {
         </>
         )}
       </div>
+      </InspectorSection>
 
       {fileMenu && (
         <DropdownMenu open onOpenChange={(o) => !o && setFileMenu(null)}>
@@ -1238,6 +1226,7 @@ export function WorkingCopyPanel() {
             </div>
           )}
           <div
+            data-commit-box
             className={cn(
               'rounded-md border border-border bg-surface shadow-sm transition-colors',
               'focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/60',
@@ -1249,6 +1238,13 @@ export function WorkingCopyPanel() {
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.blur();
+                    useUi.getState().focusGraph();
+                    return;
+                  }
                   if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) {
                     e.preventDefault();
                     messageRef.current?.focus();
@@ -1258,7 +1254,7 @@ export function WorkingCopyPanel() {
                 aria-label="Commit summary"
                 spellCheck
                 className={cn(
-                  'h-9 min-w-0 flex-1 bg-transparent pl-3 text-sm font-medium text-foreground outline-none',
+                  'h-9 min-w-0 flex-1 bg-transparent pl-3 font-mono text-sm font-medium text-foreground outline-none',
                   'placeholder:font-normal placeholder:text-faint',
                   summary.length > 50 ? 'pr-24' : 'pr-9',
                 )}
@@ -1297,6 +1293,13 @@ export function WorkingCopyPanel() {
               value={body}
               onChange={(e) => setBody(e.target.value)}
               onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.currentTarget.blur();
+                  useUi.getState().focusGraph();
+                  return;
+                }
                 if (e.key === 'Backspace' && body.length === 0) {
                   e.preventDefault();
                   summaryRef.current?.focus();
@@ -1305,7 +1308,7 @@ export function WorkingCopyPanel() {
               placeholder="Description — what changed and why  ·  ⌘⏎ to commit"
               aria-label="Commit description"
               className={cn(
-                'min-h-[72px] resize-none rounded-none border-0 bg-transparent px-3 py-2 text-xs leading-relaxed text-foreground shadow-none focus-visible:ring-0 focus-visible:border-0',
+                'min-h-[72px] resize-none rounded-none border-0 bg-transparent px-3 py-2 font-mono text-xs leading-relaxed text-foreground shadow-none focus-visible:ring-0 focus-visible:border-0',
                 commitBoxHeight === null ? 'max-h-[260px]' : 'max-h-[600px] overflow-y-auto',
               )}
             />

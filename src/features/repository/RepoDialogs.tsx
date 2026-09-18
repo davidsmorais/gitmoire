@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
+  Badge,
   Button,
   Checkbox,
   Dialog,
@@ -11,19 +12,32 @@ import {
   DialogTitle,
   Input,
   Textarea,
+  cn,
 } from '@darkmagicstudios/design-system';
 import { ipc, type OpOutcome } from '@/core/ipc';
 import { toastOutcome } from '@/shared/toastOutcome';
 import { useRepo } from './store';
-import { useUi } from '@/features/ui/store';
+import { useUi, type MergePickerDirection, type ResetPending } from '@/features/ui/store';
+import { mergeDirtyAbort, runMergeSequence } from './mergeActions';
 import { useUndo } from '@/features/history/undoStore';
 import { useGraph } from '@/features/graph/store';
 import { useSettings } from '@/features/settings/store';
 import { basename, dirname } from '@/shared/utils';
 
+const RESET_MODES: { value: ResetPending['mode']; label: string; copy: string }[] = [
+  { value: 'soft', label: 'Soft', copy: 'Moves HEAD only, keeping the index and working tree as they are' },
+  { value: 'mixed', label: 'Mixed', copy: 'Moves HEAD and resets the index, keeping the working tree as it is' },
+  {
+    value: 'hard',
+    label: 'Hard',
+    copy: 'Moves HEAD, index and working tree, discarding uncommitted work',
+  },
+];
+
 export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
   const repo = useRepo((s) => s.repo);
   const { dialog, dialogContext: rawContext, closeDialog } = useUi();
+  const setResetPending = useUi((s) => s.setResetPending);
   const dialogContext = typeof rawContext === 'string' ? rawContext : null;
   const path = repo?.path ?? '';
   const cherryPickRecordOrigin = useSettings((s) => s.cherryPickRecordOrigin);
@@ -55,6 +69,10 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
   const [message, setMessage] = useState('');
   const [checkout, setCheckout] = useState(true);
   const [includeUntracked, setIncludeUntracked] = useState(true);
+  const [resetMode, setResetMode] = useState<ResetPending['mode']>('mixed');
+  const [mergeBranch, setMergeBranch] = useState('');
+  const [mergeFilter, setMergeFilter] = useState('');
+  const [alwaysMerge, setAlwaysMerge] = useState(true);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -62,6 +80,10 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
     setMessage('');
     setCheckout(true);
     setIncludeUntracked(true);
+    setResetMode('mixed');
+    setMergeBranch('');
+    setMergeFilter('');
+    setAlwaysMerge(true);
     setBusy(false);
   }, [dialog, dialogContext]);
 
@@ -134,6 +156,58 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
         setBusy(false);
       }
     })();
+  };
+
+  const mergeDirection: MergePickerDirection =
+    dialog === 'mergePicker' && rawContext && typeof rawContext !== 'string' && 'direction' in rawContext
+      ? rawContext.direction
+      : 'intoCurrent';
+  const allBranches = useRepo((s) => s.branches);
+  const headBranch = repo?.headBranch ?? '';
+  const mergeLocals = useMemo(() => {
+    const query = mergeFilter.trim().toLowerCase();
+    return allBranches.filter(
+      (branch) => !branch.isRemote && !branch.isHead && (!query || branch.name.toLowerCase().includes(query)),
+    );
+  }, [allBranches, mergeFilter]);
+
+  const submitMerge = () => {
+    if (busy || !mergeBranch) return;
+    if (!headBranch) {
+      toast.error('Merge needs a checked-out branch — HEAD is detached');
+      return;
+    }
+    if (mergeDirection === 'intoTarget' && mergeDirtyAbort()) {
+      toast.error('Working tree is not clean — stash or commit before merging into another branch');
+      return;
+    }
+    const picked = mergeBranch;
+    const source = mergeDirection === 'intoCurrent' ? picked : headBranch;
+    const target = mergeDirection === 'intoCurrent' ? headBranch : picked;
+    const noFf = alwaysMerge;
+    setBusy(true);
+    closeDialog();
+    void (async () => {
+      try {
+        if (await runMergeSequence(source, target, noFf)) await onDone();
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
+
+  const armReset = () => {
+    const state = useRepo.getState().repo?.state ?? 'clean';
+    if (state !== 'clean') {
+      closeDialog();
+      toast.error(
+        `Reset is blocked while ${state} is in progress — resolve it from the state badge in the toolbar`,
+      );
+      return;
+    }
+    setResetPending({ mode: resetMode });
+    closeDialog();
+    toast.info(`Reset ${resetMode} armed — click a commit on the graph`);
   };
 
   const submitRename = () => {
@@ -293,6 +367,114 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
               onClick={submitRename}
             >
               Rename
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dialog === 'reset'} onOpenChange={(o) => !o && closeDialog()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reset branch</DialogTitle>
+            <DialogDescription>
+              Pick a mode, then click the target commit on the graph. Press Esc to cancel.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2" role="radiogroup" aria-label="Reset mode">
+            {RESET_MODES.map((mode) => {
+              const selected = resetMode === mode.value;
+              return (
+                <button
+                  key={mode.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setResetMode(mode.value)}
+                  className={cn(
+                    'flex flex-col gap-0.5 rounded-md border px-3 py-2 text-left',
+                    selected ? 'border-primary bg-primary/10' : 'border-border-subtle hover:bg-surface-raised',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'flex items-center gap-2 text-sm font-medium',
+                      mode.value === 'hard' ? 'text-danger' : 'text-foreground',
+                    )}
+                  >
+                    {mode.label}
+                    {mode.value === 'hard' && <Badge tone="danger">Destructive</Badge>}
+                  </span>
+                  <span className="text-xs text-muted">{mode.copy}</span>
+                </button>
+              );
+            })}
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={closeDialog}>
+              Cancel
+            </Button>
+            <Button onClick={armReset}>Pick target commit</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dialog === 'mergePicker'} onOpenChange={(o) => !o && closeDialog()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {mergeDirection === 'intoCurrent' ? 'Merge branch' : 'Merge into branch'}
+            </DialogTitle>
+            <DialogDescription>
+              {mergeDirection === 'intoCurrent'
+                ? `Pick a local branch to merge into ${headBranch || 'the current branch'}. The current branch stays checked out.`
+                : `Pick a local branch to check out, then merge ${headBranch || 'the current branch'} into it.`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <Input
+              autoFocus
+              placeholder="Filter branches…"
+              value={mergeFilter}
+              onChange={(e) => setMergeFilter(e.target.value)}
+            />
+            <div className="flex max-h-56 flex-col gap-1 overflow-y-auto" role="radiogroup" aria-label="Branches">
+              {mergeLocals.map((branch) => {
+                const selected = mergeBranch === branch.name;
+                return (
+                  <button
+                    key={branch.name}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setMergeBranch(branch.name)}
+                    className={cn(
+                      'flex items-center gap-2 rounded-md border px-3 py-2 text-left',
+                      selected ? 'border-primary bg-primary/10' : 'border-border-subtle hover:bg-surface-raised',
+                    )}
+                  >
+                    <span className="max-w-full flex-1 truncate font-mono text-sm text-foreground">
+                      {branch.name}
+                    </span>
+                    {branch.ahead > 0 && <Badge tone="primary">↑{branch.ahead}</Badge>}
+                    {branch.behind > 0 && <Badge tone="info">↓{branch.behind}</Badge>}
+                  </button>
+                );
+              })}
+              {mergeLocals.length === 0 && (
+                <div className="px-1 py-2 text-xs text-faint">No other local branches.</div>
+              )}
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
+              <Checkbox checked={alwaysMerge} onCheckedChange={(v) => setAlwaysMerge(v === true)} />
+              Always create a merge commit
+            </label>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={closeDialog}>
+              Cancel
+            </Button>
+            <Button disabled={busy || !mergeBranch} onClick={submitMerge}>
+              {mergeDirection === 'intoCurrent' ? 'Merge' : 'Checkout and merge'}
             </Button>
           </DialogFooter>
         </DialogContent>

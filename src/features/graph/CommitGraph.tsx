@@ -55,6 +55,8 @@ export function CommitGraph() {
   const { rows, commits, maxLane, hasMore, loading, error, filters, find, locatedOid, selectedOid, selectedOids, pendingScrollIndex, loadMore, reload, setFilters, setFind, stepFind, select, toggleSelect, rangeSelect, clearPendingScroll } =
     useGraph();
   const openDialog = useUi((s) => s.openDialog);
+  const resetPending = useUi((s) => s.resetPending);
+  const setResetPending = useUi((s) => s.setResetPending);
   const graphColumns = useUi((s) => s.graphColumns);
   const graphTail = useUi((s) => s.graphTail);
   const setGraphTail = useUi((s) => s.setGraphTail);
@@ -257,13 +259,128 @@ export function CommitGraph() {
     setMenu({ x: event.clientX, y: event.clientY, commit });
   }, []);
 
+  const resetSoft = useCallback(
+    (commit: CommitInfo) => {
+      const state = useRepo.getState().repo?.state ?? 'clean';
+      if (state !== 'clean') {
+        useUi.getState().setResetPending(null);
+        toast.error(
+          `Reset is blocked while ${state} is in progress — resolve it from the state badge in the toolbar`,
+        );
+        return Promise.resolve();
+      }
+      if (commit.refs.some((ref) => ref.kind === 'stash')) {
+        useUi.getState().setResetPending(null);
+        toast.error('Cannot reset to a stash entry — pick a regular commit');
+        return Promise.resolve();
+      }
+      useUi.getState().setResetPending(null);
+      return act(`Soft reset to ${commit.shortOid}`, () => ipc.reset(path, commit.oid, 'soft'), {
+        kind: 'reset',
+      });
+    },
+    [act, path],
+  );
+
+  const resetMixed = useCallback(
+    (commit: CommitInfo) => {
+      const state = useRepo.getState().repo?.state ?? 'clean';
+      if (state !== 'clean') {
+        useUi.getState().setResetPending(null);
+        toast.error(
+          `Reset is blocked while ${state} is in progress — resolve it from the state badge in the toolbar`,
+        );
+        return Promise.resolve();
+      }
+      if (commit.refs.some((ref) => ref.kind === 'stash')) {
+        useUi.getState().setResetPending(null);
+        toast.error('Cannot reset to a stash entry — pick a regular commit');
+        return Promise.resolve();
+      }
+      useUi.getState().setResetPending(null);
+      return act(`Mixed reset to ${commit.shortOid}`, () => ipc.reset(path, commit.oid, 'mixed'), {
+        kind: 'reset',
+      });
+    },
+    [act, path],
+  );
+
+  const resetHard = useCallback(
+    (commit: CommitInfo) => {
+      const state = useRepo.getState().repo?.state ?? 'clean';
+      if (state !== 'clean') {
+        useUi.getState().setResetPending(null);
+        toast.error(
+          `Reset is blocked while ${state} is in progress — resolve it from the state badge in the toolbar`,
+        );
+        return;
+      }
+      if (commit.refs.some((ref) => ref.kind === 'stash')) {
+        useUi.getState().setResetPending(null);
+        toast.error('Cannot reset to a stash entry — pick a regular commit');
+        return;
+      }
+      void confirmDialog({
+        title: `Hard reset to ${commit.shortOid}?`,
+        description:
+          'HEAD, the index and your working tree will all move to this commit. Uncommitted work is discarded and cannot be recovered.',
+        confirmLabel: 'Hard reset',
+        destructive: true,
+      }).then((ok) => {
+        if (!ok) return;
+        useUi.getState().setResetPending(null);
+        void act(`Hard reset to ${commit.shortOid}`, () => ipc.reset(path, commit.oid, 'hard'), {
+          kind: 'reset',
+        });
+      });
+    },
+    [act, path],
+  );
+
+  const completeResetPick = useCallback(
+    (commit: CommitInfo) => {
+      const pending = useUi.getState().resetPending;
+      if (!pending) return;
+      const state = useRepo.getState().repo?.state ?? 'clean';
+      if (state !== 'clean') {
+        useUi.getState().setResetPending(null);
+        toast.error(
+          `Reset is blocked while ${state} is in progress — resolve it from the state badge in the toolbar`,
+        );
+        return;
+      }
+      if (commit.refs.some((ref) => ref.kind === 'stash')) {
+        useUi.getState().setResetPending(null);
+        toast.error('Cannot reset to a stash entry — pick a regular commit');
+        return;
+      }
+      if (pending.mode === 'hard') {
+        resetHard(commit);
+        return;
+      }
+      useUi.getState().setResetPending(null);
+      void (pending.mode === 'soft' ? resetSoft(commit) : resetMixed(commit));
+    },
+    [resetHard, resetMixed, resetSoft],
+  );
+
+  useEffect(() => {
+    setResetPending(null);
+  }, [path, setResetPending]);
+
   const onRowSelect = useCallback(
     (oid: string, event: React.MouseEvent) => {
+      if (useUi.getState().resetPending) {
+        const commit = commits.find((c) => c.oid === oid);
+        if (commit) completeResetPick(commit);
+        else toast.info('Reset is armed — click a commit to finish the reset');
+        return;
+      }
       if (event.shiftKey) rangeSelect(oid);
       else if (event.metaKey || event.ctrlKey) toggleSelect(oid);
       else select(oid);
     },
-    [select, toggleSelect, rangeSelect],
+    [commits, completeResetPick, select, toggleSelect, rangeSelect],
   );
 
   const multiSelection = useMemo(() => {
@@ -491,6 +608,21 @@ export function CommitGraph() {
         </div>
       </div>
 
+      {resetPending && (
+        <div
+          className="flex shrink-0 items-center gap-2 border-b border-border-subtle bg-primary/10 px-3 py-1.5 text-xs text-primary"
+          role="status"
+          aria-label={`Reset ${resetPending.mode} armed — pick a target commit on the graph`}
+        >
+          <RotateCcw className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">
+            Reset {resetPending.mode} armed — click a commit to reset to it
+          </span>
+          <button className="shrink-0 underline underline-offset-2" onClick={() => setResetPending(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
       <div
         className={cn(
           'flex h-6 shrink-0 select-none items-center gap-2 border-b border-border-subtle bg-surface pr-4 text-[10px] font-semibold uppercase tracking-wide text-faint',
@@ -803,29 +935,16 @@ export function CommitGraph() {
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => void act(`Soft reset to ${menu.commit.shortOid}`, () => ipc.reset(path, menu.commit.oid, 'soft'), { kind: 'reset' })}>
+            <DropdownMenuItem onClick={() => void resetSoft(menu.commit)}>
               <RotateCcw /> Reset here (soft)
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void act(`Mixed reset to ${menu.commit.shortOid}`, () => ipc.reset(path, menu.commit.oid, 'mixed'), { kind: 'reset' })}>
+            <DropdownMenuItem onClick={() => void resetMixed(menu.commit)}>
               <RotateCcw /> Reset here (mixed)
             </DropdownMenuItem>
-            <DropdownMenuItem
-              destructive
-              onClick={() => {
-                void confirmDialog({
-                  title: `Hard reset to ${menu.commit.shortOid}?`,
-                  description:
-                    'HEAD, the index and your working tree will all move to this commit. Uncommitted work is discarded and cannot be recovered.',
-                  confirmLabel: 'Hard reset',
-                  destructive: true,
-                }).then((ok) => {
-                  if (ok)
-                    void act(`Hard reset to ${menu.commit.shortOid}`, () => ipc.reset(path, menu.commit.oid, 'hard'), {
-                      kind: 'reset',
-                    });
-                });
-              }}
-            >
+            <DropdownMenuItem destructive onClick={() => {
+              useUi.getState().setResetPending(null);
+              resetHard(menu.commit);
+            }}>
               <RotateCcw /> Reset here (hard)
             </DropdownMenuItem>
           </DropdownMenuContent>

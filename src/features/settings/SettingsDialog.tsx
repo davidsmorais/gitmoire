@@ -712,6 +712,8 @@ const SHORTCUTS: Array<[string, string[]]> = [
   ['Command palette', ['mod', 'K / P']],
   ['Toggle terminal', ['mod', '`']],
   ['Toggle sidebar', ['mod', 'B']],
+  ['Toggle right sidebar', ['mod', '⇧B']],
+  ['Toggle file explorer', ['mod', '⇧E']],
   ['Undo / redo operation', ['mod', 'Z / ⇧Z']],
   ['Refresh repository', ['mod', 'R']],
   ['Settings', ['mod', ',']],
@@ -728,6 +730,16 @@ const SHORTCUTS: Array<[string, string[]]> = [
   ['Previous / next change (diff)', ['P / N']],
   ['Previous / next file (diff)', ['[ / ]']],
   ['Close diff view', ['Esc']],
+  ['Fetch all remotes', ['F']],
+  ['Pull from upstream', ['L']],
+  ['Push to upstream', ['P']],
+  ['Reset to a commit picked on the graph', ['R']],
+  ['Stage all changes', ['A']],
+  ['Discard unstaged changes', ['D']],
+  ['Focus the commit message box', ['C']],
+  ['Amend HEAD, skipping hooks', ['Y']],
+  ['Merge the current branch into another', ['I']],
+  ['Merge another branch into the current one', ['M']],
 ];
 
 function AccentCard() {

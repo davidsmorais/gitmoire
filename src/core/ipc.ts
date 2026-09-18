@@ -254,9 +254,9 @@ export const ipc = {
     }
     return invoke('commit_create', { path, message });
   },
-  async amend(path: string, message: string | null): Promise<string> {
+  async amend(path: string, message: string | null, noVerify: boolean): Promise<string> {
     if (!isTauri()) return 'demo-amend-oid';
-    return invoke('commit_amend', { path, message });
+    return invoke('commit_amend', { path, message, noVerify });
   },
   async revert(path: string, oid: string): Promise<OpOutcome> {
     if (!isTauri()) return { status: 'ok', message: 'Reverted (demo)' };
@@ -309,6 +309,10 @@ export const ipc = {
       return ['src/main.ts', 'src/app/App.tsx', 'src/graph/layout.ts', 'README.md', 'package.json'];
     }
     return invoke('repo_files', { path });
+  },
+  async repoWorktreeFiles(path: string): Promise<string[]> {
+    if (!isTauri()) return demo.demoWorktreeFiles;
+    return invoke('repo_worktree_files', { path });
   },
 
   async branches(path: string): Promise<BranchInfo[]> {

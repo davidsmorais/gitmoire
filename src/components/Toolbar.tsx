@@ -23,6 +23,7 @@ import {
   Archive,
   ArchiveRestore,
   UserRound,
+  Zap,
 } from 'lucide-react';
 import {
   Badge,
@@ -44,13 +45,16 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { ipc, pickDirectory } from '@/core/ipc';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { sidebarVisible, useUi } from '@/features/ui/store';
 import { useUndo } from '@/features/history/undoStore';
 import { useSettings, type IdentityProfile } from '@/features/settings/store';
-import { applyProfileToRepo, ensureRepoProfile } from '@/features/settings/profiles';
+import { applyProfileToRepo } from '@/features/settings/profiles';
+import { runPushOp, runSyncOp } from '@/features/repository/syncActions';
+import { yoloAmend } from '@/features/commit/workingCopyActions';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { capCount, modKey } from '@/shared/utils';
 
@@ -366,7 +370,6 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const remotes = useRepo((s) => s.remotes);
   const stashes = useRepo((s) => s.stashes);
   const busy = useRepo((s) => s.busy);
-  const setBusy = useRepo((s) => s.setBusy);
   const toggleTerminal = useUi((s) => s.toggleTerminal);
   const toggleSidebar = useUi((s) => s.toggleSidebar);
   const sidebarOpen = useUi(sidebarVisible);
@@ -383,32 +386,11 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const { editors } = useEditors();
   const editor = preferredEditor(editors, editorId);
 
-  const run = async (label: string, op: () => Promise<{ status: string; message: string } | void>) => {
-    if (busy) return;
-    setBusy(label);
-    try {
-      const outcome = await op();
-      if (label === 'Fetch' || label.startsWith('Pull')) useRepo.getState().markFetched();
-      if (outcome && 'message' in outcome) {
-        toastOutcome(outcome, `${label} complete`);
-      } else {
-        toast.success(`${label} complete`);
-      }
-      await onRefresh();
-    } catch (error) {
-      toast.error(`${label} failed: ${(error as { message?: string }).message ?? error}`);
-    } finally {
-      setBusy(null);
-    }
-  };
+  const run = (label: string, op: () => Promise<{ status: string; message: string } | void>) =>
+    void runSyncOp(label, op, onRefresh);
 
   const runPush = (label: string, op: () => Promise<{ status: string; message: string } | void>) =>
-    void (async () => {
-      if (busy) return;
-      await ensureRepoProfile(repo.path);
-      await run(label, op);
-      void import('@/features/forge/store').then(({ useForge }) => useForge.getState().load(true));
-    })();
+    void runPushOp(label, op, repo.path, onRefresh);
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border-subtle bg-surface px-2">
@@ -442,11 +424,19 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
 
       <Separator orientation="vertical" className="mx-2 h-6" />
 
-      <Hint label={remotes.length > 1 ? `Fetch all remotes (${remotes.map((r) => r.name).join(', ')})` : `Fetch ${remote}`}>
+      <Hint
+        label={
+          <span className="flex items-center gap-1">
+            {remotes.length > 1 ? `Fetch all remotes (${remotes.map((r) => r.name).join(', ')})` : `Fetch ${remote}`}
+            <Kbd>F</Kbd>
+          </span>
+        }
+      >
         <Button
           variant="ghost"
           size="sm"
           disabled={!!busy}
+          aria-keyshortcuts="f"
           onClick={() =>
             void run('Fetch', async () => {
               for (const r of remotes.length > 0 ? remotes : [{ name: remote }]) await ipc.fetch(repo.path, r.name, true, true);
@@ -454,20 +444,28 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
           }
         >
           <RefreshCw className={busy === 'Fetch' ? 'animate-spin' : ''} />
-          Fetch
+          <ShortcutLabel text="Fetch" shortcutKey="f" />
         </Button>
       </Hint>
       <div className="flex items-center">
-        <Hint label={`Pull from ${remote}${status?.behind ? ` (${status.behind} behind)` : ''} · merge or rebase per pull.rebase`}>
+        <Hint
+          label={
+            <span className="flex items-center gap-1">
+              {`Pull from ${remote}${status?.behind ? ` (${status.behind} behind)` : ''} · merge or rebase per pull.rebase`}
+              <Kbd>L</Kbd>
+            </span>
+          }
+        >
           <Button
             variant="ghost"
             size="sm"
             className="rounded-r-none"
             disabled={!!busy}
+            aria-keyshortcuts="l"
             onClick={() => void run('Pull', () => ipc.pull(repo.path, remote))}
           >
             <ArrowDownToLine />
-            Pull
+            <ShortcutLabel text="Pull" shortcutKey="l" />
             {status && status.behind > 0 && <Badge tone="info">{capCount(status.behind)}</Badge>}
           </Button>
         </Hint>
@@ -488,16 +486,24 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
         </DropdownMenu>
       </div>
       <div className="flex items-center">
-        <Hint label={`Push to ${remote}${status?.ahead ? ` (${status.ahead} ahead)` : ''}`}>
+        <Hint
+          label={
+            <span className="flex items-center gap-1">
+              {`Push to ${remote}${status?.ahead ? ` (${status.ahead} ahead)` : ''}`}
+              <Kbd>P</Kbd>
+            </span>
+          }
+        >
           <Button
             variant="ghost"
             size="sm"
             className="rounded-r-none"
             disabled={!!busy}
+            aria-keyshortcuts="p"
             onClick={() => runPush('Push', () => ipc.push(repo.path, remote, false, false, true))}
           >
             <ArrowUpFromLine />
-            Push
+            <ShortcutLabel text="Push" shortcutKey="p" />
             {status && status.ahead > 0 && <Badge tone="primary">{capCount(status.ahead)}</Badge>}
           </Button>
         </Hint>
@@ -521,6 +527,24 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <Hint
+        label={
+          <span className="flex items-center gap-1">
+            Amend HEAD keeping the message, skipping hooks <Kbd>Y</Kbd>
+          </span>
+        }
+      >
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={!!busy}
+          aria-keyshortcuts="y"
+          onClick={() => void yoloAmend(onRefresh)}
+        >
+          <Zap />
+          <ShortcutLabel text="Yolo" shortcutKey="y" />
+        </Button>
+      </Hint>
 
       <Separator orientation="vertical" className="mx-2 h-6" />
 

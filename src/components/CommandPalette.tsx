@@ -17,26 +17,40 @@ import {
   FolderOpen,
   FolderTree,
   GitBranchPlus,
+  GitMerge,
   GitPullRequest,
   Globe,
   History,
   Home,
   Moon,
   PanelLeft,
+  Pencil,
+  Plus,
   Redo2,
   RefreshCw,
+  RotateCcw,
   Settings,
   SquareTerminal,
   Sun,
   Tag as TagIcon,
+  Trash2,
   Undo2,
   UserRoundSearch,
+  Zap,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { Kbd, Spinner } from '@darkmagicstudios/design-system';
 import { ipc, openExternal, pickDirectory } from '@/core/ipc';
 import { confirmDialog } from '@/components/confirm';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
+import {
+  requestDiscardAllUnstaged,
+  stageAllChanges,
+  toggleCommitFocus,
+  yoloAmend,
+} from '@/features/commit/workingCopyActions';
+import { fetchAllRemotes, pullDefault, pushDefault, requestMergePicker, requestResetArm } from '@/features/repository/syncActions';
 import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { sidebarVisible, useUi } from '@/features/ui/store';
@@ -80,6 +94,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   const path = repo?.path ?? '';
   const repoState = repo?.state ?? 'clean';
   const remote = remotes[0]?.name ?? 'origin';
+  const fetchLabel = remotes.length > 1 ? 'Fetch all remotes (with tags)' : 'Fetch (with tags)';
   const locals = useMemo(() => branches.filter((b) => !b.isRemote && !b.isHead), [branches]);
   const otherRepos = useMemo(() => recents.filter((r) => r.path !== path).slice(0, 8), [recents, path]);
   const nextUndo = useMemo(() => [...undoStack].reverse().find((e) => e.repoPath === path), [undoStack, path]);
@@ -235,7 +250,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
       onOpenChange={setPaletteOpen}
       label="Command palette"
       shouldFilter={mode === 'commands'}
-      className="fixed left-1/2 top-24 z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-surface-overlay shadow-soft"
+      className="fixed left-1/2 top-24 z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-surface-overlay shadow-soft animate-slide-up"
     >
       <Command.Input
         value={search}
@@ -290,13 +305,87 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
         <Command.Group heading="Actions">
           <PaletteItem icon={<History />} label="File history…" onSelect={() => enterFilePicker('fileHistory')} />
           <PaletteItem icon={<UserRoundSearch />} label="Blame…" onSelect={() => enterFilePicker('blame')} />
-          <PaletteItem icon={<ArrowDownToLine />} label="Pull" onSelect={() => run('Pull', () => ipc.pull(path, remote))} />
+          <PaletteItem icon={<ArrowDownToLine />} label={<ShortcutLabel text="Pull" shortcutKey="l" />} bareShortcut="L" onSelect={() => {
+            close();
+            void pullDefault(onRefresh);
+          }} />
+          <PaletteItem
+            icon={<Plus />}
+            label={<ShortcutLabel text="Stage all changes" shortcutKey="a" />}
+            bareShortcut="A"
+            onSelect={() => {
+              close();
+              void stageAllChanges();
+            }}
+          />
+          <PaletteItem
+            icon={<Trash2 />}
+            label={<ShortcutLabel text="Discard unstaged changes" shortcutKey="d" />}
+            bareShortcut="D"
+            onSelect={() => {
+              close();
+              void requestDiscardAllUnstaged();
+            }}
+          />
+          <PaletteItem
+            icon={<Pencil />}
+            label={<ShortcutLabel text="Commit message" shortcutKey="c" />}
+            bareShortcut="C"
+            onSelect={() => {
+              close();
+              toggleCommitFocus();
+            }}
+          />
+          <PaletteItem
+            icon={<Zap />}
+            label={<ShortcutLabel text="Yolo amend" shortcutKey="y" />}
+            bareShortcut="Y"
+            onSelect={() => {
+              close();
+              void yoloAmend(onRefresh);
+            }}
+          />
           <PaletteItem
             icon={<ArrowDownToLine />}
             label="Pull with rebase"
             onSelect={() => run('Pull (rebase)', () => ipc.pull(path, remote, 'rebase'))}
           />
-          <PaletteItem icon={<ArrowUpFromLine />} label="Push" onSelect={() => run('Push', () => ipc.push(path, remote, false, false, true))} />
+          <PaletteItem
+            icon={<ArrowUpFromLine />}
+            label={<ShortcutLabel text="Push" shortcutKey="p" />}
+            bareShortcut="P"
+            onSelect={() => {
+              close();
+              void pushDefault(onRefresh);
+            }}
+          />
+          <PaletteItem
+            icon={<RotateCcw />}
+            label={<ShortcutLabel text="Reset branch…" shortcutKey="r" />}
+            bareShortcut="R"
+            onSelect={() => {
+              close();
+              requestResetArm();
+            }}
+          />
+          <PaletteItem
+            icon={<GitMerge />}
+            label={<ShortcutLabel text="Merge branch into current…" shortcutKey="m" />}
+            bareShortcut="M"
+            onSelect={() => {
+              close();
+              requestMergePicker('intoCurrent');
+            }}
+          />
+          <PaletteItem
+            icon={<GitMerge />}
+            label={<ShortcutLabel text="Merge current into branch…" shortcutKey="i" />}
+            bareShortcut="I"
+            onSelect={() => {
+              close();
+              requestMergePicker('intoTarget');
+            }}
+          />
           {(() => {
             const headUpstream = branches.find((b) => !b.isRemote && b.isHead)?.upstream ?? null;
             const pickedRemote = pickForgeRemote(remotes, headUpstream);
@@ -332,12 +421,12 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
           })()}
           <PaletteItem
             icon={<RefreshCw />}
-            label={remotes.length > 1 ? 'Fetch all remotes (with tags)' : 'Fetch (with tags)'}
-            onSelect={() =>
-              run('Fetch', async () => {
-                for (const r of remotes.length > 0 ? remotes : [{ name: remote }]) await ipc.fetch(path, r.name, true, true);
-              })
-            }
+            bareShortcut="F"
+            label={<ShortcutLabel text={fetchLabel} shortcutKey="f" />}
+            onSelect={() => {
+              close();
+              void fetchAllRemotes(onRefresh);
+            }}
           />
           <PaletteItem
             icon={<GitBranchPlus />}
@@ -593,11 +682,13 @@ function PaletteItem({
   icon,
   label,
   shortcut,
+  bareShortcut,
   onSelect,
 }: {
   icon: React.ReactNode;
-  label: string;
+  label: React.ReactNode;
   shortcut?: string;
+  bareShortcut?: string;
   onSelect: () => void;
 }) {
   return (
@@ -607,6 +698,11 @@ function PaletteItem({
     >
       {icon}
       <span className="flex-1">{label}</span>
+      {bareShortcut && (
+        <span className="flex items-center gap-0.5">
+          <Kbd>{bareShortcut}</Kbd>
+        </span>
+      )}
       {shortcut && (
         <span className="flex items-center gap-0.5">
           <Kbd>{modKey()}</Kbd>
