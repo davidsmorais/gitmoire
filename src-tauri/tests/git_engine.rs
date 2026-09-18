@@ -2688,3 +2688,313 @@ fn worktree_files_lists_tracked_and_untracked_but_skips_ignored_and_nested_repos
         vec![".gitignore", "README.md", "src/main.rs", "src/untracked.rs",]
     );
 }
+
+struct TempDir {
+    dir: PathBuf,
+}
+
+impl TempDir {
+    fn new() -> Self {
+        static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "gitmoire-tree-{}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos(),
+            SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        Self { dir }
+    }
+
+    fn dir(&self, rel: &str) -> PathBuf {
+        let full = self.dir.join(rel);
+        std::fs::create_dir_all(&full).unwrap();
+        full
+    }
+
+    fn repo(&self, rel: &str) -> PathBuf {
+        let full = self.dir(rel);
+        let path = full.to_str().unwrap();
+        core::init(path).unwrap();
+        core::set_config(Some(path), "user.name", "Test User", false).unwrap();
+        core::set_config(Some(path), "user.email", "test@gitmoire.dev", false).unwrap();
+        full
+    }
+
+    fn canonical(&self) -> PathBuf {
+        std::fs::canonicalize(&self.dir).unwrap()
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[test]
+fn projects_scan_finds_nested_repos() {
+    let tree = TempDir::new();
+    let base = tree.dir("store");
+    tree.repo("alpha");
+    tree.repo("nested/beta");
+    let root = tree.canonical();
+    let root_path = root.to_str().unwrap();
+
+    let state = core::projects_add_directory(&base, root_path).unwrap();
+    let id = state.directories[0].id.clone();
+    tree.repo("gamma");
+
+    let repos = core::projects_scan(&base).unwrap();
+    let paths: Vec<&str> = repos.iter().map(|repo| repo.path.as_str()).collect();
+    for name in ["alpha", "nested/beta", "gamma"] {
+        let expected = root.join(name).to_string_lossy().to_string();
+        assert!(paths.contains(&expected.as_str()), "missing {expected}");
+    }
+    assert!(repos.iter().all(|repo| repo.directory_id == id));
+    assert!(repos.iter().all(|repo| repo.directory_path == root_path));
+    assert!(repos.iter().all(|repo| !repo.name.is_empty()));
+}
+
+#[test]
+fn projects_scan_skips_dot_directories() {
+    let tree = TempDir::new();
+    tree.repo("visible");
+    tree.repo(".hidden/secret");
+    let root = tree.canonical();
+    let root_path = root.to_str().unwrap();
+
+    let repos = core::find_git_repos(root_path, "id", root_path).unwrap();
+    let paths: Vec<&str> = repos.iter().map(|repo| repo.path.as_str()).collect();
+    assert!(paths.iter().any(|path| path.ends_with("visible")));
+    assert!(!paths.iter().any(|path| path.contains(".hidden")));
+    assert!(!paths.iter().any(|path| path.ends_with("secret")));
+}
+
+#[test]
+fn projects_scan_prunes_descent_inside_found_repo() {
+    let tree = TempDir::new();
+    tree.repo("outer");
+    tree.repo("outer/inner");
+    let root = tree.canonical();
+    let root_path = root.to_str().unwrap();
+
+    let repos = core::find_git_repos(root_path, "id", root_path).unwrap();
+    let paths: Vec<&str> = repos.iter().map(|repo| repo.path.as_str()).collect();
+    assert_eq!(paths.len(), 1);
+    assert!(paths[0].ends_with("outer"));
+    assert!(!paths.iter().any(|path| path.ends_with("inner")));
+}
+
+#[test]
+fn projects_directory_add_remove_round_trip() {
+    let tree = TempDir::new();
+    let base = tree.dir("store");
+    let projects = tree.dir("projects");
+    let projects_path = projects.to_str().unwrap();
+    let expected = std::fs::canonicalize(&projects).unwrap();
+    let expected_id = expected.to_str().unwrap();
+
+    let state = core::projects_add_directory(&base, projects_path).unwrap();
+    assert_eq!(state.directories.len(), 1);
+    assert_eq!(state.directories[0].id, expected_id);
+    assert_eq!(state.directories[0].path, expected_id);
+    assert_eq!(
+        state.directories[0].name,
+        expected.file_name().unwrap().to_string_lossy()
+    );
+
+    let again = core::projects_add_directory(&base, projects_path).unwrap();
+    assert_eq!(again.directories.len(), 1);
+
+    let missing = base.join("does-not-exist");
+    assert!(core::projects_add_directory(&base, missing.to_str().unwrap()).is_err());
+
+    let file = projects.join("readme.txt");
+    std::fs::write(&file, "hi").unwrap();
+    assert!(core::projects_add_directory(&base, file.to_str().unwrap()).is_err());
+
+    let emptied = core::projects_remove_directory(&base, expected_id).unwrap();
+    assert!(emptied.directories.is_empty());
+    assert!(core::projects_list(&base).unwrap().directories.is_empty());
+}
+
+#[test]
+fn projects_logo_set_clear_round_trip() {
+    let tree = TempDir::new();
+    let base = tree.dir("store");
+    let alpha = tree.dir("alpha").to_string_lossy().to_string();
+    let beta = tree.dir("beta").to_string_lossy().to_string();
+
+    let one = core::projects_set_logo(
+        &base,
+        &alpha,
+        "data:image/png;base64,AAA",
+        "file",
+        "/tmp/a.png",
+    )
+    .unwrap();
+    assert_eq!(one.logos.len(), 1);
+    assert_eq!(one.logos[0].repo_path, alpha);
+    assert_eq!(one.logos[0].source, "file");
+    assert_eq!(one.logos[0].source_path, "/tmp/a.png");
+
+    let replaced = core::projects_set_logo(
+        &base,
+        &alpha,
+        "data:image/png;base64,BBB",
+        "repo",
+        "logo.png",
+    )
+    .unwrap();
+    assert_eq!(replaced.logos.len(), 1);
+    assert_eq!(replaced.logos[0].data_url, "data:image/png;base64,BBB");
+    assert_eq!(replaced.logos[0].source, "repo");
+    assert_eq!(replaced.logos[0].source_path, "logo.png");
+
+    let two = core::projects_set_logo(
+        &base,
+        &beta,
+        "data:image/png;base64,CCC",
+        "file",
+        "/tmp/b.png",
+    )
+    .unwrap();
+    assert_eq!(two.logos.len(), 2);
+
+    let cleared = core::projects_clear_logo(&base, &alpha).unwrap();
+    assert_eq!(cleared.logos.len(), 1);
+    assert_eq!(cleared.logos[0].repo_path, beta);
+    assert_eq!(core::projects_list(&base).unwrap().logos.len(), 1);
+}
+
+#[test]
+fn repo_images_finds_images_and_excludes_text() {
+    let repo = TempRepo::new();
+    repo.write("logo.png", "png-bytes");
+    repo.write("art/icon.svg", "<svg></svg>");
+    repo.write("notes.txt", "hello");
+    repo.write("src/main.rs", "fn main() {}\n");
+
+    let images = core::repo_images(repo.path()).unwrap();
+    assert_eq!(
+        images,
+        vec!["art/icon.svg".to_string(), "logo.png".to_string()]
+    );
+}
+
+#[test]
+fn image_data_url_returns_data_url_for_in_repo_png() {
+    let repo = TempRepo::new();
+    repo.write("logo.png", "hello");
+
+    let in_repo = core::image_data_url("logo.png", Some(repo.path())).unwrap();
+    assert_eq!(in_repo, "data:image/png;base64,aGVsbG8=");
+
+    let absolute = core::image_data_url(repo.dir.join("logo.png").to_str().unwrap(), None).unwrap();
+    assert_eq!(absolute, in_repo);
+}
+
+#[test]
+fn image_data_url_rejects_non_images_and_oversized_files() {
+    let tree = TempDir::new();
+    let clip = tree.dir("clip");
+
+    let text = clip.join("notes.txt");
+    std::fs::write(&text, "hello").unwrap();
+    let err = core::image_data_url(text.to_str().unwrap(), None).unwrap_err();
+    assert!(err.to_string().contains("unsupported image type"));
+
+    let huge = clip.join("huge.png");
+    std::fs::write(&huge, vec![0u8; 2 * 1024 * 1024 + 1]).unwrap();
+    let err = core::image_data_url(huge.to_str().unwrap(), None).unwrap_err();
+    assert!(err.to_string().contains("2 MB"));
+}
+
+#[test]
+fn image_data_url_rejects_repo_relative_traversal() {
+    let tree = TempDir::new();
+    let repo = tree.repo("alpha");
+    let outside = tree.dir("outside");
+    let secret = outside.join("secret.png");
+    std::fs::write(&secret, "top secret").unwrap();
+
+    let err =
+        core::image_data_url("../outside/secret.png", Some(repo.to_str().unwrap())).unwrap_err();
+    assert!(err.to_string().contains("outside the repository"));
+    assert!(!err.to_string().contains("top secret"));
+}
+
+#[test]
+fn image_data_url_rejects_absolute_path_outside_repo() {
+    let tree = TempDir::new();
+    let repo = tree.repo("alpha");
+    let outside = tree.dir("outside");
+    let secret = outside.join("secret.png");
+    std::fs::write(&secret, "top secret").unwrap();
+
+    let err =
+        core::image_data_url(secret.to_str().unwrap(), Some(repo.to_str().unwrap())).unwrap_err();
+    assert!(err.to_string().contains("outside the repository"));
+    assert!(!err.to_string().contains("top secret"));
+}
+
+#[cfg(unix)]
+#[test]
+fn image_data_url_rejects_symlink_escaping_the_repo() {
+    let tree = TempDir::new();
+    let repo = tree.repo("alpha");
+    let outside = tree.dir("outside");
+    let secret = outside.join("secret.png");
+    std::fs::write(&secret, "top secret").unwrap();
+    std::os::unix::fs::symlink(&secret, repo.join("link.png")).unwrap();
+
+    let err = core::image_data_url("link.png", Some(repo.to_str().unwrap())).unwrap_err();
+    assert!(err.to_string().contains("outside the repository"));
+    assert!(!err.to_string().contains("top secret"));
+}
+
+#[test]
+fn projects_set_logo_rejects_non_image_and_oversized_payloads() {
+    let tree = TempDir::new();
+    let base = tree.dir("store");
+    let repo = tree.dir("alpha").to_string_lossy().to_string();
+
+    let stored = core::projects_set_logo(
+        &base,
+        &repo,
+        "data:image/png;base64,AAAA",
+        "file",
+        "/tmp/a.png",
+    )
+    .unwrap();
+    assert_eq!(stored.logos.len(), 1);
+
+    let Err(non_image) =
+        core::projects_set_logo(&base, &repo, "not-an-image", "file", "/tmp/a.txt")
+    else {
+        panic!("a non-image payload must be rejected");
+    };
+    assert!(non_image.to_string().contains("data:image"));
+
+    let oversized = format!("data:image/png;base64,{}", "A".repeat(4 * 1024 * 1024));
+    let Err(too_big) = core::projects_set_logo(&base, &repo, &oversized, "file", "/tmp/big.png")
+    else {
+        panic!("an oversized payload must be rejected");
+    };
+    assert!(too_big.to_string().contains("2 MB"));
+
+    let boundary = format!("data:image/png;base64,{}", "A".repeat(2_796_204));
+    let Err(just_over) = core::projects_set_logo(&base, &repo, &boundary, "file", "/tmp/edge.png")
+    else {
+        panic!("a payload just over the cap must be rejected");
+    };
+    assert!(just_over.to_string().contains("2 MB"));
+
+    let state = core::projects_list(&base).unwrap();
+    assert_eq!(state.logos.len(), 1);
+    assert_eq!(state.logos[0].data_url, "data:image/png;base64,AAAA");
+}
