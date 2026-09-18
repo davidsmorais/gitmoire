@@ -113,7 +113,7 @@ fn unstage_and_amend() {
     assert_eq!(status.files[0].unstaged.as_deref(), Some("modified"));
 
     core::stage_file(repo.path(), "a.txt").unwrap();
-    core::amend(repo.path(), Some("first (amended)")).unwrap();
+    core::amend(repo.path(), Some("first (amended)"), false).unwrap();
     let page = core::history(
         repo.path(),
         core::HistoryQuery {
@@ -1618,12 +1618,113 @@ fn amend_re_signs_the_commit() {
     commit_all(&repo, "feat: original");
     repo.write("a.txt", "two\n");
     core::stage_all(repo.path()).unwrap();
-    core::amend(repo.path(), Some("feat: amended")).unwrap();
+    core::amend(repo.path(), Some("feat: amended"), false).unwrap();
 
     let header = commit_header(&repo, "HEAD");
     assert!(header.contains("SSH SIGNATURE"));
     assert!(header.contains("feat: amended"));
     assert_eq!(repo.read("a.txt"), "two\n");
+}
+
+fn message_body(repo: &TempRepo) -> String {
+    let output = Command::new("git")
+        .args(["log", "-1", "--format=%B"])
+        .current_dir(&repo.dir)
+        .output()
+        .expect("git CLI available");
+    assert!(output.status.success());
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn install_hook(repo: &TempRepo, name: &str, body: &str) {
+    let hooks = repo.dir.join(".git/hooks");
+    std::fs::create_dir_all(&hooks).unwrap();
+    let path = hooks.join(name);
+    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+#[test]
+fn amend_without_message_keeps_the_message_byte_identical() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "yolo: keep me\n\nBody line one\nBody line two");
+    let before = message_body(&repo);
+
+    repo.write("a.txt", "two\n");
+    core::stage_all(repo.path()).unwrap();
+    core::amend(repo.path(), None, true).unwrap();
+
+    assert_eq!(message_body(&repo), before);
+    assert_eq!(repo.read("a.txt"), "two\n");
+}
+
+#[test]
+fn amend_never_runs_hooks_with_either_flag_value() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "hooked");
+    install_hook(&repo, "pre-commit", "exit 1");
+    install_hook(
+        &repo,
+        "post-commit",
+        &format!("touch {}", repo.dir.join("post-commit-ran").display()),
+    );
+
+    let probe = Command::new("git")
+        .args(["commit", "--allow-empty", "-m", "cli probe"])
+        .current_dir(&repo.dir)
+        .output()
+        .expect("git CLI available");
+    assert!(!probe.status.success());
+
+    repo.write("a.txt", "two\n");
+    core::stage_all(repo.path()).unwrap();
+    core::amend(repo.path(), None, false).unwrap();
+    assert_eq!(repo.read("a.txt"), "two\n");
+
+    repo.write("a.txt", "three\n");
+    core::stage_all(repo.path()).unwrap();
+    core::amend(repo.path(), None, true).unwrap();
+    assert_eq!(repo.read("a.txt"), "three\n");
+
+    assert!(!repo.dir.join("post-commit-ran").exists());
+}
+
+#[test]
+fn amend_signing_failure_with_no_verify_leaves_index_and_head_untouched() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    let first = commit_all(&repo, "first");
+
+    core::set_config(Some(repo.path()), "commit.gpgsign", "true", false).unwrap();
+    core::set_config(Some(repo.path()), "gpg.format", "ssh", false).unwrap();
+    core::set_config(
+        Some(repo.path()),
+        "user.signingkey",
+        "/nonexistent/signing_key",
+        false,
+    )
+    .unwrap();
+
+    repo.write("a.txt", "two\n");
+    core::stage_all(repo.path()).unwrap();
+    let err = core::amend(repo.path(), None, true).unwrap_err();
+    assert!(err.to_string().contains("user.signingKey"));
+
+    let head = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(&repo.dir)
+        .output()
+        .expect("git CLI available");
+    assert_eq!(String::from_utf8_lossy(&head.stdout).trim(), first);
+    let status = core::status(repo.path()).unwrap();
+    assert_eq!(status.files.len(), 1);
+    assert_eq!(status.files[0].staged.as_deref(), Some("modified"));
 }
 
 #[test]
@@ -2566,4 +2667,24 @@ fn blame_attributes_lines_to_their_commits_and_uncommitted_edits() {
 
     let before = core::blame_file(repo.path(), "a.txt", Some(&format!("{second}^"))).unwrap();
     assert_eq!(before.rev.as_deref(), Some(first.as_str()));
+}
+
+#[test]
+fn worktree_files_lists_tracked_and_untracked_but_skips_ignored_and_nested_repos() {
+    let repo = TempRepo::new();
+    repo.write(".gitignore", "ignored.txt\nbuild/\n");
+    repo.write("README.md", "# readme\n");
+    repo.write("src/main.rs", "fn main() {}\n");
+    commit_all(&repo, "initial");
+    repo.write("src/untracked.rs", "// new\n");
+    repo.write("ignored.txt", "secret\n");
+    repo.write("build/out.bin", "cache\n");
+    repo.write("vendor/lib/.git", "gitdir: ../.git/modules/lib\n");
+    repo.write("vendor/lib/code.rs", "// vendored\n");
+
+    let files = core::list_worktree_files(repo.path()).unwrap();
+    assert_eq!(
+        files,
+        vec![".gitignore", "README.md", "src/main.rs", "src/untracked.rs",]
+    );
 }

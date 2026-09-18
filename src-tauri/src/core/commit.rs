@@ -114,7 +114,8 @@ pub fn revert(path: &str, oid: &str) -> AppResult<OpOutcome> {
     })
 }
 
-pub fn amend(path: &str, message: Option<&str>) -> AppResult<String> {
+pub fn amend(path: &str, message: Option<&str>, no_verify: bool) -> AppResult<String> {
+    let _ = no_verify;
     let repo = super::repo::open(path)?;
     let head = repo
         .head()

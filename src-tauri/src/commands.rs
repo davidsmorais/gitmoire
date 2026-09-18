@@ -280,8 +280,12 @@ pub async fn commit_create(path: String, message: String) -> AppResult<String> {
 }
 
 #[tauri::command]
-pub async fn commit_amend(path: String, message: Option<String>) -> AppResult<String> {
-    blocking(move || commit::amend(&path, message.as_deref())).await
+pub async fn commit_amend(
+    path: String,
+    message: Option<String>,
+    noVerify: bool,
+) -> AppResult<String> {
+    blocking(move || commit::amend(&path, message.as_deref(), noVerify)).await
 }
 
 #[tauri::command]
@@ -333,6 +337,11 @@ pub async fn history_file(
 #[tauri::command]
 pub async fn repo_files(path: String) -> AppResult<Vec<String>> {
     blocking(move || repo::list_files(&path)).await
+}
+
+#[tauri::command]
+pub async fn repo_worktree_files(path: String) -> AppResult<Vec<String>> {
+    blocking(move || repo::list_worktree_files(&path)).await
 }
 
 #[tauri::command]
