@@ -34,7 +34,8 @@ pub mod test_api {
     };
     pub use crate::core::remote::{checkout_remote_ref, fetch, pull, push};
     pub use crate::core::repo::{
-        cleanup_state, discover, info as repo_info, init, ref_fingerprint, set_config, status,
+        cleanup_state, discover, info as repo_info, init, list_worktree_files, ref_fingerprint,
+        set_config, status,
     };
     pub use crate::core::stage::{
         discard_all, discard_hunk, discard_line, discard_staged_all, discard_staged_file,
@@ -116,6 +117,7 @@ pub fn run() {
             commands::history_commit,
             commands::history_file,
             commands::repo_files,
+            commands::repo_worktree_files,
             commands::branch_list,
             commands::branch_create,
             commands::branch_delete,

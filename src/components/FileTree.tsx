@@ -157,22 +157,30 @@ export function treeIndent(depth: number): number {
   return 8 + depth * 14 + 14;
 }
 
+const EMPTY_COLLAPSED = new Set<string>();
+
 export function FileTree<T>({
   items,
   pathOf,
   renderFile,
   fold,
   onFoldState,
+  defaultCollapsed = false,
 }: {
   items: T[];
   pathOf: (item: T) => string;
   renderFile: (item: T, depth: number) => React.ReactNode;
   fold?: FileTreeFold;
   onFoldState?: (state: FileTreeFoldState) => void;
+  defaultCollapsed?: boolean;
 }) {
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [collapsed, setCollapsed] = useState<Set<string> | null>(null);
   const root = useMemo(() => buildFileTree(items, pathOf), [items, pathOf]);
   const paths = useMemo(() => folderPaths(root), [root]);
+  const collapsedSet = useMemo(
+    () => collapsed ?? (defaultCollapsed ? new Set(paths) : EMPTY_COLLAPSED),
+    [collapsed, defaultCollapsed, paths],
+  );
   useEffect(() => {
     if (!fold || fold.epoch === 0) return;
     setCollapsed(fold.mode === 'collapse' ? new Set(paths) : new Set());
@@ -182,18 +190,19 @@ export function FileTree<T>({
   useEffect(() => {
     report.current?.({
       hasFolders: paths.length > 0,
-      allCollapsed: paths.length > 0 && paths.every((p) => collapsed.has(p)),
+      allCollapsed: paths.length > 0 && paths.every((p) => collapsedSet.has(p)),
     });
-  }, [paths, collapsed]);
+  }, [paths, collapsedSet]);
   useEffect(() => () => report.current?.({ hasFolders: false, allCollapsed: false }), []);
   const onToggle = (path: string) =>
     setCollapsed((prev) => {
-      const next = new Set(prev);
+      const base = prev ?? (defaultCollapsed ? new Set(paths) : new Set<string>());
+      const next = new Set(base);
       if (next.has(path)) next.delete(path);
       else next.add(path);
       return next;
     });
   return (
-    <TreeLevel folder={root} depth={0} collapsed={collapsed} onToggle={onToggle} renderFile={renderFile} />
+    <TreeLevel folder={root} depth={0} collapsed={collapsedSet} onToggle={onToggle} renderFile={renderFile} />
   );
 }

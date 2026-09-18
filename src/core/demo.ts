@@ -229,6 +229,32 @@ export const demoWorktrees: WorktreeInfo[] = [
   },
 ];
 
+export const demoWorktreeFiles: string[] = [
+  '.gitignore',
+  'README.md',
+  'package.json',
+  'pnpm-lock.yaml',
+  'tsconfig.json',
+  'vite.config.ts',
+  'docs/Architecture.md',
+  'docs/UI-Guidelines.md',
+  'src/main.tsx',
+  'src/app/App.tsx',
+  'src/core/ipc.ts',
+  'src/core/demo.ts',
+  'src/data/palette-seed.sql',
+  'src/features/graph/CommitGraph.tsx',
+  'src/features/graph/GraphRow.tsx',
+  'src/features/graph/store.ts',
+  'src/features/repository/RepositoryPage.tsx',
+  'src/features/repository/store.ts',
+  'src/features/repository/components/working-copy/deeply/nested/WorkingCopyFileListItemContainerFactory.tsx',
+  'src/features/sidebar/Sidebar.tsx',
+  'src/shared/utils.ts',
+  'tests/unit/graphLayout.test.ts',
+  'tests/e2e/smoke.spec.ts',
+];
+
 export const demoStashes: StashInfo[] = [
   { index: 0, message: 'WIP on main: experiment with lane colors', oid: ALL_COMMITS[5].oid },
 ];
