@@ -20,3 +20,9 @@ apps/desktop/src-tauri/gen/
 !*.env.example
 
 .claude/settings.local.json
+
+# Generated knowledge graph — local only
+graphify-out/
+
+# Local taste configs — machine-specific
+.commandcode/
