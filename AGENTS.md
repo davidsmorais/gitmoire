@@ -96,8 +96,8 @@ gitmoire/
 ## Rust Engine — `apps/desktop/src-tauri/src/`
 
 ```
-main.rs / lib.rs      ← builder: plugins(dialog, opener), setup sets accounts::CONFIG_DIR, manage(TerminalState, WatcherState), ~69 commands, pub mod test_api
-commands.rs           ← THIN Tauri layer; every git op via blocking() → spawn_blocking (incl. paths_exist → Vec<bool>)
+main.rs / lib.rs      ← builder: plugins(dialog, opener), setup sets accounts::CONFIG_DIR, manage(TerminalState, WatcherState), ~77 commands, pub mod test_api
+commands.rs           ← THIN Tauri layer; every git op via blocking() → spawn_blocking (incl. paths_exist → Vec<bool>); projects: projects_list/add_directory/remove_directory/scan/set_logo/clear_logo, repo_images, image_data_url
 error.rs              ← AppError → {code, message}; codes: conflict/auth/not_found/…
 state.rs              ← recent repositories JSON (app config dir)
 terminal.rs           ← real PTY per session (portable-pty), events term-data-{id}/term-exit-{id}
@@ -112,6 +112,7 @@ ai_cli.rs             ← installed AI-CLI transport: detect (which_in over augm
 core/
 ├── types.rs          ← serde structs mirroring @darkmagicstudios/core (camelCase rename_all)
 ├── repo.rs           ← open/discover/init/info/status (discover refuses missing path), upstream divergence, get/set config, ref_fingerprint (state+HEAD+refs sorted)
+├── projects.rs       ← project-directory registry (projects.json) + bounded recursive .git scan (find_git_repos: skips dot-dirs, prunes into a found repo, caps 20k dirs/2k repos); repo_images; image_data_url (data URL ≤2MB, workdir-confined); tauri-free (takes an explicit store base dir so test_api drives it)
 ├── history.rs        ← revwalk pagination + search/author/branch filters, ref decorations, search(HistorySearchQuery) → HistorySearch{matches, truncated} cap 1000; stashes injected from refs/stash reflog (skip helper parents, single-parent display)
 ├── stage.rs          ← stage/unstage file+all, HUNK ops (patch split + apply via isolated_hunk_patch G45), LINE ops (single_line_patch), discard_file/all + discard_staged_file/all → leftovers
 ├── commit.rs         ← commit (merge-aware parents), amend, revert (mainline 1 for merges)
@@ -138,6 +139,7 @@ core/
 - Command args are **camelCase** matching TS (`#![allow(non_snake_case)]`).
 - Every new engine function gets integration test in `tests/git_engine.rs` via `gitmoire_lib::test_api`.
 - Destructive ops verify outcomes (discard → leftover paths).
+- Projects/logos: `projects.json` (app config dir) holds registered project directories + per-repo logos; logos are `data:image/...` URLs ≤2MB, validated at the persistence boundary on write; `image_data_url(path, Some(repoPath))` canonicalizes and confines reads to the repo workdir (rejects `..`, absolute-path base-discard, out-of-repo symlinks); a corrupt store is backed up to `projects.json.bak` and reset. Scan is iterative `std::fs` (no walkdir), skips dot-dirs, prunes descent inside a found repo, caps 20k visited dirs / 2k repos.
 
 ## Frontend — `apps/desktop/src/`
 
@@ -147,10 +149,11 @@ app/SplashScreen.tsx          ← animated logo draw, 600ms floor / 1.6s fallbac
 app/globals.css               ← tokens import (RELATIVE path!), scrollbars, hljs palette
 core/ipc.ts                   ← THE typed IPC boundary — only place calling invoke(); demo fallback per command; openExternal; listen() wrapper
 core/demo.ts                  ← deterministic 400-commit synthetic repo for demo mode
-components/                   ← RepoTabs (overflow-x-auto scrollbar hidden, wheel deltaY → horizontal), Toolbar (fetch/pull/push split-button, undo/redo, Open in Editor split-button, stash + POP), RepoSwitcher, CommandPalette (cmdk), Avatar (Gravatar + forge fallback via forgeAvatarFor), confirm.tsx (promise confirmDialog), profilePrompt.tsx, StatusBar (Fetched hint + AI chip)
+components/                   ← RepoTabs (overflow-x-auto scrollbar hidden, wheel deltaY → horizontal, per-repo logo before the label), Toolbar (fetch/pull/push split-button, undo/redo, Open in Editor split-button, stash + POP), RepoSwitcher, CommandPalette (cmdk), Avatar (Gravatar + forge fallback via forgeAvatarFor), confirm.tsx (promise confirmDialog), profilePrompt.tsx, StatusBar (Fetched hint + AI chip)
 shared/                       ← useShortcuts, useKeepSelection (WebKit selection restore), highlight.ts (hljs block-comment state G35), utils (timeAgo, modKey…)
 features/
-├── repository/               ← store (repo/status/branches/tags/stashes/remotes/submodules/statusVersion/conflicts/recents/profileId), WelcomePage (recents + pathsExist, search ↑/↓/⏎), RepositoryPage (layout, watcher subscription, RepoLoadingOverlay), CloneDialog, RepoDialogs (create branch/tag/stash with StashPreset, rename, cherry-pick with CherryPickPreset + recordOrigin)
+├── repository/               ← store (repo/status/branches/tags/stashes/remotes/submodules/statusVersion/conflicts/recents/profileId), WelcomePage (Projects + recents, combined search ↑/↓/⏎, add/remove directory, per-repo logo), RepositoryPage (layout, watcher subscription, RepoLoadingOverlay), CloneDialog, RepoDialogs (create branch/tag/stash with StashPreset, rename, cherry-pick with CherryPickPreset + recordOrigin)
+├── home/                     ← projectsStore (Zustand: directories, per-repo logos, scan discoveries; coalesced startup load), LogoPickerDialog (From file… / From repository… → image_data_url → set logo)
 ├── graph/                    ← keyboard flow (↑/↓/Home/End move commit, → focus inspector, ← back; focusRequests transient), store (revealCommit, pagination, filters {branch}, find {text, author, matches, truncated} via historySearch, SEARCH_MATCH_CAP 1000), CommitGraph (virtualized, 300ms debounce, n of m pill, animate-locate, fixed REF_COL_WIDTH, gutter + tails, laneWidthFor ≤190), GraphRow (SVG lanes; ref chips: groupRefs, stash Archive node, fitGroups + HoverCard +n, checked-out branch solid success + tick, separated remote → reset dialog, push branch), WipRow
 ├── commit/                   ← WorkingCopyPanel + draftStore (per-repo drafts persisted); multi-select (shift/⌘, bulk menu), commit box (splitCommitMessage, 50/72 counter, resizable via ui.commitBoxHeight 72–600px, amend), virtualized lists, stage/unstage/discard(+all) on both sides, AI review (workStore per-repo, .gitmoire/review.md), CONFLICTS section (filtered out of unstaged)
 ├── diff/                     ← DiffPanel (header toggles, minimap, prev/next change/file via p/n + [/], auto-jump to first change G30, History button → FileHistoryPanel; live reload via statusVersion), DiffViewer (wrap vs virtualized no-wrap), VirtualDiff, DiffMinimap, diffShared
