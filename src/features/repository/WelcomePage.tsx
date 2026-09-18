@@ -7,9 +7,12 @@ import {
   Copy,
   FolderGit2,
   FolderOpen,
+  FolderPlus,
   FolderTree,
   GitBranchPlus,
+  ImagePlus,
   MoreHorizontal,
+  RefreshCw,
   Search,
   Settings,
   Trash2,
@@ -32,28 +35,43 @@ import {
   Wordmark,
   cn,
 } from '@darkmagicstudios/design-system';
-import type { RecentRepository } from '@darkmagicstudios/core';
+import type { DiscoveredRepo, ProjectDirectory, RecentRepository } from '@darkmagicstudios/core';
 import { appVersion, ipc, pickDirectory } from '@/core/ipc';
 import { useRepo } from './store';
 import { useUi } from '@/features/ui/store';
 import { CloneDialog } from './CloneDialog';
 import { SettingsDialog } from '@/features/settings/SettingsDialog';
 import { SettingEmpty } from '@/features/settings/SettingCard';
+import { LogoPickerDialog } from '@/features/home/LogoPickerDialog';
+import { groupDiscoveries, logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { isMac, timeAgo } from '@/shared/utils';
 
 function shortenHome(path: string): string {
   return path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Z]:\\Users\\[^\\]+)(?=[/\\]|$)/, '~');
 }
 
+type MenuEntry =
+  | { kind: 'recent'; repo: RecentRepository }
+  | { kind: 'discovered'; repo: DiscoveredRepo }
+  | { kind: 'directory'; directory: ProjectDirectory };
+
+type HomeMenu = MenuEntry & { x: number; y: number };
+
 export function WelcomePage() {
   const navigate = useNavigate();
   const { recents, open, opening, loadRecents } = useRepo();
   const openDialog = useUi((s) => s.openDialog);
   const worktreeTabs = useUi((s) => s.worktreeTabs);
+  const directories = useProjects((s) => s.directories);
+  const logos = useProjects((s) => s.logos);
+  const discoveries = useProjects((s) => s.discoveries);
+  const loadingProjects = useProjects((s) => s.loading);
+  const scanning = useProjects((s) => s.scanning);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [missing, setMissing] = useState<Set<string>>(new Set());
-  const [menu, setMenu] = useState<{ x: number; y: number; repo: RecentRepository } | null>(null);
+  const [menu, setMenu] = useState<HomeMenu | null>(null);
+  const [logoRepo, setLogoRepo] = useState<{ path: string; name: string } | null>(null);
   const [version, setVersion] = useState('');
 
   useEffect(() => {
@@ -63,30 +81,89 @@ export function WelcomePage() {
   }, []);
 
   useEffect(() => {
-    if (recents.length === 0) {
+    void useProjects
+      .getState()
+      .load()
+      .then(() => useProjects.getState().scan());
+  }, []);
+
+  useEffect(() => {
+    const paths = Array.from(
+      new Set([
+        ...recents.map((repo) => repo.path),
+        ...directories.map((directory) => directory.path),
+        ...discoveries.map((repo) => repo.path),
+      ]),
+    );
+    if (paths.length === 0) {
       setMissing(new Set());
       return;
     }
     let cancelled = false;
     void ipc
-      .pathsExist(recents.map((r) => r.path))
+      .pathsExist(paths)
       .then((flags) => {
         if (cancelled) return;
-        setMissing(new Set(recents.filter((_, i) => !flags[i]).map((r) => r.path)));
+        setMissing(new Set(paths.filter((_, index) => !flags[index])));
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [recents]);
+  }, [recents, directories, discoveries]);
 
-  const filtered = useMemo(() => {
+  const groups = useMemo(
+    () => groupDiscoveries(directories, discoveries),
+    [directories, discoveries],
+  );
+
+  const filteredRecents = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return recents;
     return recents.filter(
-      (r) => r.name.toLowerCase().includes(q) || r.path.toLowerCase().includes(q),
+      (repo) => repo.name.toLowerCase().includes(q) || repo.path.toLowerCase().includes(q),
     );
   }, [recents, query]);
+
+  const filteredGroups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return groups;
+    return groups.flatMap((group) => {
+      const directoryMatch =
+        group.directory.name.toLowerCase().includes(q) ||
+        group.directory.path.toLowerCase().includes(q);
+      const repos = directoryMatch
+        ? group.repos
+        : group.repos.filter(
+            (repo) => repo.name.toLowerCase().includes(q) || repo.path.toLowerCase().includes(q),
+          );
+      return repos.length > 0 || directoryMatch ? [{ ...group, repos }] : [];
+    });
+  }, [groups, query]);
+
+  const navPaths = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...filteredRecents.map((repo) => repo.path),
+          ...filteredGroups.flatMap((group) => group.repos.map((repo) => repo.path)),
+        ]),
+      ),
+    [filteredRecents, filteredGroups],
+  );
+
+  const recentPaths = useMemo(
+    () => new Set(filteredRecents.map((repo) => repo.path)),
+    [filteredRecents],
+  );
+
+  const navIndex = useMemo(() => {
+    const map = new Map<string, number>();
+    navPaths.forEach((path, index) => map.set(path, index));
+    return map;
+  }, [navPaths]);
+
+  const activePath = navPaths[activeIndex];
 
   useEffect(() => {
     setActiveIndex(0);
@@ -95,7 +172,7 @@ export function WelcomePage() {
   const openRepository = async (path: string) => {
     if (useRepo.getState().opening !== null) return;
     if (missing.has(path)) {
-      toast.error('This folder no longer exists. Remove it from recents or open it from its new location.');
+      toast.error('This folder no longer exists. Remove it or open it from its new location.');
       return;
     }
     try {
@@ -116,30 +193,64 @@ export function WelcomePage() {
     await loadRecents();
   };
 
+  const addProjectDirectory = async () => {
+    const dir = await pickDirectory('Add a project directory');
+    if (!dir) return;
+    try {
+      await useProjects.getState().addDirectory(dir);
+      toast.success('Project directory added');
+    } catch (error) {
+      toast.error(`Could not add directory: ${(error as { message?: string }).message ?? error}`);
+    }
+  };
+
+  const removeProjectDirectory = async (directory: ProjectDirectory) => {
+    try {
+      await useProjects.getState().removeDirectory(directory.id);
+      toast.success('Project directory removed');
+    } catch (error) {
+      toast.error(`Could not remove directory: ${(error as { message?: string }).message ?? error}`);
+    }
+  };
+
+  const clearLogo = async (repoPath: string) => {
+    try {
+      await useProjects.getState().clearLogo(repoPath);
+      toast.success('Logo cleared');
+    } catch (error) {
+      toast.error(`Could not clear logo: ${(error as { message?: string }).message ?? error}`);
+    }
+  };
+
+  const copyPath = (path: string) => {
+    void navigator.clipboard.writeText(path);
+    toast.success('Path copied');
+  };
+
   const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActiveIndex((i) => Math.min(filtered.length - 1, i + 1));
+      setActiveIndex((i) => Math.min(navPaths.length - 1, i + 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActiveIndex((i) => Math.max(0, i - 1));
     } else if (e.key === 'Enter') {
-      const target = filtered[activeIndex];
-      if (target) void openRepository(target.path);
+      const target = navPaths[activeIndex];
+      if (target) void openRepository(target);
     }
   };
 
-  const openMenuAt = (x: number, y: number, repo: RecentRepository) => setMenu({ x, y, repo });
+  const openMenuAt = (x: number, y: number, entry: MenuEntry) => setMenu({ ...entry, x, y });
 
   return (
     <motion.div
-      className="relative flex h-full items-center justify-center p-8"
+      className="relative flex h-full justify-center overflow-y-auto p-8"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.3 }}
     >
       <TemplePattern className="[mask-image:radial-gradient(ellipse_at_center,transparent_30%,black_75%)]" />
-      <div className="relative w-full max-w-3xl">
+      <div className="relative m-auto w-full max-w-3xl">
         <div className="mb-10 flex items-center gap-4">
           <div className="text-foreground">
             <Logo size={56} />
@@ -184,12 +295,201 @@ export function WelcomePage() {
           </button>
         </div>
 
+        <div className="mb-4 rounded-lg border border-border bg-surface shadow-soft">
+          <div className="flex items-center gap-2 border-b border-border-subtle px-4 py-3">
+            <FolderTree className="size-4 text-muted" />
+            <span className="text-sm font-medium">Projects</span>
+            {discoveries.length > 0 && <span className="text-xs text-faint">{discoveries.length}</span>}
+            {scanning && <Spinner className="size-3.5 text-primary" />}
+            <div className="ml-auto flex items-center gap-1">
+              <Hint label="Rescan directories">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Rescan directories"
+                  onClick={() => void useProjects.getState().scan()}
+                >
+                  <RefreshCw className="size-3.5" />
+                </Button>
+              </Hint>
+              <Button variant="secondary" size="sm" onClick={() => void addProjectDirectory()}>
+                <FolderPlus className="size-3.5" /> Add project directory…
+              </Button>
+            </div>
+          </div>
+          <div className="max-h-72 overflow-y-auto p-2">
+            {loadingProjects && directories.length === 0 ? (
+              <p className="flex items-center justify-center gap-2 px-3 py-8 text-sm text-faint">
+                <Spinner className="size-3.5 text-primary" /> Loading projects…
+              </p>
+            ) : directories.length === 0 ? (
+              <SettingEmpty
+                icon={<FolderTree className="size-4" />}
+                title="No project directories"
+                description="Add a folder that holds your repositories. gitmoire scans it and lists every .git repository it finds."
+                action={
+                  <Button variant="secondary" size="sm" onClick={() => void addProjectDirectory()}>
+                    <FolderPlus className="size-3.5" /> Add directory…
+                  </Button>
+                }
+              />
+            ) : filteredGroups.length === 0 ? (
+              <p className="px-3 py-8 text-center text-sm text-faint">
+                No projects match “{query.trim()}”.
+              </p>
+            ) : (
+              filteredGroups.map((group) => {
+                const directoryGone = missing.has(group.directory.path);
+                return (
+                  <div key={group.directory.id} className="mb-1 last:mb-0">
+                    <div
+                      className="group flex items-center gap-2 rounded-md px-2.5 py-1.5"
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        openMenuAt(e.clientX, e.clientY, {
+                          kind: 'directory',
+                          directory: group.directory,
+                        });
+                      }}
+                    >
+                      <FolderOpen
+                        className={cn(
+                          'size-3.5 shrink-0',
+                          directoryGone ? 'text-danger' : 'text-faint',
+                        )}
+                      />
+                      <span
+                        className="min-w-0 flex-1 truncate text-xs font-medium text-muted"
+                        title={group.directory.path}
+                      >
+                        {group.directory.name}
+                      </span>
+                      {directoryGone && (
+                        <span className="flex shrink-0 items-center gap-1 text-[11px] text-danger">
+                          <AlertTriangle className="size-3" /> folder missing
+                        </span>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                        aria-label={`${group.directory.name} actions`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          openMenuAt(rect.left, rect.bottom + 4, {
+                            kind: 'directory',
+                            directory: group.directory,
+                          });
+                        }}
+                      >
+                        <MoreHorizontal className="size-3.5" />
+                      </Button>
+                    </div>
+                    {group.repos.length === 0 ? (
+                      <p className="px-2.5 pb-1.5 pl-8 text-[11px] text-faint">
+                        {scanning ? 'Scanning…' : 'No repositories found'}
+                      </p>
+                    ) : (
+                      group.repos.map((repo) => {
+                        const gone = missing.has(repo.path);
+                        const logo = logoFromMap(logos, repo.path);
+                        const index = navIndex.get(repo.path);
+                        const active =
+                          activePath !== undefined &&
+                          activePath === repo.path &&
+                          !recentPaths.has(repo.path);
+                        return (
+                          <div
+                            key={repo.path}
+                            role="button"
+                            tabIndex={0}
+                            aria-current={active || undefined}
+                            className={cn(
+                              'group ml-4 flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors',
+                              gone ? 'cursor-default' : 'cursor-pointer hover:bg-surface-raised',
+                              active && 'bg-surface-raised ring-1 ring-inset ring-primary/40',
+                            )}
+                            onMouseEnter={() => {
+                              if (index !== undefined) setActiveIndex(index);
+                            }}
+                            onClick={() => void openRepository(repo.path)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') void openRepository(repo.path);
+                            }}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              openMenuAt(e.clientX, e.clientY, { kind: 'discovered', repo });
+                            }}
+                          >
+                            <span
+                              className={cn(
+                                'flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md',
+                                gone ? 'bg-surface-raised text-faint' : 'bg-primary/10 text-primary',
+                              )}
+                            >
+                              {logo ? (
+                                <img src={logo} alt="" className="size-8 object-cover" />
+                              ) : (
+                                <FolderGit2 className="size-4" />
+                              )}
+                            </span>
+                            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                              <span className="flex items-center gap-2">
+                                <span
+                                  className={cn(
+                                    'truncate text-sm font-medium',
+                                    gone ? 'text-muted' : 'text-foreground',
+                                  )}
+                                >
+                                  {repo.name}
+                                </span>
+                                {gone && (
+                                  <span className="flex shrink-0 items-center gap-1 text-[11px] text-danger">
+                                    <AlertTriangle className="size-3" /> folder missing
+                                  </span>
+                                )}
+                              </span>
+                              <span
+                                className="truncate font-mono text-[11px] text-faint"
+                                title={repo.path}
+                              >
+                                {shortenHome(repo.path)}
+                              </span>
+                            </span>
+                            {opening === repo.path && (
+                              <Spinner className="size-3.5 shrink-0 text-primary" />
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                              aria-label={`${repo.name} actions`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                openMenuAt(rect.left, rect.bottom + 4, { kind: 'discovered', repo });
+                              }}
+                            >
+                              <MoreHorizontal className="size-3.5" />
+                            </Button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
         <div className="rounded-lg border border-border bg-surface shadow-soft">
           <div className="flex items-center gap-2 border-b border-border-subtle px-4 py-3">
             <Clock className="size-4 text-muted" />
             <span className="text-sm font-medium">Recent repositories</span>
             {recents.length > 0 && <span className="text-xs text-faint">{recents.length}</span>}
-            {recents.length > 0 && (
+            {(recents.length > 0 || discoveries.length > 0) && (
               <div className="relative ml-auto w-56">
                 <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
                 <Input
@@ -221,13 +521,16 @@ export function WelcomePage() {
                   </span>
                 }
               />
-            ) : filtered.length === 0 ? (
-              <p className="px-3 py-8 text-center text-sm text-faint">No repositories match “{query.trim()}”.</p>
+            ) : filteredRecents.length === 0 ? (
+              <p className="px-3 py-8 text-center text-sm text-faint">
+                No repositories match “{query.trim()}”.
+              </p>
             ) : (
-              filtered.map((repo, index) => {
+              filteredRecents.map((repo) => {
                 const gone = missing.has(repo.path);
                 const isWorktree = worktreeTabs.includes(repo.path);
-                const active = index === activeIndex;
+                const index = navIndex.get(repo.path);
+                const active = activePath !== undefined && activePath === repo.path;
                 return (
                   <div
                     key={repo.path}
@@ -239,14 +542,16 @@ export function WelcomePage() {
                       gone ? 'cursor-default' : 'cursor-pointer hover:bg-surface-raised',
                       active && 'bg-surface-raised ring-1 ring-inset ring-primary/40',
                     )}
-                    onMouseEnter={() => setActiveIndex(index)}
+                    onMouseEnter={() => {
+                      if (index !== undefined) setActiveIndex(index);
+                    }}
                     onClick={() => void openRepository(repo.path)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') void openRepository(repo.path);
                     }}
                     onContextMenu={(e) => {
                       e.preventDefault();
-                      openMenuAt(e.clientX, e.clientY, repo);
+                      openMenuAt(e.clientX, e.clientY, { kind: 'recent', repo });
                     }}
                   >
                     <span
@@ -285,7 +590,7 @@ export function WelcomePage() {
                       onClick={(e) => {
                         e.stopPropagation();
                         const rect = e.currentTarget.getBoundingClientRect();
-                        openMenuAt(rect.left, rect.bottom + 4, repo);
+                        openMenuAt(rect.left, rect.bottom + 4, { kind: 'recent', repo });
                       }}
                     >
                       <MoreHorizontal className="size-3.5" />
@@ -320,31 +625,95 @@ export function WelcomePage() {
             <span style={{ position: 'fixed', left: menu.x, top: menu.y }} />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="bottom">
-            <DropdownMenuLabel className="max-w-72 truncate font-mono">{shortenHome(menu.repo.path)}</DropdownMenuLabel>
-            <DropdownMenuItem disabled={missing.has(menu.repo.path)} onClick={() => void openRepository(menu.repo.path)}>
-              <FolderGit2 /> Open
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={missing.has(menu.repo.path)} onClick={() => void ipc.revealPath(menu.repo.path)}>
-              <FolderOpen /> {isMac ? 'Reveal in Finder' : 'Show in file manager'}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                void navigator.clipboard.writeText(menu.repo.path);
-                toast.success('Path copied');
-              }}
-            >
-              <Copy /> Copy path
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem destructive onClick={() => void removeRecent(menu.repo.path)}>
-              {missing.has(menu.repo.path) ? <Trash2 /> : <X />} Remove from recents
-            </DropdownMenuItem>
+            {menu.kind === 'recent' && (
+              <>
+                <DropdownMenuLabel className="max-w-72 truncate font-mono">
+                  {shortenHome(menu.repo.path)}
+                </DropdownMenuLabel>
+                <DropdownMenuItem
+                  disabled={missing.has(menu.repo.path)}
+                  onClick={() => void openRepository(menu.repo.path)}
+                >
+                  <FolderGit2 /> Open
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={missing.has(menu.repo.path)}
+                  onClick={() => void ipc.revealPath(menu.repo.path)}
+                >
+                  <FolderOpen /> {isMac ? 'Reveal in Finder' : 'Show in file manager'}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => copyPath(menu.repo.path)}>
+                  <Copy /> Copy path
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem destructive onClick={() => void removeRecent(menu.repo.path)}>
+                  {missing.has(menu.repo.path) ? <Trash2 /> : <X />} Remove from recents
+                </DropdownMenuItem>
+              </>
+            )}
+            {menu.kind === 'discovered' && (
+              <>
+                <DropdownMenuLabel className="max-w-72 truncate font-mono">
+                  {shortenHome(menu.repo.path)}
+                </DropdownMenuLabel>
+                <DropdownMenuItem
+                  disabled={missing.has(menu.repo.path)}
+                  onClick={() => void openRepository(menu.repo.path)}
+                >
+                  <FolderGit2 /> Open
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={missing.has(menu.repo.path)}
+                  onClick={() => void ipc.revealPath(menu.repo.path)}
+                >
+                  <FolderOpen /> {isMac ? 'Reveal in Finder' : 'Show in file manager'}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => copyPath(menu.repo.path)}>
+                  <Copy /> Copy path
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => setLogoRepo({ path: menu.repo.path, name: menu.repo.name })}
+                >
+                  <ImagePlus /> {logoFromMap(logos, menu.repo.path) ? 'Change logo…' : 'Set logo…'}
+                </DropdownMenuItem>
+                {logoFromMap(logos, menu.repo.path) && (
+                  <DropdownMenuItem destructive onClick={() => void clearLogo(menu.repo.path)}>
+                    <Trash2 /> Clear logo
+                  </DropdownMenuItem>
+                )}
+              </>
+            )}
+            {menu.kind === 'directory' && (
+              <>
+                <DropdownMenuLabel className="max-w-72 truncate font-mono">
+                  {shortenHome(menu.directory.path)}
+                </DropdownMenuLabel>
+                <DropdownMenuItem
+                  disabled={missing.has(menu.directory.path)}
+                  onClick={() => void ipc.revealPath(menu.directory.path)}
+                >
+                  <FolderOpen /> {isMac ? 'Reveal in Finder' : 'Show in file manager'}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => copyPath(menu.directory.path)}>
+                  <Copy /> Copy path
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  destructive
+                  onClick={() => void removeProjectDirectory(menu.directory)}
+                >
+                  <Trash2 /> Remove project directory
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
 
       <CloneDialog onCloned={(path) => void openRepository(path)} />
       <SettingsDialog />
+      <LogoPickerDialog repo={logoRepo} onClose={() => setLogoRepo(null)} />
     </motion.div>
   );
 }

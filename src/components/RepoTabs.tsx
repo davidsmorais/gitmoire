@@ -4,6 +4,7 @@ import { FolderTree, Plus, X } from 'lucide-react';
 import { Button, Hint, cn } from '@darkmagicstudios/design-system';
 import { pickDirectory } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
+import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { killTerminalSession } from '@/features/terminal/sessions';
 import { useUi } from '@/features/ui/store';
 
@@ -11,6 +12,7 @@ export function RepoTabs() {
   const repo = useRepo((s) => s.repo);
   const tabs = useUi((s) => s.repoTabs);
   const worktreeTabs = useUi((s) => s.worktreeTabs);
+  const logos = useProjects((s) => s.logos);
   const [draggingTab, setDraggingTab] = useState<string | null>(null);
   const [dropTab, setDropTab] = useState<string | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -76,6 +78,7 @@ export function RepoTabs() {
       >
         {tabs.map((path) => {
           const active = path === repo?.path;
+          const logo = logoFromMap(logos, path);
           return (
             <div
               key={path}
@@ -121,6 +124,9 @@ export function RepoTabs() {
                 dropTab === path && 'ring-1 ring-inset ring-primary/60',
               )}
             >
+              {logo && (
+                <img src={logo} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" />
+              )}
               {worktreeTabs.includes(path) && (
                 <FolderTree
                   className={cn('size-3 shrink-0', active ? 'text-primary' : 'text-faint')}

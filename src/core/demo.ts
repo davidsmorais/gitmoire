@@ -6,12 +6,17 @@ import type {
   CliRunResult,
   CommitFileInfo,
   CommitInfo,
+  DiscoveredRepo,
   FileDiff,
   HistoryPage,
   HistoryQuery,
   HttpRequest,
   HttpResponse,
+  ProjectDirectory,
+  ProjectsState,
   RecentRepository,
+  RepoLogo,
+  RepoLogoSource,
   RepositoryInfo,
   StashInfo,
   StatusSummary,
@@ -108,6 +113,100 @@ export const demoRecents: RecentRepository[] = [
   { path: '/Users/demo/projects/temple-ui', name: 'temple-ui', lastOpenedAt: 1754100000 },
   { path: '/Users/demo/work/api-gateway', name: 'api-gateway', lastOpenedAt: 1753900000 },
 ];
+
+const DEMO_PROJECT_DIRECTORIES: ProjectDirectory[] = [
+  { id: 'demo-projects', path: '/Users/demo/projects', name: 'projects' },
+  { id: 'demo-work', path: '/Users/demo/work', name: 'work' },
+];
+
+const DEMO_DISCOVERIES: DiscoveredRepo[] = [
+  { path: '/Users/demo/projects/gitmoire', name: 'gitmoire', directoryId: 'demo-projects', directoryPath: '/Users/demo/projects' },
+  { path: '/Users/demo/projects/temple-ui', name: 'temple-ui', directoryId: 'demo-projects', directoryPath: '/Users/demo/projects' },
+  { path: '/Users/demo/projects/tools/graph-kit', name: 'graph-kit', directoryId: 'demo-projects', directoryPath: '/Users/demo/projects' },
+  { path: '/Users/demo/work/api-gateway', name: 'api-gateway', directoryId: 'demo-work', directoryPath: '/Users/demo/work' },
+];
+
+const DEMO_REPO_IMAGES = ['docs/assets/logo.svg', 'public/icon.png', 'assets/wordmark.svg'];
+
+const DEMO_LOGOS = new Map<string, RepoLogo>();
+
+export function demoProjectsState(): ProjectsState {
+  return {
+    directories: DEMO_PROJECT_DIRECTORIES.map((directory) => ({ ...directory })),
+    logos: [...DEMO_LOGOS.values()].map((logo) => ({ ...logo })),
+  };
+}
+
+function demoDirectoryId(path: string): string {
+  const slug = path
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `demo-${slug || 'directory'}`;
+}
+
+export function demoAddDirectory(path: string): ProjectsState {
+  const trimmed = path.trim();
+  if (trimmed) {
+    const id = demoDirectoryId(trimmed);
+    if (!DEMO_PROJECT_DIRECTORIES.some((directory) => directory.id === id)) {
+      DEMO_PROJECT_DIRECTORIES.push({
+        id,
+        path: trimmed,
+        name: trimmed.split(/[\\/]/).filter(Boolean).pop() ?? trimmed,
+      });
+    }
+  }
+  return demoProjectsState();
+}
+
+export function demoRemoveDirectory(id: string): ProjectsState {
+  const index = DEMO_PROJECT_DIRECTORIES.findIndex((directory) => directory.id === id);
+  if (index >= 0) DEMO_PROJECT_DIRECTORIES.splice(index, 1);
+  for (let i = DEMO_DISCOVERIES.length - 1; i >= 0; i -= 1) {
+    if (DEMO_DISCOVERIES[i].directoryId === id) DEMO_DISCOVERIES.splice(i, 1);
+  }
+  return demoProjectsState();
+}
+
+export function demoScan(): DiscoveredRepo[] {
+  const known = new Set(DEMO_PROJECT_DIRECTORIES.map((directory) => directory.id));
+  return DEMO_DISCOVERIES.filter((repo) => known.has(repo.directoryId)).map((repo) => ({ ...repo }));
+}
+
+export function demoSetLogo(
+  repoPath: string,
+  dataUrl: string,
+  source: RepoLogoSource,
+  sourcePath: string,
+): ProjectsState {
+  DEMO_LOGOS.set(repoPath, { repoPath, dataUrl, source, sourcePath });
+  return demoProjectsState();
+}
+
+export function demoClearLogo(repoPath: string): ProjectsState {
+  DEMO_LOGOS.delete(repoPath);
+  return demoProjectsState();
+}
+
+export function demoRepoImages(_path: string): string[] {
+  return [...DEMO_REPO_IMAGES];
+}
+
+export function demoImageDataUrl(path: string, repoPath: string | null): string {
+  const name = path.split(/[\\/]/).filter(Boolean).pop() ?? 'image';
+  const label = name.replace(/[<>&"']/g, '').slice(0, 20);
+  const hue = [...`${repoPath ?? ''}:${path}`].reduce(
+    (acc, char) => (acc * 31 + char.charCodeAt(0)) % 360,
+    7,
+  );
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">` +
+    `<rect width="96" height="96" rx="16" fill="hsl(${hue} 68% 42%)"/>` +
+    `<text x="48" y="55" font-family="system-ui,sans-serif" font-size="15" font-weight="600" ` +
+    `fill="white" text-anchor="middle">${label}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
 
 export function demoHistory(query: HistoryQuery): HistoryPage {
   let commits = ALL_COMMITS;

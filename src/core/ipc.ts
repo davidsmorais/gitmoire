@@ -6,6 +6,7 @@ import type {
   CommitFileInfo,
   CommitInfo,
   ConflictFile,
+  DiscoveredRepo,
   FileDiff,
   HistoryPage,
   HistoryPosition,
@@ -14,9 +15,11 @@ import type {
   HistoryQuery,
   HttpRequest,
   HttpResponse,
+  ProjectsState,
   RebaseTodoEntry,
   RecentRepository,
   RemoteInfo,
+  RepoLogoSource,
   RepositoryInfo,
   StashInfo,
   StatusSummary,
@@ -774,6 +777,53 @@ export const ipc = {
       return editor;
     }
     return invoke('editor_open', { editorId, path: target });
+  },
+
+  async projectsList(): Promise<ProjectsState> {
+    if (!isTauri()) return demo.demoProjectsState();
+    return invoke('projects_list');
+  },
+  async projectsAddDirectory(path: string): Promise<ProjectsState> {
+    if (!isTauri()) return demo.demoAddDirectory(path);
+    return invoke('projects_add_directory', { path });
+  },
+  async projectsRemoveDirectory(id: string): Promise<ProjectsState> {
+    if (!isTauri()) return demo.demoRemoveDirectory(id);
+    return invoke('projects_remove_directory', { id });
+  },
+  async projectsScan(): Promise<DiscoveredRepo[]> {
+    if (!isTauri()) {
+      await delay(300);
+      return demo.demoScan();
+    }
+    return invoke('projects_scan');
+  },
+  async projectsSetLogo(
+    repoPath: string,
+    dataUrl: string,
+    source: RepoLogoSource,
+    sourcePath: string,
+  ): Promise<ProjectsState> {
+    if (!isTauri()) return demo.demoSetLogo(repoPath, dataUrl, source, sourcePath);
+    return invoke('projects_set_logo', { repoPath, dataUrl, source, sourcePath });
+  },
+  async projectsClearLogo(repoPath: string): Promise<ProjectsState> {
+    if (!isTauri()) return demo.demoClearLogo(repoPath);
+    return invoke('projects_clear_logo', { repoPath });
+  },
+  async repoImages(path: string): Promise<string[]> {
+    if (!isTauri()) {
+      await delay(150);
+      return demo.demoRepoImages(path);
+    }
+    return invoke('repo_images', { path });
+  },
+  async imageDataUrl(path: string, repoPath?: string | null): Promise<string> {
+    if (!isTauri()) {
+      await delay(150);
+      return demo.demoImageDataUrl(path, repoPath ?? null);
+    }
+    return invoke('image_data_url', { path, repoPath: repoPath ?? null });
   },
 };
 

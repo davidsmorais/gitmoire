@@ -13,6 +13,7 @@ const RepositoryPage = lazy(() =>
   import('@/features/repository/RepositoryPage').then((m) => ({ default: m.RepositoryPage })),
 );
 import { useRepo } from '@/features/repository/store';
+import { useProjects } from '@/features/home/projectsStore';
 import { applyTheme, themeBase, useSettings } from '@/features/settings/store';
 import { useUi, type ClonePreset } from '@/features/ui/store';
 import { useShortcuts } from '@/shared/useShortcuts';
@@ -35,6 +36,7 @@ function Shell() {
   useShortcuts(zoomShortcuts);
 
   useEffect(() => {
+    void useProjects.getState().load();
     const splashStart = Date.now();
     const splashFloor = useSettings.getState().reduceMotion ? 0 : 600;
     let finished = false;
