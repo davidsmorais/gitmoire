@@ -264,3 +264,36 @@ pub struct GeneratedKey {
     pub path: String,
     pub public_key: String,
 }
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectDirectory {
+    pub id: String,
+    pub path: String,
+    pub name: String,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveredRepo {
+    pub path: String,
+    pub name: String,
+    pub directory_id: String,
+    pub directory_path: String,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoLogo {
+    pub repo_path: String,
+    pub data_url: String,
+    pub source: String,
+    pub source_path: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectsState {
+    pub directories: Vec<ProjectDirectory>,
+    pub logos: Vec<RepoLogo>,
+}

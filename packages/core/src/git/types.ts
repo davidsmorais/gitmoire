@@ -233,3 +233,30 @@ export interface FileBlame {
   lines: string[];
   hunks: BlameHunk[];
 }
+
+export interface ProjectDirectory {
+  id: string;
+  path: string;
+  name: string;
+}
+
+export interface DiscoveredRepo {
+  path: string;
+  name: string;
+  directoryId: string;
+  directoryPath: string;
+}
+
+export type RepoLogoSource = 'file' | 'repo';
+
+export interface RepoLogo {
+  repoPath: string;
+  dataUrl: string;
+  source: RepoLogoSource;
+  sourcePath: string;
+}
+
+export interface ProjectsState {
+  directories: ProjectDirectory[];
+  logos: RepoLogo[];
+}

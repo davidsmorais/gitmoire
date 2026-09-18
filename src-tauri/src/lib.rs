@@ -32,6 +32,11 @@ pub mod test_api {
         stash_create, stash_files, stash_list, stash_pop, stash_restore_files, tag_create,
         tag_delete, tag_list,
     };
+    pub use crate::core::projects::{
+        add_directory as projects_add_directory, clear_logo as projects_clear_logo, find_git_repos,
+        image_data_url, list as projects_list, remove_directory as projects_remove_directory,
+        repo_images, scan as projects_scan, set_logo as projects_set_logo,
+    };
     pub use crate::core::remote::{checkout_remote_ref, fetch, pull, push};
     pub use crate::core::repo::{
         cleanup_state, discover, info as repo_info, init, list_worktree_files, ref_fingerprint,
@@ -196,6 +201,14 @@ pub fn run() {
             commands::editors_detect,
             commands::editor_open,
             commands::file_blame,
+            commands::projects_list,
+            commands::projects_add_directory,
+            commands::projects_remove_directory,
+            commands::projects_scan,
+            commands::projects_set_logo,
+            commands::projects_clear_logo,
+            commands::repo_images,
+            commands::image_data_url,
         ])
         .build(tauri::generate_context!())
         .expect("error while running gitmoire");

@@ -1,8 +1,12 @@
-use tauri::{AppHandle, Emitter, State};
+use std::path::PathBuf;
+
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::core::types::*;
-use crate::core::{branch, commit, conflict, diff, history, misc, remote, repo, stage, worktree};
-use crate::error::AppResult;
+use crate::core::{
+    branch, commit, conflict, diff, history, misc, projects, remote, repo, stage, worktree,
+};
+use crate::error::{AppError, AppResult};
 use crate::terminal::TerminalState;
 
 async fn blocking<T: Send + 'static>(
@@ -891,4 +895,65 @@ pub async fn file_blame(
     rev: Option<String>,
 ) -> AppResult<crate::core::blame::FileBlame> {
     blocking(move || crate::core::blame::blame_file(&path, &file, rev.as_deref())).await
+}
+
+fn projects_base(app: &AppHandle) -> AppResult<PathBuf> {
+    app.path()
+        .app_config_dir()
+        .map_err(|e| AppError::other(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn projects_list(app: AppHandle) -> AppResult<ProjectsState> {
+    blocking(move || projects::list(&projects_base(&app)?)).await
+}
+
+#[tauri::command]
+pub async fn projects_add_directory(app: AppHandle, path: String) -> AppResult<ProjectsState> {
+    blocking(move || projects::add_directory(&projects_base(&app)?, &path)).await
+}
+
+#[tauri::command]
+pub async fn projects_remove_directory(app: AppHandle, id: String) -> AppResult<ProjectsState> {
+    blocking(move || projects::remove_directory(&projects_base(&app)?, &id)).await
+}
+
+#[tauri::command]
+pub async fn projects_scan(app: AppHandle) -> AppResult<Vec<DiscoveredRepo>> {
+    blocking(move || projects::scan(&projects_base(&app)?)).await
+}
+
+#[tauri::command]
+pub async fn projects_set_logo(
+    app: AppHandle,
+    repoPath: String,
+    dataUrl: String,
+    source: String,
+    sourcePath: String,
+) -> AppResult<ProjectsState> {
+    blocking(move || {
+        projects::set_logo(
+            &projects_base(&app)?,
+            &repoPath,
+            &dataUrl,
+            &source,
+            &sourcePath,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn projects_clear_logo(app: AppHandle, repoPath: String) -> AppResult<ProjectsState> {
+    blocking(move || projects::clear_logo(&projects_base(&app)?, &repoPath)).await
+}
+
+#[tauri::command]
+pub async fn repo_images(path: String) -> AppResult<Vec<String>> {
+    blocking(move || projects::repo_images(&path)).await
+}
+
+#[tauri::command]
+pub async fn image_data_url(path: String, repoPath: Option<String>) -> AppResult<String> {
+    blocking(move || projects::image_data_url(&path, repoPath.as_deref())).await
 }
