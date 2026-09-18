@@ -74,7 +74,7 @@ echo   gitmoire clone [-b branch] ^<url^>    Clone the repository by url or owne
 echo                                        ^(ex torvalds/linux^), optionally checking out
 echo                                        the branch
 echo.
-echo akg is a short alias for gitmoire
+echo gitmo is a short alias for gitmoire
 exit /b 0
 
 :help_err
@@ -85,5 +85,5 @@ echo   gitmoire clone [-b branch] ^<url^>    Clone the repository by url or owne
 echo                                        ^(ex torvalds/linux^), optionally checking out
 echo                                        the branch
 echo.
-echo akg is a short alias for gitmoire
+echo gitmo is a short alias for gitmoire
 exit /b 1

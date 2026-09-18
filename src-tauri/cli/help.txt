@@ -5,4 +5,4 @@ Usage:
                                        (ex torvalds/linux), optionally checking out
                                        the branch
 
-akg is a short alias for gitmoire
+gitmo is a short alias for gitmoire

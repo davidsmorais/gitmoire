@@ -482,13 +482,13 @@
   but `useRepo.open()` sets `repo` with `remotes: []` and only then awaits
   `refresh()`, so on a real repo the immediate tick saw zero remotes, returned,
   and nothing fetched until the interval — a 15-minute setting meant a tab switch
-  never fetched (issue #20 follow-up, 2026-09-13, reproduced by `akg open`-ing
+  never fetched (issue #20 follow-up, 2026-09-13, reproduced by `gitmo open`-ing
   another tab and back while a remote had moved). Demo mode hides it because the
   demo refresh resolves before React commits. The effect now also depends on
   `autoFetchRemotes` (the remote names joined, a STRING so re-setting the same
   list does not re-run it) and bails while it is empty; when the names arrive the
   effect re-runs and fetches. Playwright cannot see this one — verify against the
-  installed app with a remote that moved: `akg open <other>` then `akg open <repo>`
+  installed app with a remote that moved: `gitmo open <other>` then `gitmo open <repo>`
   and check `.git/FETCH_HEAD`'s mtime. TRAP while doing that: `tick()` also returns
   on `document.hidden`, and WebKit reports the page hidden while the window is
   fully covered (VS Code in front), so a switch driven from a terminal often

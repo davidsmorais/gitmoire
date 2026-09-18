@@ -287,9 +287,9 @@ fn shim_name() -> &'static str {
 
 fn alias_name() -> &'static str {
     if cfg!(windows) {
-        "akg.cmd"
+        "gitmo.cmd"
     } else {
-        "akg"
+        "gitmo"
     }
 }
 
@@ -519,7 +519,7 @@ mod tests {
         write_shim(&shim, &body).unwrap();
         assert_eq!(status_of(&shim).alias_path, None);
         write_alias(&shim, &body).unwrap();
-        let alias = dir.join("akg");
+        let alias = dir.join("gitmo");
         assert_eq!(std::fs::read_link(&alias).unwrap(), Path::new("gitmoire"));
         assert!(is_our_shim(&alias));
         assert_eq!(

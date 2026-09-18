@@ -572,7 +572,7 @@ function CliToolCard() {
   return (
     <SettingCard
       title="Command line tool"
-      description="Open or clone a repository from the terminal as gitmoire or the short akg. Run akg --help for the full usage."
+      description="Open or clone a repository from the terminal as gitmoire or the short gitmo. Run gitmo --help for the full usage."
       action={
         status ? (
           <Button variant="secondary" size="sm" disabled={busy} onClick={() => void uninstall()}>
@@ -593,12 +593,12 @@ gitmoire clone [-b branch] <url>`}
       {status && (
         <p className="mt-1 text-[11px] leading-relaxed text-faint">
           {status.path}
-          {status.aliasPath && ' · also akg'}
+          {status.aliasPath && ' · also gitmo'}
         </p>
       )}
       {status && status.path.includes('/.local/bin/') && (
         <p className="mt-1 text-[11px] leading-relaxed text-muted">
-          ~/.local/bin is not on PATH in every shell. If akg is not found, add this line to your shell profile:{' '}
+          ~/.local/bin is not on PATH in every shell. If gitmo is not found, add this line to your shell profile:{' '}
           <code className="rounded bg-surface-raised px-1 font-mono">export PATH="$HOME/.local/bin:$PATH"</code>
         </p>
       )}

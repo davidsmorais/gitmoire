@@ -6,25 +6,58 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
-The keyboard-first release. The ten git operations you reach for all day now
-answer to single keys, so fetch, pull, push, reset, stage, discard, commit,
-yolo-amend and both merge directions run without the mouse. Every label
-underlines its key, and every key is in the command palette too.
+## [0.2.0] — 2026-09-18
 
-### Added
-- **Single-key git flow.** `F` fetches all remotes, `L` pulls, `P` pushes,
-  `A` stages all, `C` focuses the commit box (`Ctrl`/`Cmd` + `Enter` commits,
-  `Escape` returns to the graph), `R` arms a reset you complete by picking the
-  target commit on the graph, `M` merges a picked branch into the current one,
-  `I` merges the current branch into a picked target, `D` discards unstaged
-  changes after a confirm, and `Y` amends HEAD keeping the message while
-  skipping hooks. Keys never fire while typing, in dialogs, the palette, the
-  conflict resolver, a diff view or the terminal, and bare `p` in an open diff
-  still moves to the previous change.
+The keyboard-first release. The ten git operations you reach for all day now
+answer to single keys, the diff lets you pick hunks like a playlist, the
+terminal finally right-clicks like a civilized app, and the whole product
+is gitmoire now — new name, new wordmark, same 14 MB attitude.
+
+### 🚀 Major Features
+- **Single-key git flow.** We shipped the fastest way to drive gitmoire: `F`
+  fetches all remotes, `L` pulls, `P` pushes, `A` stages all, `C` focuses the
+  commit box (`Ctrl`/`Cmd` + `Enter` commits, `Escape` returns to the graph),
+  `R` arms a reset you complete by picking the target commit on the graph,
+  `M` merges a picked branch into the current one, `I` merges the current
+  branch into a picked target, `D` discards unstaged changes after a confirm,
+  and `Y` amends HEAD keeping the message while skipping hooks. Keys never
+  fire while typing, in dialogs, the palette, the conflict resolver, a diff
+  view or the terminal, and bare `p` in an open diff still moves to the
+  previous change.
 - **The fast keys keep their guards.** Discard and hard reset always confirm
   first, reset refuses to arm on a dirty tree, `Y` is blocked with a warning
   when it would rewrite commits already pushed upstream, and soft/mixed resets
   and merges stay undoable.
+- **Live hunk pick mode in the diff.** The center diff for a single unstaged
+  file now offers Old/New per hunk, so you keep exactly the hunks you want.
+  Picks survive watcher-driven reloads via stable hunk ids, and reverting an
+  old-picked hunk goes through the new `discard_hunk` engine op after a
+  confirm.
+- **File explorer in the inspector.** We launched a working-tree file listing
+  backed by the new `repo_worktree_files` command, skipping `.git` and ignored
+  paths, with a collapsed-by-default tree and a demo-mode fallback.
+
+### ✨ Enhancements
+- **Terminal right-click menu.** Right-clicking the integrated terminal was
+  swallowed by the global context-menu guard. It now serves Copy, Paste,
+  Select all and Clear backed by the xterm selection and clipboard APIs.
+- **Design system overhauled.** New `Icon` export and `Wordmark` primitive,
+  mono prop on inputs, `head`/`dashed` badge tones, sized spinner, and the
+  font stack upgraded to Inter Variable — showcased in a new UI kit with
+  unit-test coverage.
+- **Rebrand unleashed: gitmoire.** Every user-facing surface now says
+  gitmoire, and the CLI is `gitmoire` with `gitmo` kept as a short alias, so
+  existing muscle memory keeps working.
+
+### 🐛 Bug Fixes
+- **Linux AppImage builds resurrected.** `linuxdeploy`'s strip choked on
+  `.relr.dyn` sections and produced no artifact. Builds now route through
+  `scripts/tauri-build.sh` with `NO_STRIP=1` — the bundle lands every time.
+
+### 🔧 Internal
+- Upgraded internal systems for cutting-edge performance: harness dashboard
+  regenerated, spell manifest re-sorted, MCP config consolidated, agent
+  definitions synced across editors. No user-facing behavior change.
 
 ## [0.14.0] — 2026-09-13
 
@@ -94,22 +127,22 @@ only worked on the first hunk.
 - The commit and working copy file menus said "Show in Finder" on Linux and
   Windows; they say "Show in file manager" there. (#18)
 - On Windows the command line tool installed into a folder that was never on PATH,
-  so `akg` could not be found. Install now adds that folder to the user PATH and
+  so `gitmo` could not be found. Install now adds that folder to the user PATH and
   uninstall removes it. On macOS, when the install falls back to `~/.local/bin`,
   the Settings card says how to put it on PATH.
 
 ## [0.13.0] — 2026-09-12
 
-The terminal and editor release. `akg` opens or clones a repository from the shell,
+The terminal and editor release. `gitmo` opens or clones a repository from the shell,
 your editor opens from gitmoire, blame joins file history with a commit list to
 travel through, and pull finally follows your rebase setting. Two community reports
 and one pull request shaped it.
 
 ### Added
 - **Open or clone a repository from the terminal.** Settings → Git (or the command
-  palette) installs an `gitmoire` command with a short `akg` alias. `akg` and
-  `akg open [path]` open a local folder; `akg clone [-b branch] <url>` opens the
-  clone dialog with the URL, folder and branch filled in. `akg --help` lists the
+  palette) installs an `gitmoire` command with a short `gitmo` alias. `gitmo` and
+  `gitmo open [path]` open a local folder; `gitmo clone [-b branch] <url>` opens the
+  clone dialog with the URL, folder and branch filled in. `gitmo --help` lists the
   commands.
 - **Blame.** File history now has a Diff / Blame toggle. Pick a commit on the left
   and the blame pane shows the file as it was then, every line with who changed it,

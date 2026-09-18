@@ -747,7 +747,7 @@ export const ipc = {
   },
   async cliInstall(): Promise<CliToolStatus> {
     if (!isTauri()) {
-      demoCli = { path: '/usr/local/bin/gitmoire', aliasPath: '/usr/local/bin/akg' };
+      demoCli = { path: '/usr/local/bin/gitmoire', aliasPath: '/usr/local/bin/gitm' };
       return demoCli;
     }
     return invoke('cli_install');
