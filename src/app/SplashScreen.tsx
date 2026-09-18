@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Logo, TemplePattern } from '@darkmagicstudios/design-system';
+import { Logo, TemplePattern, Wordmark } from '@darkmagicstudios/design-system';
 import { useSettings } from '@/features/settings/store';
 
 export function SplashScreen() {
@@ -25,9 +25,7 @@ export function SplashScreen() {
         transition={{ delay: 0.7, duration: 0.5 }}
         className="text-center"
       >
-        <h1 className="text-2xl font-semibold tracking-tight">
-          git<span className="text-primary">moire</span>
-        </h1>
+        <Wordmark size={24} />
         <p className="mt-1 text-xs text-muted">Strength. Simplicity. Craftsmanship.</p>
       </motion.div>
     </motion.div>

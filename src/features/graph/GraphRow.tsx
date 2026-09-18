@@ -305,13 +305,14 @@ function RefChip({
   return (
     <Badge
       tone={group.stash ? 'neutral' : group.tag || group.detachedHead ? 'primary' : group.local ? 'success' : 'info'}
+      head={head}
+      dashed={group.stash}
       className={cn(
         'min-w-0 shrink whitespace-nowrap',
         !group.tag && !group.stash &&
           'cursor-pointer hover:z-20 hover:shrink-0 hover:!bg-surface-overlay hover:shadow-soft',
-        group.stash && 'max-w-[11rem] cursor-pointer border-dashed hover:!bg-surface-overlay',
-        head &&
-          'border-success bg-success text-background shadow-soft hover:!bg-success',
+        group.stash && 'max-w-[11rem] cursor-pointer hover:!bg-surface-overlay',
+        head && 'shadow-soft hover:!bg-success',
       )}
       title={
         group.stash
@@ -514,7 +515,7 @@ export const CommitRow = memo(function CommitRow({
       className={cn(
         'flex h-8 cursor-pointer select-none items-center gap-2 pr-4 text-sm transition-colors',
         columns.refs ? 'pl-1' : 'pl-4',
-        selected ? 'bg-primary/10' : 'hover:bg-surface-raised',
+        selected ? 'bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]' : 'hover:bg-surface-raised',
         commit.isHead && 'font-medium',
       )}
       onClick={(e) => onSelect(commit.oid, e)}

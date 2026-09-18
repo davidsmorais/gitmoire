@@ -80,7 +80,7 @@ export function SettingEmpty({
 }) {
   return (
     <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border-subtle bg-surface-raised/40 p-4 sm:flex-row sm:items-center">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary [&_svg]:size-5">
         {icon}
       </span>
       <div className="min-w-0 flex-1">

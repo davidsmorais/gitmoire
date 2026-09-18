@@ -29,6 +29,7 @@ import {
   Logo,
   Spinner,
   TemplePattern,
+  Wordmark,
   cn,
 } from '@darkmagicstudios/design-system';
 import type { RecentRepository } from '@darkmagicstudios/core';
@@ -144,9 +145,7 @@ export function WelcomePage() {
             <Logo size={56} />
           </div>
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              git<span className="text-primary">moire</span>
-            </h1>
+            <Wordmark size={24} />
             <p className="text-sm text-muted">Everyday Git, made delightful.</p>
           </div>
           <div className="ml-auto">
@@ -167,7 +166,7 @@ export function WelcomePage() {
               <FolderOpen className="size-5" />
             </span>
             <span>
-              <span className="block font-medium">Open repository</span>
+              <span className="block font-medium">Open repository…</span>
               <span className="block text-xs text-muted">Browse for a local folder</span>
             </span>
           </button>
@@ -179,7 +178,7 @@ export function WelcomePage() {
               <GitBranchPlus className="size-5" />
             </span>
             <span>
-              <span className="block font-medium">Clone repository</span>
+              <span className="block font-medium">Clone repository…</span>
               <span className="block text-xs text-muted">From a remote URL</span>
             </span>
           </button>
@@ -214,10 +213,10 @@ export function WelcomePage() {
                 action={
                   <span className="flex gap-2">
                     <Button variant="secondary" size="sm" onClick={browse}>
-                      <FolderOpen className="size-3.5" /> Open
+                      <FolderOpen className="size-3.5" /> Open…
                     </Button>
                     <Button variant="secondary" size="sm" onClick={() => openDialog('clone')}>
-                      <GitBranchPlus className="size-3.5" /> Clone
+                      <GitBranchPlus className="size-3.5" /> Clone…
                     </Button>
                   </span>
                 }
