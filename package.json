@@ -24,7 +24,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build",
+    "tauri:build": "scripts/tauri-build.sh",
     "release:mac": "pnpm tauri:build && open src-tauri/target/release/bundle/dmg",
     "install:mac": "rm -rf /Applications/GitMoire.app && ditto src-tauri/target/release/bundle/macos/GitMoire.app /Applications/GitMoire.app && open -a /Applications/GitMoire.app",
     "lint": "pnpm -r lint",

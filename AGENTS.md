@@ -89,6 +89,7 @@ gitmoire/
 - Quit running app before `tauri:build` — .dmg bundler flaky while app runs (.app still builds).
 - `source ~/.cargo/env` before cargo (rustup toolchain).
 - With updater `createUpdaterArtifacts` on, `tauri build` exits 1 AFTER producing .app unless `TAURI_SIGNING_PRIVATE_KEY=$(cat ~/.tauri/gitmoire.key)` + empty `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` exported — .app still usable via `pnpm install:mac`.
+- Linux AppImage: `tauri dev` never bundles — use `pnpm tauri:build` (wrapper exports `NO_STRIP=1`; without it linuxdeploy's old `strip` chokes on Arch `.relr.dyn` sections and no `.AppImage` is produced). Same updater-signing exit-1 rule as macOS applies — the wrapper tolerates it once the `.AppImage` exists.
 - Root pnpm scripts must run **from repo root**; background shells don't persist `cd`.
 - Rust fmt/clippy are CI gates: `cargo fmt --check && cargo clippy --all-targets -- -D warnings`.
 
