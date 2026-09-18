@@ -532,6 +532,20 @@
   so setting autocrlf off AFTER the clone is too late: the next `commit_all` in
   the clone silently commits the CRLF file and a rebase onto LF content reports
   conflicts on Windows only. Clone with `git -c core.autocrlf=false clone …`
-  (see `clone_of` in tests/git_engine.rs). Both broke the 0.13.0 release commit's
-  CI on 2026-09-12 and were fixed in follow-up commits; the Release workflow only
-  runs `tauri build`, so the tagged artifacts were unaffected.
+   (see `clone_of` in tests/git_engine.rs). Both broke the 0.13.0 release commit's
+   CI on 2026-09-12 and were fixed in follow-up commits; the Release workflow only
+   runs `tauri build`, so the tagged artifacts were unaffected.
+- **G46 — never `mise use` the AppImage file, and children must not inherit the
+  AppImage runtime env**: typing the built file as a bare command on a zsh + mise
+  machine can make mise treat the filename as one of its shims
+  (`mise ERROR gitmoire.AppImage is not a valid shim`), and following the error's
+  own advice with `mise use gitmoire.AppImage` registers a bogus tool name that
+  makes the error persistent — recovery is deleting that entry and `mise reshim`.
+  Launch the AppImage by explicit path, a dotless symlink
+  (`~/.local/bin/gitmoire` → the versioned `.AppImage`), or the in-app CLI
+  installer. Separately, the runtime exports `APPIMAGE`/`APPDIR`/`OWD` and
+  prepends the mount to `LD_LIBRARY_PATH`, which every child used to inherit:
+  `proc::hidden` and the terminal PTY shell now strip those (plus
+  `APPDIR`-prefixed library entries), so mise, git, ssh, editors and AI CLIs
+  spawned from inside the AppImage behave exactly as outside it. `cli.rs`
+  `launch_target` still reads the app's own `$APPIMAGE` and is unaffected.

@@ -37,16 +37,16 @@ struct TermData {
 
 fn default_shell() -> CommandBuilder {
     #[cfg(target_os = "windows")]
-    {
-        CommandBuilder::new("powershell.exe")
-    }
+    let mut cmd = CommandBuilder::new("powershell.exe");
     #[cfg(not(target_os = "windows"))]
-    {
+    let mut cmd = {
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
         let mut cmd = CommandBuilder::new(shell);
         cmd.env("TERM", "xterm-256color");
         cmd
-    }
+    };
+    crate::proc::strip_appimage_runtime_env_for_pty(&mut cmd);
+    cmd
 }
 
 pub fn create(

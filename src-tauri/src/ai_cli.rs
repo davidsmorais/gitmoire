@@ -396,8 +396,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn substitutes_and_reads_output_file() {
-        let dir =
-            std::env::temp_dir().join(format!("gitmoire-ai-test-out-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("gitmoire-ai-test-out-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let agent = fake_agent(&dir, "printf from-file > \"$2\"");
         let result = run(CliRunRequest {
