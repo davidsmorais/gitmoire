@@ -6,6 +6,26 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+The keyboard-first release. The ten git operations you reach for all day now
+answer to single keys, so fetch, pull, push, reset, stage, discard, commit,
+yolo-amend and both merge directions run without the mouse. Every label
+underlines its key, and every key is in the command palette too.
+
+### Added
+- **Single-key git flow.** `F` fetches all remotes, `L` pulls, `P` pushes,
+  `A` stages all, `C` focuses the commit box (`Ctrl`/`Cmd` + `Enter` commits,
+  `Escape` returns to the graph), `R` arms a reset you complete by picking the
+  target commit on the graph, `M` merges a picked branch into the current one,
+  `I` merges the current branch into a picked target, `D` discards unstaged
+  changes after a confirm, and `Y` amends HEAD keeping the message while
+  skipping hooks. Keys never fire while typing, in dialogs, the palette, the
+  conflict resolver, a diff view or the terminal, and bare `p` in an open diff
+  still moves to the previous change.
+- **The fast keys keep their guards.** Discard and hard reset always confirm
+  first, reset refuses to arm on a dirty tree, `Y` is blocked with a warning
+  when it would rewrite commits already pushed upstream, and soft/mixed resets
+  and merges stay undoable.
+
 ## [0.14.0] — 2026-09-13
 
 The fork workflow release. Fast-forward from the branch menu, every remote fetched
