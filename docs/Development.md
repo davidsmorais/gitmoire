@@ -22,6 +22,9 @@
 | `pnpm test:e2e` | Playwright against demo mode |
 | `cd apps/desktop/src-tauri && cargo test` | git engine integration tests (real temp repos) |
 | `pnpm tauri:build` | production bundles (.dmg/.msi/.deb/.AppImage) |
+| `pnpm release:patch` | release-it: bump, changelog, tag, push, draft GitHub release; CI uploads all platforms |
+| `pnpm release:build` / `pnpm release:upload` / `pnpm release:local` | build and/or upload bundles from this machine |
+| `pnpm release:publish` | mark the current version's GitHub release non-draft |
 | `pnpm release:mac` | build, then open the folder containing the .dmg |
 | `pnpm install:mac` | copy the built gitmoire.app into /Applications and launch it |
 | `pnpm website` | dev-server the marketing site (http://localhost:4321/) |

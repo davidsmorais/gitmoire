@@ -26,6 +26,11 @@ All notable changes to gitmoire are documented here. The format follows
   signed as a whole now: macOS asks once per installed version and remembers it. Expect one more
   prompt after this update, then quiet.
 
+### 🔧 Internal
+- **Release-it and a fixed CI upload path.** `pnpm release:*` bumps versions, promotes the
+  changelog, tags, and opens a draft GitHub release; CI uploads bundles to that tagged release
+  instead of orphan drafts.
+
 ## [0.3.1] — 2026-09-21
 
 The Linux-graphics patch. 0.3.0's AppImage rendered everywhere except where

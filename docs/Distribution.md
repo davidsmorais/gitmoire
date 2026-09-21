@@ -6,12 +6,30 @@ cannot be automated by contributors.
 
 ## 1. Versioning & releases (works today)
 
-1. Update the version in `apps/desktop/src-tauri/tauri.conf.json`,
-   `apps/desktop/src-tauri/Cargo.toml`, and root/app `package.json`.
-2. Move `[Unreleased]` items in `CHANGELOG.md` under the new version heading.
-3. Commit, tag `vX.Y.Z`, push the tag → `.github/workflows/release.yml` builds
-   macOS (universal), Windows, and Linux bundles via `tauri-action` and attaches
-   them to a **draft** GitHub release. Review, paste the changelog section, publish.
+**Primary flow (recommended):**
+
+1. Fill in `CHANGELOG.md` under `[Unreleased]`.
+2. From a clean `master`, run `pnpm release:patch` (or `:minor` / `:major` / `pnpm release` for interactive).
+   [release-it](https://github.com/release-it/release-it) bumps `package.json`, syncs
+   `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, promotes the changelog,
+   commits, tags `vX.Y.Z`, pushes, and opens a **draft** GitHub release (body from the
+   new changelog section). Requires `gh auth login` or `GITHUB_TOKEN`.
+3. The tag push runs `.github/workflows/release.yml`, which builds macOS (universal),
+   Windows, and Linux bundles and uploads them to that same GitHub release.
+4. When CI is green, run `pnpm release:publish` to mark the release non-draft (or publish in the UI).
+
+**Local build + upload (single machine, e.g. your own macOS build):**
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm release:build` | `tauri:build` with signing env (see `scripts/tauri-build.sh`) |
+| `pnpm release:upload` | Upload bundles under `src-tauri/target/release/bundle/` to the release for the current `package.json` version |
+| `pnpm release:local` | Build then upload on this machine |
+
+**Dry run:** `pnpm release:dry`
+
+If an older CI run left orphan draft releases with assets but no tag link, delete those
+drafts in GitHub — assets belong on `/releases/tag/vX.Y.Z`.
 
 ## 2. Distribution WITHOUT paid signing (the current, chosen approach)
 
