@@ -6,6 +6,26 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🚀 Major Features
+- **Edit a commit message in place.** Select a commit you have not pushed yet and double-click
+  its message in the inspector, or use the pencil button or the graph's right-click menu. The
+  summary and description open as the same two fields as the commit box, the description grows
+  with the text and has a drag handle, and ⌘⏎ saves. The latest commit is amended message-only,
+  so your staged and unstaged changes stay put; an older commit is rewritten together with the
+  commits above it and needs a clean working tree. Commits already on a remote keep the button
+  disabled. Undoable like everything else.
+
+### ✨ Enhancements
+- **Add a remote from the sidebar.** The Remotes header has a "+" and the empty state an
+  "Add remote" button. Name it, paste the URL, and it is fetched right away so its branches show
+  up. Remove was already there; add never made it in. (#26)
+
+### 🐛 Bug Fixes
+- **macOS stops asking for Desktop, Documents or Downloads access over and over.** The app bundle
+  shipped without a code signature, so macOS could not hold on to your answer. The bundle is
+  signed as a whole now: macOS asks once per installed version and remembers it. Expect one more
+  prompt after this update, then quiet.
+
 ## [0.3.1] — 2026-09-21
 
 The Linux-graphics patch. 0.3.0's AppImage rendered everywhere except where
