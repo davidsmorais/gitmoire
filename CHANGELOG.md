@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.3.3] — 2026-09-21
+
 ### 🚀 Major Features
 - **Edit a commit message in place.** Select a commit you have not pushed yet and double-click
   its message in the inspector, or use the pencil button or the graph's right-click menu. The
@@ -30,7 +33,6 @@ All notable changes to gitmoire are documented here. The format follows
 - **Release-it and a fixed CI upload path.** `pnpm release:*` bumps versions, promotes the
   changelog, tags, and opens a draft GitHub release; CI uploads bundles to that tagged release
   instead of orphan drafts.
-
 ## [0.3.1] — 2026-09-21
 
 The Linux-graphics patch. 0.3.0's AppImage rendered everywhere except where
