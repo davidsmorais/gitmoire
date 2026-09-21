@@ -6,6 +6,75 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-09-21
+
+The Linux-graphics patch. 0.3.0's AppImage rendered everywhere except where
+it mattered — Arch machines with no system EGL stack died on launch with
+`EGL_BAD_PARAMETER`. This release bundles what the bundle was missing, and
+the release pipeline that ships it now points at the right directories.
+
+### 🐛 Bug Fixes
+- **Obliterated the Arch Linux launch crash.** We now ship the missing EGL,
+  OpenGL and graphics libraries plus the runtime dependencies inside the
+  AppImage build, so CI-built artifacts render on systems that don't carry
+  those libraries themselves. What was a dead-on-arrival window is now just
+  an app that opens.
+
+### 🔧 Internal
+- Realigned the release workflow with the root monorepo layout and corrected
+  the updater signing configuration. No user-facing behavior change beyond
+  artifacts that actually build and update.
+
+## [0.3.0] — 2026-09-21
+
+The make-it-yours release. Home is now a real project launcher that finds
+every repo on your machine, each repo can wear its own logo on its tab, your
+app accent follows that logo, files open in proper center tabs with an
+editor that tracks your unsaved work, and the whole product finally spells
+its name right.
+
+### 🚀 Major Features
+- **Project launcher home.** We shipped the end of the lonely recents list:
+  register one or more project directories and gitmoire recursively scans
+  each for `.git` repositories — safety-bounded with dot-dir skips, descent
+  pruning and runaway caps — then lists everything flat per directory, ready
+  to open in one click. Recents stay, search covers both, and missing paths
+  fail gracefully instead of exploding.
+- **Per-repo project logos.** Every repository can now wear its own logo on
+  its tab. Source it from any local file or pull an image straight out of
+  the repo itself, preview it live in the new logo picker, and manage it
+  from the repo row menu. Logos ship as validated data URLs in the Rust-owned
+  registry, so they render identically in demo mode and never hit CORS walls.
+- **Logo accent lock.** We unleashed the app's chameleon mode: the active
+  repo's logo lends its dominant color to the app-wide accent, locked on by
+  default with a per-repo escape hatch. Extraction skips transparency and
+  near-black/white, clamps per light and dark base, guarantees WCAG-safe
+  foreground contrast, and never touches surfaces, diff or graph colors.
+  Switch repos and the accent follows; clear the logo or flip the lock and
+  your own accent snaps back instantly, no reload.
+- **Center-tabbed file editor with draft tracking.** Files now open in real
+  center tabs with dirty-state awareness — your unsaved edits are tracked
+  per file, so navigating away never silently eats your work.
+
+### ✨ Enhancements
+- **Rebrand polished to gleaming perfection: gitmoire.** Every user-facing
+  surface now spells it lowercase, and the CLI answers to `gitmoire` with
+  `gitmo` kept as a short alias, so existing muscle memory keeps working.
+
+### 🐛 Bug Fixes
+- **Exorcised the AppImage environment leak.** Children spawned inside the
+  AppImage — the terminal PTY, git, ssh, editors, AI CLIs — used to inherit
+  the runtime's `APPIMAGE`/`APPDIR`/`OWD` variables and mount-prefixed
+  library path, breaking mise and friends. They now launch with a clean
+  environment and behave exactly as they do outside the app.
+
+### 🔧 Internal
+- Fortified with comprehensive quality assurance: integration tests for the
+  project registry, scan boundaries, path confinement and logo CRUD, plus
+  unit coverage for accent extraction and the full resolver precedence
+  matrix. Battle plans DMS-009 and DMS-010 signed off complete, docs and the
+  knowledge graph refreshed.
+
 ## [0.2.0] — 2026-09-18
 
 The keyboard-first release. The ten git operations you reach for all day now
