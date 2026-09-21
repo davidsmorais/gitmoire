@@ -12,6 +12,8 @@ pub(crate) fn prepare_linux_appimage_webview_env() {
     if std::env::var_os("APPIMAGE").is_some() {
         unsafe {
             std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+            std::env::set_var("WEBKIT_DISABLE_GPU_RENDERING", "1");
+            std::env::set_var("LIBGL_ALWAYS_INDIRECT", "1");
         }
     }
 }
