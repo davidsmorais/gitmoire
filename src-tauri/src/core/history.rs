@@ -100,14 +100,74 @@ fn ref_decorations(repo: &Repository) -> HashMap<Oid, Vec<RefInfo>> {
     map
 }
 
-pub fn commit_info(
+fn remote_tips(repo: &Repository) -> AppResult<Vec<Oid>> {
+    let mut tips: Vec<Oid> = Vec::new();
+    let references = repo.references_glob("refs/remotes/*")?;
+    for reference in references.flatten() {
+        let target = reference
+            .peel_to_commit()
+            .ok()
+            .map(|c| c.id())
+            .or_else(|| reference.target());
+        if let Some(oid) = target {
+            if !tips.contains(&oid) {
+                tips.push(oid);
+            }
+        }
+    }
+    Ok(tips)
+}
+
+fn mark_reachable(
     repo: &Repository,
+    tip: Oid,
+    pending: &mut HashSet<Oid>,
+    hits: &mut HashSet<Oid>,
+) -> AppResult<()> {
+    let mut walk = repo.revwalk()?;
+    walk.push(tip)?;
+    for item in walk {
+        let oid = item?;
+        if pending.remove(&oid) {
+            hits.insert(oid);
+            if pending.is_empty() {
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn on_remote_oids(repo: &Repository, page: &[Oid]) -> HashSet<Oid> {
+    let mut hits: HashSet<Oid> = HashSet::new();
+    let mut pending: HashSet<Oid> = page.iter().copied().collect();
+    if pending.is_empty() {
+        return hits;
+    }
+    let Ok(tips) = remote_tips(repo) else {
+        return pending;
+    };
+    for tip in tips {
+        if pending.is_empty() {
+            break;
+        }
+        if mark_reachable(repo, tip, &mut pending, &mut hits).is_err() {
+            hits.extend(pending.drain());
+            break;
+        }
+    }
+    hits
+}
+
+pub fn commit_info(
     commit: &git2::Commit,
     decorations: &HashMap<Oid, Vec<RefInfo>>,
     head_oid: Option<Oid>,
+    on_remote: &HashSet<Oid>,
 ) -> CommitInfo {
     let oid = commit.id();
-    let _ = repo;
+    let refs = decorations.get(&oid).cloned().unwrap_or_default();
+    let on_remote = refs.iter().any(|r| r.kind == "remoteBranch") || on_remote.contains(&oid);
     CommitInfo {
         oid: oid.to_string(),
         short_oid: oid.to_string()[..8.min(oid.to_string().len())].to_string(),
@@ -116,8 +176,9 @@ pub fn commit_info(
         author: signature_info(&commit.author()),
         committer: signature_info(&commit.committer()),
         parents: commit.parent_ids().map(|p| p.to_string()).collect(),
-        refs: decorations.get(&oid).cloned().unwrap_or_default(),
+        refs,
         is_head: head_oid == Some(oid),
+        on_remote,
     }
 }
 
@@ -190,7 +251,7 @@ pub fn list(path: &str, query: HistoryQuery) -> AppResult<HistoryPage> {
     let author = non_empty_lowercase(query.author.as_deref());
     let filtered = search.is_some() || author.is_some();
 
-    let mut commits = Vec::with_capacity(query.limit);
+    let mut page: Vec<git2::Commit> = Vec::with_capacity(query.limit);
     let mut matched = 0usize;
     let mut has_more = false;
 
@@ -225,16 +286,25 @@ pub fn list(path: &str, query: HistoryQuery) -> AppResult<HistoryPage> {
         if matched <= query.skip {
             continue;
         }
-        if commits.len() >= query.limit {
+        if page.len() >= query.limit {
             has_more = true;
             break;
         }
-        let mut info = commit_info(&repo, &commit, &decorations, head_oid);
-        if stashes.commits.contains(&oid) {
-            info.parents.truncate(1);
-        }
-        commits.push(info);
+        page.push(commit);
     }
+
+    let oids: Vec<Oid> = page.iter().map(|commit| commit.id()).collect();
+    let on_remote = on_remote_oids(&repo, &oids);
+    let commits = page
+        .iter()
+        .map(|commit| {
+            let mut info = commit_info(commit, &decorations, head_oid, &on_remote);
+            if stashes.commits.contains(&commit.id()) {
+                info.parents.truncate(1);
+            }
+            info
+        })
+        .collect();
 
     Ok(HistoryPage {
         commits,
@@ -329,7 +399,7 @@ pub fn file_history(path: &str, file: &str, limit: usize, skip: usize) -> AppRes
             .map(|entry| entry.id())
     };
 
-    let mut commits = Vec::new();
+    let mut page: Vec<git2::Commit> = Vec::new();
     let mut has_more = false;
     let mut matched = 0usize;
     for oid in walk.flatten() {
@@ -341,8 +411,8 @@ pub fn file_history(path: &str, file: &str, limit: usize, skip: usize) -> AppRes
         let parent = parent_commit.as_ref().and_then(&blob_of);
         let changed = match (current, parent) {
             (Some(c), Some(p)) => c != p,
-            (Some(_), None) => true, // added here (or root commit)
-            (None, Some(_)) => true, // deleted here
+            (Some(_), None) => true,
+            (None, Some(_)) => true,
             (None, None) => false,
         };
         if !changed {
@@ -352,12 +422,19 @@ pub fn file_history(path: &str, file: &str, limit: usize, skip: usize) -> AppRes
         if matched <= skip {
             continue;
         }
-        if commits.len() >= limit {
+        if page.len() >= limit {
             has_more = true;
             break;
         }
-        commits.push(commit_info(&repo, &commit, &decorations, head_oid));
+        page.push(commit);
     }
+
+    let oids: Vec<Oid> = page.iter().map(|commit| commit.id()).collect();
+    let on_remote = on_remote_oids(&repo, &oids);
+    let commits = page
+        .iter()
+        .map(|commit| commit_info(commit, &decorations, head_oid, &on_remote))
+        .collect();
 
     Ok(HistoryPage {
         commits,
@@ -371,5 +448,6 @@ pub fn single(path: &str, oid: &str) -> AppResult<CommitInfo> {
     let commit = repo.find_commit(git2::Oid::from_str(oid)?)?;
     let decorations = ref_decorations(&repo);
     let head_oid = repo.head().ok().and_then(|h| h.target());
-    Ok(commit_info(&repo, &commit, &decorations, head_oid))
+    let on_remote = on_remote_oids(&repo, &[commit.id()]);
+    Ok(commit_info(&commit, &decorations, head_oid, &on_remote))
 }

@@ -1133,6 +1133,64 @@ fn interactive_rebase_squashes_and_rewords() {
 }
 
 #[test]
+fn reword_of_an_older_commit_keeps_its_descendants_and_leaves_the_base_alone() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("f1.txt", "1\n");
+    let c1 = commit_all(&repo, "one");
+    repo.write("f2.txt", "2\n");
+    let c2 = commit_all(&repo, "two");
+    repo.write("f3.txt", "3\n");
+    let c3 = commit_all(&repo, "three");
+
+    let range = core::rebase_commits(repo.path(), &base).unwrap();
+    let mut todo = Vec::new();
+    for commit in range.iter().rev() {
+        if commit.oid == c1 {
+            todo.push(todo_entry(
+                &commit.oid,
+                "reword",
+                Some("one reworded\n\nNew detail."),
+            ));
+        } else {
+            todo.push(todo_entry(&commit.oid, "pick", None));
+        }
+    }
+    assert_eq!(
+        todo.iter().map(|e| e.oid.as_str()).collect::<Vec<_>>(),
+        vec![c1.as_str(), c2.as_str(), c3.as_str()]
+    );
+
+    core::rebase_interactive(repo.path(), &base, &todo).unwrap();
+
+    assert_eq!(
+        history_summaries(&repo),
+        vec!["three", "two", "one reworded", "base"]
+    );
+    let page = core::history(
+        repo.path(),
+        core::HistoryQuery {
+            skip: 0,
+            limit: 10,
+            search: None,
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(page.commits[3].oid, base, "the base commit is untouched");
+    assert_eq!(page.commits[2].body, "New detail.");
+    assert_ne!(page.commits[1].oid, c2, "the descendants are rewritten");
+    assert_ne!(page.commits[0].oid, c3);
+    assert_eq!(page.commits[1].parents, vec![page.commits[2].oid.clone()]);
+    assert_eq!(repo.read("f1.txt"), "1\n");
+    assert_eq!(repo.read("f2.txt"), "2\n");
+    assert_eq!(repo.read("f3.txt"), "3\n");
+    assert_eq!(core::status(repo.path()).unwrap().files.len(), 0);
+}
+
+#[test]
 fn interactive_rebase_conflict_aborts_without_touching_the_repo() {
     let repo = TempRepo::new();
     repo.write("f.txt", "zero\n");
@@ -1695,6 +1753,128 @@ fn amend_never_runs_hooks_with_either_flag_value() {
     assert!(!repo.dir.join("post-commit-ran").exists());
 }
 
+fn rev_parse(repo: &TempRepo, rev: &str) -> String {
+    let output = Command::new("git")
+        .args(["rev-parse", rev])
+        .current_dir(&repo.dir)
+        .output()
+        .expect("git CLI available");
+    assert!(output.status.success());
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+#[test]
+fn amend_message_keeps_the_tree_and_touches_only_the_message() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("a.txt", "one\n");
+    repo.write("b.txt", "two\n");
+    let original = commit_all(&repo, "feat: original\n\nBody kept in the history.");
+    let head_tree = rev_parse(&repo, "HEAD^{tree}");
+    let before = core::history(
+        repo.path(),
+        core::HistoryQuery {
+            skip: 0,
+            limit: 1,
+            search: None,
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap()
+    .commits[0]
+        .clone();
+
+    repo.write("a.txt", "staged edit\n");
+    core::stage_file(repo.path(), "a.txt").unwrap();
+    repo.write("b.txt", "unstaged edit\n");
+
+    let amended = core::amend_message(repo.path(), "feat: reworded\n\nNew body.").unwrap();
+    assert_ne!(amended, original);
+    assert_eq!(rev_parse(&repo, "HEAD"), amended);
+    assert_eq!(
+        rev_parse(&repo, "HEAD^{tree}"),
+        head_tree,
+        "the commit keeps its own tree"
+    );
+
+    let page = core::history(
+        repo.path(),
+        core::HistoryQuery {
+            skip: 0,
+            limit: 10,
+            search: None,
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(page.commits.len(), 2);
+    let head = &page.commits[0];
+    assert_eq!(head.summary, "feat: reworded");
+    assert_eq!(head.body, "New body.");
+    assert_eq!(head.parents, vec![base]);
+    assert_eq!(head.author.name, before.author.name);
+    assert_eq!(head.author.email, before.author.email);
+    assert_eq!(head.author.time, before.author.time);
+    assert_eq!(head.committer.name, before.committer.name);
+
+    let status = core::status(repo.path()).unwrap();
+    let staged = status.files.iter().find(|f| f.path == "a.txt").unwrap();
+    assert_eq!(staged.staged.as_deref(), Some("modified"));
+    let unstaged = status.files.iter().find(|f| f.path == "b.txt").unwrap();
+    assert_eq!(unstaged.staged, None);
+    assert_eq!(unstaged.unstaged.as_deref(), Some("modified"));
+    assert_eq!(repo.read("a.txt"), "staged edit\n");
+    assert_eq!(repo.read("b.txt"), "unstaged edit\n");
+}
+
+#[test]
+fn amend_message_signs_when_signing_is_enabled() {
+    let repo = TempRepo::new();
+    let signing = SigningKey::generate();
+    signing.enable_for(&repo);
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "feat: original");
+
+    core::amend_message(repo.path(), "feat: reworded").unwrap();
+
+    let header = commit_header(&repo, "HEAD");
+    assert!(header.contains("SSH SIGNATURE"));
+    assert!(header.contains("feat: reworded"));
+    assert_eq!(core::status(repo.path()).unwrap().files.len(), 0);
+}
+
+#[test]
+fn interactive_rebase_reword_signs_when_signing_is_enabled() {
+    let repo = TempRepo::new();
+    let signing = SigningKey::generate();
+    signing.enable_for(&repo);
+
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("f1.txt", "1\n");
+    let c1 = commit_all(&repo, "one");
+    repo.write("f2.txt", "2\n");
+    let c2 = commit_all(&repo, "two");
+
+    let todo = vec![
+        todo_entry(&c1, "pick", None),
+        todo_entry(&c2, "reword", Some("two reworded")),
+    ];
+    core::rebase_interactive(repo.path(), &base, &todo).unwrap();
+
+    assert_eq!(
+        history_summaries(&repo),
+        vec!["two reworded", "one", "base"]
+    );
+    let header = commit_header(&repo, "HEAD");
+    assert!(header.contains("SSH SIGNATURE"));
+    assert!(header.contains("two reworded"));
+    assert_eq!(repo.read("f2.txt"), "2\n");
+}
+
 #[test]
 fn amend_signing_failure_with_no_verify_leaves_index_and_head_untouched() {
     let repo = TempRepo::new();
@@ -1800,6 +1980,98 @@ fn set_pull_head(origin: &TempRepo, oid: &str) {
     assert!(status.success());
 }
 
+
+#[test]
+fn on_remote_flags_commits_reachable_from_a_remote_tracking_ref() {
+    let local = TempRepo::new();
+    local.write("a.txt", "base\n");
+    commit_all(&local, "base");
+    let origin = bare_origin(&local);
+    core::push(local.path(), "origin", None, false, false, true).unwrap();
+
+    local.write("b.txt", "next\n");
+    let unpushed = commit_all(&local, "unpushed work");
+    core::fetch(local.path(), "origin", false, false).unwrap();
+
+    let page = core::history(
+        local.path(),
+        core::HistoryQuery {
+            skip: 0,
+            limit: 10,
+            search: None,
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap();
+    let published = page
+        .commits
+        .iter()
+        .find(|c| c.summary == "base")
+        .expect("published commit listed");
+    assert!(published.on_remote);
+    assert!(published.refs.iter().any(|r| r.kind == "remoteBranch"));
+    let pending = page
+        .commits
+        .iter()
+        .find(|c| c.oid == unpushed)
+        .expect("unpushed commit listed");
+    assert!(!pending.on_remote);
+
+    let single = core::history_commit(local.path(), &unpushed).unwrap();
+    assert!(!single.on_remote);
+    let single_published = core::history_commit(local.path(), &published.oid).unwrap();
+    assert!(single_published.on_remote);
+
+    let file_page = core::file_history(local.path(), "a.txt", 10, 0).unwrap();
+    assert!(file_page.commits.iter().all(|c| c.on_remote));
+
+    let _ = std::fs::remove_dir_all(&origin);
+}
+
+#[test]
+fn on_remote_flags_published_and_unpushed_commits_across_a_multi_commit_page() {
+    let local = TempRepo::new();
+    local.write("a.txt", "one\n");
+    commit_all(&local, "published one");
+    local.write("a.txt", "two\n");
+    commit_all(&local, "published two");
+    local.write("a.txt", "three\n");
+    commit_all(&local, "published three");
+    let origin = bare_origin(&local);
+    core::push(local.path(), "origin", None, false, false, true).unwrap();
+
+    local.write("b.txt", "next\n");
+    commit_all(&local, "unpushed one");
+    local.write("c.txt", "later\n");
+    commit_all(&local, "unpushed two");
+    core::fetch(local.path(), "origin", false, false).unwrap();
+
+    let page = core::history(
+        local.path(),
+        core::HistoryQuery {
+            skip: 0,
+            limit: 10,
+            search: None,
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(page.commits.len(), 5);
+    let flags: Vec<(&str, bool)> = page
+        .commits
+        .iter()
+        .map(|commit| (commit.summary.as_str(), commit.on_remote))
+        .collect();
+    assert!(flags.contains(&("published one", true)));
+    assert!(flags.contains(&("published two", true)));
+    assert!(flags.contains(&("published three", true)));
+    assert!(flags.contains(&("unpushed one", false)));
+    assert!(flags.contains(&("unpushed two", false)));
+
+    let _ = std::fs::remove_dir_all(&origin);
+}
 #[test]
 fn pr_checkout_fetches_the_pull_head_and_updates_on_rerun() {
     let origin = TempRepo::new();

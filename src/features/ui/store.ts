@@ -33,6 +33,7 @@ export type DialogKind =
   | 'createWorktree'
   | 'reset'
   | 'mergePicker'
+  | 'editCommitMessage'
   | null;
 
 export interface ResetPending {
@@ -73,6 +74,10 @@ export interface InteractiveRebasePreset {
   dropOids?: string[];
 }
 
+export interface EditCommitMessagePreset {
+  oid: string;
+}
+
 export interface CherryPickPreset {
   oids: string[];
 }
@@ -105,6 +110,7 @@ export type DialogContext =
   | string
   | SettingsPreset
   | InteractiveRebasePreset
+  | EditCommitMessagePreset
   | CherryPickPreset
   | CreateWorktreePreset
   | StashPreset

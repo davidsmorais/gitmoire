@@ -13,6 +13,7 @@ import { CenterTabs, editorSaveAction } from '@/components/CenterTabs';
 import { Sidebar } from '@/features/sidebar/Sidebar';
 import { CommitGraph } from '@/features/graph/CommitGraph';
 import { InteractiveRebaseDialog } from '@/features/graph/InteractiveRebaseDialog';
+import { EditCommitMessageDialog } from '@/features/commit/EditCommitMessageDialog';
 import { DiffPanel } from '@/features/diff/DiffPanel';
 import { EditorPanel, editorCloseShortcut } from '@/features/editor/EditorPanel';
 import { useEditorStore } from '@/features/editor/editorStore';
@@ -486,6 +487,7 @@ export function RepositoryPage() {
       <CreatePrDialog />
       <CreateWorktreeDialog />
       <InteractiveRebaseDialog />
+      <EditCommitMessageDialog />
       <CloneDialog
         onCloned={(path) =>
           void useRepo

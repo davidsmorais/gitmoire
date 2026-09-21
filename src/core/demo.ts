@@ -1,5 +1,6 @@
 import type { EditorInfo } from './ipc';
 import type { BlameHunk, FileBlame } from '@darkmagicstudios/core';
+import { splitCommitMessage } from '@darkmagicstudios/core';
 import type {
   BranchInfo,
   CliAgentInfo,
@@ -14,6 +15,7 @@ import type {
   HttpResponse,
   ProjectDirectory,
   ProjectsState,
+  RebaseTodoEntry,
   RecentRepository,
   RepoLogo,
   RepoLogoSource,
@@ -89,12 +91,41 @@ function makeCommits(count: number): CommitInfo[] {
                   ]
                 : [],
       isHead: i === 0,
+      onRemote: i >= 2,
     });
   }
   return commits;
 }
 
 const ALL_COMMITS = makeCommits(400);
+
+export function demoCommitInfo(oid: string): CommitInfo {
+  const needle = oid.trim().toLowerCase();
+  const exact = ALL_COMMITS.find((c) => c.oid === needle);
+  if (exact) return exact;
+  const partial = needle ? ALL_COMMITS.find((c) => c.oid.startsWith(needle)) : undefined;
+  if (partial) return partial;
+  throw new Error(`the commit ${oid} was not found in this repository`);
+}
+
+export function demoAmendHeadMessage(message: string): void {
+  const head = ALL_COMMITS[0];
+  if (!head) return;
+  const { summary, body } = splitCommitMessage(message);
+  head.summary = summary;
+  head.body = body;
+}
+
+export function demoApplyRewords(todo: RebaseTodoEntry[]): void {
+  for (const entry of todo) {
+    if (entry.action !== 'reword' || !entry.message?.trim()) continue;
+    const commit = ALL_COMMITS.find((c) => c.oid === entry.oid);
+    if (!commit) continue;
+    const { summary, body } = splitCommitMessage(entry.message.trim());
+    commit.summary = summary;
+    commit.body = body;
+  }
+}
 
 export const demoRepo: RepositoryInfo = {
   path: '/Users/demo/projects/gitmoire',

@@ -20,7 +20,7 @@ import {
   UserRoundSearch,
 } from 'lucide-react';
 import type { CommitFileInfo, CommitInfo, FileDiff } from '@darkmagicstudios/core';
-import { aiCapabilities, filterFiles } from '@darkmagicstudios/core';
+import { aiCapabilities, editMessageBlocker, filterFiles } from '@darkmagicstudios/core';
 import {
   Badge,
   Button,
@@ -167,6 +167,7 @@ export function CommitDetails({
   const openCenterDiff = useUi((s) => s.openCenterDiff);
   const closeCenterDiff = useUi((s) => s.closeCenterDiff);
   const centerDiff = useUi((s) => s.centerDiff);
+  const openDialog = useUi((s) => s.openDialog);
   const fileTree = useUi((s) => s.fileTree);
   const repoPath = useRepo((s) => s.repo?.path ?? '');
   const editorId = useSettings((s) => s.editorId);
@@ -288,6 +289,11 @@ export function CommitDetails({
   };
 
   const [fileMenu, setFileMenu] = useState<{ x: number; y: number; file: CommitFileInfo } | null>(null);
+  const editMessageLocked = editMessageBlocker(commit);
+  const requestEditMessage = () => {
+    if (editMessageLocked) return;
+    openDialog('editCommitMessage', { oid: commit.oid });
+  };
   const restoreFromStash = async (files: string[]) => {
     if (!stash || files.length === 0) return;
     try {
@@ -407,12 +413,34 @@ export function CommitDetails({
   return (
     <div ref={scrollRef} className="flex h-full flex-col overflow-y-auto">
       <div className="border-b border-border-subtle px-4 pb-4 pt-3">
-        <h2 className="text-sm font-semibold leading-snug text-foreground [overflow-wrap:anywhere]">
-          {commit.summary}
-        </h2>
+        <div className="flex items-start gap-1.5">
+          <h2
+            onDoubleClick={requestEditMessage}
+            title={editMessageLocked ? undefined : 'Double-click to edit the message'}
+            className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground [overflow-wrap:anywhere]"
+          >
+            {commit.summary}
+          </h2>
+          <Hint label={editMessageLocked ?? 'Edit commit message'}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Edit commit message"
+              aria-disabled={editMessageLocked !== null}
+              className={cn(
+                '-mt-0.5 shrink-0 text-muted',
+                editMessageLocked !== null && 'cursor-not-allowed opacity-50 hover:bg-transparent hover:text-muted',
+              )}
+              onClick={requestEditMessage}
+            >
+              <Pencil className="size-3.5" />
+            </Button>
+          </Hint>
+        </div>
         {commit.body && (
           <div className="mt-2">
             <pre
+              onDoubleClick={requestEditMessage}
               className={cn(
                 'whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-muted',
                 longBody && !bodyExpanded && 'line-clamp-[8]',

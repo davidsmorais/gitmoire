@@ -261,6 +261,14 @@ export const ipc = {
     if (!isTauri()) return 'demo-amend-oid';
     return invoke('commit_amend', { path, message, noVerify });
   },
+  async amendMessage(path: string, message: string): Promise<string> {
+    if (!isTauri()) {
+      await delay(200);
+      demo.demoAmendHeadMessage(message);
+      return 'demo-amend-message-oid';
+    }
+    return invoke('commit_amend_message', { path, message });
+  },
   async revert(path: string, oid: string): Promise<OpOutcome> {
     if (!isTauri()) return { status: 'ok', message: 'Reverted (demo)' };
     return invoke('commit_revert', { path, oid });
@@ -285,7 +293,7 @@ export const ipc = {
     return invoke('history_search', { path, query });
   },
   async commitInfo(path: string, oid: string): Promise<CommitInfo> {
-    if (!isTauri()) return demo.demoHistory({ skip: 0, limit: 1 }).commits[0];
+    if (!isTauri()) return demo.demoCommitInfo(oid);
     return invoke('history_commit', { path, oid });
   },
   async fileHistory(
@@ -386,6 +394,7 @@ export const ipc = {
   ): Promise<string> {
     if (!isTauri()) {
       await delay(200);
+      demo.demoApplyRewords(todo);
       return baseOid;
     }
     return invoke('rebase_interactive', { path, baseOid, todo });

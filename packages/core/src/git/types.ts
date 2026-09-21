@@ -61,6 +61,7 @@ export interface CommitInfo {
   parents: string[];
   refs: RefInfo[];
   isHead: boolean;
+  onRemote: boolean;
 }
 
 export type RefKind = 'localBranch' | 'remoteBranch' | 'tag' | 'head' | 'stash';

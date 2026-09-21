@@ -75,6 +75,7 @@ pub struct CommitInfo {
     pub parents: Vec<String>,
     pub refs: Vec<RefInfo>,
     pub is_head: bool,
+    pub on_remote: bool,
 }
 
 #[derive(Serialize)]

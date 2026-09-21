@@ -20,13 +20,14 @@ pub mod test_api {
         can_fast_forward, checkout_branch, cherry_pick, cherry_pick_many, create as branch_create,
         list as branches, merge, rebase, rebase_commits, rebase_interactive, reset,
     };
-    pub use crate::core::commit::{amend, commit, merge_message, revert};
+    pub use crate::core::commit::{amend, amend_message, commit, merge_message, revert};
     pub use crate::core::conflict::{
         list as conflict_list, read as conflict_read, resolve as conflict_resolve,
     };
     pub use crate::core::diff::{commit_file_diff, commit_files, file_diff};
     pub use crate::core::history::{
         file_history, list as history, position as history_position, search as history_search,
+        single as history_commit,
     };
     pub use crate::core::misc::{
         stash_create, stash_files, stash_list, stash_pop, stash_restore_files, tag_create,
@@ -115,6 +116,7 @@ pub fn run() {
             commands::delete_file,
             commands::commit_create,
             commands::commit_amend,
+            commands::commit_amend_message,
             commands::merge_message,
             commands::merge_can_ff,
             commands::commit_revert,

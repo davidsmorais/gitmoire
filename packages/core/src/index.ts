@@ -1,6 +1,7 @@
 export * from './git/types';
 export * from './git/worktree';
 export * from './git/commitMessage';
+export * from './git/reword';
 export * from './git/fileFilter';
 export * from './git/blameable';
 export * from './graph/layout';

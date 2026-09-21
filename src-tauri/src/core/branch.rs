@@ -354,7 +354,7 @@ pub fn rebase_commits(path: &str, base: &str) -> AppResult<Vec<CommitInfo>> {
     }
     let decorations = std::collections::HashMap::new();
     let head_oid = Some(head.id());
-    let mut commits = Vec::new();
+    let mut page: Vec<git2::Commit> = Vec::new();
     let mut current = head;
     loop {
         if current.parent_count() > 1 {
@@ -363,26 +363,26 @@ pub fn rebase_commits(path: &str, base: &str) -> AppResult<Vec<CommitInfo>> {
                 current.summary().unwrap_or("")
             )));
         }
-        commits.push(super::history::commit_info(
-            &repo,
-            &current,
-            &decorations,
-            head_oid,
-        ));
-        if commits.len() > MAX_INTERACTIVE_COMMITS {
+        let parent = current.parent(0).map_err(|_| {
+            AppError::other("the selected base is not a first-parent ancestor of HEAD")
+        })?;
+        page.push(current);
+        if page.len() > MAX_INTERACTIVE_COMMITS {
             return Err(AppError::other(
                 "the rebase range is too large — pick a closer base commit",
             ));
         }
-        let parent = current.parent(0).map_err(|_| {
-            AppError::other("the selected base is not a first-parent ancestor of HEAD")
-        })?;
         if parent.id() == base_oid {
             break;
         }
         current = parent;
     }
-    Ok(commits)
+    let oids: Vec<git2::Oid> = page.iter().map(|commit| commit.id()).collect();
+    let on_remote = super::history::on_remote_oids(&repo, &oids);
+    Ok(page
+        .iter()
+        .map(|commit| super::history::commit_info(commit, &decorations, head_oid, &on_remote))
+        .collect())
 }
 
 fn ensure_tracked_clean(repo: &Repository) -> AppResult<()> {
@@ -462,14 +462,30 @@ pub fn rebase_interactive(path: &str, base: &str, todo: &[RebaseTodoEntry]) -> A
             };
             let grandparents: Vec<git2::Commit> = parent.parents().collect();
             let parent_refs: Vec<&git2::Commit> = grandparents.iter().collect();
-            let oid = repo.commit(None, &parent.author(), &sig, &message, &tree, &parent_refs)?;
+            let oid = super::sign::create_commit(
+                &repo,
+                None,
+                &parent.author(),
+                &sig,
+                &message,
+                &tree,
+                &parent_refs,
+            )?;
             parent = repo.find_commit(oid)?;
         } else {
             let message = match entry.message.as_deref().map(str::trim) {
                 Some(m) if entry.action == "reword" && !m.is_empty() => m.to_string(),
                 _ => commit.message().unwrap_or("").to_string(),
             };
-            let oid = repo.commit(None, &commit.author(), &sig, &message, &tree, &[&parent])?;
+            let oid = super::sign::create_commit(
+                &repo,
+                None,
+                &commit.author(),
+                &sig,
+                &message,
+                &tree,
+                &[&parent],
+            )?;
             parent = repo.find_commit(oid)?;
             built_any = true;
         }

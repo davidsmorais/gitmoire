@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
-import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, FastForward, Filter, FolderTree, GitBranchPlus, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, FastForward, Filter, FolderTree, GitBranchPlus, Pencil, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
 import type { CommitInfo, RefInfo } from '@darkmagicstudios/core';
+import { editMessageBlocker } from '@darkmagicstudios/core';
 import {
   Button,
   DropdownMenu,
@@ -490,6 +491,8 @@ export function CommitGraph() {
     return name;
   })();
 
+  const menuEditBlocker = menu ? editMessageBlocker(menu.commit) : null;
+
   return (
     <section className="relative flex h-full flex-col bg-background" aria-label="Commit history">
       <GraphTailDefs />
@@ -934,6 +937,13 @@ export function CommitGraph() {
                 <ListOrdered /> Interactively rebase onto here…
               </DropdownMenuItem>
             )}
+            <DropdownMenuItem
+              disabled={menuEditBlocker !== null}
+              title={menuEditBlocker ?? undefined}
+              onClick={() => openDialog('editCommitMessage', { oid: menu.commit.oid })}
+            >
+              <Pencil /> Edit message…
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => void resetSoft(menu.commit)}>
               <RotateCcw /> Reset here (soft)

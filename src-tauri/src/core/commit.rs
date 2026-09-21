@@ -146,3 +146,37 @@ pub fn amend(path: &str, message: Option<&str>, no_verify: bool) -> AppResult<St
     )?;
     Ok(oid.to_string())
 }
+
+pub fn amend_message(path: &str, message: &str) -> AppResult<String> {
+    let repo = super::repo::open(path)?;
+    let head = repo
+        .head()
+        .map_err(|_| AppError::other("nothing to amend: repository has no commits"))?;
+    let commit = head.peel_to_commit()?;
+    let tree = commit.tree()?;
+    let author = commit.author();
+    let committer = commit.committer();
+    if super::sign::signing_config(&repo)?.is_none() {
+        let oid = commit.amend(
+            Some("HEAD"),
+            Some(&author),
+            Some(&committer),
+            None,
+            Some(message),
+            Some(&tree),
+        )?;
+        return Ok(oid.to_string());
+    }
+    let parents: Vec<git2::Commit> = commit.parents().collect();
+    let parent_refs: Vec<&git2::Commit> = parents.iter().collect();
+    let oid = super::sign::create_commit(
+        &repo,
+        Some("HEAD"),
+        &author,
+        &committer,
+        message,
+        &tree,
+        &parent_refs,
+    )?;
+    Ok(oid.to_string())
+}

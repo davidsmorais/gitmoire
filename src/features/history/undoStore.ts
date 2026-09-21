@@ -50,9 +50,11 @@ async function headMatches(path: string, expected: Snapshot): Promise<boolean> {
   return current.headOid === expected.headOid && current.headRef === expected.headRef;
 }
 
-async function treeIsClean(path: string): Promise<boolean> {
+async function trackedTreeIsClean(path: string): Promise<boolean> {
   const status = await ipc.status(path);
-  return status.files.length === 0;
+  return status.files.every(
+    (file) => file.staged === null && file.unstaged === 'untracked',
+  );
 }
 
 async function branchTipMatches(
@@ -85,7 +87,7 @@ async function applyTransition(
     case 'reset':
     case 'revert': {
       if (!to.headOid) throw new Error('nothing to reset to');
-      if (!(await treeIsClean(path))) {
+      if (!(await trackedTreeIsClean(path))) {
         throw new Error('working tree has uncommitted changes — commit or stash them first');
       }
       await ipc.reset(path, to.headOid, 'hard');

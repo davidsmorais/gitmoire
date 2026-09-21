@@ -293,6 +293,11 @@ pub async fn commit_amend(
 }
 
 #[tauri::command]
+pub async fn commit_amend_message(path: String, message: String) -> AppResult<String> {
+    blocking(move || commit::amend_message(&path, &message)).await
+}
+
+#[tauri::command]
 pub async fn merge_message(path: String) -> AppResult<Option<String>> {
     blocking(move || commit::merge_message(&path)).await
 }
