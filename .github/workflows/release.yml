@@ -51,8 +51,8 @@ jobs:
             patchelf \
             libssl-dev \
             libdbus-1-dev \
-            libegl1-mesa \
-            libgl1-mesa-glx \
+            libegl1 \
+            libgl1 \
             libxkbcommon0 \
             libgbm1 \
             libxdamage1 \
