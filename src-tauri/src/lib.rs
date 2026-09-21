@@ -58,6 +58,8 @@ pub mod test_api {
 }
 
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    proc::prepare_linux_appimage_webview_env();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             cli::on_second_instance(app, argv, cwd);

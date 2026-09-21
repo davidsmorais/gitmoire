@@ -7,6 +7,15 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const APPIMAGE_RUNTIME_VARS: &[&str] = &["APPIMAGE", "APPDIR", "OWD"];
 
+#[cfg(target_os = "linux")]
+pub(crate) fn prepare_linux_appimage_webview_env() {
+    if std::env::var_os("APPIMAGE").is_some() {
+        unsafe {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
+}
+
 pub fn hidden<S: AsRef<OsStr>>(program: S) -> Command {
     let mut command = Command::new(program);
     #[cfg(windows)]

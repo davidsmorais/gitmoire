@@ -47,6 +47,18 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1",
+          "libappindicator3-1",
+          "libegl1-mesa",
+          "libgl1-mesa-glx",
+          "libxkbcommon0",
+          "libgbm1"
+        ]
+      }
+    }
   }
 }
