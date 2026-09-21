@@ -9,6 +9,7 @@ import {
   Github,
   Keyboard,
   KeyRound,
+  Lock,
   Minus,
   Moon,
   MoreHorizontal,
@@ -64,6 +65,7 @@ import { ipc, pickFile, type CliToolStatus, type HostingAccount } from '@/core/i
 import { Avatar } from '@/components/Avatar';
 import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
+import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { useUi } from '@/features/ui/store';
 import { ACCENTS, DEFAULT_INTERFACE_FONT, DEFAULT_TERMINAL_FONT, INTERFACE_FONT_SIZE_DEFAULT, INTERFACE_FONT_SIZE_MAX, INTERFACE_FONT_SIZE_MIN, THEMES, hexToHslTriplet, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile } from './store';
 import { applyProfileToRepo } from './profiles';
@@ -744,8 +746,23 @@ const SHORTCUTS: Array<[string, string[]]> = [
 
 function AccentCard() {
   const settings = useSettings();
+  const repo = useRepo((s) => s.repo);
+  const logos = useProjects((s) => s.logos);
   const [customHexDraft, setCustomHexDraft] = useState('#8C15F9');
   const colorInputRef = useRef<HTMLInputElement>(null);
+
+  const repoPath = repo?.path ?? null;
+  const hasLogo = repoPath ? Boolean(logoFromMap(logos, repoPath)) : false;
+  const lockOn = settings.effectiveLogoAccentLock(repoPath);
+  const logoAccentActive =
+    hasLogo &&
+    lockOn &&
+    Boolean(settings.repoLogoAccent) &&
+    settings.repoLogoAccentPath === repoPath;
+  const overridden = repoPath
+    ? Object.prototype.hasOwnProperty.call(settings.logoAccentLockOverrides, repoPath)
+    : false;
+  const overrideNote = logoAccentActive ? ' · overridden by the logo accent' : '';
 
   const handleAddCustom = (value?: string) => {
     const raw = (value ?? customHexDraft).trim();
@@ -763,15 +780,36 @@ function AccentCard() {
       description="Buttons, highlights and focus follow your accent. Graph and diff colors keep their meaning."
     >
       <div className="flex flex-col gap-3">
+        {logoAccentActive && (
+          <div className="flex items-center gap-2 rounded-md border border-border-subtle bg-surface-raised/40 px-2.5 py-1.5">
+            <Hint label={repo ? `Logo accent from ${repo.name}` : 'Logo accent'}>
+              <span
+                aria-label="Logo accent"
+                className="flex size-6 items-center justify-center rounded-full"
+                style={{ background: settings.repoLogoAccent ?? undefined }}
+              >
+                <Lock className="size-3 text-white drop-shadow" />
+              </span>
+            </Hint>
+            <span className="min-w-0 truncate text-xs text-muted">
+              Logo accent in use{repo ? ` for ${repo.name}` : ''}
+            </span>
+            <Badge tone="primary" className="ml-auto">
+              <Check className="size-3" /> Active
+            </Badge>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-3">
           {ACCENTS.map((accent) => (
-            <Hint key={accent.id} label={accent.label}>
+            <Hint key={accent.id} label={`${accent.label}${overrideNote}`}>
               <button
                 type="button"
                 aria-label={`Accent: ${accent.label}`}
                 onClick={() => settings.setAccent(accent.id)}
                 className={cn(
                   'flex size-8 items-center justify-center rounded-full transition-transform hover:scale-110',
+                  logoAccentActive && 'opacity-60',
                   settings.accent === accent.id &&
                     'ring-2 ring-foreground/70 ring-offset-2 ring-offset-background',
                 )}
@@ -784,13 +822,14 @@ function AccentCard() {
 
           {settings.customAccents.map((color) => (
             <div key={color} className="group relative">
-              <Hint label={`Custom: ${color.toUpperCase()}`}>
+              <Hint label={`Custom: ${color.toUpperCase()}${overrideNote}`}>
                 <button
                   type="button"
                   aria-label={`Custom accent: ${color}`}
                   onClick={() => settings.setAccent(color)}
                   className={cn(
                     'flex size-8 items-center justify-center rounded-full transition-transform hover:scale-110',
+                    logoAccentActive && 'opacity-60',
                     settings.accent === color &&
                       'ring-2 ring-foreground/70 ring-offset-2 ring-offset-background',
                   )}
@@ -863,6 +902,48 @@ function AccentCard() {
           >
             Add
           </Button>
+        </div>
+
+        <div className="border-t border-border-subtle pt-2.5">
+          <div className="flex items-center justify-between gap-4 py-1">
+            <div className="flex min-w-0 flex-col">
+              <span className="flex items-center gap-2 text-xs font-medium text-foreground">
+                <span className="truncate">{repo ? `Use ${repo.name}'s logo accent` : 'Use logo accent'}</span>
+                {repo && (
+                  <Badge tone={overridden ? 'primary' : 'neutral'}>
+                    {overridden ? 'Overridden' : 'Inherited'}
+                  </Badge>
+                )}
+              </span>
+              <span className="text-xs leading-relaxed text-faint">
+                {repo
+                  ? overridden
+                    ? 'Overridden for this repository — other repositories follow the default.'
+                    : 'Inherited from the default setting.'
+                  : 'The default for repositories without their own setting.'}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {repo && overridden && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => settings.setRepoLogoAccentLock(repo.path, null)}
+                >
+                  Reset to default
+                </Button>
+              )}
+              <Switch
+                checked={lockOn}
+                aria-label={repo ? `Use ${repo.name}'s logo accent` : 'Use logo accent'}
+                onCheckedChange={(on) =>
+                  repo
+                    ? settings.setRepoLogoAccentLock(repo.path, on === true)
+                    : settings.setLogoAccentLock(on === true)
+                }
+              />
+            </div>
+          </div>
         </div>
       </div>
     </SettingCard>

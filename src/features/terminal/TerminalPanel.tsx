@@ -98,14 +98,18 @@ export function TerminalPanel() {
   const toggleTerminal = useUi((s) => s.toggleTerminal);
   const theme = useSettings((s) => s.theme);
   const accent = useSettings((s) => s.accent);
+  const repoLogoAccent = useSettings((s) => s.repoLogoAccent);
+  const repoLogoAccentPath = useSettings((s) => s.repoLogoAccentPath);
   const terminalFont = useSettings((s) => s.terminalFont);
   const hostRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; hasSelection: boolean } | null>(null);
+  const effectiveAccent =
+    repoLogoAccent && repoLogoAccentPath === repoPath ? repoLogoAccent : accent;
 
   useEffect(() => {
     const next = terminalThemeFromTokens();
     for (const session of sessions.values()) session.terminal.options.theme = next;
-  }, [theme, accent]);
+  }, [theme, effectiveAccent]);
 
   useEffect(() => {
     const font = terminalFont || "'JetBrains Mono', monospace";

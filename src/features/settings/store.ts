@@ -11,6 +11,7 @@ import {
   type ReviewStyle,
 } from '@darkmagicstudios/core';
 import { ipc, isTauri } from '@/core/ipc';
+import { hslToHex, rgbToHsl } from './logoAccent';
 
 export type Theme =
   | 'dark-magic'
@@ -101,14 +102,93 @@ export function hexToHslTriplet(hex: string): string | null {
   return `${Math.round(h * 10) / 10} ${Math.round(s * 1000) / 10}% ${Math.round(l * 1000) / 10}%`;
 }
 
-export function contrastForegroundHsl(hex: string): string {
+const FOREGROUND_ON_LIGHT_HSL = '0 0% 10%';
+const FOREGROUND_ON_DARK_HSL = '0 0% 100%';
+const FOREGROUND_ON_LIGHT_HEX = '#1A1A1A';
+const FOREGROUND_ON_DARK_HEX = '#FFFFFF';
+const MIN_PRIMARY_CONTRAST = 4.5;
+const LIGHTNESS_NUDGE_STEP = 0.01;
+const LIGHTNESS_NUDGE_STEPS = 50;
+
+function parseHexChannels(hex: string): [number, number, number] | null {
   const clean = hex.replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$/.test(clean)) return null;
   const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
-  const r = parseInt(full.slice(0, 2), 16);
-  const g = parseInt(full.slice(2, 4), 16);
-  const b = parseInt(full.slice(4, 6), 16);
-  const yiq = (r * 299 + g * 587 + b * 114) / 1000;
-  return yiq >= 140 ? '0 0% 10%' : '0 0% 100%';
+  return [
+    parseInt(full.slice(0, 2), 16),
+    parseInt(full.slice(2, 4), 16),
+    parseInt(full.slice(4, 6), 16),
+  ];
+}
+
+function channelToLinear(channel: number): number {
+  const c = channel / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+export function relativeLuminance(hex: string): number {
+  const channels = parseHexChannels(hex);
+  if (!channels) return 0;
+  const [r, g, b] = channels.map(channelToLinear);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrastRatio(a: string, b: string): number {
+  const first = relativeLuminance(a);
+  const second = relativeLuminance(b);
+  const lighter = Math.max(first, second);
+  const darker = Math.min(first, second);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function foregroundFor(hex: string): { hsl: string; hex: string; ratio: number } {
+  const onLight = contrastRatio(hex, FOREGROUND_ON_LIGHT_HEX);
+  const onDark = contrastRatio(hex, FOREGROUND_ON_DARK_HEX);
+  return onLight >= onDark
+    ? { hsl: FOREGROUND_ON_LIGHT_HSL, hex: FOREGROUND_ON_LIGHT_HEX, ratio: onLight }
+    : { hsl: FOREGROUND_ON_DARK_HSL, hex: FOREGROUND_ON_DARK_HEX, ratio: onDark };
+}
+
+export function contrastForegroundHsl(hex: string): string {
+  return foregroundFor(hex).hsl;
+}
+
+export interface AccentPair {
+  primary: string;
+  foregroundHsl: string;
+  foregroundHex: string;
+}
+
+export function accentContrastPair(hex: string): AccentPair | null {
+  const channels = parseHexChannels(hex);
+  if (!channels) return null;
+  const initial = foregroundFor(hex);
+  if (initial.ratio >= MIN_PRIMARY_CONTRAST) {
+    return { primary: hex, foregroundHsl: initial.hsl, foregroundHex: initial.hex };
+  }
+  const { h, s, l } = rgbToHsl(channels[0], channels[1], channels[2]);
+  let bestHex = hex;
+  let best = initial;
+  for (let step = 1; step <= LIGHTNESS_NUDGE_STEPS; step += 1) {
+    const delta = step * LIGHTNESS_NUDGE_STEP;
+    for (const lightness of [l + delta, l - delta]) {
+      if (lightness < 0 || lightness > 1) continue;
+      const candidate = hslToHex(h, s, lightness);
+      const foreground = foregroundFor(candidate);
+      if (foreground.ratio > best.ratio) {
+        bestHex = candidate;
+        best = foreground;
+      }
+      if (foreground.ratio >= MIN_PRIMARY_CONTRAST) {
+        return {
+          primary: candidate,
+          foregroundHsl: foreground.hsl,
+          foregroundHex: foreground.hex,
+        };
+      }
+    }
+  }
+  return { primary: bestHex, foregroundHsl: best.hsl, foregroundHex: best.hex };
 }
 
 export function applyReduceMotion(reduceMotion: boolean): void {
@@ -120,16 +200,60 @@ export function applyAccent(accent: string): void {
   const el = document.documentElement;
   el.classList.remove(...ACCENT_CLASSES);
   if (accent.startsWith('#')) {
-    const hsl = hexToHslTriplet(accent);
-    if (hsl) {
+    const pair = accentContrastPair(accent);
+    const hsl = pair ? hexToHslTriplet(pair.primary) : null;
+    if (pair && hsl) {
       el.style.setProperty('--primary', hsl);
-      el.style.setProperty('--primary-foreground', contrastForegroundHsl(accent));
+      el.style.setProperty('--primary-foreground', pair.foregroundHsl);
       return;
     }
   }
   el.style.removeProperty('--primary');
   el.style.removeProperty('--primary-foreground');
   if (accent !== 'purple') el.classList.add(`accent-${accent}`);
+}
+
+export interface AccentContext {
+  repoPath: string | null;
+  hasLogo: boolean;
+}
+
+let accentContext: AccentContext = { repoPath: null, hasLogo: false };
+
+export function setAccentContext(context: AccentContext): void {
+  accentContext = context;
+}
+
+export function effectiveLogoAccentLockFor(
+  overrides: Record<string, boolean>,
+  globalLock: boolean,
+  repoPath: string | null,
+): boolean {
+  if (repoPath && Object.prototype.hasOwnProperty.call(overrides, repoPath)) {
+    return overrides[repoPath];
+  }
+  return globalLock;
+}
+
+export function sanitizeLogoAccentOverrides(value: unknown): Record<string, boolean> {
+  if (!value || typeof value !== 'object') return {};
+  const overrides: Record<string, boolean> = {};
+  for (const [repoPath, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof entry === 'boolean') overrides[repoPath] = entry;
+  }
+  return overrides;
+}
+
+export interface AccentResolutionInput {
+  accent: string;
+  repoLogoAccent: string | null;
+  hasLogo: boolean;
+  lockEnabled: boolean;
+}
+
+export function resolveEffectiveAccent(input: AccentResolutionInput): string {
+  if (input.hasLogo && input.lockEnabled && input.repoLogoAccent) return input.repoLogoAccent;
+  return input.accent;
 }
 
 export interface IdentityProfile {
@@ -195,6 +319,10 @@ interface SettingsState {
   theme: Theme;
   accent: string;
   customAccents: string[];
+  logoAccentLock: boolean;
+  logoAccentLockOverrides: Record<string, boolean>;
+  repoLogoAccent: string | null;
+  repoLogoAccentPath: string | null;
   terminalFont: string;
   interfaceFont: string;
   interfaceFontSize: number;
@@ -218,6 +346,11 @@ interface SettingsState {
   setAccent: (accent: string) => void;
   addCustomAccent: (color: string) => void;
   removeCustomAccent: (color: string) => void;
+  setLogoAccentLock: (value: boolean) => void;
+  setRepoLogoAccentLock: (repoPath: string, value: boolean | null) => void;
+  setRepoLogoAccent: (repoLogoAccent: string | null, repoPath: string | null) => void;
+  effectiveLogoAccentLock: (repoPath: string | null) => boolean;
+  applyEffectiveAccent: () => void;
   setTerminalFont: (font: string) => void;
   setInterfaceFont: (font: string) => void;
   setInterfaceFontSize: (size: number) => void;
@@ -286,6 +419,10 @@ export const useSettings = create<SettingsState>()(
       theme: 'dark-magic',
       accent: 'purple',
       customAccents: [],
+      logoAccentLock: true,
+      logoAccentLockOverrides: {},
+      repoLogoAccent: null,
+      repoLogoAccentPath: null,
       terminalFont: DEFAULT_TERMINAL_FONT,
       interfaceFont: DEFAULT_INTERFACE_FONT,
       interfaceFontSize: INTERFACE_FONT_SIZE_DEFAULT,
@@ -309,12 +446,12 @@ export const useSettings = create<SettingsState>()(
       aiStyle: DEFAULT_AI_STYLE,
       setTheme: (theme) => {
         applyTheme(theme);
-        applyAccent(get().accent);
         set({ theme });
+        get().applyEffectiveAccent();
       },
       setAccent: (accent) => {
-        applyAccent(accent);
         set({ accent });
+        get().applyEffectiveAccent();
       },
       addCustomAccent: (color) => {
         const clean = color.trim().startsWith('#') ? color.trim() : `#${color.trim()}`;
@@ -324,15 +461,47 @@ export const useSettings = create<SettingsState>()(
         const next = s.customAccents.includes(normalized)
           ? s.customAccents
           : [...s.customAccents, normalized];
-        applyAccent(normalized);
         set({ customAccents: next, accent: normalized });
+        get().applyEffectiveAccent();
       },
       removeCustomAccent: (color) => {
         const s = get();
         const next = s.customAccents.filter((c) => c !== color);
         const nextAccent = s.accent === color ? 'purple' : s.accent;
-        if (s.accent === color) applyAccent('purple');
         set({ customAccents: next, accent: nextAccent });
+        get().applyEffectiveAccent();
+      },
+      setLogoAccentLock: (value) => {
+        set({ logoAccentLock: value });
+        get().applyEffectiveAccent();
+      },
+      setRepoLogoAccentLock: (repoPath, value) => {
+        const overrides = { ...get().logoAccentLockOverrides };
+        if (value === null) delete overrides[repoPath];
+        else overrides[repoPath] = value;
+        set({ logoAccentLockOverrides: overrides });
+        get().applyEffectiveAccent();
+      },
+      setRepoLogoAccent: (repoLogoAccent, repoPath) =>
+        set({ repoLogoAccent, repoLogoAccentPath: repoLogoAccent ? repoPath : null }),
+      effectiveLogoAccentLock: (repoPath) => {
+        const s = get();
+        return effectiveLogoAccentLockFor(s.logoAccentLockOverrides, s.logoAccentLock, repoPath);
+      },
+      applyEffectiveAccent: () => {
+        const s = get();
+        const repoLogoAccent =
+          s.repoLogoAccent && s.repoLogoAccentPath === accentContext.repoPath
+            ? s.repoLogoAccent
+            : null;
+        applyAccent(
+          resolveEffectiveAccent({
+            accent: s.accent,
+            repoLogoAccent,
+            hasLogo: accentContext.hasLogo,
+            lockEnabled: s.effectiveLogoAccentLock(accentContext.repoPath),
+          }),
+        );
       },
       setTerminalFont: (terminalFont) => set({ terminalFont }),
       setInterfaceFont: (interfaceFont) => {
@@ -418,6 +587,8 @@ export const useSettings = create<SettingsState>()(
         ...state,
         ai: { ...state.ai, apiKey: '' },
         aiProfiles: stripApiKeys(state.aiProfiles),
+        repoLogoAccent: null,
+        repoLogoAccentPath: null,
       }),
       merge: (persisted, current) => {
         const stored = (persisted ?? {}) as Partial<SettingsState>;
@@ -434,6 +605,10 @@ export const useSettings = create<SettingsState>()(
           ...current,
           ...stored,
           customAccents: stored.customAccents ?? [],
+          logoAccentLock: stored.logoAccentLock ?? true,
+          logoAccentLockOverrides: sanitizeLogoAccentOverrides(stored.logoAccentLockOverrides),
+          repoLogoAccent: null,
+          repoLogoAccentPath: null,
           terminalFont: stored.terminalFont ?? DEFAULT_TERMINAL_FONT,
           interfaceFont: stored.interfaceFont ?? DEFAULT_INTERFACE_FONT,
           interfaceFontSize: stored.interfaceFontSize ?? INTERFACE_FONT_SIZE_DEFAULT,
@@ -450,7 +625,7 @@ export const useSettings = create<SettingsState>()(
         applyTheme(state?.theme ?? 'dark-magic');
         const zoom = state?.zoom ?? 1;
         if (zoom !== 1) applyZoom(zoom);
-        applyAccent(state?.accent ?? 'purple');
+        if (state) useSettings.getState().applyEffectiveAccent();
         applyReduceMotion(state?.reduceMotion ?? false);
         applyInterfaceFont(state?.interfaceFont ?? DEFAULT_INTERFACE_FONT);
         applyInterfaceFontSize(state?.interfaceFontSize ?? INTERFACE_FONT_SIZE_DEFAULT);

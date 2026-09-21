@@ -13,8 +13,15 @@ const RepositoryPage = lazy(() =>
   import('@/features/repository/RepositoryPage').then((m) => ({ default: m.RepositoryPage })),
 );
 import { useRepo } from '@/features/repository/store';
-import { useProjects } from '@/features/home/projectsStore';
-import { applyTheme, themeBase, useSettings } from '@/features/settings/store';
+import { logoFromMap, useProjects } from '@/features/home/projectsStore';
+import {
+  applyTheme,
+  effectiveLogoAccentLockFor,
+  setAccentContext,
+  themeBase,
+  useSettings,
+} from '@/features/settings/store';
+import { extractAccentFromImage, type AccentBase } from '@/features/settings/logoAccent';
 import { useUi, type ClonePreset } from '@/features/ui/store';
 import { useShortcuts } from '@/shared/useShortcuts';
 import { ipc, listen, type CliRequest } from '@/core/ipc';
@@ -145,16 +152,70 @@ function Shell() {
   );
 }
 
+export type LogoAccentExtractor = (
+  dataUrl: string,
+  base: AccentBase,
+  signal?: AbortSignal,
+) => Promise<string | null>;
+
+export function syncRepoLogoAccent(
+  repoPath: string | null,
+  logo: string | undefined,
+  lockEnabled: boolean,
+  base: AccentBase,
+  extract: LogoAccentExtractor,
+): () => void {
+  const { applyEffectiveAccent, setRepoLogoAccent } = useSettings.getState();
+  setAccentContext({ repoPath, hasLogo: Boolean(logo) });
+  applyEffectiveAccent();
+  if (!logo || !lockEnabled) {
+    setRepoLogoAccent(null, null);
+    applyEffectiveAccent();
+    return () => undefined;
+  }
+  const controller = new AbortController();
+  let active = true;
+  void extract(logo, base, controller.signal)
+    .then((hex) => {
+      if (!active) return;
+      setRepoLogoAccent(hex, repoPath);
+      applyEffectiveAccent();
+    })
+    .catch(() => {
+      if (!active) return;
+      setRepoLogoAccent(null, null);
+      applyEffectiveAccent();
+    });
+  return () => {
+    active = false;
+    controller.abort();
+  };
+}
+
 export function App() {
   const theme = useSettings((s) => s.theme);
   const reduceMotion = useSettings((s) => s.reduceMotion);
   const sshKeyPath = useSettings((s) => s.sshKeyPath);
   const sshUseAgent = useSettings((s) => s.sshUseAgent);
   const useCredentialHelper = useSettings((s) => s.useCredentialHelper);
+  const logoAccentLock = useSettings((s) => s.logoAccentLock);
+  const logoAccentLockOverrides = useSettings((s) => s.logoAccentLockOverrides);
+  const repoPath = useRepo((s) => s.repo?.path ?? null);
+  const logo = useProjects((s) => (repoPath ? logoFromMap(s.logos, repoPath) : undefined));
+  const base = themeBase(theme);
 
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    const lockEnabled = effectiveLogoAccentLockFor(
+      logoAccentLockOverrides,
+      logoAccentLock,
+      repoPath,
+    );
+    return syncRepoLogoAccent(repoPath, logo, lockEnabled, base, extractAccentFromImage);
+  }, [repoPath, logo, logoAccentLock, logoAccentLockOverrides, base]);
 
   useEffect(() => {
     void ipc.setCredentialPrefs(sshKeyPath.trim() || null, sshUseAgent, useCredentialHelper);

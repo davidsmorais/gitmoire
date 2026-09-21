@@ -128,7 +128,20 @@ const DEMO_DISCOVERIES: DiscoveredRepo[] = [
 
 const DEMO_REPO_IMAGES = ['docs/assets/logo.svg', 'public/icon.png', 'assets/wordmark.svg'];
 
-const DEMO_LOGOS = new Map<string, RepoLogo>();
+const DEMO_LOGO_DATA_URL =
+  'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgdmlld0JveD0iMCAwIDk2IDk2Ij48cmVjdCB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIHJ4PSIxOCIgZmlsbD0iaHNsKDI3MSA2OCUgNDIlKSIvPjxwYXRoIGQ9Ik0yOCA2OFYyOGgxMGwxMCAxOCAxMC0xOGgxMHY0MEg1OFY0NmwtMTAgMTctMTAtMTd2MjJ6IiBmaWxsPSIjZmZmZmZmIi8+PC9zdmc+';
+
+const DEMO_LOGOS = new Map<string, RepoLogo>([
+  [
+    demoRepo.path,
+    {
+      repoPath: demoRepo.path,
+      dataUrl: DEMO_LOGO_DATA_URL,
+      source: 'file',
+      sourcePath: 'docs/assets/logo.svg',
+    },
+  ],
+]);
 
 export function demoProjectsState(): ProjectsState {
   return {
