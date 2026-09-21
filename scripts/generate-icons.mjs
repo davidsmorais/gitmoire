@@ -6,7 +6,7 @@ import sharp from 'sharp';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const source = join(root, 'gitmoire.png');
-const outDir = join(root, 'apps/desktop/src-tauri/icons');
+const outDir = join(root, 'src-tauri/icons');
 mkdirSync(outDir, { recursive: true });
 
 const sizes = [
@@ -32,9 +32,9 @@ for (const [name, size] of sizes) {
   console.log(`generated icons/${name}`);
 }
 
-const desktopPublic = join(root, 'apps/desktop/public');
-mkdirSync(desktopPublic, { recursive: true });
-await sharp(source).png().toFile(join(desktopPublic, 'gitmoire.png'));
-console.log('generated desktop public/gitmoire.png');
+const appPublic = join(root, 'public');
+mkdirSync(appPublic, { recursive: true });
+await sharp(source).png().toFile(join(appPublic, 'gitmoire.png'));
+console.log('generated public/gitmoire.png');
 
-console.log('\nDone. For .icns/.ico run: pnpm --filter @darkmagicstudios/desktop exec tauri icon src-tauri/icons/icon.png');
+console.log('\nDone. For .icns/.ico run: pnpm exec tauri icon src-tauri/icons/icon.png');

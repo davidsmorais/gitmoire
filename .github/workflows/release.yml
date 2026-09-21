@@ -5,6 +5,10 @@ on:
     tags:
       - 'v*'
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -35,7 +39,7 @@ jobs:
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/desktop/src-tauri
+          workspaces: src-tauri
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
         run: |
@@ -45,19 +49,16 @@ jobs:
       - name: Generate icons
         run: |
           pnpm icons
-          pnpm --filter @darkmagicstudios/desktop exec tauri icon src-tauri/icons/icon.png
+          pnpm exec tauri icon src-tauri/icons/icon.png
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # linuxdeploy's bundled strip cannot handle newer .relr.dyn sections;
-          # skipping strip is harmless (binaries are already release-built).
           NO_STRIP: 1
-          # Updater artifact signing (free minisign key — see docs/Distribution.md).
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          projectPath: apps/desktop
+          projectPath: .
           tagName: ${{ github.ref_name }}
-          releaseName: 'gitmoire ${{ github.ref_name }}'
+          releaseName: gitmoire ${{ github.ref_name }}
           releaseDraft: true
           args: ${{ matrix.args }}
