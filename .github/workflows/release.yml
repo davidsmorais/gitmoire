@@ -82,3 +82,17 @@ jobs:
           releaseName: gitmoire ${{ github.ref_name }}
           releaseDraft: true
           args: ${{ matrix.args }}
+      - name: Verify macOS code signature
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          apps="$(find src-tauri/target -type d -path '*/release/bundle/macos/*.app')"
+          if [ -z "$apps" ]; then
+            echo "::error::no .app bundle found for codesign verification"
+            exit 1
+          fi
+          printf '%s\n' "$apps" | while IFS= read -r app; do
+            echo "Verifying ad-hoc signature on $app"
+            codesign -dv --verbose=4 "$app"
+            codesign --verify --strict --verbose=2 "$app"
+          done

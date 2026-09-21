@@ -15,8 +15,9 @@ cannot be automated by contributors.
 
 ## 2. Distribution WITHOUT paid signing (the current, chosen approach)
 
-gitmoire ships **unsigned** — free and independent. Users get one extra step
-on first launch; document it prominently (README covers this):
+gitmoire ships **ad-hoc signed but not notarized** — free and independent, no
+Apple account. Users still get one extra step on first launch; document it
+prominently (README covers this):
 
 - **macOS**: the app isn't notarized, so Gatekeeper blocks the first open.
   Either right-click the app → **Open** → Open, or on newer macOS:
@@ -29,13 +30,37 @@ on first launch; document it prominently (README covers this):
 - **Linux**: AppImage: `chmod +x gitmoire_*.AppImage` and run; `.deb` installs
   normally.
 
-**macOS Keychain prompts**: account tokens live in the Keychain, and macOS
-cannot durably trust an unsigned binary — "Always Allow" does not stick, so
-the first git operation that needs a token asks for permission **once per app
-session** (keyring reads are cached in-process; `accounts.rs` `TOKEN_CACHE`).
-Click **Allow** (not "Always Allow" — it has no effect). One prompt per launch
-is expected behavior for unsigned builds; a paid Developer ID signature is the
-only way to make authorization permanent.
+**macOS Keychain prompts**: account tokens live in the Keychain, and the
+per-build ad-hoc identity is remembered in two separate records. **TCC folder
+consent** (Desktop/Documents/Downloads) lives in the TCC database and is keyed
+to the signature, so it holds for the installed version. The **Keychain ACL**
+lives on the token item and is keyed to that same signature, so the first git
+operation that needs a token now asks at most **once per installed version**
+rather than once per launch — "Always Allow" can finally record this ad-hoc
+identity (an unsigned binary had none to record), and later launches of the
+same build stay quiet (keyring reads are additionally cached in-process per
+session; `accounts.rs` `TOKEN_CACHE`). Because the identity is per-build, an
+update installs a new signature and both records re-ask once; a paid Developer
+ID identity, stable across releases, is the only thing that makes either
+survive updates.
+
+**Ad-hoc code signing (DMS-012)**: the `.app` is ad-hoc signed, explicitly via
+`bundle.macOS.signingIdentity: "-"` in `src-tauri/tauri.conf.json`, so the
+bundler can never silently skip signing. An ad-hoc signature gives each
+installed build a stable code identity for its lifetime, which is what lets
+macOS TCC **remember the Desktop/Documents/Downloads consent per installed
+version**: grant once, then quiet for that version — including exactly one
+prompt after an update, since a new build carries a new signature. No Apple
+credentials are involved (the macOS release job sets no `APPLE_*` env vars),
+and release CI now fails if any produced `.app` is not valid
+(`codesign --verify --strict` on every bundle — `--deep` is omitted, as Apple
+deprecates it), so this cannot regress to unsigned. Ad-hoc signing is **not** a
+Developer ID: it does not persist consent across updates and does not satisfy
+Gatekeeper — a **Developer ID signature + notarization** remains the future,
+credential-gated path for both. Recipients of a shared dmg therefore still need
+right-click → **Open**
+(or the `xattr -cr` one-liner above). Local builds can be signed with
+`scripts/sign-macos-adhoc.sh /path/to/gitmoire.app`.
 
 **macOS folder-access prompts (Desktop/Documents/Downloads)**: consent is
 keyed to the app's code signature. One installed build → one prompt per
