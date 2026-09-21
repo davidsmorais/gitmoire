@@ -166,10 +166,18 @@ features/
 ├── history/undoStore.ts      ← undo/redo tracked() before/after HEAD snapshots; kinds commit/checkout/merge/cherryPick/rebase/reset/revert/branchCreate/Delete/Rename
 ├── inspector/                ← file filter (hidden behind Search toggle, transient ui.fileFilterOpen, focus seq, FileFilterInput over filterFiles), stash view (stashFiles, single + multi restore with Checkbox + Apply), every commit file row right-click (Apply/Edit/History/Open/Show/Copy path + absolute), Inspector header (Back to working copy, list/tree toggles), FileTreeFoldButton per list, CommitDetails (clamped body, meta card, ref badges, Explain with AI via workStore)
 ├── terminal/TerminalPanel    ← xterm.js ↔ PTY, theme from design tokens at runtime, per-repo persistent Map sessions (detaches on unmount, kill via killTerminalSession)
-├── settings/                 ← store (theme/accent/zoom/reduceMotion, ai + aiProfiles per provider G22, aiStatus, aiStyle commit style + branch prefix rules, profiles IdentityProfile), profiles.ts (applyProfileToRepo repo-local, ensureRepoProfile), SettingCard/SettingRow/SettingEmpty primitives, SettingsDialog (Appearance/Git/Authentication/AI/Shortcuts; SshCard + CredentialHelperCard; EditorCard via preferredEditor; Identity scope footnote; Profiles cards + Linked accounts; AccountsTab: Add account form, rows username@host + default Badge + AccountStatus + Reconnect + "…" menu, auto re-check), Authentication tab = accounts (https) + SSH (git@)
+├── settings/                 ← store (theme/accent/zoom/reduceMotion, logoAccentLock global default true + logoAccentLockOverrides per-repo map, logoAccent.ts canvas logo-accent extraction, ai + aiProfiles per provider G22, aiStatus, aiStyle commit style + branch prefix rules, profiles IdentityProfile), profiles.ts (applyProfileToRepo repo-local, ensureRepoProfile), SettingCard/SettingRow/SettingEmpty primitives, SettingsDialog (Appearance/Git/Authentication/AI/Shortcuts; SshCard + CredentialHelperCard; EditorCard via preferredEditor; Identity scope footnote; Profiles cards + Linked accounts; AccountsTab: Add account form, rows username@host + default Badge + AccountStatus + Reconnect + "…" menu, auto re-check), Authentication tab = accounts (https) + SSH (git@)
 ├── ai/client.ts              ← binds settings + Rust transports to @darkmagicstudios/core providers (cli = Claude Code/Codex/Gemini/OpenCode/Antigravity + OpenAI/Anthropic/Gemini/Ollama/LM Studio); capabilities: commit msg, explain diff/conflict, PR desc, summarize, review
 └── ui/store.ts               ← layout state (sidebar/terminal/palette/dialogs/centerDiff/diff prefs) — view prefs persisted; openCenterDiff folds sidebar via transient sidebarHiddenForDiff, toggleSidebar always closes diff + shows sidebar; sidebarVisible selector
 ```
+
+**Accent resolution (`--primary`):** logo accent > custom accent > preset accent > brand default,
+where the logo accent needs an active repo with a DMS-009 `data:image/` logo, its **effective
+lock** on, and a successful extraction. The logo accent is **per-repo**, **locked by default**
+(`logoAccentLock`, with a per-repo `logoAccentLockOverrides` escape hatch), **accent-only**
+(surfaces/syntax/semantic colors untouched), and `--primary-foreground` is chosen WCAG-safe. All
+`--primary` writes route through the resolver (`applyEffectiveAccent()`), which re-applies on repo
+switch before the async decode so a previous repo's accent never bleeds.
 
 ### Demo Mode (why UI testable without Rust)
 
