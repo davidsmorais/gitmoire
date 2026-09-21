@@ -81,7 +81,7 @@ gitmoire/
 | `pnpm test:e2e` | Playwright against demo mode |
 | `cd apps/desktop/src-tauri && cargo test` | git engine integration tests (real temp repos) |
 | `pnpm tauri:build` | release bundles (.app + .dmg in `src-tauri/target/release/bundle/`) |
-| `pnpm release:patch` / `:minor` / `:major` | release-it → tag push → `release.yml` uploads all platforms |
+| `pnpm release:patch` / `:minor` / `:major` | release-it bumps + tags + pushes → `release.yml` creates the draft release and uploads all platforms |
 | `pnpm release:build` / `:upload` / `:local` | local Tauri build and/or `gh release upload` for current version |
 | `pnpm release:publish` | mark GitHub release non-draft |
 | `pnpm install:mac` | copy built .app → /Applications and launch |

@@ -6,6 +6,14 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🐛 Bug Fixes
+- **Linux AppImage: WebKit GPU/EGL rendering is disabled inside the AppImage.** The
+  AppImage now starts with software rendering to avoid the EGL error some systems hit on launch.
+
+### 🔧 Maintenance
+- **One place creates the GitHub release.** The release workflow now creates the draft release
+  (with these notes) and uploads every platform's bundles to it; release-it only bumps, tags and
+  pushes, so a release no longer ends up duplicated.
 
 ## [0.3.3] — 2026-09-21
 

@@ -25,4 +25,16 @@ if (next === cargo) {
 }
 fs.writeFileSync(cargoPath, next);
 
-console.log(`Synced app version ${version} → tauri.conf.json, Cargo.toml`);
+const lockPath = path.join(rootDir, 'src-tauri', 'Cargo.lock');
+const lock = fs.readFileSync(lockPath, 'utf8');
+const nextLock = lock.replace(
+  /(\[\[package\]\]\nname = "gitmoire"\nversion = )"[^"]+"/,
+  `$1"${version}"`,
+);
+if (nextLock === lock && !lock.includes(`name = "gitmoire"\nversion = "${version}"`)) {
+  console.error('Could not update gitmoire version in src-tauri/Cargo.lock');
+  process.exit(1);
+}
+fs.writeFileSync(lockPath, nextLock);
+
+console.log(`Synced app version ${version} → tauri.conf.json, Cargo.toml, Cargo.lock`);

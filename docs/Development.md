@@ -22,7 +22,7 @@
 | `pnpm test:e2e` | Playwright against demo mode |
 | `cd apps/desktop/src-tauri && cargo test` | git engine integration tests (real temp repos) |
 | `pnpm tauri:build` | production bundles (.dmg/.msi/.deb/.AppImage) |
-| `pnpm release:patch` | release-it: bump, changelog, tag, push, draft GitHub release; CI uploads all platforms |
+| `pnpm release:patch` | release-it: bump, changelog, tag, push; CI creates the draft GitHub release and uploads all platforms |
 | `pnpm release:build` / `pnpm release:upload` / `pnpm release:local` | build and/or upload bundles from this machine |
 | `pnpm release:publish` | mark the current version's GitHub release non-draft |
 | `pnpm release:mac` | build, then open the folder containing the .dmg |
@@ -56,4 +56,4 @@ binary to the allowlist in `apps/desktop/src-tauri/src/ai_cli.rs`.
 
 ## Release
 
-Tag `v*` and push: `.github/workflows/release.yml` builds macOS (universal), Windows and Linux bundles via `tauri-action` and attaches them to a draft GitHub release.
+Tag `v*` and push: `.github/workflows/release.yml` builds macOS (universal), Windows and Linux bundles via `tauri-action` and attaches them to a draft GitHub release it creates from the changelog section.

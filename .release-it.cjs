@@ -9,24 +9,11 @@ module.exports = {
     pushArgs: ['--follow-tags'],
     addUntrackedFiles: false,
   },
+  // The tag push triggers .github/workflows/release.yml, which is the only
+  // thing that creates the GitHub release (notes + assets). Creating it here
+  // too raced the workflow and left two draft releases for one tag.
   github: {
-    release: true,
-    draft: true,
-    releaseName: 'gitmoire v${version}',
-    autoGenerate: false,
-    releaseNotes: ({ version }) => {
-      const fs = require('node:fs');
-      const text = fs.readFileSync('CHANGELOG.md', 'utf8');
-      const escaped = version.replace(/\./g, '\\.');
-      const re = new RegExp(
-        `## \\[${escaped}\\][^\\n]*\\n([\\s\\S]*?)(?=\\n## \\[|$)`,
-      );
-      const match = text.match(re);
-      if (!match) {
-        return `See [CHANGELOG.md](CHANGELOG.md) for v${version}.`;
-      }
-      return match[1].trim();
-    },
+    release: false,
   },
   npm: {
     publish: false,
@@ -36,7 +23,7 @@ module.exports = {
     'after:bump': [
       'node scripts/release-sync-versions.mjs',
       'node scripts/release-promote-changelog.mjs',
-      'git add CHANGELOG.md src-tauri/tauri.conf.json src-tauri/Cargo.toml',
+      'git add CHANGELOG.md src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock',
     ],
   },
 };

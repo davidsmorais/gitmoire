@@ -12,10 +12,11 @@ cannot be automated by contributors.
 2. From a clean `master`, run `pnpm release:patch` (or `:minor` / `:major` / `pnpm release` for interactive).
    [release-it](https://github.com/release-it/release-it) bumps `package.json`, syncs
    `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, promotes the changelog,
-   commits, tags `vX.Y.Z`, pushes, and opens a **draft** GitHub release (body from the
-   new changelog section). Requires `gh auth login` or `GITHUB_TOKEN`.
-3. The tag push runs `.github/workflows/release.yml`, which builds macOS (universal),
-   Windows, and Linux bundles and uploads them to that same GitHub release.
+   commits, tags `vX.Y.Z` and pushes. It does **not** touch GitHub releases.
+3. The tag push runs `.github/workflows/release.yml`, the single owner of the GitHub
+   release: it creates the **draft** release (body from the new changelog section, via
+   `scripts/release-notes.mjs`), then builds macOS (universal), Windows, and Linux
+   bundles and uploads them to it.
 4. When CI is green, run `pnpm release:publish` to mark the release non-draft (or publish in the UI).
 
 **Local build + upload (single machine, e.g. your own macOS build):**
@@ -28,8 +29,8 @@ cannot be automated by contributors.
 
 **Dry run:** `pnpm release:dry`
 
-If an older CI run left orphan draft releases with assets but no tag link, delete those
-drafts in GitHub — assets belong on `/releases/tag/vX.Y.Z`.
+If an older run left duplicate or orphan draft releases for one tag, delete the extras in
+GitHub — assets belong on `/releases/tag/vX.Y.Z`.
 
 ## 2. Distribution WITHOUT paid signing (the current, chosen approach)
 
