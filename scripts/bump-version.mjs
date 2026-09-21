@@ -2,6 +2,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { execSync } from 'child_process';
 import readline from 'readline';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -36,10 +37,10 @@ rl.question(
     const version = newVersion.trim();
 
     try {
-      // Update package.json
-      packageJson.version = version;
-      fs.writeFileSync(files.packageJson, JSON.stringify(packageJson, null, 2) + '\n');
-      console.log(`✓ Updated package.json to version ${version}`);
+      // Run pnpm version to update package.json and create git tag/commit
+      console.log(`\nRunning pnpm version ${version}...`);
+      execSync(`pnpm version ${version}`, { cwd: rootDir, stdio: 'inherit' });
+      console.log(`✓ pnpm version created commit and tag`);
 
       // Update tauri.conf.json
       const tauriConf = JSON.parse(fs.readFileSync(files.tauriConf, 'utf-8'));
@@ -47,10 +48,18 @@ rl.question(
       fs.writeFileSync(files.tauriConf, JSON.stringify(tauriConf, null, 2) + '\n');
       console.log(`✓ Updated src-tauri/tauri.conf.json to version ${version}`);
 
-      console.log('\nVersion bump complete. Next steps:');
-      console.log(`  git add -A`);
-      console.log(`  git commit -m "chore(release): bump version to ${version}"`);
-      console.log(`  git tag v${version}`);
+      // Commit tauri.conf.json changes
+      execSync('git add src-tauri/tauri.conf.json', { cwd: rootDir, stdio: 'inherit' });
+      execSync(`git commit --amend --no-edit`, { cwd: rootDir, stdio: 'inherit' });
+      console.log(`✓ Amended commit to include tauri.conf.json`);
+
+      // Push commits and tags
+      console.log(`\nPushing commits and tags...`);
+      execSync('git push', { cwd: rootDir, stdio: 'inherit' });
+      execSync('git push --tags', { cwd: rootDir, stdio: 'inherit' });
+      console.log(`✓ Pushed commits and tags to remote`);
+
+      console.log('\n✅ Version bump complete!');
     } catch (error) {
       console.error('Error updating version:', error.message);
       process.exit(1);
