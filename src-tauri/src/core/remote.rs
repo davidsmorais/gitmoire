@@ -397,14 +397,64 @@ pub fn list(path: &str) -> AppResult<Vec<RemoteInfo>> {
     Ok(result)
 }
 
-pub fn edit(path: &str, name: &str, new_name: &str, url: &str) -> AppResult<()> {
-    let new_name = new_name.trim();
-    let url = url.trim();
-    if new_name.is_empty() || url.is_empty() {
-        return Err(crate::error::AppError::other(
-            "remote name and URL are both required",
-        ));
+fn valid_remote_name(name: &str) -> bool {
+    !name.contains('/')
+        && name != "."
+        && name != ".."
+        && git2::Reference::is_valid_name(&format!("refs/remotes/{name}/HEAD"))
+}
+
+fn normalize_remote_name(name: &str) -> AppResult<&str> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(AppError::other("a remote name is required"));
     }
+    if !valid_remote_name(name) {
+        return Err(AppError::other(format!(
+            "'{name}' is not a valid remote name"
+        )));
+    }
+    Ok(name)
+}
+
+fn valid_remote_url(url: &str) -> bool {
+    const SCHEMES: [&str; 5] = ["https", "http", "ssh", "git", "file"];
+    if let Some((scheme, _)) = url.split_once("://") {
+        return SCHEMES.contains(&scheme);
+    }
+    match url.split_once(':') {
+        Some((host, path)) => {
+            let user = host.split_once('@').map(|(user, _)| user);
+            !path.is_empty() && user.is_some_and(|user| !user.is_empty())
+        }
+        None => false,
+    }
+}
+
+fn normalize_remote_url(url: &str) -> AppResult<&str> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err(AppError::other("remote name and URL are both required"));
+    }
+    if !valid_remote_url(url) {
+        return Err(AppError::other(format!(
+            "'{url}' does not look like a git remote URL"
+        )));
+    }
+    Ok(url)
+}
+
+pub fn add(path: &str, name: &str, url: &str) -> AppResult<()> {
+    let name = normalize_remote_name(name)?;
+    let url = normalize_remote_url(url)?;
+    let repo = super::repo::open(path)?;
+    repo.remote(name, url)?;
+    Ok(())
+}
+
+pub fn edit(path: &str, name: &str, new_name: &str, url: &str) -> AppResult<()> {
+    let new_name = normalize_remote_name(new_name)?;
+    let url = normalize_remote_url(url)?;
     let repo = super::repo::open(path)?;
     let mut current = name.to_string();
     if new_name != name {
@@ -893,6 +943,24 @@ mod tests {
     #[test]
     fn blank_configuration_is_ignored() {
         assert_eq!(ssh_key_candidates(Some("   "), Some(&home()), &[]).len(), 2);
+    }
+
+    #[test]
+    fn accepts_ordinary_remote_names() {
+        assert!(valid_remote_name("origin"));
+        assert!(valid_remote_name("upstream-2"));
+        assert!(valid_remote_name("my_remote"));
+    }
+
+    #[test]
+    fn rejects_remote_names_that_are_not_valid_ref_components() {
+        assert!(!valid_remote_name(""));
+        assert!(!valid_remote_name("."));
+        assert!(!valid_remote_name(".."));
+        assert!(!valid_remote_name("a/b"));
+        assert!(!valid_remote_name("bad name"));
+        assert!(!valid_remote_name("tilde~name"));
+        assert!(!valid_remote_name("colon:name"));
     }
 
     #[test]

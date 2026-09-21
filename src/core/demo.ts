@@ -19,6 +19,7 @@ import type {
   RecentRepository,
   RepoLogo,
   RepoLogoSource,
+  RemoteInfo,
   RepositoryInfo,
   StashInfo,
   StatusSummary,
@@ -316,6 +317,59 @@ export const demoBranches: BranchInfo[] = [
   { name: 'fix/stash-race', isHead: false, isRemote: false, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[12].oid },
   { name: 'origin/main', isHead: false, isRemote: true, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[2].oid },
 ];
+
+const DEMO_REMOTES: RemoteInfo[] = [
+  { name: 'origin', url: 'git@github.com:demo/gitmoire.git' },
+];
+
+export function demoRemotes(): RemoteInfo[] {
+  return DEMO_REMOTES.map((remote) => ({ ...remote }));
+}
+
+const INVALID_REMOTE_NAME_CHARS = /[\s~^:?*\[\\\x00-\x1f\x7f]/;
+
+function validDemoRemoteName(name: string): boolean {
+  if (name.length === 0 || name === '.' || name === '..') return false;
+  if (name.includes('/') || name.includes('..') || name.includes('@{')) return false;
+  if (name.endsWith('.') || name.endsWith('.lock')) return false;
+  if (INVALID_REMOTE_NAME_CHARS.test(name)) return false;
+  return true;
+}
+
+export function demoAddRemote(name: string, url: string): RemoteInfo[] {
+  const trimmedName = name.trim();
+  const trimmedUrl = url.trim();
+  if (!trimmedName || !trimmedUrl) {
+    throw new Error('remote name and URL are both required');
+  }
+  if (!validDemoRemoteName(trimmedName)) {
+    throw new Error(`'${trimmedName}' is not a valid remote name`);
+  }
+  if (DEMO_REMOTES.some((remote) => remote.name === trimmedName)) {
+    throw new Error(`remote '${trimmedName}' already exists`);
+  }
+  DEMO_REMOTES.push({ name: trimmedName, url: trimmedUrl });
+  demoBranches.push({
+    name: `${trimmedName}/main`,
+    isHead: false,
+    isRemote: true,
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+    targetOid: ALL_COMMITS[2].oid,
+  });
+  return demoRemotes();
+}
+
+export function demoRemoveRemote(name: string): RemoteInfo[] {
+  const index = DEMO_REMOTES.findIndex((remote) => remote.name === name);
+  if (index >= 0) DEMO_REMOTES.splice(index, 1);
+  for (let i = demoBranches.length - 1; i >= 0; i -= 1) {
+    const branch = demoBranches[i];
+    if (branch.isRemote && branch.name.startsWith(`${name}/`)) demoBranches.splice(i, 1);
+  }
+  return demoRemotes();
+}
 
 const demoRefIndex = (name: string): number => {
   const oid = demoBranches.find((b) => b.name === name)?.targetOid ?? demoTags.find((t) => t.name === name)?.targetOid;

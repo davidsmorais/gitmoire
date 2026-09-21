@@ -1980,6 +1980,13 @@ fn set_pull_head(origin: &TempRepo, oid: &str) {
     assert!(status.success());
 }
 
+fn remote_entries(repo: &TempRepo) -> Vec<(String, String)> {
+    core::remote_list(repo.path())
+        .unwrap()
+        .into_iter()
+        .map(|remote| (remote.name, remote.url))
+        .collect()
+}
 
 #[test]
 fn on_remote_flags_commits_reachable_from_a_remote_tracking_ref() {
@@ -2072,6 +2079,125 @@ fn on_remote_flags_published_and_unpushed_commits_across_a_multi_commit_page() {
 
     let _ = std::fs::remove_dir_all(&origin);
 }
+
+#[test]
+fn adding_a_remote_registers_the_trimmed_name_and_url() {
+    let repo = TempRepo::new();
+    repo.write("readme.md", "hello\n");
+    commit_all(&repo, "base");
+
+    core::remote_add(
+        repo.path(),
+        " upstream ",
+        " https://github.com/demo/upstream.git ",
+    )
+    .unwrap();
+
+    assert_eq!(
+        remote_entries(&repo),
+        vec![(
+            "upstream".to_string(),
+            "https://github.com/demo/upstream.git".to_string()
+        )]
+    );
+}
+
+#[test]
+fn adding_a_remote_leaves_existing_remotes_untouched() {
+    let origin = TempRepo::new();
+    origin.write("a.txt", "a\n");
+    commit_all(&origin, "origin base");
+    let local = TempRepo::new();
+    local.write("readme.md", "local\n");
+    commit_all(&local, "local base");
+    add_origin(&local, &origin);
+
+    core::remote_add(
+        local.path(),
+        "upstream",
+        "https://github.com/demo/upstream.git",
+    )
+    .unwrap();
+
+    let entries = remote_entries(&local);
+    assert_eq!(entries.len(), 2);
+    assert!(entries.contains(&("origin".to_string(), origin.path().to_string())));
+    assert!(entries.contains(&(
+        "upstream".to_string(),
+        "https://github.com/demo/upstream.git".to_string()
+    )));
+}
+
+#[test]
+fn adding_a_remote_rejects_an_empty_name_or_url() {
+    let repo = TempRepo::new();
+    repo.write("readme.md", "hello\n");
+    commit_all(&repo, "base");
+
+    assert!(core::remote_add(repo.path(), "   ", "https://github.com/demo/upstream.git").is_err());
+    assert!(core::remote_add(repo.path(), "upstream", "   ").is_err());
+    assert!(remote_entries(&repo).is_empty());
+}
+
+#[test]
+fn adding_a_remote_rejects_an_invalid_name() {
+    let repo = TempRepo::new();
+    repo.write("readme.md", "hello\n");
+    commit_all(&repo, "base");
+
+    assert!(core::remote_add(
+        repo.path(),
+        "bad name",
+        "https://github.com/demo/upstream.git"
+    )
+    .is_err());
+    assert!(core::remote_add(repo.path(), "a/b", "https://github.com/demo/upstream.git").is_err());
+    assert!(remote_entries(&repo).is_empty());
+}
+
+#[test]
+fn adding_a_remote_rejects_a_url_without_a_recognized_scheme() {
+    let repo = TempRepo::new();
+    repo.write("readme.md", "hello\n");
+    commit_all(&repo, "base");
+
+    assert!(core::remote_add(repo.path(), "upstream", "not-a-remote").is_err());
+    assert!(core::remote_add(repo.path(), "upstream", "ext::sh -c evil").is_err());
+    assert!(core::remote_add(repo.path(), "upstream", "https:/one-slash-only").is_err());
+    assert!(remote_entries(&repo).is_empty());
+
+    core::remote_add(repo.path(), "upstream", "git@github.com:demo/upstream.git").unwrap();
+    core::remote_add(repo.path(), "backup", "ssh://git@example.com/demo.git").unwrap();
+    let entries = remote_entries(&repo);
+    assert_eq!(entries.len(), 2);
+    assert!(entries.contains(&(
+        "upstream".to_string(),
+        "git@github.com:demo/upstream.git".to_string()
+    )));
+    assert!(entries.contains(&(
+        "backup".to_string(),
+        "ssh://git@example.com/demo.git".to_string()
+    )));
+}
+
+#[test]
+fn adding_a_remote_twice_is_rejected() {
+    let repo = TempRepo::new();
+    repo.write("readme.md", "hello\n");
+    commit_all(&repo, "base");
+
+    core::remote_add(
+        repo.path(),
+        "upstream",
+        "https://github.com/demo/upstream.git",
+    )
+    .unwrap();
+    assert!(
+        core::remote_add(repo.path(), "upstream", "https://github.com/demo/other.git").is_err()
+    );
+    assert_eq!(remote_entries(&repo).len(), 1);
+}
+
 #[test]
 fn pr_checkout_fetches_the_pull_head_and_updates_on_rerun() {
     let origin = TempRepo::new();

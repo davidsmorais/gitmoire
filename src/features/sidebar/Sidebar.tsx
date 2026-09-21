@@ -262,7 +262,7 @@ export function Sidebar() {
   const [stashMenu, setStashMenu] = useState<{ x: number; y: number; stash: StashInfo } | null>(null);
   const [tagMenu, setTagMenu] = useState<{ x: number; y: number; tag: TagInfo } | null>(null);
   const [prMenu, setPrMenu] = useState<{ x: number; y: number; pr: PullRequestInfo } | null>(null);
-  const [editRemote, setEditRemote] = useState<{ original: string; name: string; url: string } | null>(null);
+  const [remoteForm, setRemoteForm] = useState<{ original: string | null; name: string; url: string } | null>(null);
   const [savingRemote, setSavingRemote] = useState(false);
 
   const openSubmodule = (sub: SubmoduleInfo) => {
@@ -455,13 +455,37 @@ export function Sidebar() {
     stashes.length === 0;
   const hasRemoteBranches = branches.some((b) => b.isRemote);
 
-  const submitEditRemote = async () => {
-    const edit = editRemote;
-    if (!edit || !edit.name.trim() || !edit.url.trim() || savingRemote) return;
+  const submitRemoteForm = async () => {
+    const form = remoteForm;
+    if (!form || !form.name.trim() || !form.url.trim() || savingRemote) return;
+    const name = form.name.trim();
+    const url = form.url.trim();
     setSavingRemote(true);
-    await act(`Update remote ${edit.original}`, () => ipc.remoteEdit(path, edit.original, edit.name, edit.url));
+    if (form.original === null) {
+      try {
+        await ipc.remoteAdd(path, name, url);
+      } catch (error) {
+        toast.error(`Add remote failed: ${(error as { message?: string }).message ?? error}`);
+        setSavingRemote(false);
+        return;
+      }
+      try {
+        await ipc.fetch(path, name, true, true);
+        toast.success(`Added remote ${name}`);
+      } catch (error) {
+        toast.error(`Added remote ${name}, but fetching it failed: ${(error as { message?: string }).message ?? error}`);
+      }
+      try {
+        await refreshAll();
+      } catch (error) {
+        toast.error(`Added remote ${name}, but refreshing failed: ${(error as { message?: string }).message ?? error}`);
+      }
+    } else {
+      const original = form.original;
+      await act(`Update remote ${original}`, () => ipc.remoteEdit(path, original, name, url));
+    }
     setSavingRemote(false);
-    setEditRemote(null);
+    setRemoteForm(null);
   };
 
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
@@ -1052,12 +1076,39 @@ export function Sidebar() {
           </>
         )}
 
-        <Section {...section('remotes')} icon={<Cloud className="size-3.5" />} title="Remotes" count={remoteBranches.length}>
+        <Section
+          {...section('remotes')}
+          icon={<Cloud className="size-3.5" />}
+          title="Remotes"
+          count={remoteBranches.length}
+          action={
+            <Hint label="Add remote">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Add remote"
+                onClick={() => setRemoteForm({ original: null, name: '', url: '' })}
+              >
+                <Plus className="size-3.5" />
+              </Button>
+            </Hint>
+          }
+        >
           {remotes.length === 0 && !hasRemoteBranches && !repoRefreshing && (
             <SidebarEmpty
               icon={<Cloud />}
               title="No remotes"
               description="This repository lives only on this machine. Add a remote to push, pull and open pull requests."
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="w-full justify-center"
+                  onClick={() => setRemoteForm({ original: null, name: '', url: '' })}
+                >
+                  <Plus className="size-3.5" /> Add remote
+                </Button>
+              }
             />
           )}
           {q
@@ -1430,7 +1481,7 @@ export function Sidebar() {
             <DropdownMenuItem
               onClick={() => {
                 const r = remoteMenu.remote;
-                setEditRemote({ original: r.name, name: r.name, url: r.url });
+                setRemoteForm({ original: r.name, name: r.name, url: r.url });
               }}
             >
               <Pencil /> Edit remote…
@@ -1457,20 +1508,24 @@ export function Sidebar() {
         </DropdownMenu>
       )}
 
-      <Dialog open={editRemote !== null} onOpenChange={(o) => !o && setEditRemote(null)}>
+      <Dialog open={remoteForm !== null} onOpenChange={(o) => !o && setRemoteForm(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit remote</DialogTitle>
-            <DialogDescription>Rename the remote or point it at a different URL.</DialogDescription>
+            <DialogTitle>{remoteForm?.original === null ? 'Add remote' : 'Edit remote'}</DialogTitle>
+            <DialogDescription>
+              {remoteForm?.original === null
+                ? 'Name the remote and paste the URL. It is fetched right away so its branches appear.'
+                : 'Rename the remote or point it at a different URL.'}
+            </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <label className="flex flex-col gap-1.5 text-xs text-muted">
               Name
               <Input
-                value={editRemote?.name ?? ''}
-                onChange={(e) => setEditRemote((s) => (s ? { ...s, name: e.target.value } : s))}
+                value={remoteForm?.name ?? ''}
+                onChange={(e) => setRemoteForm((s) => (s ? { ...s, name: e.target.value } : s))}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') void submitEditRemote();
+                  if (e.key === 'Enter') void submitRemoteForm();
                 }}
                 placeholder="origin"
                 autoFocus
@@ -1479,10 +1534,10 @@ export function Sidebar() {
             <label className="flex flex-col gap-1.5 text-xs text-muted">
               URL
               <Input
-                value={editRemote?.url ?? ''}
-                onChange={(e) => setEditRemote((s) => (s ? { ...s, url: e.target.value } : s))}
+                value={remoteForm?.url ?? ''}
+                onChange={(e) => setRemoteForm((s) => (s ? { ...s, url: e.target.value } : s))}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') void submitEditRemote();
+                  if (e.key === 'Enter') void submitRemoteForm();
                 }}
                 placeholder="https://github.com/user/repo.git"
                 className="font-mono"
@@ -1490,14 +1545,14 @@ export function Sidebar() {
             </label>
           </div>
           <DialogFooter>
-            <Button variant="secondary" onClick={() => setEditRemote(null)}>
+            <Button variant="secondary" onClick={() => setRemoteForm(null)}>
               Cancel
             </Button>
             <Button
-              disabled={savingRemote || !editRemote?.name.trim() || !editRemote?.url.trim()}
-              onClick={() => void submitEditRemote()}
+              disabled={savingRemote || !remoteForm?.name.trim() || !remoteForm?.url.trim()}
+              onClick={() => void submitRemoteForm()}
             >
-              Save changes
+              {remoteForm?.original === null ? 'Add remote' : 'Save changes'}
             </Button>
           </DialogFooter>
         </DialogContent>

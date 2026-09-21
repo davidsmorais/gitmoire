@@ -327,7 +327,7 @@ export const ipc = {
   },
 
   async branches(path: string): Promise<BranchInfo[]> {
-    if (!isTauri()) return demo.demoBranches;
+    if (!isTauri()) return [...demo.demoBranches];
     return invoke('branch_list', { path });
   },
   async createBranch(path: string, name: string, fromOid: string | null, checkout: boolean): Promise<void> {
@@ -413,15 +413,25 @@ export const ipc = {
   },
 
   async remotes(path: string): Promise<RemoteInfo[]> {
-    if (!isTauri()) return [{ name: 'origin', url: 'git@github.com:demo/gitmoire.git' }];
+    if (!isTauri()) return demo.demoRemotes();
     return invoke('remote_list', { path });
+  },
+  async remoteAdd(path: string, name: string, url: string): Promise<void> {
+    if (!isTauri()) {
+      demo.demoAddRemote(name, url);
+      return;
+    }
+    return invoke('remote_add', { path, name, url });
   },
   async remoteEdit(path: string, name: string, newName: string, url: string): Promise<void> {
     if (!isTauri()) return;
     return invoke('remote_edit', { path, name, newName, url });
   },
   async remoteRemove(path: string, name: string): Promise<void> {
-    if (!isTauri()) return;
+    if (!isTauri()) {
+      demo.demoRemoveRemote(name);
+      return;
+    }
     return invoke('remote_remove', { path, name });
   },
   async fetch(path: string, remote: string, tags: boolean, prune: boolean): Promise<OpOutcome> {

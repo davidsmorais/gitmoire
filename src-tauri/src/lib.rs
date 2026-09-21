@@ -38,7 +38,9 @@ pub mod test_api {
         image_data_url, list as projects_list, remove_directory as projects_remove_directory,
         repo_images, scan as projects_scan, set_logo as projects_set_logo,
     };
-    pub use crate::core::remote::{checkout_remote_ref, fetch, pull, push};
+    pub use crate::core::remote::{
+        add as remote_add, checkout_remote_ref, fetch, list as remote_list, pull, push,
+    };
     pub use crate::core::repo::{
         cleanup_state, discover, info as repo_info, init, list_worktree_files, ref_fingerprint,
         set_config, status,
@@ -144,6 +146,7 @@ pub fn run() {
             commands::cherry_pick_many,
             commands::reset_to,
             commands::remote_list,
+            commands::remote_add,
             commands::remote_edit,
             commands::remote_remove,
             commands::remote_fetch,
