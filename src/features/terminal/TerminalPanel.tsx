@@ -161,8 +161,8 @@ export function TerminalPanel() {
   }
 
   return (
-    <div className="flex h-full flex-col bg-surface">
-      <div className="flex h-7 shrink-0 items-center border-b border-border-subtle px-3">
+    <div className="glass-panel flex h-full flex-col">
+      <div className="glass-bar flex h-7 shrink-0 items-center border-b border-border-subtle px-3">
         <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">Terminal</span>
         <span className="ml-2 min-w-0 flex-1 truncate font-mono text-[10px] text-faint">{repoPath}</span>
         <Hint label="Close terminal">

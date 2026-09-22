@@ -16,12 +16,14 @@ import {
   DropdownMenuTrigger,
   Hint,
   Input,
+  Logo,
   Spinner,
   cn,
 } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
 import { ensureRepoProfile } from '@/features/settings/profiles';
 import { useRepo } from '@/features/repository/store';
+import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { useGraph } from './store';
 import { useUi } from '@/features/ui/store';
 import { useUndo, type UndoKind } from '@/features/history/undoStore';
@@ -71,6 +73,8 @@ export function CommitGraph() {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const path = repo?.path ?? '';
+  const logos = useProjects((s) => s.logos);
+  const projectLogo = path ? logoFromMap(logos, path) : undefined;
   const refMenuSource =
     refMenu && (refMenu.ref.kind === 'localBranch' || refMenu.ref.kind === 'remoteBranch') ? refMenu.ref.shorthand : null;
   useEffect(() => {
@@ -494,9 +498,22 @@ export function CommitGraph() {
   const menuEditBlocker = menu ? editMessageBlocker(menu.commit) : null;
 
   return (
-    <section className="relative flex h-full flex-col bg-background" aria-label="Commit history">
+    <section className="relative flex h-full flex-col overflow-hidden bg-background" aria-label="Commit history">
       <GraphTailDefs />
-      <div className="flex shrink-0 items-center gap-2 border-b border-border-subtle bg-surface px-3 py-2">
+      <div className="graph-backdrop" aria-hidden="true">
+        {projectLogo ? (
+          <img
+            src={projectLogo}
+            alt=""
+            draggable={false}
+            className="w-[min(52rem,80%)] object-contain opacity-[0.08] saturate-150"
+          />
+        ) : (
+          <Logo size={480} className="opacity-[0.06]" />
+        )}
+        <div className="graph-backdrop-fade" />
+      </div>
+      <div className="glass-bar relative z-10 flex shrink-0 items-center gap-2 border-b border-border-subtle px-3 py-2">
         <div className="relative w-64">
           <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
           <Input
@@ -628,7 +645,7 @@ export function CommitGraph() {
       )}
       <div
         className={cn(
-          'flex h-6 shrink-0 select-none items-center gap-2 border-b border-border-subtle bg-surface pr-4 text-[10px] font-semibold uppercase tracking-wide text-faint',
+          'glass-bar relative z-10 flex h-6 shrink-0 select-none items-center gap-2 border-b border-border-subtle pr-4 text-[10px] font-semibold uppercase tracking-wide text-faint',
           graphColumns.refs ? 'pl-1' : 'pl-4',
         )}
         aria-hidden
@@ -659,7 +676,7 @@ export function CommitGraph() {
         )}
         {!graphColumns.message && <span className="min-w-0 flex-1" />}
       </div>
-      <div ref={scrollRef} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none" role="table" aria-label="Commits">
+      <div ref={scrollRef} tabIndex={-1} className="relative z-[1] min-h-0 flex-1 overflow-y-auto bg-transparent outline-none" role="table" aria-label="Commits">
         <WipRow gutterWidth={gutterWidth} showRefs={graphColumns.refs} />
         {rows.length === 0 && !loading ? (
           error ? (

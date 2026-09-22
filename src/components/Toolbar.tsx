@@ -393,7 +393,7 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
     void runPushOp(label, op, repo.path, onRefresh);
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border-subtle bg-surface px-2">
+    <header className="glass-chrome flex h-12 shrink-0 items-center gap-1 border-b border-border-subtle px-2">
       <Hint label="Back to repositories">
         <Button variant="ghost" size="icon" aria-label="Home" onClick={() => navigate('/welcome')}>
           <Home />

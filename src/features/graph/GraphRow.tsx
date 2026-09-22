@@ -515,7 +515,9 @@ export const CommitRow = memo(function CommitRow({
       className={cn(
         'flex h-8 cursor-pointer select-none items-center gap-2 pr-4 text-sm transition-colors',
         columns.refs ? 'pl-1' : 'pl-4',
-        selected ? 'bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]' : 'hover:bg-surface-raised',
+        selected
+          ? 'bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))] backdrop-blur-md'
+          : 'hover:bg-surface-raised/60 hover:backdrop-blur-md',
         commit.isHead && 'font-medium',
       )}
       onClick={(e) => onSelect(commit.oid, e)}

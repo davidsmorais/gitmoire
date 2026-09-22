@@ -865,7 +865,7 @@ export function Sidebar() {
   );
 
   return (
-    <aside className="flex h-full flex-col bg-surface" aria-label="Branches and refs">
+    <aside className="glass-panel flex h-full flex-col" aria-label="Branches and refs">
       <div className="flex items-center gap-1 p-2">
         <div className="relative min-w-0 flex-1">
           <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />

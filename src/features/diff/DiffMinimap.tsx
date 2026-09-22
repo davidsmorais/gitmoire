@@ -179,7 +179,7 @@ export function DiffMinimap({
   return (
     <div
       ref={railRef}
-      className="relative w-3.5 shrink-0 cursor-pointer border-l border-border-subtle bg-surface"
+      className="glass-bar relative w-3.5 shrink-0 cursor-pointer border-l border-border-subtle"
       onMouseDown={scrub}
       role="scrollbar"
       aria-label="Change overview — click to jump, drag to scroll"

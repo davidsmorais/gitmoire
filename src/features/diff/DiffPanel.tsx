@@ -349,7 +349,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
     >
       <div
         className={cn(
-          'flex shrink-0 items-center gap-2 border-b border-border-subtle bg-surface px-3',
+          'glass-bar flex shrink-0 items-center gap-2 border-b border-border-subtle px-3',
           hasTabs ? 'h-8' : 'h-10',
         )}
       >
@@ -599,7 +599,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
         )}
       </div>
       {pickMode && pickEligible && textDiff && (
-        <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border-subtle bg-surface px-3">
+        <div className="glass-bar flex h-9 shrink-0 items-center gap-2 border-b border-border-subtle px-3">
           <Badge tone="info">Live</Badge>
           <span className="text-xs text-muted">
             {pickedCount} of {hunkIds.length} hunks decided

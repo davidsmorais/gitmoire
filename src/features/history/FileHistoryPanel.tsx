@@ -226,7 +226,7 @@ export function FileHistoryPanel({ file }: { file: string }) {
     >
       <div
         className={cn(
-          'flex shrink-0 items-center gap-2 border-b border-border-subtle bg-surface px-3',
+          'glass-bar flex shrink-0 items-center gap-2 border-b border-border-subtle px-3',
           hasTabs ? 'h-8' : 'h-10',
         )}
       >
@@ -336,7 +336,7 @@ export function FileHistoryPanel({ file }: { file: string }) {
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <div ref={listScrollRef} className="w-72 shrink-0 overflow-y-auto border-r border-border-subtle bg-surface">
+        <div ref={listScrollRef} className="glass-panel w-72 shrink-0 overflow-y-auto border-r border-border-subtle">
           {historyError ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
               <p className="text-sm text-danger">Could not load file history: {historyError}</p>

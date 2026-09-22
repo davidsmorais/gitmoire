@@ -76,7 +76,7 @@ export function StatusBar() {
   const prNoun = forgeNoun(forgeCurrent ? forgeRemote?.kind : null);
 
   return (
-    <footer className="flex h-6 shrink-0 items-center gap-3 border-t border-border-subtle bg-surface px-3 text-[11px] text-muted">
+    <footer className="glass-chrome flex h-6 shrink-0 items-center gap-3 border-t border-border-subtle px-3 text-[11px] text-muted">
       <span className="flex min-w-0 items-center gap-1.5">
         <GitBranch className="size-3 shrink-0" />
         <span className="max-w-56 truncate font-mono">{branch ?? '—'}</span>

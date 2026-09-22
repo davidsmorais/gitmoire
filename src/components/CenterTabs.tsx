@@ -81,7 +81,7 @@ export function CenterTabs({ saving = false }: { saving?: boolean }) {
   };
 
   return (
-    <div className="flex h-9 shrink-0 items-end gap-0.5 border-b border-border-subtle bg-surface px-2">
+    <div className="glass-chrome flex h-9 shrink-0 items-end gap-0.5 border-b border-border-subtle px-2">
       <div
         ref={stripRef}
         className="scrollbar-none flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto"
@@ -100,8 +100,8 @@ export function CenterTabs({ saving = false }: { saving?: boolean }) {
           className={cn(
             'group flex h-8 shrink-0 cursor-default items-center gap-1.5 rounded-t-md border border-b-0 px-3 text-xs transition-colors',
             activeTabId === 'graph'
-              ? 'border-border-subtle bg-background text-foreground'
-              : 'border-transparent text-muted hover:bg-surface-raised hover:text-foreground',
+              ? 'border-border-subtle bg-background/80 text-foreground backdrop-blur-xl'
+              : 'border-transparent text-muted hover:bg-surface-raised/60 hover:text-foreground hover:backdrop-blur-md',
           )}
         >
           <GitBranch className={cn('size-3.5 shrink-0', activeTabId === 'graph' ? 'text-primary' : 'text-faint')} />
@@ -158,8 +158,8 @@ export function CenterTabs({ saving = false }: { saving?: boolean }) {
               className={cn(
                 'group flex h-8 min-w-0 max-w-56 shrink-0 cursor-default items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-xs transition-colors',
                 active
-                  ? 'border-border-subtle bg-background text-foreground'
-                  : 'border-transparent text-muted hover:bg-surface-raised hover:text-foreground',
+                  ? 'border-border-subtle bg-background/80 text-foreground backdrop-blur-xl'
+                  : 'border-transparent text-muted hover:bg-surface-raised/60 hover:text-foreground hover:backdrop-blur-md',
                 draggingTab === tab.id && 'opacity-40',
                 dropTab === tab.id && 'ring-1 ring-inset ring-primary/60',
               )}
