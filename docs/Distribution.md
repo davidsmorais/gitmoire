@@ -46,8 +46,16 @@ prominently (README covers this):
   fine on Apple Silicon once past Gatekeeper.
 - **Windows**: SmartScreen shows "Windows protected your PC" →
   **More info → Run anyway**.
-- **Linux**: AppImage: `chmod +x gitmoire_*.AppImage` and run; `.deb` installs
-  normally.
+- **Linux**: AppImage: `chmod +x gitmoire_*.AppImage` and run with an explicit
+  path (`./gitmoire_*.AppImage`); `.deb` installs normally. For a permanent
+  bare-name install, keep the versioned binary under
+  `~/.local/share/appimages/gitmoire.AppImage` and symlink it into PATH
+  (`ln -sf ~/.local/share/appimages/gitmoire.AppImage
+  ~/.local/bin/gitmoire.AppImage`). A bare filename with no PATH entry falls
+  through to mise's command-not-found handler on zsh + mise machines
+  (`mise ERROR gitmoire.AppImage is not a valid shim`) — never fix that with
+  `mise use gitmoire.AppImage`; remove the bogus entry and `mise reshim`
+  instead (see G46 in DECISIONS.md).
 
 **macOS Keychain prompts**: account tokens live in the Keychain, and the
 per-build ad-hoc identity is remembered in two separate records. **TCC folder

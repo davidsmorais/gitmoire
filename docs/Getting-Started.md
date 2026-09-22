@@ -36,7 +36,24 @@ tccutil reset All dev.gitmoire.app
 | Platform | First launch |
 | --- | --- |
 | **Windows** | SmartScreen: **More info → Run anyway** |
-| **Linux** | AppImage: `chmod +x gitmoire_*.AppImage`, then run — or install the `.deb` |
+| **Linux** | AppImage: `chmod +x gitmoire_*.AppImage`, then run with an explicit path (`./gitmoire_*.AppImage` or `~/Downloads/gitmoire_*.AppImage`) — or install the `.deb` |
+
+Recommended install so the bare name works from anywhere:
+
+```sh
+mkdir -p ~/.local/share/appimages ~/.local/bin
+mv ~/Downloads/gitmoire_*_amd64.AppImage ~/.local/share/appimages/gitmoire.AppImage
+chmod +x ~/.local/share/appimages/gitmoire.AppImage
+ln -sf ~/.local/share/appimages/gitmoire.AppImage ~/.local/bin/gitmoire.AppImage
+```
+
+Then launch with `gitmoire.AppImage` (or the `gitmoire` / `gitmo` CLI launcher).
+Typing the file as a bare name without a PATH entry makes zsh hand it to
+mise's command-not-found handler, which fails with
+`mise ERROR gitmoire.AppImage is not a valid shim`. Never follow that error's
+advice with `mise use gitmoire.AppImage` — it registers a bogus tool name.
+If that already happened, remove the entry and run `mise reshim` (see G46 in
+DECISIONS.md).
 
 After that, gitmoire **updates itself**: every update is cryptographically
 verified (minisign) before installing, and all releases are built in public by

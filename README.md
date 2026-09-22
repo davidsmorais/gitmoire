@@ -86,6 +86,11 @@ curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.2.0/
 
 # Linux (AppImage)
 curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.2.0/gitmoire_0.2.0_amd64.AppImage -o ~/Downloads/gitmoire.AppImage && chmod +x ~/Downloads/gitmoire.AppImage && ~/Downloads/gitmoire.AppImage
+# Optional permanent install so the bare name works: move it to
+# ~/.local/share/appimages/gitmoire.AppImage and symlink it into ~/.local/bin.
+# Run with an explicit path (./ or absolute) otherwise — a bare filename with
+# no PATH entry is intercepted by mise's command-not-found handler on zsh
+# machines ("not a valid shim"). Never run `mise use gitmoire.AppImage`.
 ```
 
 Unsigned builds, so your OS asks once: macOS → System Settings → Privacy & Security → Open Anyway. Windows SmartScreen → More info → Run anyway. Linux needs WebKitGTK 4.1 + libssl (you almost certainly have them). After that the app updates itself with signature-verified releases. Full walkthrough: [getting started](https://gitmoire.app/docs/getting-started/).
