@@ -240,8 +240,11 @@ pub async fn reveal_path(path: String) -> AppResult<()> {
             }
             #[cfg(target_os = "windows")]
             {
+                // Explorer requires backslashes: a forward-slash path causes it to
+                // silently open the default folder instead of selecting the file.
+                // The /select,<path> token must remain a single argument.
                 crate::proc::hidden("explorer")
-                    .arg(format!("/select,{path}"))
+                    .arg(format!("/select,{}", path.replace('/', "\\")))
                     .status()
             }
             #[cfg(all(unix, not(target_os = "macos")))]
