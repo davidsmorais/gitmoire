@@ -36,6 +36,7 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
+import { FileIcon } from '@/components/FileIcon';
 import { FileFilterInput } from '@/components/FileFilterInput';
 import { useGraph } from '@/features/graph/store';
 import { useRepo } from '@/features/repository/store';
@@ -358,6 +359,7 @@ export function CommitDetails({
           <Badge tone={meta?.tone ?? 'neutral'} className="w-5 shrink-0 justify-center px-0 font-mono">
             {meta?.mark ?? '?'}
           </Badge>
+          <FileIcon path={diff.path} className="size-3.5" />
           <span className="flex min-w-0 flex-1 items-baseline gap-1.5 font-mono">
             <span className="max-w-full shrink-0 truncate">{basename(diff.path)}</span>
             {!fileTree && dirname(diff.path) && (

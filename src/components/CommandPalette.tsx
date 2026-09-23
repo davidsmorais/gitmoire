@@ -13,6 +13,7 @@ import {
   Code,
   Download,
   FileClock,
+  FileSearch,
   FolderGit2,
   FolderOpen,
   FolderTree,
@@ -42,6 +43,7 @@ import {
 } from 'lucide-react';
 import { Kbd, Spinner } from '@darkmagicstudios/design-system';
 import { ipc, openExternal, pickDirectory } from '@/core/ipc';
+import { FileIcon } from '@/components/FileIcon';
 import { confirmDialog } from '@/components/confirm';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import {
@@ -61,7 +63,8 @@ import { openInEditor, preferredEditor, useEditors } from '@/features/settings/e
 import { useUndo } from '@/features/history/undoStore';
 import { useForge } from '@/features/forge/store';
 import { forgeNoun, pickForgeRemote, remoteWebUrl } from '@darkmagicstudios/core';
-import { currentPullRequestUrl, modKey } from '@/shared/utils';
+import { currentPullRequestUrl, basename, dirname, modKey } from '@/shared/utils';
+import type { PaletteMode } from '@/features/ui/store';
 
 export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const repo = useRepo((s) => s.repo);
@@ -100,22 +103,57 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   const nextUndo = useMemo(() => [...undoStack].reverse().find((e) => e.repoPath === path), [undoStack, path]);
   const nextRedo = useMemo(() => [...redoStack].reverse().find((e) => e.repoPath === path), [redoStack, path]);
 
-  const [mode, setMode] = useState<'commands' | 'fileHistory' | 'blame'>('commands');
+  const [mode, setMode] = useState<PaletteMode>('commands');
   const [search, setSearch] = useState('');
   const [files, setFiles] = useState<string[]>([]);
   const [filesLoading, setFilesLoading] = useState(false);
   const [filesError, setFilesError] = useState(false);
   const filesRequest = useRef(0);
+  const [openFiles, setOpenFiles] = useState<string[]>([]);
+  const [openFilesLoading, setOpenFilesLoading] = useState(false);
+  const openFilesRequest = useRef(0);
+  const paletteInitialMode = useUi((s) => s.paletteInitialMode);
 
   useEffect(() => {
     if (!paletteOpen) return;
-    setMode('commands');
+    setMode(paletteInitialMode);
     setSearch('');
-  }, [paletteOpen]);
+  }, [paletteOpen, paletteInitialMode]);
 
-  const enterFilePicker = (picker: 'fileHistory' | 'blame') => {
+  const handleSearchChange = (value: string) => {
+    if (mode === 'commands' && value.startsWith('@')) {
+      setMode('openFile');
+      setSearch(value.slice(1));
+      return;
+    }
+    setSearch(value);
+  };
+
+  useEffect(() => {
+    if (!paletteOpen || !path) {
+      setOpenFiles([]);
+      return;
+    }
+    const token = ++openFilesRequest.current;
+    setOpenFilesLoading(true);
+    void ipc
+      .repoWorktreeFiles(path)
+      .then((list) => {
+        if (openFilesRequest.current !== token) return;
+        setOpenFiles(list);
+        setOpenFilesLoading(false);
+      })
+      .catch(() => {
+        if (openFilesRequest.current !== token) return;
+        setOpenFiles([]);
+        setOpenFilesLoading(false);
+      });
+  }, [paletteOpen, path]);
+
+  const enterFilePicker = (picker: 'fileHistory' | 'blame' | 'openFile') => {
     setMode(picker);
     setSearch('');
+    if (picker === 'openFile') return;
     setFiles([]);
     setFilesError(false);
     setFilesLoading(true);
@@ -136,6 +174,13 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
       });
   };
 
+  const openFileLists = useMemo(() => {
+    if (mode !== 'openFile') return [];
+    const q = search.trim().toLowerCase();
+    const matches = q ? openFiles.filter((f) => f.toLowerCase().includes(q)) : openFiles;
+    return matches.slice(0, 50);
+  }, [mode, openFiles, search]);
+
   const visibleFiles = useMemo(() => {
     if (mode === 'commands') return [];
     const q = search.trim().toLowerCase();
@@ -149,6 +194,18 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
     const matches = q ? locals.filter((b) => b.name.toLowerCase().includes(q)) : locals;
     return matches.slice(0, 100);
   }, [mode, locals, search]);
+
+  const inlineFiles = useMemo(() => {
+    if (mode !== 'commands') return [];
+    const q = search.trim().toLowerCase();
+    if (!q || openFiles.length === 0) return [];
+    return openFiles.filter((f) => f.toLowerCase().includes(q)).slice(0, 8);
+  }, [mode, openFiles, search]);
+
+  const openChosenFile = (file: string) => {
+    close();
+    useUi.getState().openEditor(file);
+  };
 
   const close = () => setPaletteOpen(false);
 
@@ -250,17 +307,20 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
       onOpenChange={setPaletteOpen}
       label="Command palette"
       shouldFilter={mode === 'commands'}
-      className="fixed left-1/2 top-24 z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-surface-overlay shadow-soft animate-slide-up"
+      className="fixed left-1/2 top-24 z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-lg border border-primary/25 bg-surface-overlay/60 shadow-soft backdrop-blur-2xl animate-slide-up"
     >
+      <div aria-hidden="true" className="h-0.5 bg-gradient-to-r from-primary/70 via-primary/25 to-transparent" />
       <Command.Input
         value={search}
-        onValueChange={setSearch}
+        onValueChange={handleSearchChange}
         placeholder={
           mode === 'fileHistory'
             ? 'Search a file to see who changed it…'
             : mode === 'blame'
               ? 'Search a file to blame…'
-              : 'Type a command or branch name…'
+              : mode === 'openFile'
+                ? 'Search files to open…'
+                : 'Type a command, branch name, or @ for files…'
         }
         onKeyDown={(e) => {
           if (mode !== 'commands' && e.key === 'Backspace' && search === '') {
@@ -275,21 +335,39 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
           <Command.Empty className="py-8 text-center text-sm text-faint">No results.</Command.Empty>
         )}
 
-        {mode !== 'commands' && filesLoading && (
+        {mode === 'openFile' && openFilesLoading && (
           <div className="flex items-center justify-center gap-2 py-8 text-sm text-faint">
             <Spinner /> Loading files…
           </div>
         )}
-        {mode !== 'commands' && !filesLoading && filesError && (
+        {mode === 'openFile' && !openFilesLoading && (
+          <Command.Group heading="Open file">
+            {openFileLists.map((file) => (
+              <PaletteItem
+                key={file}
+                icon={<FileIcon path={file} className="size-4" />}
+                label={<FileLabel path={file} />}
+                onSelect={() => openChosenFile(file)}
+              />
+            ))}
+          </Command.Group>
+        )}
+
+        {(mode === 'fileHistory' || mode === 'blame') && filesLoading && (
+          <div className="flex items-center justify-center gap-2 py-8 text-sm text-faint">
+            <Spinner /> Loading files…
+          </div>
+        )}
+        {(mode === 'fileHistory' || mode === 'blame') && !filesLoading && filesError && (
           <div className="py-8 text-center text-sm text-faint">Could not list files.</div>
         )}
-        {mode !== 'commands' && !filesLoading && !filesError && (
+        {(mode === 'fileHistory' || mode === 'blame') && !filesLoading && !filesError && (
           <Command.Group heading={mode === 'blame' ? 'Blame' : 'File history'}>
             {visibleFiles.map((file) => (
               <PaletteItem
                 key={file}
                 icon={mode === 'blame' ? <UserRoundSearch /> : <FileClock />}
-                label={file}
+                label={<FileLabel path={file} />}
                 onSelect={() => {
                   close();
                   if (mode === 'blame') useUi.getState().openBlame(file);
@@ -303,6 +381,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
         {mode === 'commands' && (
         <>
         <Command.Group heading="Actions">
+          <PaletteItem icon={<FileSearch />} label="Open file…" onSelect={() => enterFilePicker('openFile')} />
           <PaletteItem icon={<History />} label="File history…" onSelect={() => enterFilePicker('fileHistory')} />
           <PaletteItem icon={<UserRoundSearch />} label="Blame…" onSelect={() => enterFilePicker('blame')} />
           <PaletteItem icon={<ArrowDownToLine />} label={<ShortcutLabel text="Pull" shortcutKey="l" />} bareShortcut="L" onSelect={() => {
@@ -482,6 +561,19 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             }}
           />
         </Command.Group>
+
+        {inlineFiles.length > 0 && (
+          <Command.Group heading="Files">
+            {inlineFiles.map((file) => (
+              <PaletteItem
+                key={file}
+                icon={<FileIcon path={file} className="size-4" />}
+                label={<FileLabel path={file} />}
+                onSelect={() => openChosenFile(file)}
+              />
+            ))}
+          </Command.Group>
+        )}
 
         {repoState !== 'clean' && (
           <Command.Group heading="Repository state">
@@ -678,6 +770,16 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   );
 }
 
+function FileLabel({ path }: { path: string }) {
+  const dir = dirname(path);
+  return (
+    <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+      <span className="max-w-full shrink-0 truncate font-medium">{basename(path)}</span>
+      {dir && <span className="min-w-0 flex-1 truncate text-[11px] text-faint">{dir}</span>}
+    </span>
+  );
+}
+
 function PaletteItem({
   icon,
   label,
@@ -694,10 +796,10 @@ function PaletteItem({
   return (
     <Command.Item
       onSelect={onSelect}
-      className="flex cursor-default select-none items-center gap-2.5 rounded-md px-2 py-2 text-sm text-foreground data-[selected=true]:bg-surface-raised [&_svg]:size-4 [&_svg]:text-muted"
+      className="flex cursor-default select-none items-center gap-2.5 rounded-md px-2 py-2 text-sm text-foreground data-[selected=true]:bg-primary/10 data-[selected=true]:shadow-[inset_2px_0_0_hsl(var(--primary))] [&_svg]:size-4"
     >
-      {icon}
-      <span className="flex-1">{label}</span>
+      <span className="flex shrink-0 items-center text-muted">{icon}</span>
+      <span className="flex min-w-0 flex-1">{label}</span>
       {bareShortcut && (
         <span className="flex items-center gap-0.5">
           <Kbd>{bareShortcut}</Kbd>

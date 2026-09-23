@@ -712,6 +712,8 @@ function ReviewStyleCard() {
 
 const SHORTCUTS: Array<[string, string[]]> = [
   ['Command palette', ['mod', 'K / P']],
+  ['Open file', ['ctrl', '⇧P']],
+  ['Open file from palette', ['@']],
   ['Toggle terminal', ['mod', '`']],
   ['Toggle sidebar', ['mod', 'B']],
   ['Toggle right sidebar', ['mod', '⇧B']],

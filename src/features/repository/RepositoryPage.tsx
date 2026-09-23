@@ -95,6 +95,7 @@ export function RepositoryPage() {
   const sidebarOpen = useUi(sidebarVisible);
   const inspectorOpen = useUi((s) => s.inspectorOpen);
   const setPaletteOpen = useUi((s) => s.setPaletteOpen);
+  const openPalette = useUi((s) => s.openPalette);
   const terminalOpen = useUi((s) => s.terminalOpen);
   const conflictFile = useUi((s) => s.conflictFile);
   const centerDiff = useUi((s) => s.centerDiff);
@@ -242,6 +243,7 @@ export function RepositoryPage() {
     () => [
       { combo: 'mod+k', handler: () => setPaletteOpen(true) },
       { combo: 'mod+p', handler: () => setPaletteOpen(true) },
+      { combo: 'ctrl+shift+p', handler: () => openPalette('openFile') },
       { combo: 'mod+`', handler: () => toggleTerminal() },
       { combo: 'mod+b', handler: () => toggleSidebar() },
       { combo: 'mod+shift+b', handler: () => useUi.getState().toggleInspector() },
@@ -322,7 +324,7 @@ export function RepositoryPage() {
         },
       },
     ],
-    [setPaletteOpen, toggleTerminal, toggleSidebar, refreshAll, closeCenterDiff],
+    [setPaletteOpen, openPalette, toggleTerminal, toggleSidebar, refreshAll, closeCenterDiff],
   );
   useShortcuts(shortcuts);
 

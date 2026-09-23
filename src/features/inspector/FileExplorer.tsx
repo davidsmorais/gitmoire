@@ -6,7 +6,6 @@ import {
   Code,
   Copy,
   ExternalLink,
-  FileText,
   FolderOpen,
   History,
   Pencil,
@@ -25,6 +24,7 @@ import {
   Spinner,
 } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
+import { FileIcon } from '@/components/FileIcon';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
 import {
@@ -102,7 +102,7 @@ export function FileExplorer() {
       className="group flex cursor-pointer items-center gap-1.5 rounded-md py-1 pr-2 text-xs hover:bg-surface-raised"
       style={{ paddingLeft: treeIndent(depth) }}
     >
-      <FileText className="size-3 shrink-0 text-faint" />
+      <FileIcon path={file} />
       <span className="max-w-full shrink-0 truncate text-foreground">{basename(file)}</span>
     </div>
   );

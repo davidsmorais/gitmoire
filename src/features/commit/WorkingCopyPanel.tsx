@@ -37,6 +37,7 @@ import { useCommitDraft } from './draftStore';
 import { requestDiscardAllUnstaged, stageAllChanges } from './workingCopyActions';
 import { confirmDialog } from '@/components/confirm';
 import { FileFilterInput } from '@/components/FileFilterInput';
+import { FileIcon } from '@/components/FileIcon';
 import { FileExplorer } from '@/features/inspector/FileExplorer';
 import { InspectorSection } from '@/features/inspector/InspectorSection';
 import { FileTree, treeIndent as sharedTreeIndent, FileTreeFoldButton, INITIAL_FOLD, nextFold, type FileTreeFold, type FileTreeFoldState } from '@/components/FileTree';
@@ -103,6 +104,7 @@ const FileRow = memo(function FileRow({
           onClick={(e) => e.stopPropagation()}
         />
         {statusBadge(conflicted && !staged ? 'conflicted' : kind)}
+        <FileIcon path={file.path} className="size-3.5" />
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5 font-mono">
           <span className="max-w-full shrink-0 truncate text-foreground">{basename(file.path)}</span>
           {!treeMode && dirname(file.path) && (
@@ -874,6 +876,7 @@ export function WorkingCopyPanel() {
                   onClick={() => openConflict(file)}
                 >
                   <Badge tone="danger" className="w-5 shrink-0 justify-center px-0 font-mono">!</Badge>
+                  <FileIcon path={file} className="size-3.5" />
                   <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
                     <span className="max-w-full shrink-0 truncate font-medium text-foreground">{basename(file)}</span>
                     {dirname(file) && <span className="min-w-0 flex-1 truncate text-[11px] text-faint">{dirname(file)}</span>}

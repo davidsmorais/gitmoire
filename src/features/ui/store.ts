@@ -36,6 +36,8 @@ export type DialogKind =
   | 'editCommitMessage'
   | null;
 
+export type PaletteMode = 'commands' | 'fileHistory' | 'blame' | 'openFile';
+
 export interface ResetPending {
   mode: 'soft' | 'mixed' | 'hard';
 }
@@ -123,6 +125,7 @@ interface UiState {
   sidebarHiddenForDiff: boolean;
   terminalOpen: boolean;
   paletteOpen: boolean;
+  paletteInitialMode: PaletteMode;
   dialog: DialogKind;
   dialogContext: DialogContext;
   resetPending: ResetPending | null;
@@ -159,6 +162,7 @@ interface UiState {
   setSidebarOpen: (open: boolean) => void;
   toggleTerminal: () => void;
   setPaletteOpen: (open: boolean) => void;
+  openPalette: (mode?: PaletteMode) => void;
   openDialog: (dialog: DialogKind, context?: DialogContext) => void;
   closeDialog: () => void;
   setResetPending: (pending: ResetPending | null) => void;
@@ -236,6 +240,7 @@ export const useUi = create<UiState>()(
   sidebarHiddenForDiff: false,
   terminalOpen: false,
   paletteOpen: false,
+  paletteInitialMode: 'commands',
   dialog: null,
   dialogContext: null,
   resetPending: null,
@@ -276,7 +281,9 @@ export const useUi = create<UiState>()(
     ),
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
   toggleTerminal: () => set((s) => ({ terminalOpen: !s.terminalOpen })),
-  setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+  setPaletteOpen: (paletteOpen) =>
+    set(paletteOpen ? { paletteOpen, paletteInitialMode: 'commands' } : { paletteOpen }),
+  openPalette: (mode = 'commands') => set({ paletteOpen: true, paletteInitialMode: mode }),
   openDialog: (dialog, context = null) => {
     captureDialogFocus();
     set({ dialog, dialogContext: context });
