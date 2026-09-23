@@ -1309,6 +1309,7 @@ export function SettingsDialog() {
     settings.profiles.find((p) => p.email === gitEmail && p.name === gitName) ?? null;
 
   return (
+    <>
     <Dialog open={open} onOpenChange={(o) => !o && closeDialog()}>
       <DialogContent className="max-w-3xl overflow-hidden p-0">
         <DialogTitle className="sr-only">Settings</DialogTitle>
@@ -1838,5 +1839,6 @@ export function SettingsDialog() {
       </DialogContent>
     </Dialog>
     <LogoPickerDialog repo={logoPickerOpen ? repo : null} onClose={() => setLogoPickerOpen(false)} />
+    </>
   );
 }
