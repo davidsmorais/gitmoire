@@ -35,7 +35,7 @@ import { CreateWorktreeDialog } from '@/features/worktrees/CreateWorktreeDialog'
 import { useForge } from '@/features/forge/store';
 import { useShortcuts } from '@/shared/useShortcuts';
 import { fetchAllRemotes, pullDefault, pushDefault, requestMergePicker, requestResetArm } from './syncActions';
-import { requestDiscardAllUnstaged, stageAllChanges, toggleCommitFocus, yoloAmend } from '@/features/commit/workingCopyActions';
+import { requestDiscardAllUnstaged, stageAllChanges, toggleAmend, toggleCommitFocus, yoloAmend } from '@/features/commit/workingCopyActions';
 import { useUndo } from '@/features/history/undoStore';
 import { useSettings } from '@/features/settings/store';
 import { ipc, listen } from '@/core/ipc';
@@ -343,10 +343,14 @@ export function RepositoryPage() {
       { combo: 'a', handler: () => { if (!suspended()) void stageAllChanges(); } },
       { combo: 'd', handler: () => { if (!suspended()) void requestDiscardAllUnstaged(); } },
       { combo: 'c', handler: () => { if (!suspended()) toggleCommitFocus(); } },
+      { combo: 'e', handler: () => { if (!suspended()) toggleAmend(); } },
       { combo: 'y', handler: () => { if (!suspended()) void yoloAmend(refreshAll); } },
       { combo: 'r', handler: () => { if (!suspended()) requestResetArm(); } },
       { combo: 'm', handler: () => { if (!suspended()) requestMergePicker('intoCurrent'); } },
       { combo: 'i', handler: () => { if (!suspended()) requestMergePicker('intoTarget'); } },
+      { combo: 'b', handler: () => { if (!suspended()) useUi.getState().openDialog('createBranch'); } },
+      { combo: 'w', handler: () => { if (!suspended()) useUi.getState().openDialog('createWorktree'); } },
+      { combo: 't', handler: () => { if (!suspended()) useUi.getState().openDialog('createTag'); } },
     ];
   }, [refreshAll]);
   useShortcuts(gitFlow);

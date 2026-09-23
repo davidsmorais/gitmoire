@@ -4,6 +4,7 @@ import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
 import { useUndo } from '@/features/history/undoStore';
+import { useCommitDraft } from '@/features/commit/draftStore';
 
 export async function stageAllChanges(): Promise<void> {
   if (useRepo.getState().busy) return;
@@ -71,6 +72,14 @@ export function toggleCommitFocus(): void {
   const ui = useUi.getState();
   if (!ui.inspectorOpen) ui.toggleInspector();
   ui.focusCommit();
+}
+
+export function toggleAmend(): void {
+  const path = useRepo.getState().repo?.path;
+  if (!path) return;
+  const amending = useCommitDraft.getState().amendFor === path;
+  useCommitDraft.getState().setAmend(path, !amending);
+  toggleCommitFocus();
 }
 
 export async function yoloAmend(onRefresh: () => Promise<void>): Promise<void> {

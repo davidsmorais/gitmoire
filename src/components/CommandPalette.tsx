@@ -49,6 +49,7 @@ import { ShortcutLabel } from '@/components/ShortcutLabel';
 import {
   requestDiscardAllUnstaged,
   stageAllChanges,
+  toggleAmend,
   toggleCommitFocus,
   yoloAmend,
 } from '@/features/commit/workingCopyActions';
@@ -381,7 +382,12 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
         {mode === 'commands' && (
         <>
         <Command.Group heading="Actions">
-          <PaletteItem icon={<FileSearch />} label="Open file…" onSelect={() => enterFilePicker('openFile')} />
+          <PaletteItem
+            icon={<FileSearch />}
+            label="Open file…"
+            keys={['Ctrl', '⇧', 'P']}
+            onSelect={() => enterFilePicker('openFile')}
+          />
           <PaletteItem icon={<History />} label="File history…" onSelect={() => enterFilePicker('fileHistory')} />
           <PaletteItem icon={<UserRoundSearch />} label="Blame…" onSelect={() => enterFilePicker('blame')} />
           <PaletteItem icon={<ArrowDownToLine />} label={<ShortcutLabel text="Pull" shortcutKey="l" />} bareShortcut="L" onSelect={() => {
@@ -413,6 +419,15 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             onSelect={() => {
               close();
               toggleCommitFocus();
+            }}
+          />
+          <PaletteItem
+            icon={<Undo2 />}
+            label={<ShortcutLabel text="Toggle amend" shortcutKey="e" />}
+            bareShortcut="E"
+            onSelect={() => {
+              close();
+              toggleAmend();
             }}
           />
           <PaletteItem
@@ -509,7 +524,8 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
           />
           <PaletteItem
             icon={<GitBranchPlus />}
-            label="Create branch…"
+            label={<ShortcutLabel text="Create branch…" shortcutKey="b" />}
+            bareShortcut="B"
             onSelect={() => {
               close();
               openDialog('createBranch');
@@ -517,7 +533,8 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
           />
           <PaletteItem
             icon={<FolderTree />}
-            label="New worktree…"
+            label={<ShortcutLabel text="New worktree…" shortcutKey="w" />}
+            bareShortcut="W"
             onSelect={() => {
               close();
               openDialog('createWorktree');
@@ -525,7 +542,8 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
           />
           <PaletteItem
             icon={<TagIcon />}
-            label="Create tag…"
+            label={<ShortcutLabel text="Create tag…" shortcutKey="t" />}
+            bareShortcut="T"
             onSelect={() => {
               close();
               openDialog('createTag');
@@ -785,12 +803,14 @@ function PaletteItem({
   label,
   shortcut,
   bareShortcut,
+  keys,
   onSelect,
 }: {
   icon: React.ReactNode;
   label: React.ReactNode;
   shortcut?: string;
   bareShortcut?: string;
+  keys?: string[];
   onSelect: () => void;
 }) {
   return (
@@ -809,6 +829,13 @@ function PaletteItem({
         <span className="flex items-center gap-0.5">
           <Kbd>{modKey()}</Kbd>
           <Kbd>{shortcut}</Kbd>
+        </span>
+      )}
+      {keys && (
+        <span className="flex items-center gap-0.5">
+          {keys.map((key) => (
+            <Kbd key={key}>{key}</Kbd>
+          ))}
         </span>
       )}
     </Command.Item>

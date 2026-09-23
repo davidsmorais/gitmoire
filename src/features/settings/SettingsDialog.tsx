@@ -741,9 +741,13 @@ const SHORTCUTS: Array<[string, string[]]> = [
   ['Stage all changes', ['A']],
   ['Discard unstaged changes', ['D']],
   ['Focus the commit message box', ['C']],
+  ['Toggle amend', ['E']],
   ['Amend HEAD, skipping hooks', ['Y']],
   ['Merge the current branch into another', ['I']],
   ['Merge another branch into the current one', ['M']],
+  ['Create branch', ['B']],
+  ['New worktree', ['W']],
+  ['Create tag', ['T']],
 ];
 
 function AccentCard() {
