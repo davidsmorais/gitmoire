@@ -7,6 +7,7 @@ import {
   Copy,
   FolderOpen,
   Github,
+  ImagePlus,
   Keyboard,
   KeyRound,
   Lock,
@@ -66,6 +67,7 @@ import { Avatar } from '@/components/Avatar';
 import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
+import { LogoPickerDialog } from '@/features/home/LogoPickerDialog';
 import { useUi } from '@/features/ui/store';
 import { ACCENTS, DEFAULT_INTERFACE_FONT, DEFAULT_TERMINAL_FONT, INTERFACE_FONT_SIZE_DEFAULT, INTERFACE_FONT_SIZE_MAX, INTERFACE_FONT_SIZE_MIN, THEMES, hexToHslTriplet, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile } from './store';
 import { applyProfileToRepo } from './profiles';
@@ -1143,6 +1145,45 @@ function TerminalFontCard() {
   );
 }
 
+function ProjectLogoCard({ onOpenPicker }: { onOpenPicker: () => void }) {
+  const repo = useRepo((s) => s.repo);
+  const logos = useProjects((s) => s.logos);
+  const clearLogo = useProjects((s) => s.clearLogo);
+  const repoPath = repo?.path ?? null;
+  const logo = repoPath ? logoFromMap(logos, repoPath) : undefined;
+  return (
+    <SettingCard
+      title="Project logo"
+      description="Shown as a backdrop in the commit graph. Set per repository."
+      action={
+        <div className="flex items-center gap-2">
+          {logo && repoPath && (
+            <Button variant="ghost" size="sm" onClick={() => void clearLogo(repoPath)}>
+              <Trash2 className="size-3.5" /> Remove
+            </Button>
+          )}
+          <Button variant="secondary" size="sm" disabled={!repo} onClick={onOpenPicker}>
+            <ImagePlus className="size-3.5" /> {logo ? 'Change…' : 'Set logo…'}
+          </Button>
+        </div>
+      }
+    >
+      {logo ? (
+        <div className="flex items-center gap-3">
+          <img src={logo} alt="" className="size-12 rounded-md border border-border object-contain" />
+          <p className="text-xs text-muted">
+            Current logo for <span className="font-medium text-foreground">{repo?.name}</span>
+          </p>
+        </div>
+      ) : (
+        <p className="text-xs text-faint">
+          {repo ? `No logo set for ${repo.name}.` : 'Open a repository to set its logo.'}
+        </p>
+      )}
+    </SettingCard>
+  );
+}
+
 export function SettingsDialog() {
   const repo = useRepo((s) => s.repo);
   const { dialog, dialogContext, closeDialog } = useUi();
@@ -1151,6 +1192,7 @@ export function SettingsDialog() {
   const aiStatus = settings.aiStatus;
 
   const [section, setSection] = useState<SectionId>('appearance');
+  const [logoPickerOpen, setLogoPickerOpen] = useState(false);
   const [gitName, setGitName] = useState('');
   const [gitEmail, setGitEmail] = useState('');
   const [testing, setTesting] = useState(false);
@@ -1410,6 +1452,8 @@ export function SettingsDialog() {
                     description="Minimize animations across the app"
                     action={<Switch checked={settings.reduceMotion} onCheckedChange={settings.setReduceMotion} />}
                   />
+
+                  <ProjectLogoCard onOpenPicker={() => setLogoPickerOpen(true)} />
                 </div>
               )}
 
@@ -1793,5 +1837,6 @@ export function SettingsDialog() {
         </div>
       </DialogContent>
     </Dialog>
+    <LogoPickerDialog repo={logoPickerOpen ? repo : null} onClose={() => setLogoPickerOpen(false)} />
   );
 }
