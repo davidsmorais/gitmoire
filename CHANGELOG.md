@@ -7,6 +7,8 @@ All notable changes to gitmoire are documented here. The format follows
 ## [Unreleased]
 
 
+## [0.4.0] — 2026-09-23
+
 The glass-and-shortcuts release. gitmoire now wears your repo's logo as a
 cinematic backdrop behind the graph, every surface went translucent glass,
 files open straight from the command palette with real icons, and the
@@ -50,8 +52,6 @@ keyboard-first flow picked up four new single-key superpowers.
   filename hands it to mise's command-not-found handler on zsh machines;
   docs now spell out the explicit-path rule and the permanent symlink
   install.
-
-
 ## [0.3.4] — 2026-09-21
 
 ### 🐛 Bug Fixes
