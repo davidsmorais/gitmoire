@@ -7,6 +7,51 @@ All notable changes to gitmoire are documented here. The format follows
 ## [Unreleased]
 
 
+The glass-and-shortcuts release. gitmoire now wears your repo's logo as a
+cinematic backdrop behind the graph, every surface went translucent glass,
+files open straight from the command palette with real icons, and the
+keyboard-first flow picked up four new single-key superpowers.
+
+### 🚀 Major Features
+- **Shipped the logo backdrop + glassy surfaces.** Your repo's logo now looms
+  behind the commit graph with a radial fade for readability, while the
+  toolbar, tabs, sidebar, inspector, status bar and diff surfaces all went
+  translucent backdrop-blur glass. The app finally feels like it looks.
+- **Unleashed file icons + open-from-palette.** Every file row now wears its
+  own explorer icon, and ⌘K → Open file… jumps you to any file with
+  Ctrl + ⇧ + P. No more hunting through trees.
+- **Launched project logo controls in Settings.** Set, change or remove the
+  active repo's logo without leaving Settings — with a live preview of the
+  current logo per repository.
+
+### ✨ Enhancements
+- **Supercharged the keyboard flow.** Four new single-key shortcuts: toggle
+  amend (E), create branch (B), new worktree (W), create tag (T) — all
+  wired into the palette with visible key hints, plus a proper chord display
+  for Ctrl + ⇧ + P.
+- **Dramatically hardened logo matching on Windows.** Logo lookup now
+  normalizes UNC prefixes, slashes, trailing separators and case, so a logo
+  set from one path spelling survives every other spelling Windows throws
+  at it.
+
+### 🐛 Bug Fixes
+- **Obliterated the Windows Reveal-in-Explorer dead end.** Forward slashes
+  are converted before hitting Explorer's `/select`, so Reveal now lands on
+  your file instead of silently opening Explorer's default folder.
+- **Eliminated the Windows terminal MODULE_NOT_FOUND trap.** The embedded
+  terminal now prefers pwsh, falls back to powershell, and passes
+  `-ExecutionPolicy Bypass -NoLogo` so your profile loads and fnm/nvm/volta
+  shims activate — `pnpm run <script>` just works.
+- **Squashed a Settings crash.** Wrapped the Settings dialog return in a
+  fragment to fix broken JSX.
+
+### 🔧 Internal
+- **Documented the Linux mise shim trap.** Running the AppImage as a bare
+  filename hands it to mise's command-not-found handler on zsh machines;
+  docs now spell out the explicit-path rule and the permanent symlink
+  install.
+
+
 ## [0.3.4] — 2026-09-21
 
 ### 🐛 Bug Fixes
