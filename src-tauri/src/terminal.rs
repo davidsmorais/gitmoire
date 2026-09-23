@@ -37,7 +37,24 @@ struct TermData {
 
 fn default_shell() -> CommandBuilder {
     #[cfg(target_os = "windows")]
-    let mut cmd = CommandBuilder::new("powershell.exe");
+    let mut cmd = {
+        // Prefer pwsh (PowerShell 7+) over the legacy powershell.exe when available.
+        // -ExecutionPolicy Bypass is required so that $PROFILE loads: Windows' default
+        // execution policy is Restricted, which silently skips profile scripts and prevents
+        // tools like fnm/nvm/volta from activating — causing `pnpm run <script>` to fail
+        // with MODULE_NOT_FOUND even when node_modules are installed.
+        let has_pwsh = crate::proc::hidden("where")
+            .arg("pwsh.exe")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        let shell = if has_pwsh { "pwsh.exe" } else { "powershell.exe" };
+        let mut cmd = CommandBuilder::new(shell);
+        cmd.arg("-ExecutionPolicy");
+        cmd.arg("Bypass");
+        cmd.arg("-NoLogo");
+        cmd
+    };
     #[cfg(not(target_os = "windows"))]
     let mut cmd = {
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
