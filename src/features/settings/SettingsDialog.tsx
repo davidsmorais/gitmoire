@@ -63,7 +63,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Separator,
   Spinner,
   Switch,
   Textarea,
@@ -84,6 +83,8 @@ import { AccountsTab, providerIcon } from './AccountsTab';
 import { Field, SettingCard, SettingEmpty, SettingRow } from './SettingCard';
 import { getAiProvider } from '@/features/ai/client';
 import { modKey } from '@/shared/utils';
+import { KEYMAP } from '@/shared/keymap';
+import { KeymapList } from '@/components/KeymapList';
 
 type SectionId = 'appearance' | 'git' | 'accounts' | 'ai' | 'shortcuts';
 
@@ -851,51 +852,6 @@ function ReviewStyleCard() {
     </SettingCard>
   );
 }
-
-const SHORTCUTS: Array<[string, string[]]> = [
-  ['Command palette', ['mod', 'K / P']],
-  ['Open file', ['ctrl', '⇧P']],
-  ['Open file from palette', ['@']],
-  ['Toggle terminal', ['mod', '`']],
-  ['Toggle sidebar', ['mod', 'B']],
-  ['Toggle right sidebar', ['mod', '⇧B']],
-  ['Toggle file explorer', ['mod', '⇧E']],
-  ['Undo / redo operation', ['mod', 'Z / ⇧Z']],
-  ['Refresh repository', ['mod', 'R']],
-  ['Open a repository', ['mod', 'O']],
-  ['Close repository (graph, last tab)', ['mod', 'W']],
-  ['Switch to open repository 1–9', ['mod', '1…9']],
-  ['Go home', ['H']],
-  ['Back to the last repository', ['Esc']],
-  ['Settings', ['mod', ',']],
-  ['Commit staged changes', ['mod', '⏎']],
-  ['Previous / next commit', ['↑ / ↓']],
-  ['First / last commit', ['Home / End']],
-  ['Open the commit\u2019s files / back to the graph', ['→ / ←']],
-  ['Previous / next file (file list)', ['↑ / ↓']],
-  ['Search commits / find in diff', ['mod', 'F']],
-  ['Previous match (find in diff)', ['⇧', '⏎']],
-  ['Select / copy diff side', ['mod', 'A / C']],
-  ['Save (file editor)', ['mod', 'S']],
-  ['Zoom in / out / reset', ['mod', '+ / − / 0']],
-  ['Previous / next change (diff)', ['P / N']],
-  ['Previous / next file (diff)', ['[ / ]']],
-  ['Close diff view', ['Esc']],
-  ['Fetch all remotes', ['F']],
-  ['Pull from upstream', ['L']],
-  ['Push to upstream', ['P']],
-  ['Reset to a commit picked on the graph', ['R']],
-  ['Stage all changes', ['A']],
-  ['Discard unstaged changes', ['D']],
-  ['Focus the commit message box', ['C']],
-  ['Toggle amend', ['E']],
-  ['Amend HEAD, skipping hooks', ['Y']],
-  ['Merge the current branch into another', ['I']],
-  ['Merge another branch into the current one', ['M']],
-  ['Create branch', ['B']],
-  ['New worktree', ['W']],
-  ['Create tag', ['T']],
-];
 
 function AccentCard() {
   const settings = useSettings();
@@ -1962,22 +1918,11 @@ export function SettingsDialog() {
               )}
 
               {section === 'shortcuts' && (
-                <SettingCard title="Keyboard shortcuts">
-                  <div className="flex flex-col">
-                    {SHORTCUTS.map(([label, keys], index) => (
-                      <div key={label}>
-                        {index > 0 && <Separator />}
-                        <div className="flex items-center justify-between py-2.5">
-                          <span className="text-sm">{label}</span>
-                          <span className="flex items-center gap-1">
-                            {keys.map((key) => (
-                              <Kbd key={key}>{key === 'mod' ? modKey() : key}</Kbd>
-                            ))}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                <SettingCard
+                  title="Keyboard shortcuts"
+                  description={`Press ? anywhere for the keys that work on this screen, or ${modKey()}+K for every shortcut.`}
+                >
+                  <KeymapList bindings={KEYMAP} />
                 </SettingCard>
               )}
             </div>

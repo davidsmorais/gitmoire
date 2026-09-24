@@ -34,7 +34,7 @@ import { CloneDialog } from './CloneDialog';
 import { CreatePrDialog } from '@/features/forge/CreatePrDialog';
 import { CreateWorktreeDialog } from '@/features/worktrees/CreateWorktreeDialog';
 import { useForge } from '@/features/forge/store';
-import { useShortcuts } from '@/shared/useShortcuts';
+import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { fetchAllRemotes, pullDefault, pushDefault, requestMergePicker, requestResetArm } from './syncActions';
 import { requestDiscardAllUnstaged, stageAllChanges, toggleAmend, toggleCommitFocus, yoloAmend } from '@/features/commit/workingCopyActions';
 import { useUndo } from '@/features/history/undoStore';
@@ -240,17 +240,16 @@ export function RepositoryPage() {
     await reload(repo.path);
   }, [repo, refresh, reload]);
 
-  const shortcuts = useMemo(
+  const shortcuts = useMemo<Shortcut[]>(
     () => [
-      { combo: 'mod+k', handler: () => setPaletteOpen(true) },
-      { combo: 'mod+p', handler: () => setPaletteOpen(true) },
-      { combo: 'ctrl+shift+p', handler: () => openPalette('openFile') },
-      { combo: 'mod+`', handler: () => toggleTerminal() },
-      { combo: 'mod+b', handler: () => toggleSidebar() },
-      { combo: 'mod+shift+b', handler: () => useUi.getState().toggleInspector() },
-      { combo: 'mod+shift+e', handler: () => useUi.getState().toggleFileExplorer() },
+      { id: 'repo.palette', handler: () => setPaletteOpen(true) },
+      { id: 'repo.openFile', handler: () => openPalette('openFile') },
+      { id: 'repo.toggleTerminal', handler: () => toggleTerminal() },
+      { id: 'repo.toggleSidebar', handler: () => toggleSidebar() },
+      { id: 'repo.toggleInspector', handler: () => useUi.getState().toggleInspector() },
+      { id: 'repo.toggleExplorer', handler: () => useUi.getState().toggleFileExplorer() },
       {
-        combo: 'mod+z',
+        id: 'repo.undo',
         skipInInput: true,
         handler: () => {
           const path = useRepo.getState().repo?.path;
@@ -260,7 +259,7 @@ export function RepositoryPage() {
         },
       },
       {
-        combo: 'mod+shift+z',
+        id: 'repo.redo',
         skipInInput: true,
         handler: () => {
           const path = useRepo.getState().repo?.path;
@@ -269,16 +268,16 @@ export function RepositoryPage() {
             });
         },
       },
-      { combo: 'mod+r', handler: () => void refreshAll() },
-      { combo: 'mod+enter', handler: () => commitShortcut.current?.() },
+      { id: 'repo.refresh', handler: () => void refreshAll() },
+      { id: 'repo.commit', handler: () => commitShortcut.current?.() },
       {
-        combo: 'mod+s',
+        id: 'repo.save',
         handler: () => {
           void editorSaveAction.current?.();
         },
       },
       {
-        combo: 'mod+w',
+        id: 'repo.close',
         handler: () => {
           const ui = useUi.getState();
           if (ui.activeCenterTabId !== 'graph') {
@@ -291,43 +290,33 @@ export function RepositoryPage() {
         },
       },
       {
-        combo: 'mod+o',
+        id: 'repo.openRepo',
         handler: () => useUi.getState().openDialog('openRepo'),
       },
-      ...Array.from({ length: 9 }, (_, index) => ({
-        combo: `mod+${index + 1}`,
-        handler: () => {
+      {
+        id: 'repo.switchRepo',
+        handler: (event: KeyboardEvent) => {
           const active = document.activeElement as HTMLElement | null;
           if (active?.closest?.('.terminal-host, .xterm')) return;
-          activateRepoTab(index);
+          activateRepoTab(Number(event.key) - 1);
         },
-      })),
+      },
       {
-        combo: 'ctrl+shift+tab',
+        id: 'repo.prevTab',
         allowInInput: true,
         handler: () => useUi.getState().cycleCenterTab(-1),
       },
       {
-        combo: 'ctrl+tab',
+        id: 'repo.nextTab',
         allowInInput: true,
         handler: () => useUi.getState().cycleCenterTab(1),
       },
       {
-        combo: 'mod+shift+tab',
-        allowInInput: true,
-        handler: () => useUi.getState().cycleCenterTab(-1),
-      },
-      {
-        combo: 'mod+tab',
-        allowInInput: true,
-        handler: () => useUi.getState().cycleCenterTab(1),
-      },
-      {
-        combo: 'mod+,',
+        id: 'repo.settings',
         handler: () => useUi.getState().openDialog('settings'),
       },
       {
-        combo: 'escape',
+        id: 'repo.escape',
         handler: () => {
           const ui = useUi.getState();
           if (ui.resetPending) {
@@ -344,7 +333,7 @@ export function RepositoryPage() {
   );
   useShortcuts(shortcuts);
 
-  const gitFlow = useMemo(() => {
+  const gitFlow = useMemo<Shortcut[]>(() => {
     const suspended = () => {
       const ui = useUi.getState();
       if (ui.centerDiff || ui.centerEditor || ui.centerFileHistory || ui.paletteOpen || ui.dialog || ui.conflictFile)
@@ -353,21 +342,21 @@ export function RepositoryPage() {
       return !!active?.closest?.('.terminal-host, .xterm, [role="menu"]');
     };
     return [
-      { combo: 'f', handler: () => { if (!suspended()) void fetchAllRemotes(refreshAll); } },
-      { combo: 'l', handler: () => { if (!suspended()) void pullDefault(refreshAll); } },
-      { combo: 'p', handler: () => { if (!suspended()) void pushDefault(refreshAll); } },
-      { combo: 'a', handler: () => { if (!suspended()) void stageAllChanges(); } },
-      { combo: 'd', handler: () => { if (!suspended()) void requestDiscardAllUnstaged(); } },
-      { combo: 'c', handler: () => { if (!suspended()) toggleCommitFocus(); } },
-      { combo: 'e', handler: () => { if (!suspended()) toggleAmend(); } },
-      { combo: 'y', handler: () => { if (!suspended()) void yoloAmend(refreshAll); } },
-      { combo: 'r', handler: () => { if (!suspended()) requestResetArm(); } },
-      { combo: 'm', handler: () => { if (!suspended()) requestMergePicker('intoCurrent'); } },
-      { combo: 'i', handler: () => { if (!suspended()) requestMergePicker('intoTarget'); } },
-      { combo: 'b', handler: () => { if (!suspended()) useUi.getState().openDialog('createBranch'); } },
-      { combo: 'w', handler: () => { if (!suspended()) useUi.getState().openDialog('createWorktree'); } },
-      { combo: 't', handler: () => { if (!suspended()) useUi.getState().openDialog('createTag'); } },
-      { combo: 'h', handler: () => { if (!suspended()) navigate('/welcome'); } },
+      { id: 'git.fetch', handler: () => { if (!suspended()) void fetchAllRemotes(refreshAll); } },
+      { id: 'git.pull', handler: () => { if (!suspended()) void pullDefault(refreshAll); } },
+      { id: 'git.push', handler: () => { if (!suspended()) void pushDefault(refreshAll); } },
+      { id: 'git.stageAll', handler: () => { if (!suspended()) void stageAllChanges(); } },
+      { id: 'git.discard', handler: () => { if (!suspended()) void requestDiscardAllUnstaged(); } },
+      { id: 'git.commitBox', handler: () => { if (!suspended()) toggleCommitFocus(); } },
+      { id: 'git.amend', handler: () => { if (!suspended()) toggleAmend(); } },
+      { id: 'git.yoloAmend', handler: () => { if (!suspended()) void yoloAmend(refreshAll); } },
+      { id: 'git.reset', handler: () => { if (!suspended()) requestResetArm(); } },
+      { id: 'git.mergeIntoCurrent', handler: () => { if (!suspended()) requestMergePicker('intoCurrent'); } },
+      { id: 'git.mergeIntoTarget', handler: () => { if (!suspended()) requestMergePicker('intoTarget'); } },
+      { id: 'git.branch', handler: () => { if (!suspended()) useUi.getState().openDialog('createBranch'); } },
+      { id: 'git.worktree', handler: () => { if (!suspended()) useUi.getState().openDialog('createWorktree'); } },
+      { id: 'git.tag', handler: () => { if (!suspended()) useUi.getState().openDialog('createTag'); } },
+      { id: 'git.home', handler: () => { if (!suspended()) navigate('/welcome'); } },
     ];
   }, [refreshAll, navigate]);
   useShortcuts(gitFlow);

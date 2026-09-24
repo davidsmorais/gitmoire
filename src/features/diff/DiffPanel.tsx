@@ -164,10 +164,10 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   useShortcuts(
     useMemo(
       () => [
-        { combo: '[', handler: () => goFileRef.current(-1), skipInInput: true },
-        { combo: ']', handler: () => goFileRef.current(1), skipInInput: true },
-        { combo: 'p', handler: () => jumpChangeRef.current(-1), skipInInput: true },
-        { combo: 'n', handler: () => jumpChangeRef.current(1), skipInInput: true },
+        { id: 'diff.prevFile', handler: () => goFileRef.current(-1), skipInInput: true },
+        { id: 'diff.nextFile', handler: () => goFileRef.current(1), skipInInput: true },
+        { id: 'diff.prevChange', handler: () => jumpChangeRef.current(-1), skipInInput: true },
+        { id: 'diff.nextChange', handler: () => jumpChangeRef.current(1), skipInInput: true },
       ],
       [],
     ),

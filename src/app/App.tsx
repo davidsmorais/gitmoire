@@ -23,24 +23,25 @@ import {
 } from '@/features/settings/store';
 import { extractAccentFromImage, type AccentBase } from '@/features/settings/logoAccent';
 import { useUi, type ClonePreset } from '@/features/ui/store';
-import { useShortcuts } from '@/shared/useShortcuts';
-import { ipc, listen, type CliRequest } from '@/core/ipc';
+import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
+import { KeymapOverlay } from '@/components/KeymapOverlay';
+import { ipc, listen, quitApp, type CliRequest } from '@/core/ipc';
 
 function Shell() {
   const [splash, setSplash] = useState(true);
   const loadRecents = useRepo((s) => s.loadRecents);
   const navigate = useNavigate();
 
-  const zoomShortcuts = useMemo(
+  const appShortcuts = useMemo<Shortcut[]>(
     () => [
-      { combo: 'mod+=', handler: () => useSettings.getState().zoomIn(), allowInInput: true },
-      { combo: 'mod+shift+=', handler: () => useSettings.getState().zoomIn(), allowInInput: true },
-      { combo: 'mod+-', handler: () => useSettings.getState().zoomOut(), allowInInput: true },
-      { combo: 'mod+0', handler: () => useSettings.getState().zoomReset(), allowInInput: true },
+      { id: 'app.zoomIn', handler: () => useSettings.getState().zoomIn(), allowInInput: true },
+      { id: 'app.zoomOut', handler: () => useSettings.getState().zoomOut(), allowInInput: true },
+      { id: 'app.zoomReset', handler: () => useSettings.getState().zoomReset(), allowInInput: true },
+      { id: 'app.quit', handler: () => void quitApp() },
     ],
     [],
   );
-  useShortcuts(zoomShortcuts);
+  useShortcuts(appShortcuts);
 
   useEffect(() => {
     void useProjects.getState().load();
@@ -145,6 +146,7 @@ function Shell() {
             <Route path="/repo" element={<RepositoryPage />} />
             <Route path="*" element={<WelcomePage />} />
           </Routes>
+          <KeymapOverlay />
         </Suspense>
       )}
       <AnimatePresence>{splash && <SplashScreen key="splash" />}</AnimatePresence>

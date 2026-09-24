@@ -30,7 +30,7 @@ import { useUndo, type UndoKind } from '@/features/history/undoStore';
 import { AUTHOR_COL_WIDTH, CommitRow, GUTTER_GAP, GraphTailDefs, REF_COL_WIDTH, ROW_HEIGHT, gutterWidthFor, laneWidthFor } from './GraphRow';
 import { WipRow } from './WipRow';
 import { confirmDialog } from '@/components/confirm';
-import { useShortcuts } from '@/shared/useShortcuts';
+import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 
 interface MenuState {
   x: number;
@@ -186,21 +186,21 @@ export function CommitGraph() {
     [commits, selectedOid, select, virtualizer],
   );
 
-  const keyNav = useMemo(
+  const keyNav = useMemo<Shortcut[]>(
     () => [
-      { combo: 'arrowdown', handler: () => moveSelection(1) },
-      { combo: 'arrowup', handler: () => moveSelection(-1) },
-      { combo: 'home', handler: () => moveSelection('home') },
-      { combo: 'end', handler: () => moveSelection('end') },
+      { id: 'graph.next', handler: () => moveSelection(1) },
+      { id: 'graph.prev', handler: () => moveSelection(-1) },
+      { id: 'graph.first', handler: () => moveSelection('home') },
+      { id: 'graph.last', handler: () => moveSelection('end') },
       {
-        combo: 'arrowright',
+        id: 'graph.openFiles',
         handler: () => {
           if (graphNavSuspended()) return;
           useUi.getState().focusInspector();
         },
       },
       {
-        combo: 'mod+f',
+        id: 'graph.search',
         handler: () => {
           if (graphNavSuspended()) return;
           searchInputRef.current?.select();

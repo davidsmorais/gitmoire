@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
+import { binding, type KeyId } from './keymap';
 
 export interface Shortcut {
-  combo: string;
+  /** Registry id; its keys come from `KEYMAP` in keymap.ts. */
+  id: KeyId;
   handler: (event: KeyboardEvent) => void;
   allowInInput?: boolean;
   skipInInput?: boolean;
@@ -36,7 +38,10 @@ export function matches(event: KeyboardEvent, combo: string): boolean {
     if (event.ctrlKey || event.metaKey) return false;
   }
 
-  if (needShift !== isShift) return false;
+  // Symbols like ? : { } already need Shift on most layouts, so the key itself is
+  // the match; only letters, digits and named keys treat Shift as a modifier.
+  const isSymbol = key.length === 1 && !/[a-z0-9]/.test(key);
+  if (!(isSymbol && !needShift) && needShift !== isShift) return false;
   if (needAlt !== event.altKey) return false;
 
   if (key === '=' && eventKey === '+') return true;
@@ -56,17 +61,19 @@ export function useShortcuts(shortcuts: Shortcut[]): void {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented && event.key === 'Escape') return;
       for (const shortcut of shortcuts) {
-        if (!matches(event, shortcut.combo)) continue;
-        const hasModifier =
-          shortcut.combo.includes('mod+') ||
-          shortcut.combo.includes('ctrl+') ||
-          shortcut.combo.includes('control+') ||
-          shortcut.combo.includes('alt+');
-        if (shortcut.skipInInput && inEditable(event)) continue;
-        if (!hasModifier && !shortcut.allowInInput && inEditable(event)) continue;
-        event.preventDefault();
-        shortcut.handler(event);
-        return;
+        for (const combo of binding(shortcut.id).keys) {
+          if (!matches(event, combo)) continue;
+          const hasModifier =
+            combo.includes('mod+') ||
+            combo.includes('ctrl+') ||
+            combo.includes('control+') ||
+            combo.includes('alt+');
+          if (shortcut.skipInInput && inEditable(event)) continue;
+          if (!hasModifier && !shortcut.allowInInput && inEditable(event)) continue;
+          event.preventDefault();
+          shortcut.handler(event);
+          return;
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);

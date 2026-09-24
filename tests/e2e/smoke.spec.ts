@@ -1461,3 +1461,22 @@ test('the palette offers Blame… and picks a file', async ({ page }) => {
   await expect(history).toBeVisible();
   await expect(history.locator('[data-blame-pane] [data-blame-line="1"]')).toBeVisible();
 });
+
+test('? shows the keys for the current screen, but not while typing', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  const search = page.getByPlaceholder('Search commits…');
+  await expect(search).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('row').first().click();
+  await page.keyboard.press('Shift+?');
+  const overlay = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(overlay).toBeVisible();
+  await expect(overlay.getByText('Fetch all remotes')).toBeVisible();
+  await expect(overlay.getByText('Search commits')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(overlay).toBeHidden();
+  await search.click();
+  await page.keyboard.press('Shift+?');
+  await expect(search).toHaveValue('?');
+  await expect(overlay).toBeHidden();
+});

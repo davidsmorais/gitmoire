@@ -861,6 +861,12 @@ export async function appVersion(): Promise<string> {
   return getVersion();
 }
 
+export async function quitApp(): Promise<void> {
+  if (!isTauri()) return;
+  const { exit } = await import('@tauri-apps/plugin-process');
+  await exit(0);
+}
+
 export async function pickDirectory(title: string): Promise<string | null> {
   if (!isTauri()) {
     return window.prompt(`${title} — enter a path (demo mode)`) || null;

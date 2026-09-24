@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { matches } from '@/shared/useShortcuts';
+import fs from 'node:fs';
+import path from 'node:path';
+import { COEXISTING_SCOPES, KEYMAP, formatCombo } from '@/shared/keymap';
+
+const key = (k: string, mods: Partial<KeyboardEvent> = {}) =>
+  ({ key: k, code: '', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods }) as KeyboardEvent;
+
+describe('matches: shifted symbols', () => {
+  it('binds ? even though typing it needs Shift', () => {
+    expect(matches(key('?', { shiftKey: true }), '?')).toBe(true);
+  });
+
+  it('binds :, { and } the same way', () => {
+    expect(matches(key(':', { shiftKey: true }), ':')).toBe(true);
+    expect(matches(key('{', { shiftKey: true }), '{')).toBe(true);
+    expect(matches(key('}', { shiftKey: true }), '}')).toBe(true);
+  });
+
+  it('keeps [ and { distinct', () => {
+    expect(matches(key('{', { shiftKey: true }), '[')).toBe(false);
+    expect(matches(key('[', {}), '{')).toBe(false);
+  });
+
+  it('still refuses a symbol combo when a modifier is held', () => {
+    expect(matches(key('?', { shiftKey: true, ctrlKey: true }), '?')).toBe(false);
+  });
+
+  it('still requires Shift for letters', () => {
+    expect(matches(key('G', { shiftKey: true }), 'shift+g')).toBe(true);
+    expect(matches(key('G', { shiftKey: true }), 'g')).toBe(false);
+    expect(matches(key('g'), 'shift+g')).toBe(false);
+  });
+
+  it('keeps the zoom combos working', () => {
+    expect(matches(key('=', { ctrlKey: true }), 'mod+=')).toBe(true);
+    expect(matches(key('+', { ctrlKey: true, shiftKey: true }), 'mod+shift+=')).toBe(true);
+    expect(matches(key('-', { ctrlKey: true }), 'mod+-')).toBe(true);
+  });
+});
+
+describe('keymap registry', () => {
+  it('has unique ids', () => {
+    const ids = KEYMAP.map((b) => b.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('never binds one key twice among scopes that are live together', () => {
+    for (const scopes of COEXISTING_SCOPES) {
+      const seen = new Map<string, string>();
+      for (const b of KEYMAP) {
+        if ('reference' in b && b.reference) continue;
+        if (!(scopes as readonly string[]).includes(b.scope)) continue;
+        for (const combo of b.keys) {
+          expect(seen.get(combo), `${combo} bound by ${seen.get(combo)} and ${b.id}`).toBeUndefined();
+          seen.set(combo, b.id);
+        }
+      }
+    }
+  });
+
+  it('has a handler in src for every live binding', () => {
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(entry.name) && !full.endsWith('keymap.ts')) files.push(full);
+      }
+    };
+    walk(path.resolve(__dirname, '../../src'));
+    const source = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+    for (const b of KEYMAP) {
+      if ('reference' in b && b.reference) continue;
+      expect(source.includes(`id: '${b.id}'`), `${b.id} has no handler`).toBe(true);
+    }
+  });
+
+  it('formats key caps', () => {
+    expect(formatCombo('?')).toEqual(['?']);
+    expect(formatCombo('f')).toEqual(['F']);
+    expect(formatCombo('shift+enter')).toEqual(['⇧', '⏎']);
+    expect(formatCombo('arrowdown')).toEqual(['↓']);
+    expect(formatCombo('mod+shift+z').slice(1)).toEqual(['⇧', 'Z']);
+  });
+});

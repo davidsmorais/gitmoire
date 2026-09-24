@@ -1,0 +1,179 @@
+import { isMac, modKey } from './utils';
+
+/**
+ * Every keyboard binding in the app, declared once. Components bind handlers by
+ * id through `useShortcuts`; Settings → Shortcuts and the `?` overlay render
+ * from this list, so a key can't exist without showing up in the reference.
+ *
+ * `scope` is where the binding is live: `app` everywhere, `home` on the welcome
+ * page, `repo` in a repository window, `graph` while the graph is on screen,
+ * `diff` while a diff is open (repo single-letter keys are suspended then).
+ * `reference` entries are handled by a component's own onKeyDown and are
+ * listed for discoverability only.
+ */
+export type KeyScope = 'app' | 'home' | 'repo' | 'graph' | 'diff' | 'palette';
+
+export type KeyGroup = 'General' | 'Panels' | 'Git' | 'Graph' | 'Diff' | 'Home';
+
+export interface KeyBinding {
+  readonly id: string;
+  readonly keys: readonly string[];
+  readonly label: string;
+  readonly scope: KeyScope;
+  readonly group: KeyGroup;
+  /** Compact caps for bindings with many keys (repository 1–9). */
+  readonly display?: readonly string[];
+  readonly reference?: boolean;
+}
+
+export const KEYMAP = [
+  { id: 'app.keymap', keys: ['?', 'mod+k'], label: 'Keyboard shortcuts', scope: 'app', group: 'General' },
+  { id: 'app.zoomIn', keys: ['mod+=', 'mod+shift+='], label: 'Zoom in', scope: 'app', group: 'General' },
+  { id: 'app.zoomOut', keys: ['mod+-'], label: 'Zoom out', scope: 'app', group: 'General' },
+  { id: 'app.zoomReset', keys: ['mod+0'], label: 'Reset zoom', scope: 'app', group: 'General' },
+  { id: 'app.quit', keys: ['mod+q'], label: 'Quit gitmoire', scope: 'app', group: 'General' },
+
+  { id: 'home.back', keys: ['escape'], label: 'Back to the last repository', scope: 'home', group: 'Home' },
+  {
+    id: 'home.navigate',
+    keys: ['arrowup', 'arrowdown', 'enter'],
+    label: 'Choose and open a repository (search box)',
+    scope: 'home',
+    group: 'Home',
+    reference: true,
+  },
+
+  { id: 'repo.palette', keys: ['mod+p'], label: 'Command palette', scope: 'repo', group: 'General' },
+  { id: 'repo.openFile', keys: ['ctrl+shift+p'], label: 'Open file', scope: 'repo', group: 'General' },
+  { id: 'palette.fileMode', keys: ['@'], label: 'Open file from palette', scope: 'palette', group: 'General', reference: true },
+  { id: 'repo.openRepo', keys: ['mod+o'], label: 'Open a repository', scope: 'repo', group: 'General' },
+  {
+    id: 'repo.switchRepo',
+    keys: Array.from({ length: 9 }, (_, i) => `mod+${i + 1}`),
+    display: ['mod', '1…9'],
+    label: 'Switch to open repository 1–9',
+    scope: 'repo',
+    group: 'General',
+  },
+  { id: 'repo.settings', keys: ['mod+,'], label: 'Settings', scope: 'repo', group: 'General' },
+  { id: 'repo.refresh', keys: ['mod+r'], label: 'Refresh repository', scope: 'repo', group: 'General' },
+  { id: 'repo.undo', keys: ['mod+z'], label: 'Undo operation', scope: 'repo', group: 'General' },
+  { id: 'repo.redo', keys: ['mod+shift+z'], label: 'Redo operation', scope: 'repo', group: 'General' },
+  { id: 'repo.commit', keys: ['mod+enter'], label: 'Commit staged changes', scope: 'repo', group: 'General' },
+  { id: 'repo.save', keys: ['mod+s'], label: 'Save (file editor)', scope: 'repo', group: 'General' },
+  { id: 'repo.close', keys: ['mod+w'], label: 'Close tab, or the repository from the graph', scope: 'repo', group: 'General' },
+  { id: 'repo.escape', keys: ['escape'], label: 'Cancel reset, or close the open tab', scope: 'repo', group: 'General' },
+
+  { id: 'repo.toggleTerminal', keys: ['mod+`'], label: 'Toggle terminal', scope: 'repo', group: 'Panels' },
+  { id: 'repo.toggleSidebar', keys: ['mod+b'], label: 'Toggle sidebar', scope: 'repo', group: 'Panels' },
+  { id: 'repo.toggleInspector', keys: ['mod+shift+b'], label: 'Toggle right sidebar', scope: 'repo', group: 'Panels' },
+  { id: 'repo.toggleExplorer', keys: ['mod+shift+e'], label: 'Toggle file explorer', scope: 'repo', group: 'Panels' },
+  { id: 'repo.prevTab', keys: ['ctrl+shift+tab', 'mod+shift+tab'], label: 'Previous tab', scope: 'repo', group: 'Panels' },
+  { id: 'repo.nextTab', keys: ['ctrl+tab', 'mod+tab'], label: 'Next tab', scope: 'repo', group: 'Panels' },
+
+  { id: 'git.fetch', keys: ['f'], label: 'Fetch all remotes', scope: 'repo', group: 'Git' },
+  { id: 'git.pull', keys: ['l'], label: 'Pull from upstream', scope: 'repo', group: 'Git' },
+  { id: 'git.push', keys: ['p'], label: 'Push to upstream', scope: 'repo', group: 'Git' },
+  { id: 'git.stageAll', keys: ['a'], label: 'Stage all changes', scope: 'repo', group: 'Git' },
+  { id: 'git.discard', keys: ['d'], label: 'Discard unstaged changes', scope: 'repo', group: 'Git' },
+  { id: 'git.commitBox', keys: ['c'], label: 'Focus the commit message box', scope: 'repo', group: 'Git' },
+  { id: 'git.amend', keys: ['e'], label: 'Toggle amend', scope: 'repo', group: 'Git' },
+  { id: 'git.yoloAmend', keys: ['y'], label: 'Amend HEAD, skipping hooks', scope: 'repo', group: 'Git' },
+  { id: 'git.reset', keys: ['r'], label: 'Reset to a commit picked on the graph', scope: 'repo', group: 'Git' },
+  { id: 'git.mergeIntoCurrent', keys: ['m'], label: 'Merge another branch into the current one', scope: 'repo', group: 'Git' },
+  { id: 'git.mergeIntoTarget', keys: ['i'], label: 'Merge the current branch into another', scope: 'repo', group: 'Git' },
+  { id: 'git.branch', keys: ['b'], label: 'Create branch', scope: 'repo', group: 'Git' },
+  { id: 'git.worktree', keys: ['w'], label: 'New worktree', scope: 'repo', group: 'Git' },
+  { id: 'git.tag', keys: ['t'], label: 'Create tag', scope: 'repo', group: 'Git' },
+  { id: 'git.home', keys: ['h'], label: 'Go home', scope: 'repo', group: 'Git' },
+
+  { id: 'graph.next', keys: ['arrowdown'], label: 'Next commit', scope: 'graph', group: 'Graph' },
+  { id: 'graph.prev', keys: ['arrowup'], label: 'Previous commit', scope: 'graph', group: 'Graph' },
+  { id: 'graph.first', keys: ['home'], label: 'First commit', scope: 'graph', group: 'Graph' },
+  { id: 'graph.last', keys: ['end'], label: 'Last commit', scope: 'graph', group: 'Graph' },
+  { id: 'graph.openFiles', keys: ['arrowright'], label: 'Open the commit’s files', scope: 'graph', group: 'Graph' },
+  {
+    id: 'graph.backToGraph',
+    keys: ['arrowleft'],
+    label: 'Back to the graph (file list)',
+    scope: 'graph',
+    group: 'Graph',
+    reference: true,
+  },
+  {
+    id: 'graph.fileListMove',
+    keys: ['arrowup', 'arrowdown'],
+    label: 'Previous / next file (file list)',
+    scope: 'graph',
+    group: 'Graph',
+    reference: true,
+  },
+  { id: 'graph.search', keys: ['mod+f'], label: 'Search commits', scope: 'graph', group: 'Graph' },
+
+  { id: 'diff.prevFile', keys: ['['], label: 'Previous file', scope: 'diff', group: 'Diff' },
+  { id: 'diff.nextFile', keys: [']'], label: 'Next file', scope: 'diff', group: 'Diff' },
+  { id: 'diff.prevChange', keys: ['p'], label: 'Previous change', scope: 'diff', group: 'Diff' },
+  { id: 'diff.nextChange', keys: ['n'], label: 'Next change', scope: 'diff', group: 'Diff' },
+  { id: 'diff.find', keys: ['mod+f'], label: 'Find in diff', scope: 'diff', group: 'Diff', reference: true },
+  { id: 'diff.findPrev', keys: ['shift+enter'], label: 'Previous match', scope: 'diff', group: 'Diff', reference: true },
+  { id: 'diff.selectSide', keys: ['mod+a', 'mod+c'], label: 'Select / copy diff side', scope: 'diff', group: 'Diff', reference: true },
+  { id: 'diff.close', keys: ['escape'], label: 'Close diff view', scope: 'diff', group: 'Diff', reference: true },
+] as const satisfies readonly KeyBinding[];
+
+export type KeyId = (typeof KEYMAP)[number]['id'];
+
+const BY_ID = new Map<string, KeyBinding>(KEYMAP.map((b) => [b.id, b]));
+
+export function binding(id: KeyId): KeyBinding {
+  const found = BY_ID.get(id);
+  if (!found) throw new Error(`Unknown key binding: ${id}`);
+  return found;
+}
+
+const NAMED: Record<string, string> = {
+  enter: '⏎',
+  escape: 'Esc',
+  arrowup: '↑',
+  arrowdown: '↓',
+  arrowleft: '←',
+  arrowright: '→',
+  home: 'Home',
+  end: 'End',
+  tab: 'Tab',
+};
+
+/** Key caps for one combo, e.g. `mod+shift+z` → ['⌘', '⇧', 'Z']. */
+export function formatCombo(combo: string): string[] {
+  const parts = combo.split('+');
+  const key = parts.pop() || '+';
+  const caps = parts.map((mod) => {
+    if (mod === 'mod') return modKey();
+    if (mod === 'shift') return '⇧';
+    if (mod === 'alt') return isMac ? '⌥' : 'Alt';
+    if (mod === 'ctrl') return isMac ? '⌃' : 'Ctrl';
+    return mod;
+  });
+  caps.push(NAMED[key] ?? (key.length === 1 ? key.toUpperCase() : key));
+  return caps;
+}
+
+/** Key caps per alternative combo; `display` wins when set. */
+export function bindingCaps(b: KeyBinding): string[][] {
+  if (b.display) return [b.display.map((cap) => (cap === 'mod' ? modKey() : cap))];
+  return b.keys.map(formatCombo);
+}
+
+/** Scopes live at the same time, used by the overlay and the collision test. */
+export const COEXISTING_SCOPES: readonly (readonly KeyScope[])[] = [
+  ['app', 'home'],
+  ['app', 'repo', 'graph'],
+  // Repo single-letter keys are suspended while a diff is open, so only the
+  // modifier bindings share the stage with diff keys.
+  ['app', 'diff'],
+];
+
+export const GROUP_ORDER: readonly KeyGroup[] = ['General', 'Home', 'Panels', 'Git', 'Graph', 'Diff'];
+
+export function bindingsFor(scopes: readonly KeyScope[]): KeyBinding[] {
+  return KEYMAP.filter((b) => scopes.includes(b.scope));
+}

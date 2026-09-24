@@ -44,7 +44,7 @@ import { SettingsDialog } from '@/features/settings/SettingsDialog';
 import { SettingEmpty } from '@/features/settings/SettingCard';
 import { LogoPickerDialog } from '@/features/home/LogoPickerDialog';
 import { groupDiscoveries, logoFromMap, useProjects } from '@/features/home/projectsStore';
-import { useShortcuts } from '@/shared/useShortcuts';
+import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { isMac, timeAgo } from '@/shared/utils';
 
 function shortenHome(path: string): string {
@@ -88,10 +88,10 @@ export function WelcomePage() {
       .then(() => useProjects.getState().scan());
   }, []);
 
-  const backToRepo = useMemo(
+  const backToRepo = useMemo<Shortcut[]>(
     () => [
       {
-        combo: 'escape',
+        id: 'home.back',
         allowInInput: true,
         handler: () => {
           if (useRepo.getState().repo) navigate('/repo');
