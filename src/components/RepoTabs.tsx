@@ -4,9 +4,8 @@ import { FolderTree, Plus, X } from 'lucide-react';
 import { Button, Hint, cn } from '@darkmagicstudios/design-system';
 import { pickDirectory } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
-import { closeRepo } from '@/features/repository/repoActions';
+import { activateRepo, closeRepo } from '@/features/repository/repoActions';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
-import { killTerminalSession } from '@/features/terminal/sessions';
 import { useUi } from '@/features/ui/store';
 
 export function RepoTabs() {
@@ -27,19 +26,7 @@ export function RepoTabs() {
       ?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   }, [activePath, tabs]);
 
-  const activate = (path: string) => {
-    if (path === repo?.path) return;
-    void useRepo
-      .getState()
-      .open(path)
-      .catch((error) => {
-        toast.error(
-          `Could not open: ${(error as { message?: string }).message ?? error}`,
-        );
-        useUi.getState().closeRepoTab(path);
-        killTerminalSession(path);
-      });
-  };
+  const activate = (path: string) => activateRepo(path);
 
   const close = (path: string) => closeRepo(path);
 

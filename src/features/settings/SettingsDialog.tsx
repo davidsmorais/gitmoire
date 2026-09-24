@@ -864,6 +864,7 @@ const SHORTCUTS: Array<[string, string[]]> = [
   ['Refresh repository', ['mod', 'R']],
   ['Open a repository', ['mod', 'O']],
   ['Close repository (graph, last tab)', ['mod', 'W']],
+  ['Switch to open repository 1–9', ['mod', '1…9']],
   ['Go home', ['H']],
   ['Back to the last repository', ['Esc']],
   ['Settings', ['mod', ',']],
