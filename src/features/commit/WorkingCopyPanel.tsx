@@ -3,7 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 import { AlertTriangle, Archive, Code, Copy, ExternalLink, FolderOpen, History, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { FileStatus } from '@darkmagicstudios/core';
-import { aiCapabilities, buildStagedReviewSignature, filterFiles, hasCommittedHistory, hashText, PROJECT_REVIEW_FILE, joinCommitMessage, splitCommitMessage } from '@darkmagicstudios/core';
+import { aiCapabilities, applyCommitPrefix, buildStagedReviewSignature, filterFiles, hasCommittedHistory, hashText, PROJECT_REVIEW_FILE, joinCommitMessage, splitCommitMessage } from '@darkmagicstudios/core';
 import {
   Badge,
   Button,
@@ -34,6 +34,7 @@ import { openInEditor, preferredEditor, useEditors } from '@/features/settings/e
 import { useUndo } from '@/features/history/undoStore';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { useCommitDraft } from './draftStore';
+import { CommitPrefixPicker, type CommitPrefixPickerHandle } from './CommitPrefixPicker';
 import { requestDiscardAllUnstaged, stageAllChanges } from './workingCopyActions';
 import { confirmDialog } from '@/components/confirm';
 import { FileFilterInput } from '@/components/FileFilterInput';
@@ -138,6 +139,7 @@ const FileRow = memo(function FileRow({
 const fileStatusPath = (file: FileStatus) => file.path;
 
 export const commitShortcut = { current: null as (() => void) | null };
+const EMPTY_PREFIX_SELECTIONS: string[] = [];
 const COMMIT_BOX_MIN = 72;
 const COMMIT_BOX_AUTO_MAX = 260;
 const COMMIT_BOX_MAX = 600;
@@ -225,6 +227,18 @@ export function WorkingCopyPanel() {
   const { summary, body } = splitCommitMessage(message);
   const setSummary = (text: string) => setMessage(joinCommitMessage(text, body));
   const setBody = (text: string) => setMessage(joinCommitMessage(summary, text));
+  const commitPrefixes = useSettings((s) => s.commitPrefixes);
+  const prefixSelectionsByPath = useCommitDraft((s) => s.prefixSelections);
+  const prefixSelections = (path && prefixSelectionsByPath[path]) || EMPTY_PREFIX_SELECTIONS;
+  const prefixPickerRef = useRef<CommitPrefixPickerHandle>(null);
+  const activePrefixes = useMemo(
+    () =>
+      commitPrefixes.map((list, index) =>
+        list.values.includes(prefixSelections[index] ?? '') ? (prefixSelections[index] ?? '') : '',
+      ),
+    [commitPrefixes, prefixSelections],
+  );
+  const effectiveSummary = applyCommitPrefix(activePrefixes, summary);
   const summaryRef = useRef<HTMLInputElement>(null);
   const [unstagedFold, setUnstagedFold] = useState<FileTreeFold>(INITIAL_FOLD);
   const [unstagedFoldState, setUnstagedFoldState] = useState<FileTreeFoldState | null>(null);
@@ -532,7 +546,7 @@ export function WorkingCopyPanel() {
         branch: status?.branch ?? null,
       });
       if (!stillRunning()) return;
-      setMessage(generated);
+      setMessage(applyCommitPrefix(activePrefixes, generated));
     } catch (error) {
       if (stillRunning()) {
         toast.error(`AI request failed: ${(error as { message?: string } | null)?.message ?? String(error)}`);
@@ -604,24 +618,26 @@ export function WorkingCopyPanel() {
   const commit = async () => {
     if (!summary.trim() && !amend) return;
     if (committingRef.current) return;
+    const out = applyCommitPrefix(activePrefixes, message).trim();
     committingRef.current = true;
     setCommitting(true);
     try {
       await ensureRepoProfile(path);
       if (amend) {
-        await ipc.amend(path, message.trim() ? message.trim() : null, false);
+        await ipc.amend(path, out ? out : null, false);
         toast.success('Commit amended');
       } else {
-        const summary = message.trim().split('\n')[0].slice(0, 50);
+        const firstLine = out.split('\n')[0].slice(0, 50);
         await useUndo.getState().tracked({
           path,
           kind: 'commit',
-          label: `commit "${summary}"`,
-          action: () => ipc.commit(path, message.trim()),
+          label: `commit "${firstLine}"`,
+          action: () => ipc.commit(path, out),
         });
         toast.success('Committed');
       }
       setMessage('');
+      useCommitDraft.getState().clearPrefixSelections(path);
       setAmend(false);
       useAiWork.getState().setReview(path, null);
       await refreshStatus();
@@ -722,7 +738,8 @@ export function WorkingCopyPanel() {
   const commitFocusSeq = useUi((s) => s.commitFocusSeq);
   useEffect(() => {
     if (commitFocusSeq === 0) return;
-    summaryRef.current?.focus();
+    if (useSettings.getState().commitPrefixes.length > 0) prefixPickerRef.current?.focusFirst();
+    else summaryRef.current?.focus();
   }, [commitFocusSeq]);
 
   const onListKeyDown = (e: React.KeyboardEvent) => {
@@ -1235,6 +1252,17 @@ export function WorkingCopyPanel() {
               'focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/60',
             )}
           >
+            {commitPrefixes.length > 0 && (
+              <CommitPrefixPicker
+                ref={prefixPickerRef}
+                lists={commitPrefixes}
+                selections={activePrefixes}
+                onChange={(index, value) =>
+                  useCommitDraft.getState().setPrefixSelection(path, index, value)
+                }
+                onDone={() => summaryRef.current?.focus()}
+              />
+            )}
             <div className="relative flex items-center">
               <input
                 ref={summaryRef}
@@ -1259,18 +1287,18 @@ export function WorkingCopyPanel() {
                 className={cn(
                   'h-9 min-w-0 flex-1 bg-transparent pl-3 font-mono text-sm font-medium text-foreground outline-none',
                   'placeholder:font-normal placeholder:text-faint',
-                  summary.length > 50 ? 'pr-24' : 'pr-9',
+                  effectiveSummary.length > 50 ? 'pr-24' : 'pr-9',
                 )}
               />
-              {summary.length > 50 && (
+              {effectiveSummary.length > 50 && (
                 <span
                   className={cn(
                     'pointer-events-none absolute right-9 font-mono text-[10px] tabular-nums',
-                    summary.length > 72 ? 'text-danger' : 'text-faint',
+                    effectiveSummary.length > 72 ? 'text-danger' : 'text-faint',
                   )}
                   title="Summary length (50 recommended, 72 max)"
                 >
-                  {summary.length}/72
+                  {effectiveSummary.length}/72
                 </span>
               )}
               <Hint label={aiBusy ? 'Stop generating' : 'Generate message with AI'}>

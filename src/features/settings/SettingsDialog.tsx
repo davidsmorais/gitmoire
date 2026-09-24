@@ -17,6 +17,7 @@ import {
   Palette,
   Plus,
   RefreshCw,
+  Smile,
   Sparkles,
   SquareTerminal,
   Sun,
@@ -29,12 +30,16 @@ import {
 } from 'lucide-react';
 import {
   AI_PROVIDER_PRESETS,
+  COMMIT_PREFIX_MAX,
   COMMIT_STYLE_PRESETS,
+  DEFAULT_COMMIT_PREFIXES,
+  GITMOJI,
   PROJECT_REVIEW_FILE,
   listAiModels,
   resolveCommitPrefix,
   type AiProviderKind,
   type CliAgentInfo,
+  type CommitPrefixList,
   type CommitStylePreset,
 } from '@darkmagicstudios/core';
 import {
@@ -408,6 +413,108 @@ function CliAgentPicker() {
         sends nothing anywhere itself.
       </p>
     </div>
+  );
+}
+
+function CommitPrefixCard() {
+  const lists = useSettings((s) => s.commitPrefixes);
+  const setLists = useSettings((s) => s.setCommitPrefixes);
+
+  const updateList = (id: string, patch: Partial<CommitPrefixList>) => {
+    setLists(lists.map((list) => (list.id === id ? { ...list, ...patch } : list)));
+  };
+  const removeList = (id: string) => setLists(lists.filter((list) => list.id !== id));
+  const addList = () => setLists([...lists, { id: crypto.randomUUID(), name: '', values: [] }]);
+  const addGitmojiList = () =>
+    setLists([
+      ...lists,
+      ...DEFAULT_COMMIT_PREFIXES.map((list) => ({ ...list, id: crypto.randomUUID() })),
+    ]);
+  const insertGitmoji = (id: string, emoji: string, label: string) => {
+    const list = lists.find((entry) => entry.id === id);
+    if (!list) return;
+    updateList(id, { values: [...list.values, `${emoji} ${label}`] });
+  };
+
+  return (
+    <SettingCard
+      title="Commit prefix lists"
+      description={`Up to ${COMMIT_PREFIX_MAX} lists you pick from the commit box. Focusing the commit box opens the first dropdown; choosing a value advances to the next, then to the summary. The chosen values are prepended to the message, emoji and all.`}
+      action={
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={lists.length >= COMMIT_PREFIX_MAX}
+          onClick={addList}
+        >
+          <Plus className="size-3.5" /> Add list
+        </Button>
+      }
+    >
+      {lists.length === 0 ? (
+        <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed border-border-subtle px-3 py-2.5">
+          <p className="text-xs text-faint">
+            No prefix lists. Add one to pick prefixes like <span className="font-mono">✨ feat</span> or{' '}
+            <span className="font-mono">backend</span> from the commit box.
+          </p>
+          <Button variant="secondary" size="sm" onClick={addGitmojiList}>
+            <Smile className="size-3.5" /> Add gitmoji list
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {lists.map((list) => (
+            <div
+              key={list.id}
+              className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-raised/40 p-2.5"
+            >
+              <div className="flex items-center gap-2">
+                <Input
+                  value={list.name}
+                  onChange={(e) => updateList(list.id, { name: e.target.value })}
+                  placeholder="List name, e.g. type or scope"
+                  aria-label="Prefix list name"
+                  className="h-8 flex-1 text-xs"
+                />
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="sm">
+                      <Smile className="size-3.5" /> Gitmoji
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
+                    {GITMOJI.map((entry) => (
+                      <DropdownMenuItem
+                        key={entry.label}
+                        onClick={() => insertGitmoji(list.id, entry.emoji, entry.label)}
+                      >
+                        <span className="w-5 text-center">{entry.emoji}</span> {entry.label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Remove ${list.name || 'list'}`}
+                  onClick={() => removeList(list.id)}
+                >
+                  <Trash2 className="size-3.5 text-danger" />
+                </Button>
+              </div>
+              <Textarea
+                value={list.values.join('\n')}
+                onChange={(e) => updateList(list.id, { values: e.target.value.split('\n') })}
+                placeholder={'One prefix per line, e.g.\n✨ feat\n🐛 fix'}
+                aria-label="Prefix values"
+                rows={3}
+                className="font-mono text-xs"
+              />
+            </div>
+          ))}
+        </div>
+      )}
+    </SettingCard>
   );
 }
 
@@ -1810,6 +1917,7 @@ export function SettingsDialog() {
                     </div>
                   </SettingCard>
                   <CommitStyleCard />
+                  <CommitPrefixCard />
                   <ReviewStyleCard />
                 </div>
               )}

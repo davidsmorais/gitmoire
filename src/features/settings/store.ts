@@ -2,11 +2,13 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
   AI_PROVIDER_PRESETS,
+  COMMIT_PREFIX_MAX,
   DEFAULT_AI_STYLE,
   type AiConfig,
   type AiConnectionStatus,
   type AiProviderKind,
   type AiStyleConfig,
+  type CommitPrefixList,
   type CommitStyle,
   type ReviewStyle,
 } from '@darkmagicstudios/core';
@@ -342,6 +344,7 @@ interface SettingsState {
   aiStatus: AiConnectionStatus;
   aiKeysMigrated: boolean;
   aiStyle: AiStyleConfig;
+  commitPrefixes: CommitPrefixList[];
   setTheme: (theme: Theme) => void;
   setAccent: (accent: string) => void;
   addCustomAccent: (color: string) => void;
@@ -375,6 +378,7 @@ interface SettingsState {
   setAiStatus: (status: AiConnectionStatus) => void;
   setCommitStyle: (style: Partial<CommitStyle>) => void;
   setReviewStyle: (style: Partial<ReviewStyle>) => void;
+  setCommitPrefixes: (lists: CommitPrefixList[]) => void;
 }
 
 const clampZoom = (zoom: number): number =>
@@ -444,6 +448,7 @@ export const useSettings = create<SettingsState>()(
       aiStatus: 'untested',
       aiKeysMigrated: false,
       aiStyle: DEFAULT_AI_STYLE,
+      commitPrefixes: [],
       setTheme: (theme) => {
         applyTheme(theme);
         set({ theme });
@@ -580,6 +585,8 @@ export const useSettings = create<SettingsState>()(
         set((s) => ({ aiStyle: { ...s.aiStyle, commit: { ...s.aiStyle.commit, ...style } } })),
       setReviewStyle: (style) =>
         set((s) => ({ aiStyle: { ...s.aiStyle, review: { ...s.aiStyle.review, ...style } } })),
+      setCommitPrefixes: (lists) =>
+        set({ commitPrefixes: lists.slice(0, COMMIT_PREFIX_MAX) }),
     }),
     {
       name: 'gitmoire-settings',
@@ -619,6 +626,7 @@ export const useSettings = create<SettingsState>()(
             commit: { ...current.aiStyle.commit, ...(stored.aiStyle?.commit ?? {}) },
             review: { ...current.aiStyle.review, ...(stored.aiStyle?.review ?? {}) },
           },
+          commitPrefixes: stored.commitPrefixes ?? [],
         };
       },
       onRehydrateStorage: () => (state) => {
