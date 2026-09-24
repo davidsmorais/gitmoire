@@ -118,7 +118,7 @@ test('no key fires with a dialog open', async ({ page }) => {
 test('no key fires with the palette open', async ({ page }) => {
   await openRepo(page);
   await page.keyboard.press('ControlOrMeta+k');
-  const input = page.getByPlaceholder('Type a command or branch name…');
+  const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await page.keyboard.press('f');
   await expect(input).toHaveValue('f');
@@ -210,7 +210,7 @@ test('p in an open diff navigates to the previous change without pushing', async
 test('palette stage entry runs after the palette closes', async ({ page }) => {
   await openRepo(page);
   await page.keyboard.press('ControlOrMeta+k');
-  const input = page.getByPlaceholder('Type a command or branch name…');
+  const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await input.fill('Stage all changes');
   await page.keyboard.press('Enter');
@@ -222,7 +222,7 @@ test('palette stage entry runs after the palette closes', async ({ page }) => {
 test('palette discard entry confirms over the closed palette', async ({ page }) => {
   await openRepo(page);
   await page.keyboard.press('ControlOrMeta+k');
-  const input = page.getByPlaceholder('Type a command or branch name…');
+  const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await input.fill('Discard unstaged changes');
   await page.keyboard.press('Enter');
@@ -235,7 +235,7 @@ test('palette discard entry confirms over the closed palette', async ({ page }) 
 test('palette commit entry focuses the summary after the palette closes', async ({ page }) => {
   await openRepo(page);
   await page.keyboard.press('ControlOrMeta+k');
-  const input = page.getByPlaceholder('Type a command or branch name…');
+  const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await input.fill('Commit message');
   await page.keyboard.press('Enter');

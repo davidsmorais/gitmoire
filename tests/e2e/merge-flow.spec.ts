@@ -105,7 +105,7 @@ async function expectNoMergeConflictUi(page: Page) {
 test('palette M and I entries show Kbd hints and arm the picker', async ({ page }) => {
   await openRepo(page);
   await page.keyboard.press('ControlOrMeta+k');
-  const input = page.getByPlaceholder('Type a command or branch name…');
+  const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await input.fill('Merge branch into current');
   const mergeOption = page.getByRole('option', { name: /Merge branch into current/ });
@@ -165,7 +165,7 @@ test('m and i never fire with a dialog or the palette open', async ({ page }) =>
   await page.keyboard.press('Escape');
 
   await page.keyboard.press('ControlOrMeta+k');
-  const input = page.getByPlaceholder('Type a command or branch name…');
+  const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await page.keyboard.press('m');
   await page.keyboard.press('i');

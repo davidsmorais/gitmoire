@@ -40,7 +40,7 @@ test('palette yolo entry shows the kbd hint and blocks after the palette closes'
 }) => {
   await openRepo(page);
   await page.keyboard.press('ControlOrMeta+k');
-  const input = page.getByPlaceholder('Type a command or branch name…');
+  const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await input.fill('Yolo amend');
   const option = page.getByRole('option', { name: /Yolo amend/ });
@@ -94,7 +94,7 @@ test('y never fires with a dialog open', async ({ page }) => {
 test('y never fires with the palette open', async ({ page }) => {
   await openRepo(page);
   await page.keyboard.press('ControlOrMeta+k');
-  const input = page.getByPlaceholder('Type a command or branch name…');
+  const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await page.keyboard.press('y');
   await expect(input).toHaveValue('y');

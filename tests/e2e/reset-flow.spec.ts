@@ -52,7 +52,7 @@ test('mixed reset completes on graph click with a done toast', async ({ page }) 
 test('soft reset arms via the palette and records an undo entry', async ({ page }) => {
   await openRepo(page);
   await page.keyboard.press('ControlOrMeta+k');
-  const input = page.getByPlaceholder('Type a command or branch name…');
+  const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await input.fill('Reset branch');
   await page.keyboard.press('Enter');
