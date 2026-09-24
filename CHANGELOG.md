@@ -6,6 +6,89 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+The keyboard-first release. Commit prefixes turn conventions into
+keyboard dropdowns, every binding lives in one registry with an on-screen
+reference, and repo-hopping is all shortcuts — while the glass menus that
+ate every click finally let go.
+
+### 🚀 Major Features
+- **Launched keyboard-selectable commit prefix lists.** Define up to three
+  global prefix lists and pick from them with keyboard dropdowns in the
+  commit box — focusing the box opens the first list, choosing a value
+  advances to the next and finally to the summary. Ships with a curated
+  gitmoji catalog, one-click "Add gitmoji list" and "Insert gitmoji",
+  per-repository persisted selections, and 50/72 + AI generation that
+  account for the active prefix.
+- **Shaped prefix lists with templates.** Each list can carry a template
+  like `<type>(<scope>):`, `[<scope>]<type>:` or `<type>-` instead of the
+  default space-and-colon join — tokens are the list names, empty groups
+  drop when a list is not picked, and the prefix glues to the summary when
+  the template ends with `-`, `/`, `_` or a dot. Live preview in Settings,
+  blank keeps the old behaviour.
+- **Built the central keymap registry with on-screen reference.** Every
+  binding is declared once in `shared/keymap.ts` and bound by id, so a key
+  cannot exist without showing up in Settings > Shortcuts and the `?`
+  overlay. Symbol keys like `?` match without phantom Shift.
+- **Turned repo-hopping into shortcuts.** Ctrl+W closes the active repo,
+  Ctrl+O opens a searchable recent/discovered dialog with browse and clone
+  actions, H goes home with Esc reopening the last repo, Ctrl+1–9 jumps to
+  a tab position, and Home moved out of the toolbar into the tab strip with
+  slot chips while mod is held plus a palette entry.
+- **Remapped the palette to mod+P.** Ctrl+K is now the full shortcuts
+  reference; the palette lives on Ctrl+P across registry, hints and docs.
+- **Quit gitmoire from anywhere.** Quit button plus palette entry and the
+  app.quit binding, all routed through the quitApp transport with the
+  shortcut shown on every surface.
+- **Colored the repo logo by sync status.** The switcher logo now reads
+  yellow for uncommitted changes, red for an in-progress rebase or merge,
+  blue for a diverged branch, purple when clean and pushed — precedence
+  busy > diverged > dirty > synced.
+
+### ✨ Enhancements
+- **Added the Mono interface font preset.** The bundled JetBrains Mono
+  stack is a one-click interface option for the TTY direction; custom
+  family input still allows any override.
+- **Drove `--font-mono` from the terminal font setting.** Diffs, hashes,
+  paths and the editor follow the terminal choice, VirtualDiff drops its
+  canvas measure cache on change, and third-party toasters inherit
+  `--font-sans`.
+- **Refreshed the Night theme from dark-magic-night.** Surfaces, muted
+  foreground and swatch dots now track the VS Code theme, and the syntax
+  variable goes mint (`#66eeaa`) instead of gray.
+- **Moved commit prefixes next to the editor card.** The prefix settings
+  live with the other commit settings, and the font section names what
+  each setting drives.
+- **Added terminal clipboard shortcuts and copy on select.**
+  Ctrl+Shift+C copies the terminal selection and Ctrl+Shift+V pastes the
+  clipboard into the terminal — both are intercepted before the shell so
+  they never leak keystrokes, while plain Ctrl+C still interrupts. A new
+  "Copy on select" toggle in Settings → Appearance → Terminal clipboard
+  copies terminal text to the clipboard as soon as it is selected. The
+  right-click Copy/Paste menu shares the same path, and both shortcuts are
+  listed in Settings → Shortcuts.
+
+### 🐛 Bug Fixes
+- **Stopped glass surfaces from hijacking fixed-position menus.**
+  `backdrop-filter` made each glass panel the containing block for its
+  fixed descendants, so context menus opened at the panel origin plus the
+  pointer offset and could not be clicked at all. Background and blur now
+  live on a `::before` overlay, keeping the glass look with a filter-free
+  surface — repairing sidebar, inspector, working copy, file history,
+  terminal and diff menus at once.
+- **Kept graph arrow keys out of open menus and the commit box.** Radix
+  moves focus into a dropdown on open, so the window-level graph handler
+  walked commit selection instead of menu options. Guards on open menus
+  and commit-box focus stop the steal, including the prefix dropdowns.
+- **Kept the sidebar section action visible for keyboard users.** Tabbing
+  into the header action no longer drops it when hover is gone.
+
+### 🔧 Internal
+- **Declared the TTY terminal direction.** New retro/terminal
+  keyboard-first spec in `packages/design-system/SPEC.md` wins over older
+  design rules for new work; backlog and audit in
+  `docs/audit/2026-09-24-tty-audit.md`.
+- **Covered the new ground with unit tests.** Keymap registry, repo-sync
+  tone resolution and commit-prefix parsing all ship with tests.
 
 ## [0.4.0] — 2026-09-23
 
@@ -1473,6 +1556,7 @@ The first release. 🏛️
 [0.6.1]: https://github.com/dark-magic-studios/gitmoire/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/dark-magic-studios/gitmoire/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/dark-magic-studios/gitmoire/compare/v0.4.0...v0.5.0
+[0.4.1]: https://github.com/dark-magic-studios/gitmoire/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/dark-magic-studios/gitmoire/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/dark-magic-studios/gitmoire/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/dark-magic-studios/gitmoire/compare/v0.1.3...v0.2.0
