@@ -37,6 +37,7 @@ import {
 } from '@darkmagicstudios/design-system';
 import type { DiscoveredRepo, ProjectDirectory, RecentRepository } from '@darkmagicstudios/core';
 import { appVersion, ipc, pickDirectory } from '@/core/ipc';
+import { QuitButton } from '@/components/QuitButton';
 import { useRepo } from './store';
 import { useUi } from '@/features/ui/store';
 import { CloneDialog } from './CloneDialog';
@@ -274,12 +275,13 @@ export function WelcomePage() {
             <Wordmark size={24} />
             <p className="text-sm text-muted">Everyday Git, made delightful.</p>
           </div>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-1">
             <Hint label="Settings">
               <Button variant="ghost" size="icon" onClick={() => openDialog('settings')} aria-label="Settings">
                 <Settings />
               </Button>
             </Hint>
+            <QuitButton />
           </div>
         </div>
 

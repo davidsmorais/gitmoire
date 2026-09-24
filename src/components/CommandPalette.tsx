@@ -37,12 +37,13 @@ import {
   Trash2,
   Undo2,
   UserRoundSearch,
+  X,
   Zap,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { Kbd, Spinner } from '@darkmagicstudios/design-system';
-import { ipc, openExternal, pickDirectory } from '@/core/ipc';
+import { ipc, openExternal, pickDirectory, quitApp } from '@/core/ipc';
 import { FileIcon } from '@/components/FileIcon';
 import { confirmDialog } from '@/components/confirm';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
@@ -778,6 +779,15 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
               void import('@/features/updater/check').then(({ checkForUpdates }) =>
                 checkForUpdates({ silent: false }),
               );
+            }}
+          />
+          <PaletteItem
+            icon={<X />}
+            label="Quit gitmoire"
+            shortcut="Q"
+            onSelect={() => {
+              close();
+              void quitApp();
             }}
           />
         </Command.Group>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { FolderTree, Plus, X } from 'lucide-react';
 import { Button, Hint, cn } from '@darkmagicstudios/design-system';
+import { QuitButton } from '@/components/QuitButton';
 import { pickDirectory } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { activateRepo, closeRepo } from '@/features/repository/repoActions';
@@ -144,6 +145,7 @@ export function RepoTabs() {
           <Plus className="size-4" />
         </Button>
       </Hint>
+      <QuitButton size="icon-sm" className="mb-0.5 shrink-0" />
     </div>
   );
 }
