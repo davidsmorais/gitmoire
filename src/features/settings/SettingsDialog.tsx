@@ -1513,6 +1513,22 @@ export function SettingsDialog() {
                   <TerminalFontCard />
 
                   <SettingCard
+                    title="Terminal clipboard"
+                    description="Ctrl+Shift+C copies the terminal selection, Ctrl+Shift+V pastes the clipboard into the terminal."
+                  >
+                    <SettingRow
+                      title="Copy on select"
+                      description="Automatically copy terminal text to the clipboard as soon as it is selected."
+                      control={
+                        <Switch
+                          checked={settings.terminalCopyOnSelect}
+                          onCheckedChange={settings.setTerminalCopyOnSelect}
+                        />
+                      }
+                    />
+                  </SettingCard>
+
+                  <SettingCard
                     title="Zoom"
                     description={
                       <>

@@ -229,6 +229,17 @@ describe('terminal font setting', () => {
   });
 });
 
+describe('terminal copy on select', () => {
+  it('defaults off and toggles in the store', () => {
+    useSettings.setState({ terminalCopyOnSelect: false });
+    expect(useSettings.getState().terminalCopyOnSelect).toBe(false);
+    useSettings.getState().setTerminalCopyOnSelect(true);
+    expect(useSettings.getState().terminalCopyOnSelect).toBe(true);
+    useSettings.getState().setTerminalCopyOnSelect(false);
+    expect(useSettings.getState().terminalCopyOnSelect).toBe(false);
+  });
+});
+
 describe('logo accent precedence', () => {
   it('prefers the locked logo accent over a custom accent', () => {
     expect(

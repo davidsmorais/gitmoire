@@ -333,6 +333,7 @@ interface SettingsState {
   repoLogoAccent: string | null;
   repoLogoAccentPath: string | null;
   terminalFont: string;
+  terminalCopyOnSelect: boolean;
   interfaceFont: string;
   interfaceFontSize: number;
   zoom: number;
@@ -363,6 +364,7 @@ interface SettingsState {
   effectiveLogoAccentLock: (repoPath: string | null) => boolean;
   applyEffectiveAccent: () => void;
   setTerminalFont: (font: string) => void;
+  setTerminalCopyOnSelect: (value: boolean) => void;
   setInterfaceFont: (font: string) => void;
   setInterfaceFontSize: (size: number) => void;
   setZoom: (zoom: number) => void;
@@ -437,6 +439,7 @@ export const useSettings = create<SettingsState>()(
       repoLogoAccent: null,
       repoLogoAccentPath: null,
       terminalFont: DEFAULT_TERMINAL_FONT,
+      terminalCopyOnSelect: false,
       interfaceFont: DEFAULT_INTERFACE_FONT,
       interfaceFontSize: INTERFACE_FONT_SIZE_DEFAULT,
       zoom: 1,
@@ -522,6 +525,7 @@ export const useSettings = create<SettingsState>()(
         applyTerminalFont(terminalFont);
         set({ terminalFont });
       },
+      setTerminalCopyOnSelect: (terminalCopyOnSelect) => set({ terminalCopyOnSelect }),
       setInterfaceFont: (interfaceFont) => {
         applyInterfaceFont(interfaceFont);
         set({ interfaceFont });
@@ -631,6 +635,7 @@ export const useSettings = create<SettingsState>()(
           repoLogoAccent: null,
           repoLogoAccentPath: null,
           terminalFont: stored.terminalFont ?? DEFAULT_TERMINAL_FONT,
+          terminalCopyOnSelect: stored.terminalCopyOnSelect ?? false,
           interfaceFont: stored.interfaceFont ?? DEFAULT_INTERFACE_FONT,
           interfaceFontSize: stored.interfaceFontSize ?? INTERFACE_FONT_SIZE_DEFAULT,
           ai: { ...current.ai, ...(stored.ai ?? {}) },

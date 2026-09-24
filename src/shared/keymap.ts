@@ -70,6 +70,8 @@ export const KEYMAP = [
   { id: 'repo.toggleExplorer', keys: ['mod+shift+e'], label: 'Toggle file explorer', scope: 'repo', group: 'Panels' },
   { id: 'repo.prevTab', keys: ['ctrl+shift+tab', 'mod+shift+tab'], label: 'Previous tab', scope: 'repo', group: 'Panels' },
   { id: 'repo.nextTab', keys: ['ctrl+tab', 'mod+tab'], label: 'Next tab', scope: 'repo', group: 'Panels' },
+  { id: 'terminal.copy', keys: ['ctrl+shift+c'], label: 'Copy terminal selection', scope: 'repo', group: 'Panels', reference: true },
+  { id: 'terminal.paste', keys: ['ctrl+shift+v'], label: 'Paste into terminal', scope: 'repo', group: 'Panels', reference: true },
 
   { id: 'git.fetch', keys: ['f'], label: 'Fetch all remotes', scope: 'repo', group: 'Git' },
   { id: 'git.pull', keys: ['l'], label: 'Pull from upstream', scope: 'repo', group: 'Git' },

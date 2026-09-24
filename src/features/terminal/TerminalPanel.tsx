@@ -20,6 +20,29 @@ import { useUi } from '@/features/ui/store';
 import { killTerminalSession, sessions, type TerminalSession } from './sessions';
 import { terminalThemeFromTokens } from './theme';
 
+export function copyTerminalSelection(session: TerminalSession): void {
+  const text = session.terminal.getSelection();
+  if (!text) return;
+  void navigator.clipboard
+    .writeText(text)
+    .then(() => session.terminal.focus())
+    .catch(() => {
+      toast.error('Could not copy to clipboard');
+    });
+}
+
+export function pasteClipboardIntoTerminal(session: TerminalSession): void {
+  void (async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) session.terminal.paste(text);
+      session.terminal.focus();
+    } catch {
+      toast.error('Could not read clipboard');
+    }
+  })();
+}
+
 function newSession(): TerminalSession {
   const container = document.createElement('div');
   container.style.width = '100%';
@@ -33,6 +56,36 @@ function newSession(): TerminalSession {
   });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
+  terminal.onSelectionChange(() => {
+    if (!useSettings.getState().terminalCopyOnSelect) return;
+    if (!terminal.hasSelection()) return;
+    const text = terminal.getSelection();
+    if (!text) return;
+    void navigator.clipboard.writeText(text).catch(() => undefined);
+  });
+  terminal.attachCustomKeyEventHandler((event) => {
+    if (event.type !== 'keydown') return true;
+    if (!event.ctrlKey || !event.shiftKey) return true;
+    const key = event.key.toLowerCase();
+    if (key === 'c') {
+      if (!terminal.hasSelection()) return false;
+      const text = terminal.getSelection();
+      if (text) void navigator.clipboard.writeText(text).catch(() => undefined);
+      return false;
+    }
+    if (key === 'v') {
+      void (async () => {
+        try {
+          const text = await navigator.clipboard.readText();
+          if (text) terminal.paste(text);
+        } catch {
+          toast.error('Could not read clipboard');
+        }
+      })();
+      return false;
+    }
+    return true;
+  });
   return {
     terminal,
     fit,
@@ -192,17 +245,8 @@ export function TerminalPanel() {
               onClick={() => {
                 const session = sessionForMenu();
                 if (!session) return;
-                const text = session.terminal.getSelection();
-                if (!text) return;
-                void navigator.clipboard
-                  .writeText(text)
-                  .then(() => {
-                    session.terminal.clearSelection();
-                    session.terminal.focus();
-                  })
-                  .catch(() => {
-                    toast.error('Could not copy to clipboard');
-                  });
+                copyTerminalSelection(session);
+                session.terminal.clearSelection();
               }}
             >
               <Copy /> Copy
@@ -211,15 +255,7 @@ export function TerminalPanel() {
               onClick={() => {
                 const session = sessionForMenu();
                 if (!session) return;
-                void (async () => {
-                  try {
-                    const text = await navigator.clipboard.readText();
-                    if (text) session.terminal.paste(text);
-                    session.terminal.focus();
-                  } catch {
-                    toast.error('Could not read clipboard');
-                  }
-                })();
+                pasteClipboardIntoTerminal(session);
               }}
             >
               <ClipboardPaste /> Paste
