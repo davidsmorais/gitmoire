@@ -58,6 +58,8 @@ function visualLength(content: string): number {
 
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 let measureFont: string | undefined;
+// Inline --font-mono (the terminal font setting); a change invalidates the cache.
+let measureFamily: string | undefined;
 
 function resolveMeasureFont(ctx: CanvasRenderingContext2D): string {
   ctx.font = '10px serif';
@@ -77,9 +79,11 @@ function resolveMeasureFont(ctx: CanvasRenderingContext2D): string {
 }
 
 export function measureWidth(content: string): number {
-  if (measureCtx === undefined) {
-    measureCtx = document.createElement('canvas').getContext('2d');
-    if (measureCtx) measureFont = resolveMeasureFont(measureCtx);
+  if (measureCtx === undefined) measureCtx = document.createElement('canvas').getContext('2d');
+  const family = document.documentElement.style.getPropertyValue('--font-mono');
+  if (measureCtx && (measureFont === undefined || family !== measureFamily)) {
+    measureFamily = family;
+    measureFont = resolveMeasureFont(measureCtx);
   }
   if (!measureCtx) return visualLength(content) * CHAR_W;
   if (measureFont) measureCtx.font = measureFont;

@@ -24,6 +24,12 @@ body {
   @apply bg-background font-sans text-sm text-foreground antialiased;
 }
 
+/* Every string renders in the interface or the terminal font — third-party
+   widgets that ship their own stack are pulled back onto the tokens. */
+[data-sonner-toaster] {
+  font-family: var(--font-sans);
+}
+
 /* Subtle scrollbars everywhere */
 * {
   scrollbar-width: thin;

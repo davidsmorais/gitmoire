@@ -309,6 +309,13 @@ export function applyInterfaceFont(font: string): void {
   else el.style.removeProperty('--font-sans');
 }
 
+/** Everything monospace (diffs, hashes, paths, editor) follows the terminal font. */
+export function applyTerminalFont(font: string): void {
+  const el = document.documentElement;
+  if (font.trim()) el.style.setProperty('--font-mono', font);
+  else el.style.removeProperty('--font-mono');
+}
+
 export function applyInterfaceFontSize(size: number): void {
   const clamped = Math.min(
     INTERFACE_FONT_SIZE_MAX,
@@ -511,7 +518,10 @@ export const useSettings = create<SettingsState>()(
           }),
         );
       },
-      setTerminalFont: (terminalFont) => set({ terminalFont }),
+      setTerminalFont: (terminalFont) => {
+        applyTerminalFont(terminalFont);
+        set({ terminalFont });
+      },
       setInterfaceFont: (interfaceFont) => {
         applyInterfaceFont(interfaceFont);
         set({ interfaceFont });
@@ -641,6 +651,7 @@ export const useSettings = create<SettingsState>()(
         if (state) useSettings.getState().applyEffectiveAccent();
         applyReduceMotion(state?.reduceMotion ?? false);
         applyInterfaceFont(state?.interfaceFont ?? DEFAULT_INTERFACE_FONT);
+        applyTerminalFont(state?.terminalFont ?? DEFAULT_TERMINAL_FONT);
         applyInterfaceFontSize(state?.interfaceFontSize ?? INTERFACE_FONT_SIZE_DEFAULT);
         if (state && Object.keys(state.aiProfiles ?? {}).length === 0) {
           const { provider, profile } = splitProvider(state.ai);
