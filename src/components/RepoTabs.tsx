@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { FolderTree, Plus, X } from 'lucide-react';
+import { FolderTree, Home, Plus, X } from 'lucide-react';
 import { Button, Hint, cn } from '@darkmagicstudios/design-system';
 import { QuitButton } from '@/components/QuitButton';
 import { pickDirectory } from '@/core/ipc';
@@ -8,6 +9,15 @@ import { useRepo } from '@/features/repository/store';
 import { activateRepo, closeRepo } from '@/features/repository/repoActions';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { useUi } from '@/features/ui/store';
+import { isMac } from '@/shared/utils';
+
+function SlotChip({ n }: { n: number }) {
+  return (
+    <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-primary/20 font-mono text-[10px] font-semibold text-primary">
+      {n}
+    </span>
+  );
+}
 
 export function RepoTabs() {
   const repo = useRepo((s) => s.repo);
@@ -16,7 +26,10 @@ export function RepoTabs() {
   const logos = useProjects((s) => s.logos);
   const [draggingTab, setDraggingTab] = useState<string | null>(null);
   const [dropTab, setDropTab] = useState<string | null>(null);
+  const [modHeld, setModHeld] = useState(false);
   const stripRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
+  const modName = isMac ? 'Meta' : 'Control';
 
   const activePath = repo?.path ?? null;
   useEffect(() => {
@@ -26,6 +39,24 @@ export function RepoTabs() {
       .querySelector(`[data-tab-path="${CSS.escape(activePath)}"]`)
       ?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   }, [activePath, tabs]);
+
+  useEffect(() => {
+    const onDown = (event: KeyboardEvent) => {
+      if (event.key === modName) setModHeld(true);
+    };
+    const onUp = (event: KeyboardEvent) => {
+      if (event.key === modName) setModHeld(false);
+    };
+    const onBlur = () => setModHeld(false);
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [modName]);
 
   const activate = (path: string) => activateRepo(path);
 
@@ -58,7 +89,20 @@ export function RepoTabs() {
           }
         }}
       >
-        {tabs.map((path) => {
+        <button
+          type="button"
+          role="tab"
+          aria-selected={false}
+          onClick={() => navigate('/welcome')}
+          className={cn(
+            'flex h-8 shrink-0 cursor-default items-center gap-1.5 rounded-t-md border border-b-0 border-transparent px-3 text-xs',
+            'text-muted hover:bg-surface-raised/60 hover:text-foreground hover:backdrop-blur-md',
+          )}
+        >
+          <Home className="size-3.5 shrink-0" />
+          <span className="min-w-0 truncate">Home</span>
+        </button>
+        {tabs.map((path, index) => {
           const active = path === repo?.path;
           const logo = logoFromMap(logos, path);
           return (
@@ -116,20 +160,24 @@ export function RepoTabs() {
                 />
               )}
               <span className="min-w-0 truncate">{label(path)}</span>
-              <button
-                type="button"
-                aria-label={`Close ${label(path)}`}
-                className={cn(
-                  'shrink-0 rounded-sm p-0.5 hover:bg-surface-overlay hover:text-foreground',
-                  active ? 'text-muted' : 'text-transparent group-hover:text-muted',
-                )}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  close(path);
-                }}
-              >
-                <X className="size-3" />
-              </button>
+              {modHeld ? (
+                <SlotChip n={index + 1} />
+              ) : (
+                <button
+                  type="button"
+                  aria-label={`Close ${label(path)}`}
+                  className={cn(
+                    'shrink-0 rounded-sm p-0.5 hover:bg-surface-overlay hover:text-foreground',
+                    active ? 'text-muted' : 'text-transparent group-hover:text-muted',
+                  )}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    close(path);
+                  }}
+                >
+                  <X className="size-3" />
+                </button>
+              )}
             </div>
           );
         })}

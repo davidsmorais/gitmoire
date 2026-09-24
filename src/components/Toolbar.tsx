@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
 import {
@@ -12,7 +11,6 @@ import {
   FolderGit2,
   FolderOpen,
   GitBranchPlus,
-  Home,
   PanelLeft,
   Redo2,
   RefreshCw,
@@ -375,7 +373,6 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const sidebarOpen = useUi(sidebarVisible);
   const openDialog = useUi((s) => s.openDialog);
   const setPaletteOpen = useUi((s) => s.setPaletteOpen);
-  const navigate = useNavigate();
   const [spinning, setSpinning] = useState(false);
 
   if (!repo) return null;
@@ -394,11 +391,6 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
 
   return (
     <header className="glass-chrome flex h-12 shrink-0 items-center gap-1 border-b border-border-subtle px-2">
-      <Hint label="Back to repositories">
-        <Button variant="ghost" size="icon" aria-label="Home" onClick={() => navigate('/welcome')}>
-          <Home />
-        </Button>
-      </Hint>
       <Hint
         label={
           <span className="flex items-center gap-1">
@@ -622,7 +614,7 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
           label={
             <span className="flex items-center gap-1">
               Command palette <Kbd>{modKey()}</Kbd>
-              <Kbd>K</Kbd>
+              <Kbd>P</Kbd>
             </span>
           }
         >

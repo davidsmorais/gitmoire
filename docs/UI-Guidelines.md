@@ -49,7 +49,7 @@ Subtle, purposeful, interruptible:
 
 ## Interaction principles
 
-- **Everything keyboard-reachable.** Every action in a menu is also in the ⌘K palette. Shortcuts render next to labels (`Kbd`).
+- **Everything keyboard-reachable.** Every action in a menu is also in the ⌘P palette. Shortcuts render next to labels (`Kbd`).
 - **Discoverable.** Icon buttons always have tooltips; empty states say what to do next.
 - **Safe by default.** Destructive operations (hard reset, discard, force push) require explicit confirmation and are styled `danger`.
 - **Feedback within 100ms.** Long operations set a busy label in the toolbar; results arrive as toasts. Conflict outcomes are warnings (amber), not failures.

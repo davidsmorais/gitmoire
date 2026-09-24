@@ -62,7 +62,7 @@ Three layers, zero magic: a React frontend you'd actually enjoy, one typed IPC b
 
 **AI, if you want it (opt-in, obviously).** Commit messages, conflict explanations, staged reviews, PR descriptions — via *your* Claude Code / Codex / Gemini / OpenCode CLI, or an API key, or local Ollama. Requests go straight to your provider. Every run has a Stop button, because I don't trust robots either.
 
-**Keyboard-first.** ⌘K palette for everything, single-key flow (`F` fetch, `P` push, `C` commit…), Esc closes exactly one thing. Mouse users tolerated.
+**Keyboard-first.** ⌘P palette for everything, single-key flow (`F` fetch, `P` push, `C` commit…), Esc closes exactly one thing. Mouse users tolerated.
 
 ## What I left out (on purpose, don't @ me)
 

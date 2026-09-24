@@ -551,6 +551,15 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             }}
           />
           <PaletteItem
+            icon={<Home />}
+            label={<ShortcutLabel text="Home" shortcutKey="h" />}
+            bareShortcut="H"
+            onSelect={() => {
+              close();
+              navigate('/welcome');
+            }}
+          />
+          <PaletteItem
             icon={<Archive />}
             label="Stash changes…"
             onSelect={() => {
