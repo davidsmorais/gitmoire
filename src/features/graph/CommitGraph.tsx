@@ -49,6 +49,15 @@ const localNameOf = (remote: RefInfo) => remote.shorthand.split('/').slice(1).jo
 
 const stashIndexOf = (ref: RefInfo) => Number(/\{(\d+)\}/.exec(ref.name)?.[1] ?? 0);
 
+function graphNavSuspended(): boolean {
+  const ui = useUi.getState();
+  if (ui.centerDiff || ui.centerEditor || ui.centerFileHistory || ui.paletteOpen || ui.dialog || ui.conflictFile) {
+    return true;
+  }
+  const active = document.activeElement as HTMLElement | null;
+  return Boolean(active?.closest?.('[role="menu"], [data-commit-box], .terminal-host, .xterm'));
+}
+
 export function CommitGraph() {
   const repo = useRepo((s) => s.repo);
   const refresh = useRepo((s) => s.refresh);
@@ -158,8 +167,7 @@ export function CommitGraph() {
 
   const moveSelection = useCallback(
     (step: 1 | -1 | 'home' | 'end') => {
-      const ui = useUi.getState();
-      if (ui.centerDiff || ui.centerEditor || ui.centerFileHistory || ui.paletteOpen || ui.dialog || ui.conflictFile) return;
+      if (graphNavSuspended()) return;
       if (commits.length === 0) return;
       const current = commits.findIndex((c) => c.oid === selectedOid);
       const next =
@@ -187,16 +195,14 @@ export function CommitGraph() {
       {
         combo: 'arrowright',
         handler: () => {
-          const ui = useUi.getState();
-          if (ui.centerDiff || ui.centerEditor || ui.centerFileHistory || ui.paletteOpen || ui.dialog || ui.conflictFile) return;
-          ui.focusInspector();
+          if (graphNavSuspended()) return;
+          useUi.getState().focusInspector();
         },
       },
       {
         combo: 'mod+f',
         handler: () => {
-          const ui = useUi.getState();
-          if (ui.centerDiff || ui.centerEditor || ui.centerFileHistory || ui.paletteOpen || ui.dialog || ui.conflictFile) return;
+          if (graphNavSuspended()) return;
           searchInputRef.current?.select();
         },
       },
