@@ -199,6 +199,8 @@ Source files contain **no comments** — not doc-comments, not explainers. Expre
 
 ## Design System Rules
 
+> **Direction change (2026-09-24):** the target language is the retro/terminal, keyboard-first **TTY spec** in `packages/design-system/SPEC.md` (audit and backlog in `docs/audit/2026-09-24-tty-audit.md`). Where it conflicts with the rules below, the spec wins for new work.
+
 - **Colors only via tokens** (`bg-surface`, `text-muted`, `text-danger`…) — hex in components is blocker. Tokens: `packages/design-system/src/tokens.css`.
 - 8px spacing; `rounded-md` controls, `rounded-lg` surfaces.
 - Motion 150–250ms `cubic-bezier(0.16,1,0.3,1)`; centered dialogs animate with centering translate — `animate-dialog-in` (G7).
