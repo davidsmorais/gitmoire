@@ -96,3 +96,15 @@ export function pushDefault(onRefresh: () => Promise<void>): Promise<void> {
   if (!path) return Promise.resolve();
   return runPushOp('Push', () => ipc.push(path, currentRemote(), false, false, true), path, onRefresh);
 }
+
+export function pushForceDefault(onRefresh: () => Promise<void>): Promise<void> {
+  const path = currentPath();
+  if (!path) return Promise.resolve();
+  return runPushOp('Push (force)', () => ipc.push(path, currentRemote(), true, false, true), path, onRefresh);
+}
+
+export function pushTagsDefault(onRefresh: () => Promise<void>): Promise<void> {
+  const path = currentPath();
+  if (!path) return Promise.resolve();
+  return runPushOp('Push with tags', () => ipc.push(path, currentRemote(), false, true, true), path, onRefresh);
+}

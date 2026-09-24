@@ -18,7 +18,7 @@ import { EditCommitMessageDialog } from '@/features/commit/EditCommitMessageDial
 import { DiffPanel } from '@/features/diff/DiffPanel';
 import { EditorPanel, editorCloseShortcut } from '@/features/editor/EditorPanel';
 import { useEditorStore } from '@/features/editor/editorStore';
-import { commitShortcut } from '@/features/commit/WorkingCopyPanel';
+import { commitShortcut, atomicCommitShortcut } from '@/features/commit/WorkingCopyPanel';
 import { FileHistoryPanel } from '@/features/history/FileHistoryPanel';
 import { Inspector } from '@/features/inspector/Inspector';
 const TerminalPanel = lazy(() =>
@@ -35,7 +35,9 @@ import { CreatePrDialog } from '@/features/forge/CreatePrDialog';
 import { CreateWorktreeDialog } from '@/features/worktrees/CreateWorktreeDialog';
 import { useForge } from '@/features/forge/store';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
-import { fetchAllRemotes, pullDefault, pushDefault, requestMergePicker, requestResetArm } from './syncActions';
+import { fetchAllRemotes, pullDefault, pushDefault, pushForceDefault, pushTagsDefault, requestMergePicker, requestResetArm } from './syncActions';
+import { abortMergeFlow, abortRebaseFlow } from './merge';
+import { useCommitDraft } from '@/features/commit/draftStore';
 import { requestDiscardAllUnstaged, stageAllChanges, toggleAmend, toggleCommitFocus, yoloAmend } from '@/features/commit/workingCopyActions';
 import { useUndo } from '@/features/history/undoStore';
 import { useSettings } from '@/features/settings/store';
@@ -286,7 +288,7 @@ export function RepositoryPage() {
             return;
           }
           const path = useRepo.getState().repo?.path;
-          if (path && ui.repoTabs.length <= 1) closeRepo(path);
+          if (path && ui.centerTabs.length === 0) closeRepo(path);
         },
       },
       {
@@ -345,10 +347,32 @@ export function RepositoryPage() {
       { id: 'git.fetch', handler: () => { if (!suspended()) void fetchAllRemotes(refreshAll); } },
       { id: 'git.pull', handler: () => { if (!suspended()) void pullDefault(refreshAll); } },
       { id: 'git.push', handler: () => { if (!suspended()) void pushDefault(refreshAll); } },
+      { id: 'git.forcePush', handler: () => { if (!suspended()) void pushForceDefault(refreshAll); } },
+      { id: 'git.pushTags', skipInInput: true, handler: () => { if (!suspended()) void pushTagsDefault(refreshAll); } },
       { id: 'git.stageAll', handler: () => { if (!suspended()) void stageAllChanges(); } },
       { id: 'git.discard', handler: () => { if (!suspended()) void requestDiscardAllUnstaged(); } },
       { id: 'git.commitBox', handler: () => { if (!suspended()) toggleCommitFocus(); } },
+      { id: 'git.atomicCommits', handler: () => { if (!suspended()) atomicCommitShortcut.current?.(); } },
       { id: 'git.amend', handler: () => { if (!suspended()) toggleAmend(); } },
+      {
+        id: 'git.abortOperation',
+        skipInInput: true,
+        handler: () => {
+          const active = document.activeElement as HTMLElement | null;
+          if (active?.closest?.('.terminal-host, .xterm, [role="menu"]')) return;
+          const ui = useUi.getState();
+          if (ui.dialog || ui.paletteOpen || ui.conflictFile) return;
+          if ((window.getSelection()?.toString() ?? '') !== '') return;
+          const repo = useRepo.getState().repo;
+          if (!repo) return;
+          if (repo.state === 'merge') void abortMergeFlow(repo.path);
+          else if (repo.state === 'rebase') void abortRebaseFlow(repo.path);
+          else if (useCommitDraft.getState().amendFor === repo.path) {
+            useCommitDraft.getState().setAmend(repo.path, false);
+            toast.info('Amend cancelled');
+          }
+        },
+      },
       { id: 'git.yoloAmend', handler: () => { if (!suspended()) void yoloAmend(refreshAll); } },
       { id: 'git.reset', handler: () => { if (!suspended()) requestResetArm(); } },
       { id: 'git.mergeIntoCurrent', handler: () => { if (!suspended()) requestMergePicker('intoCurrent'); } },

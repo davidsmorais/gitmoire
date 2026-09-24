@@ -46,7 +46,8 @@ import { ipc, pickDirectory } from '@/core/ipc';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
-import { abortMergeFlow } from '@/features/repository/merge';
+import { abortMergeFlow, abortRebaseFlow } from '@/features/repository/merge';
+import { useCommitDraft } from '@/features/commit/draftStore';
 import { sidebarVisible, useUi } from '@/features/ui/store';
 import { useUndo } from '@/features/history/undoStore';
 import { useSettings, type IdentityProfile } from '@/features/settings/store';
@@ -67,6 +68,7 @@ function RepoSwitcher() {
   const profiles = useSettings((s) => s.profiles);
   const profileId = useRepo((s) => s.profileId);
   const [activeEmail, setActiveEmail] = useState('');
+  const amending = useCommitDraft((s) => !!repo && s.amendFor === repo.path);
 
   useEffect(() => {
     if (!repo?.path) return;
@@ -113,8 +115,8 @@ function RepoSwitcher() {
           disabled={!!busy}
           aria-label="Switch repository"
         >
-          <Hint label={repoSyncLabel(tone)}>
-            <Logo size={22} className={cn('shrink-0', REPO_SYNC_TEXT[tone])} />
+          <Hint label={amending ? 'Amending the last commit' : repoSyncLabel(tone)}>
+            <Logo size={22} className={cn('shrink-0', amending ? 'text-warning' : REPO_SYNC_TEXT[tone])} />
           </Hint>
           <span className="flex min-w-0 flex-col leading-tight">
             <span className="flex min-w-0 items-center gap-1 text-sm font-semibold">
@@ -218,24 +220,7 @@ function StateActions({ onRefresh }: { onRefresh: () => Promise<void> }) {
       finish();
     })();
 
-  const abortRebase = () =>
-    void (async () => {
-      const ok = await confirmDialog({
-        title: 'Abort rebase?',
-        description:
-          'This rewinds the branch to where it was before the rebase started. Commits made during the rebase are discarded.',
-        confirmLabel: 'Abort rebase',
-        destructive: true,
-      });
-      if (!ok) return;
-      try {
-        await ipc.rebaseAbort(path);
-        toast.success('Rebase aborted');
-      } catch (error) {
-        toast.error(`Abort failed: ${(error as { message?: string }).message ?? error}`);
-      }
-      finish();
-    })();
+  const abortRebase = () => void abortRebaseFlow(path);
 
   const abortMerge = () => void abortMergeFlow(path);
 
@@ -511,12 +496,20 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
               <ChevronDown className="size-3.5" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
+          <DropdownMenuContent align="start" className="min-w-56">
             <DropdownMenuItem onClick={() => runPush('Push (force)', () => ipc.push(repo.path, remote, true, false, true))} destructive>
               Force push
+              <span className="ml-auto flex items-center gap-1 pl-4">
+                <Kbd>⇧</Kbd>
+                <Kbd>P</Kbd>
+              </span>
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => runPush('Push with tags', () => ipc.push(repo.path, remote, false, true, true))}>
               Push with tags
+              <span className="ml-auto flex items-center gap-1 pl-4">
+                <Kbd>⇧</Kbd>
+                <Kbd>T</Kbd>
+              </span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => void run('Fetch tags', () => ipc.fetch(repo.path, remote, true, false))}>
