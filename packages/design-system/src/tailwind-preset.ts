@@ -28,6 +28,7 @@ const preset: Partial<Config> = {
         },
         success: 'hsl(var(--success) / <alpha-value>)',
         info: 'hsl(var(--info) / <alpha-value>)',
+        warning: 'hsl(var(--warning) / <alpha-value>)',
         'diff-add': 'hsl(var(--diff-add-bg) / <alpha-value>)',
         'diff-del': 'hsl(var(--diff-del-bg) / <alpha-value>)',
       },

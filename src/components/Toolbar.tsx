@@ -55,12 +55,14 @@ import { runPushOp, runSyncOp } from '@/features/repository/syncActions';
 import { yoloAmend } from '@/features/commit/workingCopyActions';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { capCount, modKey } from '@/shared/utils';
+import { repoSyncLabel, repoSyncTone, REPO_SYNC_TEXT } from '@/shared/repoSync';
 
 function RepoSwitcher() {
   const repo = useRepo((s) => s.repo);
+  const status = useRepo((s) => s.status);
   const recents = useRepo((s) => s.recents);
-  const open = useRepo((s) => s.open);
   const busy = useRepo((s) => s.busy);
+  const open = useRepo((s) => s.open);
   const openDialog = useUi((s) => s.openDialog);
   const profiles = useSettings((s) => s.profiles);
   const profileId = useRepo((s) => s.profileId);
@@ -98,6 +100,8 @@ function RepoSwitcher() {
     }
   };
 
+  const tone = repoSyncTone(repo, status);
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -109,7 +113,9 @@ function RepoSwitcher() {
           disabled={!!busy}
           aria-label="Switch repository"
         >
-          <Logo size={22} className="text-primary" />
+          <Hint label={repoSyncLabel(tone)}>
+            <Logo size={22} className={REPO_SYNC_TEXT[tone]} />
+          </Hint>
           <span className="leading-tight">
             <span className="flex items-center gap-1 text-sm font-semibold">
               {repo.name}
