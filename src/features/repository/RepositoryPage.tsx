@@ -4,6 +4,7 @@ import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { useRepo } from './store';
+import { closeRepo } from './repoActions';
 import { useGraph } from '@/features/graph/store';
 import { sidebarVisible, useUi } from '@/features/ui/store';
 import { RepoTabs } from '@/components/RepoTabs';
@@ -283,8 +284,15 @@ export function RepositoryPage() {
           if (ui.activeCenterTabId !== 'graph') {
             if (ui.centerEditor) editorCloseShortcut.current?.();
             else ui.closeCenterTab(ui.activeCenterTabId);
+            return;
           }
+          const path = useRepo.getState().repo?.path;
+          if (path && ui.repoTabs.length <= 1) closeRepo(path);
         },
+      },
+      {
+        combo: 'mod+o',
+        handler: () => useUi.getState().openDialog('openRepo'),
       },
       {
         combo: 'ctrl+shift+tab',

@@ -17,6 +17,7 @@ import {
 import { ipc, type OpOutcome } from '@/core/ipc';
 import { toastOutcome } from '@/shared/toastOutcome';
 import { useRepo } from './store';
+import { OpenRepoDialog } from './OpenRepoDialog';
 import { useUi, type MergePickerDirection, type ResetPending } from '@/features/ui/store';
 import { mergeDirtyAbort, runMergeSequence } from './mergeActions';
 import { useUndo } from '@/features/history/undoStore';
@@ -531,6 +532,7 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <OpenRepoDialog />
     </>
   );
 }
