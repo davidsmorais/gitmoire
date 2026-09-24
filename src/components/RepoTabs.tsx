@@ -4,6 +4,7 @@ import { FolderTree, Plus, X } from 'lucide-react';
 import { Button, Hint, cn } from '@darkmagicstudios/design-system';
 import { pickDirectory } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
+import { closeRepo } from '@/features/repository/repoActions';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { killTerminalSession } from '@/features/terminal/sessions';
 import { useUi } from '@/features/ui/store';
@@ -40,14 +41,7 @@ export function RepoTabs() {
       });
   };
 
-  const close = (path: string) => {
-    const remaining = tabs.filter((t) => t !== path);
-    useUi.getState().closeRepoTab(path);
-    killTerminalSession(path);
-    if (repo?.path !== path) return;
-    if (remaining.length > 0) activate(remaining[remaining.length - 1]);
-    else useRepo.getState().close();
-  };
+  const close = (path: string) => closeRepo(path);
 
   const addNew = () => {
     void (async () => {
