@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.5.0] — 2026-09-24
+
 The keyboard-first release. Commit prefixes turn conventions into
 keyboard dropdowns, every binding lives in one registry with an on-screen
 reference, and repo-hopping is all shortcuts — while the glass menus that
@@ -89,7 +92,6 @@ ate every click finally let go.
   `docs/audit/2026-09-24-tty-audit.md`.
 - **Covered the new ground with unit tests.** Keymap registry, repo-sync
   tone resolution and commit-prefix parsing all ship with tests.
-
 ## [0.4.0] — 2026-09-23
 
 The glass-and-shortcuts release. gitmoire now wears your repo's logo as a
