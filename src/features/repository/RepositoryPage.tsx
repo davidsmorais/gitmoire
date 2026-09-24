@@ -359,8 +359,9 @@ export function RepositoryPage() {
       { combo: 'b', handler: () => { if (!suspended()) useUi.getState().openDialog('createBranch'); } },
       { combo: 'w', handler: () => { if (!suspended()) useUi.getState().openDialog('createWorktree'); } },
       { combo: 't', handler: () => { if (!suspended()) useUi.getState().openDialog('createTag'); } },
+      { combo: 'h', handler: () => { if (!suspended()) navigate('/welcome'); } },
     ];
-  }, [refreshAll]);
+  }, [refreshAll, navigate]);
   useShortcuts(gitFlow);
 
   const focusMode = !!centerFileHistory && !centerEditor && !centerDiff;
