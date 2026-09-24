@@ -206,7 +206,11 @@ function Section({
           <span className="truncate">{title}</span>
           <span className="text-faint">{count}</span>
         </button>
-        {action && <span className="opacity-0 transition-opacity group-hover:opacity-100">{action}</span>}
+        {action && (
+          <span className="opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+            {action}
+          </span>
+        )}
       </div>
       {open && <div className="mt-0.5 min-h-0 flex-1 overflow-y-auto pb-1">{children}</div>}
     </div>
