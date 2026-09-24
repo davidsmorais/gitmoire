@@ -95,7 +95,7 @@ const SECTIONS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'appearance', label: 'Appearance', description: 'Theme, accent color, fonts, zoom and motion', icon: Palette },
-  { id: 'git', label: 'Git', description: 'Auto fetch, pull requests, command line, identity and profiles', icon: User },
+  { id: 'git', label: 'Git', description: 'Auto fetch, pull requests, command line, commit prefixes, identity and profiles', icon: User },
   { id: 'accounts', label: 'Authentication', description: 'https:// remotes use accounts · git@ remotes use SSH keys', icon: Github },
   { id: 'ai', label: 'AI Assistant', description: 'Provider, connection and message style', icon: Sparkles },
   { id: 'shortcuts', label: 'Shortcuts', description: 'Keyboard reference', icon: Keyboard },
@@ -1191,7 +1191,7 @@ function TerminalFontCard() {
   return (
     <SettingCard
       title="Terminal font"
-      description="Monospace font family for the built-in terminal"
+      description="Monospace font for the terminal, diffs, the editor, hashes and paths"
       action={
         settings.terminalFont !== DEFAULT_TERMINAL_FONT ? (
           <Button
@@ -1598,6 +1598,8 @@ export function SettingsDialog() {
 
                   <EditorCard />
 
+                  <CommitPrefixCard />
+
                   <SettingCard
                     title={repo ? 'Identity for this repository' : 'Global identity'}
                     description={
@@ -1912,7 +1914,6 @@ export function SettingsDialog() {
                     </div>
                   </SettingCard>
                   <CommitStyleCard />
-                  <CommitPrefixCard />
                   <ReviewStyleCard />
                 </div>
               )}
