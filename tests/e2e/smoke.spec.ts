@@ -26,7 +26,7 @@ test('command palette opens with keyboard shortcut', async ({ page }) => {
   await page.goto('/');
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
-  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.press('ControlOrMeta+p');
   await expect(page.getByPlaceholder(/Type a command/)).toBeVisible();
 });
 
@@ -1035,7 +1035,7 @@ test('the remote menu and the palette open the repository page in the browser', 
   const [popup] = await Promise.all([page.context().waitForEvent('page'), item.click()]);
   expect(popup.url()).toBe('https://github.com/demo/gitmoire');
   await popup.close();
-  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.press('ControlOrMeta+p');
   await expect(page.getByPlaceholder(/Type a command/)).toBeVisible();
   await expect(page.getByText('Open repository in browser', { exact: true })).toBeVisible();
 });

@@ -39,7 +39,7 @@ test('palette yolo entry shows the kbd hint and blocks after the palette closes'
   page,
 }) => {
   await openRepo(page);
-  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.press('ControlOrMeta+p');
   const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await input.fill('Yolo amend');
@@ -93,7 +93,7 @@ test('y never fires with a dialog open', async ({ page }) => {
 
 test('y never fires with the palette open', async ({ page }) => {
   await openRepo(page);
-  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.press('ControlOrMeta+p');
   const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await page.keyboard.press('y');
