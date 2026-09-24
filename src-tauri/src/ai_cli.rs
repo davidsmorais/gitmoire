@@ -68,8 +68,13 @@ pub(crate) fn search_path(extra: Option<&Path>) -> std::ffi::OsString {
     if let Some(dir) = extra {
         push(&mut dirs, dir.to_path_buf());
     }
+    let appdir = crate::proc::appimage_runtime_dir();
     if let Some(current) = std::env::var_os("PATH") {
         for p in std::env::split_paths(&current) {
+            // AppRun prepends the AppImage mount; children must not resolve into it.
+            if appdir.as_deref().is_some_and(|dir| p.starts_with(dir)) {
+                continue;
+            }
             push(&mut dirs, p);
         }
     }

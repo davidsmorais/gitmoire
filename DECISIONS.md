@@ -543,9 +543,16 @@
   makes the error persistent — recovery is deleting that entry and `mise reshim`.
   Launch the AppImage by explicit path, a dotless symlink
   (`~/.local/bin/gitmoire` → the versioned `.AppImage`), or the in-app CLI
-  installer. Separately, the runtime exports `APPIMAGE`/`APPDIR`/`OWD` and
-  prepends the mount to `LD_LIBRARY_PATH`, which every child used to inherit:
-  `proc::hidden` and the terminal PTY shell now strip those (plus
-  `APPDIR`-prefixed library entries), so mise, git, ssh, editors and AI CLIs
-  spawned from inside the AppImage behave exactly as outside it. `cli.rs`
+  installer. Separately, the runtime + linuxdeploy's AppRun/GTK hook export
+  `APPIMAGE`/`APPDIR`/`OWD`/`ARGV0`, `PYTHONHOME`, `GDK_BACKEND=x11`, `GTK_THEME`
+  and prepend the mount to PATH, LD_LIBRARY_PATH, XDG_DATA_DIRS, PYTHONPATH,
+  PERLLIB, QT_PLUGIN_PATH, GST_*, GTK_*/GIO_* — every child used to inherit them.
+  `PYTHONHOME` alone made every Python script in the terminal fatal (zsh
+  plugins like alias-tips spewed on each command) and the mount's `usr/bin`
+  shadowed the system `xdg-open`. `proc::appimage_env_overrides` now removes
+  the launcher vars and filters mount entries out of *any* variable pointing
+  into `APPDIR`; `proc::hidden`, the terminal PTY shell and `search_path` all
+  apply it, so mise, git, ssh, editors, agents and AI CLIs spawned from inside
+  the AppImage behave exactly as outside it. Don't whitelist var names — the
+  generic "value contains APPDIR" scan is what catches new linuxdeploy hooks. `cli.rs`
   `launch_target` still reads the app's own `$APPIMAGE` and is unaffected.
