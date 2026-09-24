@@ -1106,6 +1106,7 @@ function AccentCard() {
 const INTERFACE_FONT_PRESETS: Array<{ label: string; font: string }> = [
   { label: 'Default', font: DEFAULT_INTERFACE_FONT },
   { label: 'Inter', font: "'Inter Variable', 'Inter', system-ui, sans-serif" },
+  { label: 'Mono', font: "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" },
   { label: 'System', font: 'system-ui, -apple-system, sans-serif' },
 ];
 
