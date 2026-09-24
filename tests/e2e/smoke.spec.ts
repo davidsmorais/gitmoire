@@ -1231,6 +1231,62 @@ test('the commit file list can be filtered by path', async ({ page }) => {
   await expect(inspector.getByPlaceholder('Filter files…')).toHaveCount(0);
 });
 
+test('the prefix picker hands focus to the summary after the last pick', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      'gitmoire-settings',
+      JSON.stringify({
+        state: {
+          commitPrefixes: [
+            { id: 'type', name: 'type', values: ['add', 'fix'] },
+            { id: 'scope', name: 'scope', values: ['graph', 'ui'] },
+          ],
+        },
+        version: 0,
+      }),
+    );
+  });
+  await page.goto('/');
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('c');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'add', exact: true })).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'add', exact: true }).click();
+  await expect(menu.getByRole('menuitem', { name: 'graph', exact: true })).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'graph', exact: true }).click();
+  const summary = page.getByLabel('Commit summary');
+  await expect(summary).toBeFocused();
+  await page.waitForTimeout(300);
+  await expect(summary).toBeFocused();
+});
+
+test('escape on a prefix chip returns focus to the summary', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      'gitmoire-settings',
+      JSON.stringify({
+        state: {
+          commitPrefixes: [{ id: 'type', name: 'type', values: ['add', 'fix'] }],
+        },
+        version: 0,
+      }),
+    );
+  });
+  await page.goto('/');
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('c');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'add', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Commit summary')).toBeFocused();
+});
+
 test('right-clicking a commit file offers the working copy file actions', async ({ page }) => {
   await page.goto('/');
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();

@@ -33,14 +33,6 @@ export const CommitPrefixPicker = forwardRef<CommitPrefixPickerHandle, CommitPre
       requestAnimationFrame(() => triggers.current[index]?.focus());
     }, []);
 
-    const advance = useCallback(
-      (index: number) => {
-        if (index + 1 < lists.length) focusAndOpen(index + 1);
-        else onDone();
-      },
-      [lists.length, focusAndOpen, onDone],
-    );
-
     useImperativeHandle(
       ref,
       () => ({
@@ -53,8 +45,15 @@ export const CommitPrefixPicker = forwardRef<CommitPrefixPickerHandle, CommitPre
     );
 
     const handleSelect = (index: number, value: string) => {
-      onChange(index, value === NONE ? '' : value);
-      requestAnimationFrame(() => advance(index));
+      const isNone = value === NONE;
+      onChange(index, isNone ? '' : value);
+      const next = index + 1;
+      if (next < lists.length) {
+        focusAndOpen(next);
+        return;
+      }
+      setOpenIndex(null);
+      requestAnimationFrame(() => onDone());
     };
 
     return (
@@ -79,6 +78,14 @@ export const CommitPrefixPicker = forwardRef<CommitPrefixPickerHandle, CommitPre
                   }}
                   type="button"
                   aria-label={label}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setOpenIndex(null);
+                      onDone();
+                    }
+                  }}
                   className={cn(
                     'flex h-6 items-center gap-1 rounded-full border px-2.5 text-xs transition-colors',
                     'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
@@ -91,7 +98,12 @@ export const CommitPrefixPicker = forwardRef<CommitPrefixPickerHandle, CommitPre
                   <ChevronDown className="size-3 shrink-0 opacity-60" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="max-h-72 overflow-y-auto">
+              <DropdownMenuContent
+                align="start"
+                className="max-h-72 overflow-y-auto"
+                onCloseAutoFocus={(e) => e.preventDefault()}
+                onEscapeKeyDown={() => requestAnimationFrame(() => triggers.current[index]?.focus())}
+              >
                 <DropdownMenuItem onSelect={() => handleSelect(index, NONE)}>
                   <span className="flex size-3.5 items-center justify-center">
                     {!value && <Check className="size-3.5" />}
