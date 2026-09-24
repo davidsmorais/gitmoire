@@ -87,11 +87,11 @@ export const CommitPrefixPicker = forwardRef<CommitPrefixPickerHandle, CommitPre
                     }
                   }}
                   className={cn(
-                    'flex h-6 items-center gap-1 rounded-full border px-2.5 text-xs transition-colors',
+                    'flex h-6 items-center gap-1 rounded-md border px-2 font-mono text-xs transition-colors',
                     'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
                     value
-                      ? 'border-primary/40 bg-primary/10 text-foreground'
-                      : 'border-dashed border-border text-muted hover:bg-surface-raised',
+                      ? 'border-primary/50 bg-primary/15 text-foreground'
+                      : 'border-dashed border-border text-muted hover:border-primary/40 hover:bg-surface-raised hover:text-foreground',
                   )}
                 >
                   <span className="max-w-40 truncate">{value || label}</span>
@@ -100,7 +100,7 @@ export const CommitPrefixPicker = forwardRef<CommitPrefixPickerHandle, CommitPre
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="start"
-                className="max-h-72 overflow-y-auto"
+                className="max-h-72 overflow-y-auto font-mono"
                 onCloseAutoFocus={(e) => e.preventDefault()}
                 onEscapeKeyDown={() => requestAnimationFrame(() => triggers.current[index]?.focus())}
               >
@@ -112,7 +112,11 @@ export const CommitPrefixPicker = forwardRef<CommitPrefixPickerHandle, CommitPre
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 {values.map((entry) => (
-                  <DropdownMenuItem key={entry} onSelect={() => handleSelect(index, entry)}>
+                  <DropdownMenuItem
+                    key={entry}
+                    className={value === entry ? '[&_svg]:text-primary' : undefined}
+                    onSelect={() => handleSelect(index, entry)}
+                  >
                     <span className="flex size-3.5 items-center justify-center">
                       {value === entry && <Check className="size-3.5" />}
                     </span>
