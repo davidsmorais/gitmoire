@@ -107,21 +107,21 @@ function RepoSwitcher() {
       <DropdownMenuTrigger asChild>
         <button
           className={cn(
-            'mx-1 flex items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-surface-raised',
+            'mx-1 flex min-w-0 max-w-56 items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-surface-raised',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
           )}
           disabled={!!busy}
           aria-label="Switch repository"
         >
           <Hint label={repoSyncLabel(tone)}>
-            <Logo size={22} className={REPO_SYNC_TEXT[tone]} />
+            <Logo size={22} className={cn('shrink-0', REPO_SYNC_TEXT[tone])} />
           </Hint>
-          <span className="leading-tight">
-            <span className="flex items-center gap-1 text-sm font-semibold">
-              {repo.name}
-              <ChevronDown className="size-3 text-faint" />
+          <span className="flex min-w-0 flex-col leading-tight">
+            <span className="flex min-w-0 items-center gap-1 text-sm font-semibold">
+              <span className="min-w-0 truncate">{repo.name}</span>
+              <ChevronDown className="size-3 shrink-0 text-faint" />
             </span>
-            <span className="block font-mono text-[10px] text-faint">
+            <span className="block truncate font-mono text-[10px] text-faint">
               {repo.isDetached ? 'detached HEAD' : repo.headBranch ?? 'no branch'}
               {repo.isWorktree ? ' · worktree' : ''}
               {assignedProfile ? ` · ${assignedProfile.label}` : ''}
