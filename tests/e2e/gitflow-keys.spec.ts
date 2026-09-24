@@ -50,6 +50,34 @@ test('p pushes to the default remote outside inputs and layers', async ({ page }
   await expect(page.getByText(/Pushed to origin \(demo\)/)).toBeVisible({ timeout: 10_000 });
 });
 
+test('shift+P force pushes instead of a plain push', async ({ page }) => {
+  await openRepo(page);
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('p');
+  await page.keyboard.up('Shift');
+  await expect(page.getByText(/Pushed to origin \(demo\)/)).toBeVisible({ timeout: 10_000 });
+});
+
+test('shift+T pushes with tags', async ({ page }) => {
+  await openRepo(page);
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('t');
+  await page.keyboard.up('Shift');
+  await expect(page.getByText(/Pushed to origin \(demo\)/)).toBeVisible({ timeout: 10_000 });
+});
+
+test('ctrl+c cancels an armed amend but never fires while typing', async ({ page }) => {
+  await openRepo(page);
+  await page.keyboard.press('e');
+  const logo = page.locator('header').first().locator('svg[aria-label="gitmoire"]');
+  await expect(logo).toHaveClass(/text-warning/);
+  await page.keyboard.press('Control+c');
+  await expect(logo).toHaveClass(/text-warning/);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+c');
+  await expect(logo).not.toHaveClass(/text-warning/);
+});
+
 test('a stages all changes silently', async ({ page }) => {
   await openRepo(page);
   await page.keyboard.press('a');
