@@ -40,21 +40,21 @@
 
 .theme-dark-magic-night {
   --background: 0 0% 6.7%;
-  --surface: 0 0% 9%;
-  --surface-raised: 0 0% 12.2%;
-  --surface-overlay: 0 0% 15.3%;
+  --surface: 0 0% 10.2%;
+  --surface-raised: 0 0% 11.4%;
+  --surface-overlay: 0 0% 13.3%;
   --border: 0 0% 20%;
   --border-subtle: 0 0% 13.3%;
   --foreground: 0 0% 80%;
-  --muted-foreground: 0 0% 53.3%;
+  --muted-foreground: 0 0% 66.7%;
   --faint-foreground: 0 0% 34.5%;
   --syntax-keyword: 272.2 80.4% 80%;
   --syntax-string: 335.2 61.7% 63.1%;
   --syntax-number: 103.9 73.2% 78%;
   --syntax-function: 200 87.3% 69%;
-  --syntax-variable: 0 0% 80%;
+  --syntax-variable: 150 80% 66.7%;
   --syntax-type: 58.7 44.8% 60.2%;
-  --glass: 0 0% 9%;
+  --glass: 0 0% 10.2%;
   color-scheme: dark;
 }
 

@@ -36,7 +36,7 @@ export interface ThemeMeta {
 export const THEMES: ThemeMeta[] = [
   { id: 'dark-magic', label: 'Dark Magic', base: 'dark', swatch: { bg: '#0f0f17', fg: '#bbccee', dots: ['#cfa3f5', '#6bc7f5', '#db6797'] } },
   { id: 'dark-magic-light', label: 'Dark Magic Light', base: 'light', swatch: { bg: '#eaeaff', fg: '#3e3f54', dots: ['#1b27db', '#9900ff', '#ff00fb'] } },
-  { id: 'dark-magic-night', label: 'Dark Magic Night', base: 'dark', swatch: { bg: '#111111', fg: '#cccccc', dots: ['#cfa3f5', '#6bc7f5', '#db6797'] } },
+  { id: 'dark-magic-night', label: 'Dark Magic Night', base: 'dark', swatch: { bg: '#111111', fg: '#cccccc', dots: ['#66eeaa', '#6bc7f5', '#cfa3f5'] } },
   { id: 'dark-magic-nord', label: 'Dark Magic Nord', base: 'dark', swatch: { bg: '#2e3440', fg: '#d8dee9', dots: ['#88c0d0', '#b48ead', '#ebcb8b'] } },
   { id: 'dark-magic-dracula', label: 'Dark Magic Dracula', base: 'dark', swatch: { bg: '#282a36', fg: '#cce3f5', dots: ['#ff80b8', '#81fff4', '#ffff81'] } },
   { id: 'dark-magic-frankenstein', label: 'Dark Magic Frankenstein', base: 'dark', swatch: { bg: '#0f1715', fg: '#b6e8cf', dots: ['#cfa3f5', '#6bc7f5', '#db6797'] } },
