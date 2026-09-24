@@ -1456,7 +1456,7 @@ test('the palette offers Blame… and picks a file', async ({ page }) => {
   const picker = page.getByPlaceholder('Search a file to blame…');
   await expect(picker).toBeVisible();
   await picker.fill('App.tsx');
-  await page.getByText('src/app/App.tsx', { exact: true }).click();
+  await page.getByRole('option', { name: /App\.tsx/ }).first().click();
   const history = page.locator('section[aria-label="History of src/app/App.tsx"]');
   await expect(history).toBeVisible();
   await expect(history.locator('[data-blame-pane] [data-blame-line="1"]')).toBeVisible();
