@@ -3,10 +3,12 @@ import type { BlameHunk, FileBlame } from '@darkmagicstudios/core';
 import { splitCommitMessage } from '@darkmagicstudios/core';
 import type {
   BranchInfo,
+  BatchCommit,
   CliAgentInfo,
   CliRunResult,
   CommitFileInfo,
   CommitInfo,
+  CreatedCommit,
   DiscoveredRepo,
   FileDiff,
   HistoryPage,
@@ -24,6 +26,7 @@ import type {
   StashInfo,
   StatusSummary,
   TagInfo,
+  WorkUnitFile,
   WorktreeInfo,
   HistoryPosition,
   HistorySearch,
@@ -767,6 +770,68 @@ export function demoCliRun(): CliRunResult {
     stderr: '',
     output: null,
   };
+}
+
+export function demoWorkdirUnits(): WorkUnitFile[] {
+  return [
+    {
+      path: 'src/features/auth/session.ts',
+      status: 'modified',
+      splittable: true,
+      units: [
+        {
+          file: 'src/features/auth/session.ts',
+          id: 0,
+          kind: 'hunk',
+          header: '@@ -12,6 +12,7 @@ export function startSession()',
+          preview: "-  const ttl = 60 * 60;\n+  const ttl = 60 * 15;\n",
+        },
+        {
+          file: 'src/features/auth/session.ts',
+          id: 1,
+          kind: 'hunk',
+          header: '@@ -48,6 +49,12 @@ export function refresh()',
+          preview: '+export function revoke() {\n+  store.clear();\n+}\n',
+        },
+      ],
+    },
+    {
+      path: 'src/features/auth/session.test.ts',
+      status: 'modified',
+      splittable: true,
+      units: [
+        {
+          file: 'src/features/auth/session.test.ts',
+          id: 0,
+          kind: 'hunk',
+          header: '@@ -30,6 +30,8 @@ describe("session")',
+          preview: '+  it("expires after 15 minutes", () => {});\n',
+        },
+      ],
+    },
+    {
+      path: 'docs/auth.md',
+      status: 'added',
+      splittable: false,
+      units: [
+        {
+          file: 'docs/auth.md',
+          id: 0,
+          kind: 'whole',
+          header: null,
+          preview: '# Auth\n\nSessions now expire after 15 minutes.\n',
+        },
+      ],
+    },
+  ];
+}
+
+export function demoCommitBatch(commits: BatchCommit[]): CreatedCommit[] {
+  return commits.map((commit, index) => ({
+    oid: `demo-atomic-${index + 1}`.padEnd(40, '0'),
+    message: commit.message,
+    files: Array.from(new Set(commit.units.map((unit) => unit.file))),
+  }));
 }
 
 export const demoEditors: EditorInfo[] = [

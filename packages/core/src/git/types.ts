@@ -261,3 +261,38 @@ export interface ProjectsState {
   directories: ProjectDirectory[];
   logos: RepoLogo[];
 }
+
+export type WorkUnitKind = 'hunk' | 'whole';
+
+export interface WorkUnit {
+  file: string;
+  id: number;
+  kind: WorkUnitKind;
+  header: string | null;
+  preview: string;
+}
+
+export type WorkUnitStatus = 'modified' | 'added' | 'deleted' | 'renamed' | 'copied' | 'typechange';
+
+export interface WorkUnitFile {
+  path: string;
+  status: WorkUnitStatus;
+  splittable: boolean;
+  units: WorkUnit[];
+}
+
+export interface UnitRef {
+  file: string;
+  id: number;
+}
+
+export interface BatchCommit {
+  message: string;
+  units: UnitRef[];
+}
+
+export interface CreatedCommit {
+  oid: string;
+  message: string;
+  files: string[];
+}

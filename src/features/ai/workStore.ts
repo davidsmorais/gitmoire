@@ -6,6 +6,13 @@ export interface ReviewResult {
   text: string;
 }
 
+export type AiActivityKind = 'commitMessage' | 'review' | 'atomic';
+
+export interface AiActivity {
+  kind: AiActivityKind;
+  label: string;
+}
+
 interface AiWorkState {
   reviews: Record<string, ReviewResult>;
   reviewRuns: Record<string, number>;
@@ -13,6 +20,12 @@ interface AiWorkState {
   explains: Record<string, string>;
   explainRuns: Record<string, number>;
   explainBusy: Record<string, boolean>;
+  activity: AiActivity | null;
+  activityRun: number;
+  startActivity: (kind: AiActivityKind, label: string) => number;
+  isActivityRun: (run: number) => boolean;
+  endActivity: (run: number) => void;
+  stopActivity: () => void;
   startReview: (repoPath: string) => number;
   isReviewRun: (repoPath: string, run: number) => boolean;
   endReview: (repoPath: string, run: number) => void;
@@ -34,6 +47,20 @@ export const useAiWork = create<AiWorkState>((set, get) => ({
   explains: {},
   explainRuns: {},
   explainBusy: {},
+  activity: null,
+  activityRun: 0,
+  startActivity: (kind, label) => {
+    const run = get().activityRun + 1;
+    set({ activityRun: run, activity: { kind, label } });
+    return run;
+  },
+  isActivityRun: (run) => get().activityRun === run,
+  endActivity: (run) => {
+    if (get().activityRun !== run) return;
+    set({ activity: null });
+  },
+  stopActivity: () =>
+    set((s) => ({ activityRun: s.activityRun + 1, activity: null })),
   startReview: (repoPath) => {
     const run = (get().reviewRuns[repoPath] ?? 0) + 1;
     set((s) => ({

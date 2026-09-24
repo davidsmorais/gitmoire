@@ -30,6 +30,8 @@ import { useUndo, type UndoKind } from '@/features/history/undoStore';
 import { AUTHOR_COL_WIDTH, CommitRow, GUTTER_GAP, GraphTailDefs, REF_COL_WIDTH, ROW_HEIGHT, gutterWidthFor, laneWidthFor } from './GraphRow';
 import { WipRow } from './WipRow';
 import { confirmDialog } from '@/components/confirm';
+import { RunesLoader } from '@/components/RunesLoader';
+import { useAiWork } from '@/features/ai/workStore';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 
 interface MenuState {
@@ -80,6 +82,7 @@ export function CommitGraph() {
   const [searchDraft, setSearchDraft] = useState(find?.text ?? '');
   const [authorDraft, setAuthorDraft] = useState(find?.author ?? '');
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const aiActivity = useAiWork((s) => s.activity);
 
   const path = repo?.path ?? '';
   const logos = useProjects((s) => s.logos);
@@ -506,6 +509,12 @@ export function CommitGraph() {
   return (
     <section className="relative flex h-full flex-col overflow-hidden bg-background" aria-label="Commit history">
       <GraphTailDefs />
+      {aiActivity && (
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-background/85 backdrop-blur-[2px]">
+          <RunesLoader size={30} />
+          <span className="text-sm text-muted">AI Assistant is working for you</span>
+        </div>
+      )}
       <div className="graph-backdrop" aria-hidden="true">
         {projectLogo ? (
           <img

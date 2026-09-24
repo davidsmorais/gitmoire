@@ -497,13 +497,21 @@ fn isolated_hunk_patch(diff: &git2::Diff, hunk_index: usize) -> AppResult<String
     ))
 }
 
-pub fn stage_hunk(path: &str, file: &str, hunk_index: usize) -> AppResult<()> {
-    let repo = super::repo::open(path)?;
-    let diff = file_diff_workdir_to_index(&repo, file)?;
+pub(crate) fn stage_hunk_in_repo(
+    repo: &Repository,
+    file: &str,
+    hunk_index: usize,
+) -> AppResult<()> {
+    let diff = file_diff_workdir_to_index(repo, file)?;
     let patch_text = isolated_hunk_patch(&diff, hunk_index)?;
     let patch = git2::Diff::from_buffer(patch_text.as_bytes())?;
     repo.apply(&patch, ApplyLocation::Index, None)?;
     Ok(())
+}
+
+pub fn stage_hunk(path: &str, file: &str, hunk_index: usize) -> AppResult<()> {
+    let repo = super::repo::open(path)?;
+    stage_hunk_in_repo(&repo, file, hunk_index)
 }
 
 pub fn unstage_hunk(path: &str, file: &str, hunk_index: usize) -> AppResult<()> {

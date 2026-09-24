@@ -4,7 +4,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::core::types::*;
 use crate::core::{
-    branch, commit, conflict, diff, history, misc, projects, remote, repo, stage, worktree,
+    atomic, branch, commit, conflict, diff, history, misc, projects, remote, repo, stage, worktree,
 };
 use crate::error::{AppError, AppResult};
 use crate::terminal::TerminalState;
@@ -674,6 +674,19 @@ pub async fn diff_commit_file(
 #[tauri::command]
 pub async fn staged_patch(path: String) -> AppResult<String> {
     blocking(move || diff::staged_patch_text(&path)).await
+}
+
+#[tauri::command]
+pub async fn workdir_units(path: String) -> AppResult<Vec<atomic::WorkUnitFile>> {
+    blocking(move || atomic::workdir_units(&path)).await
+}
+
+#[tauri::command]
+pub async fn commit_batch(
+    path: String,
+    commits: Vec<atomic::BatchCommit>,
+) -> AppResult<Vec<atomic::CreatedCommit>> {
+    blocking(move || atomic::commit_batch(&path, commits)).await
 }
 
 #[tauri::command]

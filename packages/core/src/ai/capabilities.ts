@@ -7,6 +7,8 @@ import {
   type CommitStyle,
 } from './style';
 
+export * from './atomic';
+
 const SYSTEM =
   'You are the AI assistant inside gitmoire, a Git client. Be precise and concise. Never invent file names or changes that are not in the provided context. Answer in plain text rendered as-is: use "-" for bullets and never use markdown headings, bold markers, tables, or links.';
 

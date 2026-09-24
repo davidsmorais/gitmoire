@@ -8,6 +8,7 @@ import {
   type AiConnectionStatus,
   type AiProviderKind,
   type AiStyleConfig,
+  type AtomicStyle,
   type CommitPrefixList,
   type CommitStyle,
   type ReviewStyle,
@@ -388,6 +389,7 @@ interface SettingsState {
   setAiStatus: (status: AiConnectionStatus) => void;
   setCommitStyle: (style: Partial<CommitStyle>) => void;
   setReviewStyle: (style: Partial<ReviewStyle>) => void;
+  setAtomicStyle: (style: Partial<AtomicStyle>) => void;
   setCommitPrefixes: (lists: CommitPrefixList[]) => void;
   setCommitPrefixTemplate: (template: string) => void;
 }
@@ -602,6 +604,8 @@ export const useSettings = create<SettingsState>()(
         set((s) => ({ aiStyle: { ...s.aiStyle, commit: { ...s.aiStyle.commit, ...style } } })),
       setReviewStyle: (style) =>
         set((s) => ({ aiStyle: { ...s.aiStyle, review: { ...s.aiStyle.review, ...style } } })),
+      setAtomicStyle: (style) =>
+        set((s) => ({ aiStyle: { ...s.aiStyle, atomic: { ...s.aiStyle.atomic, ...style } } })),
       setCommitPrefixes: (lists) =>
         set({ commitPrefixes: lists.slice(0, COMMIT_PREFIX_MAX) }),
       setCommitPrefixTemplate: (commitPrefixTemplate) => set({ commitPrefixTemplate }),
@@ -644,6 +648,7 @@ export const useSettings = create<SettingsState>()(
             ...(stored.aiStyle ?? {}),
             commit: { ...current.aiStyle.commit, ...(stored.aiStyle?.commit ?? {}) },
             review: { ...current.aiStyle.review, ...(stored.aiStyle?.review ?? {}) },
+            atomic: { ...current.aiStyle.atomic, ...(stored.aiStyle?.atomic ?? {}) },
           },
           commitPrefixes: stored.commitPrefixes ?? [],
           commitPrefixTemplate: stored.commitPrefixTemplate ?? '',

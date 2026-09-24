@@ -15,6 +15,10 @@ mod terminal;
 mod watcher;
 
 pub mod test_api {
+    pub use crate::core::atomic::{
+        commit_batch as atomic_commit_batch, workdir_units as atomic_workdir_units, BatchCommit,
+        CreatedCommit, UnitRef, WorkUnit, WorkUnitFile,
+    };
     pub use crate::core::blame::blame_file;
     pub use crate::core::branch::{
         can_fast_forward, checkout_branch, cherry_pick, cherry_pick_many, create as branch_create,
@@ -175,6 +179,8 @@ pub fn run() {
             commands::diff_commit_files,
             commands::diff_commit_file,
             commands::staged_patch,
+            commands::workdir_units,
+            commands::commit_batch,
             commands::conflict_list,
             commands::conflict_read,
             commands::conflict_resolve,

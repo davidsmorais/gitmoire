@@ -3396,3 +3396,258 @@ fn projects_set_logo_rejects_non_image_and_oversized_payloads() {
     assert_eq!(state.logos.len(), 1);
     assert_eq!(state.logos[0].data_url, "data:image/png;base64,AAAA");
 }
+
+#[test]
+fn atomic_workdir_units_splits_modified_files_by_hunk() {
+    let repo = TempRepo::new();
+    let base: String = (1..=40).map(|n| format!("line {n}\n")).collect();
+    repo.write("a.txt", &base);
+    repo.write("b.txt", "bee\n");
+    commit_all(&repo, "chore: base");
+
+    let mut changed = base.clone();
+    changed = changed.replace("line 2\n", "line 2 changed\n");
+    changed = changed.replace("line 35\n", "line 35 changed\n");
+    repo.write("a.txt", &changed);
+    repo.write("b.txt", "bee changed\n");
+
+    let units = core::atomic_workdir_units(repo.path()).unwrap();
+    let file_a = units.iter().find(|f| f.path == "a.txt").unwrap();
+    assert_eq!(file_a.status, "modified");
+    assert!(file_a.splittable);
+    assert_eq!(file_a.units.len(), 2);
+    assert_eq!(file_a.units[0].id, 0);
+    assert_eq!(file_a.units[1].id, 1);
+    assert!(file_a.units[0].preview.contains("line 2 changed"));
+
+    let file_b = units.iter().find(|f| f.path == "b.txt").unwrap();
+    assert!(file_b.splittable);
+    assert_eq!(file_b.units.len(), 1);
+}
+
+#[test]
+fn atomic_commit_batch_splits_hunks_across_commits() {
+    let repo = TempRepo::new();
+    let base: String = (1..=40).map(|n| format!("line {n}\n")).collect();
+    repo.write("a.txt", &base);
+    repo.write("b.txt", "bee\n");
+    commit_all(&repo, "chore: base");
+
+    let mut changed = base.clone();
+    changed = changed.replace("line 2\n", "line 2 changed\n");
+    changed = changed.replace("line 35\n", "line 35 changed\n");
+    repo.write("a.txt", &changed);
+    repo.write("b.txt", "bee changed\n");
+
+    let created = core::atomic_commit_batch(
+        repo.path(),
+        vec![
+            core::BatchCommit {
+                message: "fix(a): tweak the second line".into(),
+                units: vec![core::UnitRef {
+                    file: "a.txt".into(),
+                    id: 0,
+                }],
+            },
+            core::BatchCommit {
+                message: "feat(a,b): tweak the rest".into(),
+                units: vec![
+                    core::UnitRef {
+                        file: "a.txt".into(),
+                        id: 1,
+                    },
+                    core::UnitRef {
+                        file: "b.txt".into(),
+                        id: 0,
+                    },
+                ],
+            },
+        ],
+    )
+    .unwrap();
+
+    assert_eq!(created.len(), 2);
+    assert_eq!(created[0].files, vec!["a.txt".to_string()]);
+    assert_eq!(
+        created[1].files,
+        vec!["a.txt".to_string(), "b.txt".to_string()]
+    );
+
+    let page = core::history(
+        repo.path(),
+        core::HistoryQuery {
+            skip: 0,
+            limit: 10,
+            search: None,
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(page.commits.len(), 3);
+    assert_eq!(page.commits[0].summary, "feat(a,b): tweak the rest");
+    assert_eq!(page.commits[1].summary, "fix(a): tweak the second line");
+
+    let status = core::status(repo.path()).unwrap();
+    assert!(
+        status.files.is_empty(),
+        "working tree should be clean, got {:?}",
+        status
+            .files
+            .iter()
+            .map(|f| f.path.clone())
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn atomic_commit_batch_stages_new_and_deleted_files_as_whole_units() {
+    let repo = TempRepo::new();
+    repo.write("keep.txt", "keep\n");
+    repo.write("gone.txt", "gone\n");
+    commit_all(&repo, "chore: base");
+
+    std::fs::remove_file(std::path::Path::new(repo.path()).join("gone.txt")).unwrap();
+    repo.write("fresh.txt", "fresh content\n");
+
+    let units = core::atomic_workdir_units(repo.path()).unwrap();
+    let gone = units.iter().find(|f| f.path == "gone.txt").unwrap();
+    assert_eq!(gone.status, "deleted");
+    assert!(!gone.splittable);
+    assert_eq!(gone.units[0].kind, "whole");
+    let fresh = units.iter().find(|f| f.path == "fresh.txt").unwrap();
+    assert_eq!(fresh.status, "added");
+    assert!(!fresh.splittable);
+    assert!(fresh.units[0].preview.contains("fresh content"));
+
+    let created = core::atomic_commit_batch(
+        repo.path(),
+        vec![core::BatchCommit {
+            message: "chore: swap gone for fresh".into(),
+            units: vec![
+                core::UnitRef {
+                    file: "gone.txt".into(),
+                    id: 0,
+                },
+                core::UnitRef {
+                    file: "fresh.txt".into(),
+                    id: 0,
+                },
+            ],
+        }],
+    )
+    .unwrap();
+    assert_eq!(created.len(), 1);
+
+    let head_files = core::commit_files(repo.path(), &created[0].oid).unwrap();
+    assert_eq!(head_files.len(), 2);
+    assert!(head_files
+        .iter()
+        .any(|f| f.path == "fresh.txt" && f.status == "new"));
+    assert!(head_files.iter().any(|f| f.status == "deleted"));
+
+    let status = core::status(repo.path()).unwrap();
+    assert!(status.files.is_empty());
+}
+
+#[test]
+fn atomic_commit_batch_stages_hunks_assigned_out_of_order() {
+    let repo = TempRepo::new();
+    let base: String = (1..=40).map(|n| format!("line {n}\n")).collect();
+    repo.write("a.txt", &base);
+    commit_all(&repo, "chore: base");
+
+    let mut changed = base.clone();
+    changed = changed.replace("line 2\n", "line 2 changed\n");
+    changed = changed.replace("line 35\n", "line 35 changed\n");
+    repo.write("a.txt", &changed);
+
+    let created = core::atomic_commit_batch(
+        repo.path(),
+        vec![
+            core::BatchCommit {
+                message: "fix(a): the later hunk first".into(),
+                units: vec![core::UnitRef {
+                    file: "a.txt".into(),
+                    id: 1,
+                }],
+            },
+            core::BatchCommit {
+                message: "fix(a): then the earlier hunk".into(),
+                units: vec![core::UnitRef {
+                    file: "a.txt".into(),
+                    id: 0,
+                }],
+            },
+        ],
+    )
+    .unwrap();
+    assert_eq!(created.len(), 2);
+
+    let status = core::status(repo.path()).unwrap();
+    assert!(status.files.is_empty());
+}
+
+#[test]
+fn atomic_commit_batch_rejects_a_unit_used_twice() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "chore: base");
+    repo.write("a.txt", "two\n");
+
+    let err = core::atomic_commit_batch(
+        repo.path(),
+        vec![
+            core::BatchCommit {
+                message: "fix: first".into(),
+                units: vec![core::UnitRef {
+                    file: "a.txt".into(),
+                    id: 0,
+                }],
+            },
+            core::BatchCommit {
+                message: "fix: again".into(),
+                units: vec![core::UnitRef {
+                    file: "a.txt".into(),
+                    id: 0,
+                }],
+            },
+        ],
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("more than one commit"));
+}
+
+#[test]
+fn atomic_commit_batch_rejects_unknown_units_without_committing() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "chore: base");
+    repo.write("a.txt", "two\n");
+
+    let err = core::atomic_commit_batch(
+        repo.path(),
+        vec![core::BatchCommit {
+            message: "fix: nope".into(),
+            units: vec![core::UnitRef {
+                file: "a.txt".into(),
+                id: 7,
+            }],
+        }],
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("unknown change"));
+
+    let page = core::history(
+        repo.path(),
+        core::HistoryQuery {
+            skip: 0,
+            limit: 10,
+            search: None,
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(page.commits.len(), 1);
+}

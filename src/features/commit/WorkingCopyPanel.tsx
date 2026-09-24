@@ -1,8 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
-import { AlertTriangle, Archive, Code, Copy, ExternalLink, FolderOpen, History, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
-import type { FileStatus } from '@darkmagicstudios/core';
+import { AlertTriangle, Archive, Code, Copy, ExternalLink, FolderOpen, History, Layers, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import type { BatchCommit, FileStatus, WorkUnitFile } from '@darkmagicstudios/core';
 import { aiCapabilities, applyCommitPrefix, buildStagedReviewSignature, filterFiles, hasCommittedHistory, hashText, PROJECT_REVIEW_FILE, joinCommitMessage, renderCommitPrefix, splitCommitMessage } from '@darkmagicstudios/core';
 import {
   Badge,
@@ -35,14 +35,17 @@ import { useUndo } from '@/features/history/undoStore';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { useCommitDraft } from './draftStore';
 import { CommitPrefixPicker, type CommitPrefixPickerHandle } from './CommitPrefixPicker';
+import { AtomicCommitsDialog } from './AtomicCommitsDialog';
 import { requestDiscardAllUnstaged, stageAllChanges } from './workingCopyActions';
 import { confirmDialog } from '@/components/confirm';
 import { FileFilterInput } from '@/components/FileFilterInput';
+import { FileViewToggles } from '@/components/FileViewToggles';
 import { FileIcon } from '@/components/FileIcon';
+import { RunesLoader } from '@/components/RunesLoader';
 import { FileExplorer } from '@/features/inspector/FileExplorer';
 import { InspectorSection } from '@/features/inspector/InspectorSection';
 import { FileTree, treeIndent as sharedTreeIndent, FileTreeFoldButton, INITIAL_FOLD, nextFold, type FileTreeFold, type FileTreeFoldState } from '@/components/FileTree';
-import { basename, dirname, isMac } from '@/shared/utils';
+import { basename, dirname, isMac, modKey } from '@/shared/utils';
 
 function statusBadge(kind: string | null) {
   const badgeCls = 'w-5 shrink-0 justify-center px-0 font-mono';
@@ -139,7 +142,9 @@ const FileRow = memo(function FileRow({
 const fileStatusPath = (file: FileStatus) => file.path;
 
 export const commitShortcut = { current: null as (() => void) | null };
+export const atomicCommitShortcut = { current: null as (() => void) | null };
 const EMPTY_PREFIX_SELECTIONS: string[] = [];
+const EMPTY_PLAN: BatchCommit[] = [];
 const COMMIT_BOX_MIN = 72;
 const COMMIT_BOX_AUTO_MAX = 260;
 const COMMIT_BOX_MAX = 600;
@@ -281,6 +286,11 @@ export function WorkingCopyPanel() {
   const [multi, setMulti] = useState<{ staged: boolean; paths: string[] } | null>(null);
   const messageRef = useRef<HTMLTextAreaElement | null>(null);
   const listScrollRef = useRef<HTMLDivElement>(null);
+  const activity = useAiWork((s) => s.activity);
+  const [atomicPlan, setAtomicPlan] = useState<BatchCommit[] | null>(null);
+  const [atomicFiles, setAtomicFiles] = useState<WorkUnitFile[]>([]);
+  const [atomicBusy, setAtomicBusy] = useState(false);
+  const atomicRunRef = useRef(0);
 
   const applyBoxHeight = (el: HTMLTextAreaElement, fixed: number | null) => {
     if (fixed !== null) {
@@ -531,6 +541,7 @@ export function WorkingCopyPanel() {
     if (aiBusy) {
       aiRunRef.current += 1;
       setAiBusy(false);
+      useAiWork.getState().stopActivity();
       return;
     }
     if (!aiConfigured()) {
@@ -543,6 +554,7 @@ export function WorkingCopyPanel() {
     }
     const run = ++aiRunRef.current;
     const stillRunning = () => aiRunRef.current === run;
+    const activityRun = useAiWork.getState().startActivity('commitMessage', 'Writing the commit message…');
     setAiBusy(true);
     try {
       const patch = await ipc.stagedPatch(path);
@@ -559,8 +571,91 @@ export function WorkingCopyPanel() {
       }
     } finally {
       if (stillRunning()) setAiBusy(false);
+      useAiWork.getState().endActivity(activityRun);
     }
   };
+
+  const hasChanges = files.length > 0;
+
+  const cancelAtomic = () => {
+    atomicRunRef.current += 1;
+    setAtomicPlan(null);
+    setAtomicFiles([]);
+    useAiWork.getState().stopActivity();
+  };
+
+  const generateAtomicPlan = async (adjustment?: string) => {
+    if (!aiConfigured()) {
+      toast.info('Configure an AI provider in Settings first');
+      return;
+    }
+    if (conflicts.length > 0) {
+      toast.info('Resolve the conflicts before splitting into atomic commits');
+      return;
+    }
+    if (repo && repo.state !== 'clean') {
+      toast.info(`Atomic commits are unavailable while the repository is ${repo.state}`);
+      return;
+    }
+    const target = path;
+    if (!target) return;
+    const run = ++atomicRunRef.current;
+    const stillRunning = () => atomicRunRef.current === run;
+    const showOverlay = atomicPlan === null;
+    const activityRun = showOverlay
+      ? useAiWork.getState().startActivity('atomic', 'Splitting your changes into commits…')
+      : null;
+    setAtomicBusy(true);
+    try {
+      const units = await ipc.workdirUnits(target);
+      if (!stillRunning()) return;
+      if (units.length === 0) {
+        toast.info('There are no changes to commit');
+        return;
+      }
+      const plan = await aiCapabilities.planAtomicCommits(getAiProvider(), {
+        files: units,
+        style: useSettings.getState().aiStyle.atomic,
+        adjustment,
+      });
+      if (!stillRunning()) return;
+      if (useRepo.getState().repo?.path !== target) return;
+      setAtomicFiles(units);
+      setAtomicPlan(plan);
+    } catch (error) {
+      if (stillRunning()) {
+        toast.error(`AI request failed: ${(error as { message?: string } | null)?.message ?? String(error)}`);
+      }
+    } finally {
+      if (stillRunning()) setAtomicBusy(false);
+      if (activityRun !== null) useAiWork.getState().endActivity(activityRun);
+    }
+  };
+
+  const approveAtomicPlan = async (commits: BatchCommit[]) => {
+    const target = path;
+    if (!target || commits.length === 0) return;
+    setAtomicBusy(true);
+    try {
+      const created = await ipc.commitBatch(target, commits);
+      toast.success(`Created ${created.length} commit${created.length === 1 ? '' : 's'}`);
+      setAtomicPlan(null);
+      setAtomicFiles([]);
+      await refreshStatus();
+      if (useRepo.getState().repo?.path === target) await reloadGraph(target);
+    } catch (error) {
+      toast.error(`Atomic commits failed: ${(error as { message?: string } | null)?.message ?? String(error)}`);
+    } finally {
+      setAtomicBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    atomicCommitShortcut.current = () => void generateAtomicPlan();
+    return () => {
+      atomicCommitShortcut.current = null;
+    };
+  });
 
   const reviewStaged = async () => {
     if (!aiConfigured()) {
@@ -851,6 +946,7 @@ export function WorkingCopyPanel() {
         count={status === null ? undefined : files.length}
         open={changesOpen}
         onToggle={() => useUi.getState().setInspectorSection('changes', !changesOpen)}
+        actions={<FileViewToggles />}
       >
       {status !== null && fileFilterOpen && (
         <div className="shrink-0 px-2 pt-2">
@@ -1021,6 +1117,11 @@ export function WorkingCopyPanel() {
           />
         )}
         </>
+        )}
+        {activity && (activity.kind === 'atomic' || activity.kind === 'commitMessage') && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface/90 backdrop-blur-[2px]">
+            <RunesLoader size={22} label={activity.label} />
+          </div>
         )}
       </div>
       </InspectorSection>
@@ -1355,6 +1456,17 @@ export function WorkingCopyPanel() {
               <Checkbox checked={amend} onCheckedChange={(v) => setAmend(v === true)} />
               <Undo2 className="size-3" /> Amend
             </label>
+            <Hint label={`Split the changes into atomic commits with AI (${modKey()}+⇧A)`}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={reviewBusy || committing || aiBusy || atomicBusy || !hasChanges}
+                onClick={() => void generateAtomicPlan()}
+              >
+                <Layers className="size-3 text-primary" />
+                Atomic commits
+              </Button>
+            </Hint>
             <Hint label="Review staged changes with AI before committing">
               <Button
                 variant="outline"
@@ -1404,6 +1516,19 @@ export function WorkingCopyPanel() {
         title="AI review"
         icon={<SearchCheck className="size-4 text-primary" />}
         text={review?.text ?? ''}
+      />
+
+      <AtomicCommitsDialog
+        open={atomicPlan !== null}
+        onOpenChange={(open) => {
+          if (!open && !atomicBusy) cancelAtomic();
+        }}
+        plan={atomicPlan ?? EMPTY_PLAN}
+        files={atomicFiles}
+        busy={atomicBusy}
+        onApprove={(commits) => void approveAtomicPlan(commits)}
+        onRetry={(note) => void generateAtomicPlan(note)}
+        onCancel={cancelAtomic}
       />
     </div>
   );

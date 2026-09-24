@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import type { CommitFileInfo, CommitInfo } from '@darkmagicstudios/core';
-import { FolderTree, List, Search, X } from 'lucide-react';
-import { Hint, Button, cn } from '@darkmagicstudios/design-system';
+import { X } from 'lucide-react';
+import { Hint, Button } from '@darkmagicstudios/design-system';
 import { useGraph } from '@/features/graph/store';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
@@ -13,8 +13,6 @@ import { CommitDetails } from './CommitDetails';
 export function Inspector() {
   const selectedOid = useGraph((s) => s.selectedOid);
   const repoPath = useRepo((s) => s.repo?.path);
-  const fileTree = useUi((s) => s.fileTree);
-  const setFileTree = useUi((s) => s.setFileTree);
 
   const [commit, setCommit] = useState<CommitInfo | null>(null);
   const [diffs, setDiffs] = useState<CommitFileInfo[]>([]);
@@ -72,8 +70,6 @@ export function Inspector() {
   }, [selectedOid, repoPath, retrySeq]);
 
   const retry = () => setRetrySeq((n) => n + 1);
-  const fileFilterOpen = useUi((s) => s.fileFilterOpen);
-  const setFileFilterOpen = useUi((s) => s.setFileFilterOpen);
   const isStash = useRepo((s) => !!selectedOid && s.stashes.some((entry) => entry.oid === selectedOid));
 
   return (
@@ -83,58 +79,20 @@ export function Inspector() {
           {commit || commitError ? (isStash ? 'Stash' : 'Commit') : 'Working copy'}
         </span>
         <div className="ml-auto flex items-center gap-0.5">
-          <Hint label={fileFilterOpen ? 'Hide file filter' : 'Filter files'}>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={fileFilterOpen ? 'Hide file filter' : 'Filter files'}
-              aria-pressed={fileFilterOpen}
-              className={cn(fileFilterOpen && 'bg-surface-raised text-foreground')}
-              onClick={() => setFileFilterOpen(!fileFilterOpen)}
-            >
-              <Search className="size-3.5" />
-            </Button>
-          </Hint>
-          <span className="mx-1 h-4 w-px bg-border-subtle" />
-          <Hint label="Flat list">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Flat file list"
-              className={cn(!fileTree && 'bg-surface-raised text-foreground')}
-              onClick={() => setFileTree(false)}
-            >
-              <List className="size-3.5" />
-            </Button>
-          </Hint>
-          <Hint label="Folder tree">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Folder tree"
-              className={cn(fileTree && 'bg-surface-raised text-foreground')}
-              onClick={() => setFileTree(true)}
-            >
-              <FolderTree className="size-3.5" />
-            </Button>
-          </Hint>
           {(commit || commitError) && (
-            <>
-              <span className="mx-1 h-4 w-px bg-border-subtle" />
-              <Hint label="Back to working copy">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Back to working copy"
-                  onClick={() => {
-                    useUi.getState().closeCenterDiff();
-                    useGraph.getState().select(null);
-                  }}
-                >
-                  <X className="size-3.5" />
-                </Button>
-              </Hint>
-            </>
+            <Hint label="Back to working copy">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Back to working copy"
+                onClick={() => {
+                  useUi.getState().closeCenterDiff();
+                  useGraph.getState().select(null);
+                }}
+              >
+                <X className="size-3.5" />
+              </Button>
+            </Hint>
           )}
         </div>
       </div>

@@ -38,6 +38,7 @@ import {
 import { ipc } from '@/core/ipc';
 import { FileIcon } from '@/components/FileIcon';
 import { FileFilterInput } from '@/components/FileFilterInput';
+import { FileViewToggles } from '@/components/FileViewToggles';
 import { useGraph } from '@/features/graph/store';
 import { useRepo } from '@/features/repository/store';
 import { focusRequests, useUi } from '@/features/ui/store';
@@ -593,6 +594,7 @@ export function CommitDetails({
             {fileTree && !loading && !error && (
               <FileTreeFoldButton state={foldState} onFold={(mode) => setFold((f) => nextFold(f, mode))} />
             )}
+            <FileViewToggles />
           </span>
         </p>
         {stash && !loading && !error && diffs.length > 0 && (

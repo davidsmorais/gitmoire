@@ -30,6 +30,8 @@ import {
 } from 'lucide-react';
 import {
   AI_PROVIDER_PRESETS,
+  ATOMIC_COMMITS_INSTRUCTIONS,
+  ATOMIC_STYLE_MODES,
   COMMIT_PREFIX_MAX,
   COMMIT_STYLE_PRESETS,
   DEFAULT_COMMIT_PREFIXES,
@@ -40,6 +42,7 @@ import {
   renderCommitPrefix,
   resolveCommitPrefix,
   type AiProviderKind,
+  type AtomicStyleMode,
   type CliAgentInfo,
   type CommitPrefixList,
   type CommitStylePreset,
@@ -853,13 +856,61 @@ function ReviewStyleCard() {
   );
 }
 
+function AtomicCommitsCard() {
+  const atomic = useSettings((s) => s.aiStyle.atomic);
+  const setAtomicStyle = useSettings((s) => s.setAtomicStyle);
+
+  return (
+    <SettingCard
+      title="Atomic commits"
+      description={ATOMIC_STYLE_MODES[atomic.mode].description}
+      action={
+        <Select
+          value={atomic.mode}
+          onValueChange={(value) => setAtomicStyle({ mode: value as AtomicStyleMode })}
+        >
+          <SelectTrigger className="h-8 w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {(Object.keys(ATOMIC_STYLE_MODES) as AtomicStyleMode[]).map((mode) => (
+              <SelectItem key={mode} value={mode}>
+                {ATOMIC_STYLE_MODES[mode].label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    >
+      {atomic.mode === 'custom' ? (
+        <Field label="How to split and word the commits" hint="Replaces the built-in rules">
+          <Textarea
+            value={atomic.instructions}
+            onChange={(e) => setAtomicStyle({ instructions: e.target.value })}
+            placeholder={
+              'e.g. One commit per ticket number. Prefix each message with the Jira key. Keep test files in the same commit as the code they cover.'
+            }
+            rows={5}
+          />
+        </Field>
+      ) : (
+        <div className="rounded-lg border border-border-subtle bg-surface-raised/40 p-3">
+          <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-faint">
+            Built-in rules
+          </p>
+          <p className="text-xs leading-relaxed text-muted">{ATOMIC_COMMITS_INSTRUCTIONS}</p>
+        </div>
+      )}
+    </SettingCard>
+  );
+}
+
 function AccentCard() {
   const settings = useSettings();
   const repo = useRepo((s) => s.repo);
   const logos = useProjects((s) => s.logos);
   const [customHexDraft, setCustomHexDraft] = useState('#8C15F9');
   const colorInputRef = useRef<HTMLInputElement>(null);
-
   const repoPath = repo?.path ?? null;
   const hasLogo = repoPath ? Boolean(logoFromMap(logos, repoPath)) : false;
   const lockOn = settings.effectiveLogoAccentLock(repoPath);
@@ -1931,6 +1982,7 @@ export function SettingsDialog() {
                   </SettingCard>
                   <CommitStyleCard />
                   <ReviewStyleCard />
+                  <AtomicCommitsCard />
                 </div>
               )}
 

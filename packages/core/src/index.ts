@@ -16,6 +16,7 @@ export * from './ai/reviewSignature';
 export * from './ai/providers';
 export * from './ai/models';
 export * as aiCapabilities from './ai/capabilities';
+export * from './ai/atomic';
 export * from './ai/cliAgents';
 export * from './forge/pullRequestUrl';
 export * from './forge/webUrl';

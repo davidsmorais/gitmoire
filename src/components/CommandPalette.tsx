@@ -23,6 +23,7 @@ import {
   Globe,
   History,
   Home,
+  Layers,
   Moon,
   PanelLeft,
   Pencil,
@@ -55,6 +56,7 @@ import {
   yoloAmend,
 } from '@/features/commit/workingCopyActions';
 import { fetchAllRemotes, pullDefault, pushDefault, requestMergePicker, requestResetArm } from '@/features/repository/syncActions';
+import { atomicCommitShortcut } from '@/features/commit/WorkingCopyPanel';
 import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { sidebarVisible, useUi } from '@/features/ui/store';
@@ -309,7 +311,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
       onOpenChange={setPaletteOpen}
       label="Command palette"
       shouldFilter={mode === 'commands'}
-      className="fixed left-1/2 top-24 z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-lg border border-primary/25 bg-surface-overlay/60 shadow-soft backdrop-blur-2xl animate-slide-up"
+      className="fixed left-1/2 top-24 z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-lg border border-primary/25 bg-surface-overlay shadow-soft animate-slide-up"
     >
       <div aria-hidden="true" className="h-0.5 bg-gradient-to-r from-primary/70 via-primary/25 to-transparent" />
       <Command.Input
@@ -420,6 +422,15 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             onSelect={() => {
               close();
               toggleCommitFocus();
+            }}
+          />
+          <PaletteItem
+            icon={<Layers />}
+            label={<ShortcutLabel text="Atomic commits" shortcutKey="x" />}
+            bareShortcut="X"
+            onSelect={() => {
+              close();
+              atomicCommitShortcut.current?.();
             }}
           />
           <PaletteItem

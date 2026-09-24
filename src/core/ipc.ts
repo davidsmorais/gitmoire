@@ -1,11 +1,13 @@
 import type {
   BranchInfo,
+  BatchCommit,
   CliAgentInfo,
   CliRunRequest,
   CliRunResult,
   CommitFileInfo,
   CommitInfo,
   ConflictFile,
+  CreatedCommit,
   DiscoveredRepo,
   FileDiff,
   HistoryPage,
@@ -25,6 +27,7 @@ import type {
   StatusSummary,
   SubmoduleInfo,
   TagInfo,
+  WorkUnitFile,
   WorktreeAddRequest,
   WorktreeInfo,
 } from '@darkmagicstudios/core';
@@ -578,6 +581,17 @@ export const ipc = {
   async stagedPatch(path: string): Promise<string> {
     if (!isTauri()) return '--- demo staged patch ---';
     return invoke('staged_patch', { path });
+  },
+  async workdirUnits(path: string): Promise<WorkUnitFile[]> {
+    if (!isTauri()) return demo.demoWorkdirUnits();
+    return invoke('workdir_units', { path });
+  },
+  async commitBatch(path: string, commits: BatchCommit[]): Promise<CreatedCommit[]> {
+    if (!isTauri()) {
+      await delay(300);
+      return demo.demoCommitBatch(commits);
+    }
+    return invoke('commit_batch', { path, commits });
   },
 
   async conflicts(path: string): Promise<string[]> {

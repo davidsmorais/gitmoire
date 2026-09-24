@@ -15,9 +15,17 @@ export interface ReviewStyle {
   instructions: string;
 }
 
+export type AtomicStyleMode = 'builtin' | 'custom';
+
+export interface AtomicStyle {
+  mode: AtomicStyleMode;
+  instructions: string;
+}
+
 export interface AiStyleConfig {
   commit: CommitStyle;
   review: ReviewStyle;
+  atomic: AtomicStyle;
 }
 
 export const DEFAULT_COMMIT_STYLE: CommitStyle = {
@@ -30,9 +38,26 @@ export const DEFAULT_REVIEW_STYLE: ReviewStyle = {
   instructions: '',
 };
 
+export const DEFAULT_ATOMIC_STYLE: AtomicStyle = {
+  mode: 'builtin',
+  instructions: '',
+};
+
 export const DEFAULT_AI_STYLE: AiStyleConfig = {
   commit: DEFAULT_COMMIT_STYLE,
   review: DEFAULT_REVIEW_STYLE,
+  atomic: DEFAULT_ATOMIC_STYLE,
+};
+
+export const ATOMIC_STYLE_MODES: Record<AtomicStyleMode, { label: string; description: string }> = {
+  builtin: {
+    label: 'Built-in skill',
+    description: 'The atomic-commits rules shipped with gitmoire',
+  },
+  custom: {
+    label: 'Custom instructions',
+    description: 'Describe how to split and word the commits in your own words',
+  },
 };
 
 export const PROJECT_REVIEW_FILE = '.gitmoire/review.md';
