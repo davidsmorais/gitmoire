@@ -345,6 +345,7 @@ interface SettingsState {
   aiKeysMigrated: boolean;
   aiStyle: AiStyleConfig;
   commitPrefixes: CommitPrefixList[];
+  commitPrefixTemplate: string;
   setTheme: (theme: Theme) => void;
   setAccent: (accent: string) => void;
   addCustomAccent: (color: string) => void;
@@ -379,6 +380,7 @@ interface SettingsState {
   setCommitStyle: (style: Partial<CommitStyle>) => void;
   setReviewStyle: (style: Partial<ReviewStyle>) => void;
   setCommitPrefixes: (lists: CommitPrefixList[]) => void;
+  setCommitPrefixTemplate: (template: string) => void;
 }
 
 const clampZoom = (zoom: number): number =>
@@ -449,6 +451,7 @@ export const useSettings = create<SettingsState>()(
       aiKeysMigrated: false,
       aiStyle: DEFAULT_AI_STYLE,
       commitPrefixes: [],
+      commitPrefixTemplate: '',
       setTheme: (theme) => {
         applyTheme(theme);
         set({ theme });
@@ -587,6 +590,7 @@ export const useSettings = create<SettingsState>()(
         set((s) => ({ aiStyle: { ...s.aiStyle, review: { ...s.aiStyle.review, ...style } } })),
       setCommitPrefixes: (lists) =>
         set({ commitPrefixes: lists.slice(0, COMMIT_PREFIX_MAX) }),
+      setCommitPrefixTemplate: (commitPrefixTemplate) => set({ commitPrefixTemplate }),
     }),
     {
       name: 'gitmoire-settings',
@@ -627,6 +631,7 @@ export const useSettings = create<SettingsState>()(
             review: { ...current.aiStyle.review, ...(stored.aiStyle?.review ?? {}) },
           },
           commitPrefixes: stored.commitPrefixes ?? [],
+          commitPrefixTemplate: stored.commitPrefixTemplate ?? '',
         };
       },
       onRehydrateStorage: () => (state) => {

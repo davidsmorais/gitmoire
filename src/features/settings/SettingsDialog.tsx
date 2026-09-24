@@ -35,7 +35,9 @@ import {
   DEFAULT_COMMIT_PREFIXES,
   GITMOJI,
   PROJECT_REVIEW_FILE,
+  applyCommitPrefix,
   listAiModels,
+  renderCommitPrefix,
   resolveCommitPrefix,
   type AiProviderKind,
   type CliAgentInfo,
@@ -419,6 +421,8 @@ function CliAgentPicker() {
 function CommitPrefixCard() {
   const lists = useSettings((s) => s.commitPrefixes);
   const setLists = useSettings((s) => s.setCommitPrefixes);
+  const template = useSettings((s) => s.commitPrefixTemplate);
+  const setTemplate = useSettings((s) => s.setCommitPrefixTemplate);
 
   const updateList = (id: string, patch: Partial<CommitPrefixList>) => {
     setLists(lists.map((list) => (list.id === id ? { ...list, ...patch } : list)));
@@ -436,10 +440,18 @@ function CommitPrefixCard() {
     updateList(id, { values: [...list.values, `${emoji} ${label}`] });
   };
 
+  const sampleValues = lists.map(
+    (list) => list.values.find((value) => value.trim())?.trim() ?? list.name.trim(),
+  );
+  const preview = applyCommitPrefix(
+    renderCommitPrefix(lists, sampleValues, template),
+    'your summary',
+  );
+
   return (
     <SettingCard
       title="Commit prefix lists"
-      description={`Up to ${COMMIT_PREFIX_MAX} lists you pick from the commit box. Focusing the commit box opens the first dropdown; choosing a value advances to the next, then to the summary. The chosen values are prepended to the message, emoji and all.`}
+      description={`Up to ${COMMIT_PREFIX_MAX} lists you pick from the commit box. Focusing the commit box opens the first dropdown; choosing a value advances to the next, then to the summary. A template shapes how the picked values are combined.`}
       action={
         <Button
           variant="secondary"
@@ -451,7 +463,27 @@ function CommitPrefixCard() {
         </Button>
       }
     >
-      {lists.length === 0 ? (
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1.5">
+          <Field label="Template" hint="optional">
+            <Input
+              value={template}
+              onChange={(e) => setTemplate(e.target.value)}
+              placeholder="<type>(<scope>):"
+              aria-label="Commit prefix template"
+              className="h-8 font-mono text-xs"
+            />
+          </Field>
+          <p className="text-[11px] leading-relaxed text-faint">
+            Reference each list by name, e.g. <span className="font-mono">&lt;type&gt;</span> and{' '}
+            <span className="font-mono">&lt;scope&gt;</span>. Leave blank to join the picked values
+            with a space and a colon.
+          </p>
+          <p className="flex flex-wrap items-center gap-1.5 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1.5 text-xs text-muted">
+            Preview <span className="font-mono text-foreground">{preview}</span>
+          </p>
+        </div>
+        {lists.length === 0 ? (
         <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed border-border-subtle px-3 py-2.5">
           <p className="text-xs text-faint">
             No prefix lists. Add one to pick prefixes like <span className="font-mono">✨ feat</span> or{' '}
@@ -512,8 +544,9 @@ function CommitPrefixCard() {
               />
             </div>
           ))}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </SettingCard>
   );
 }

@@ -4,37 +4,82 @@ import {
   DEFAULT_COMMIT_PREFIXES,
   GITMOJI,
   applyCommitPrefix,
+  renderCommitPrefix,
+  type CommitPrefixList,
 } from '@darkmagicstudios/core';
 
-describe('applyCommitPrefix', () => {
-  it('returns the message unchanged when nothing is selected', () => {
-    expect(applyCommitPrefix([], 'add worktrees')).toBe('add worktrees');
-    expect(applyCommitPrefix(['', null, undefined], 'add worktrees')).toBe('add worktrees');
+const LISTS: CommitPrefixList[] = [
+  { id: 'type', name: 'type', values: ['feat', 'fix'] },
+  { id: 'scope', name: 'scope', values: ['backend', 'frontend'] },
+];
+
+describe('renderCommitPrefix', () => {
+  it('returns nothing when no value is picked', () => {
+    expect(renderCommitPrefix(LISTS, ['', ''], '')).toBe('');
+    expect(renderCommitPrefix(LISTS, ['', ''], '<type>(<scope>):')).toBe('');
+    expect(renderCommitPrefix([], [], '<type>')).toBe('');
   });
 
-  it('prepends a single prefix', () => {
-    expect(applyCommitPrefix(['✨ feat'], 'add worktrees')).toBe('✨ feat: add worktrees');
+  it('joins picked values with a space and a colon when the template is blank', () => {
+    expect(renderCommitPrefix(LISTS, ['feat', 'backend'], '')).toBe('feat backend:');
+    expect(renderCommitPrefix(LISTS, ['', 'backend'], '')).toBe('backend:');
   });
 
-  it('joins multiple prefixes in list order', () => {
-    expect(applyCommitPrefix(['feat', 'backend'], 'add worktrees')).toBe(
-      'feat backend: add worktrees',
+  it('renders list names as tokens', () => {
+    expect(renderCommitPrefix(LISTS, ['feat', 'backend'], '<type>(<scope>):')).toBe(
+      'feat(backend):',
     );
   });
 
-  it('skips blank selections among others', () => {
-    expect(applyCommitPrefix(['', 'fix'], 'crash on launch')).toBe('fix: crash on launch');
+  it('reorders and reformats through the template', () => {
+    expect(renderCommitPrefix(LISTS, ['feat', 'backend'], '[<scope>]<type>:')).toBe(
+      '[backend]feat:',
+    );
+    expect(renderCommitPrefix(LISTS, ['feat', 'backend'], '<type>-')).toBe('feat-');
   });
 
-  it('keeps the body after a blank line', () => {
-    expect(applyCommitPrefix(['feat'], 'add worktrees\n\nList, create and remove.')).toBe(
+  it('drops empty groups when a list is not picked', () => {
+    expect(renderCommitPrefix(LISTS, ['feat', ''], '<type>(<scope>):')).toBe('feat:');
+    expect(renderCommitPrefix(LISTS, ['', 'backend'], '[<scope>]<type>:')).toBe('[backend]:');
+  });
+
+  it('keeps unknown tokens literal', () => {
+    expect(renderCommitPrefix(LISTS, ['feat', ''], '<type>:<ticket>')).toBe('feat:<ticket>');
+  });
+
+  it('matches tokens case-insensitively', () => {
+    expect(renderCommitPrefix(LISTS, ['feat', 'backend'], '<Type>(<SCOPE>):')).toBe(
+      'feat(backend):',
+    );
+  });
+});
+
+describe('applyCommitPrefix', () => {
+  it('returns the message unchanged without a prefix', () => {
+    expect(applyCommitPrefix('', 'add worktrees')).toBe('add worktrees');
+    expect(applyCommitPrefix('   ', 'add worktrees')).toBe('add worktrees');
+  });
+
+  it('separates the prefix from the summary with a space', () => {
+    expect(applyCommitPrefix('feat(backend):', 'add worktrees')).toBe(
+      'feat(backend): add worktrees',
+    );
+  });
+
+  it('glues when the prefix ends with a glue character', () => {
+    expect(applyCommitPrefix('feat-', 'add worktrees')).toBe('feat-add worktrees');
+    expect(applyCommitPrefix('feat/', 'add worktrees')).toBe('feat/add worktrees');
+  });
+
+  it('keeps a body after a blank line', () => {
+    expect(applyCommitPrefix('feat:', 'add worktrees\n\nList, create and remove.')).toBe(
       'feat: add worktrees\n\nList, create and remove.',
     );
   });
 
   it('yields just the prefix when the summary is empty', () => {
-    expect(applyCommitPrefix(['feat'], '')).toBe('feat');
-    expect(applyCommitPrefix(['feat'], '   ')).toBe('feat');
+    expect(applyCommitPrefix('feat:', '')).toBe('feat:');
+    expect(applyCommitPrefix('feat:', '   ')).toBe('feat:');
   });
 });
 

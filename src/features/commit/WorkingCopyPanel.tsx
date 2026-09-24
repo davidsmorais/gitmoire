@@ -3,7 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 import { AlertTriangle, Archive, Code, Copy, ExternalLink, FolderOpen, History, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { FileStatus } from '@darkmagicstudios/core';
-import { aiCapabilities, applyCommitPrefix, buildStagedReviewSignature, filterFiles, hasCommittedHistory, hashText, PROJECT_REVIEW_FILE, joinCommitMessage, splitCommitMessage } from '@darkmagicstudios/core';
+import { aiCapabilities, applyCommitPrefix, buildStagedReviewSignature, filterFiles, hasCommittedHistory, hashText, PROJECT_REVIEW_FILE, joinCommitMessage, renderCommitPrefix, splitCommitMessage } from '@darkmagicstudios/core';
 import {
   Badge,
   Button,
@@ -228,6 +228,7 @@ export function WorkingCopyPanel() {
   const setSummary = (text: string) => setMessage(joinCommitMessage(text, body));
   const setBody = (text: string) => setMessage(joinCommitMessage(summary, text));
   const commitPrefixes = useSettings((s) => s.commitPrefixes);
+  const commitPrefixTemplate = useSettings((s) => s.commitPrefixTemplate);
   const prefixSelectionsByPath = useCommitDraft((s) => s.prefixSelections);
   const prefixSelections = (path && prefixSelectionsByPath[path]) || EMPTY_PREFIX_SELECTIONS;
   const prefixPickerRef = useRef<CommitPrefixPickerHandle>(null);
@@ -238,7 +239,12 @@ export function WorkingCopyPanel() {
       ),
     [commitPrefixes, prefixSelections],
   );
-  const effectiveSummary = applyCommitPrefix(activePrefixes, summary);
+  const buildMessage = (text: string) =>
+    applyCommitPrefix(
+      renderCommitPrefix(commitPrefixes, activePrefixes, commitPrefixTemplate),
+      text,
+    );
+  const effectiveSummary = buildMessage(summary);
   const summaryRef = useRef<HTMLInputElement>(null);
   const [unstagedFold, setUnstagedFold] = useState<FileTreeFold>(INITIAL_FOLD);
   const [unstagedFoldState, setUnstagedFoldState] = useState<FileTreeFoldState | null>(null);
@@ -546,7 +552,7 @@ export function WorkingCopyPanel() {
         branch: status?.branch ?? null,
       });
       if (!stillRunning()) return;
-      setMessage(applyCommitPrefix(activePrefixes, generated));
+      setMessage(buildMessage(generated));
     } catch (error) {
       if (stillRunning()) {
         toast.error(`AI request failed: ${(error as { message?: string } | null)?.message ?? String(error)}`);
@@ -618,7 +624,7 @@ export function WorkingCopyPanel() {
   const commit = async () => {
     if (!summary.trim() && !amend) return;
     if (committingRef.current) return;
-    const out = applyCommitPrefix(activePrefixes, message).trim();
+    const out = buildMessage(message).trim();
     committingRef.current = true;
     setCommitting(true);
     try {
