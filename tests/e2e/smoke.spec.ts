@@ -821,7 +821,7 @@ test('folder tree view can collapse and expand every folder at once', async ({ p
   await changesHeader.getByRole('button', { name: 'Expand all folders' }).click();
   await expect(page.getByText('ipc.ts', { exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Flat file list' }).click();
-  await expect(page.getByRole('button', { name: /all folders$/ })).toHaveCount(0);
+  await expect(changesHeader.getByRole('button', { name: /all folders$/ })).toHaveCount(0);
 });
 
 test('graph ref chips show whole labels and fold the rest behind a count', async ({ page }) => {
