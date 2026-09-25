@@ -6,6 +6,65 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+The let-the-machine-book-it release. AI now reads your working copy and
+books every change into its own commit, the Git verbs you reach for a
+hundred times a day finally have keys, and the AppImage stops leaking its
+own launch environment into everything it spawns.
+
+### 🚀 Major Features
+- **Shipped AI atomic commits.** One button — or `mod+Shift+A` — hands your
+  uncommitted changes to the AI, which splits them into logical commits: each
+  hunk and whole file becomes a selectable unit, the plan arrives as an
+  editable list of conventional messages with their units underneath, and
+  approving books them in order through the native batch engine. Unassigned
+  units are surfaced before you approve, messages can be re-rolled with a
+  free-form note, and a conflict or a paused merge/rebase blocks the flow
+  before it starts rather than failing halfway.
+- **Bound the rest of the Git verbs to keys.** Force push (`Shift+P`) and
+  push-with-tags (`Shift+T` / `Ctrl+T`) join fetch, pull and push in the
+  registry, and `Ctrl+C` now aborts an in-progress merge, rebase or amend —
+  carefully refusing to fire over the terminal, an open menu or a live
+  selection, so copy still works.
+
+### ✨ Enhancements
+- **Tuned the AI style for atomic commits.** The atomic planner ships a
+  default instruction set (one logical change per commit, conventional
+  format, tests kept with the change they cover) and accepts a custom
+  override in Settings, matching the commit and review style controls.
+
+### 🐛 Bug Fixes
+- **Sanitized the AppImage environment for every child process.** linuxdeploy's
+  launch hooks exported `PYTHONHOME`, `GTK_THEME`, `GDK_BACKEND`, the launcher
+  vars and the mount's own `PATH`/`LD_LIBRARY_PATH`/`XDG_DATA_DIRS` entries,
+  and children inherited the lot — `PYTHONHOME` alone made every Python script
+  in the terminal fatal (zsh plugins like alias-tips spewed on each command),
+  and the mount's `usr/bin` shadowed the system `xdg-open`. The new
+  `appimage_env_overrides` pass removes the launcher vars and filters mount
+  entries out of *any* variable pointing into `APPDIR`, applied by `proc::hidden`,
+  the terminal PTY shell and `search_path`, so mise, git, ssh, editors and AI
+  CLIs behave exactly as they do outside the AppImage.
+- **Handed prefix-picker focus back to the summary.** Radix returned focus to
+  the chip trigger on menu close, yanking it off the message right after the
+  last pick; focus now lands on the summary explicitly once the menu unmounts,
+  and Escape on a chip jumps there too.
+- **Stopped long repository names from breaking the toolbar.** The switcher is
+  now `min-w-0` with truncating name and branch lines, so a deep path or a
+  worktree suffix no longer pushes the controls out of the bar.
+- **Fixed the quit button border.** It renders as a ghost button with the
+  danger tint instead of a mismatched outline.
+
+### 🎨 Design
+- **Matched the commit prefix picker to the TTY direction.** Square mono chips
+  with a primary/15 selection fill and an accent hover edge replace the rounded
+  pill that floated out of the commit box it lives in.
+
+### 🔧 Internal
+- **Documented the release runbook.** New `RELEASING.md` walks the changelog →
+  `release-it` → CI draft → publish path, and `.env.example` records the
+  updater signing variables.
+- **Fortified the suite.** Engine tests for the atomic batch planner, demo-mode
+  coverage for the prefix picker, file-filter and atomic dialog, and e2e cases
+  for force push, push-with-tags and amend abort.
 
 ## [0.5.0] — 2026-09-24
 
