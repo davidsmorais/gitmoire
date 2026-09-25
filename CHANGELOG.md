@@ -6,6 +6,24 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🐛 Bug Fixes
+
+- **Push now names the refs the remote rejected.** When a push fails, the
+  dialog lists every ref the server refused with its reason instead of toasting
+  success and silently dropping the rejected refs. The fix also reads the
+  non-fast-forward case in plain language and offers either Pull with rebase or
+  Force push from the toolbar, with a line on when each is the right move —
+  so a rejected push becomes a visible decision instead of a mystery.
+
+- **Side-by-side selections no longer snap across blank lines.** Dragging a
+  selection across the empty side of a split diff pair stayed anchored to the
+  top of the gap instead of following the cursor; the empty half now holds an
+  invisible anchor so the selection tracks the drag end to end.
+
+- **The terminal now picks up your login environment.** The embedded shell
+  probes the login shell once for its environment on start, so Homebrew tools,
+  fnm/nvm/volta shims and CJK input resolve the same way they do in a normal
+  terminal — and a UTF-8 locale is kept so echoed text is not mangled.
 
 ## [0.5.1] — 2026-09-25
 
