@@ -6,11 +6,13 @@ import { useUi, type MergePickerDirection } from '@/features/ui/store';
 import { ensureRepoProfile } from '@/features/settings/profiles';
 
 type SyncOutcome = { status: string; message: string } | void;
+type SyncErrorHandler = (error: unknown) => boolean;
 
 export async function runSyncOp(
   label: string,
   op: () => Promise<SyncOutcome>,
   onRefresh: () => Promise<void>,
+  onError?: SyncErrorHandler,
 ): Promise<void> {
   const state = useRepo.getState();
   if (state.busy) return;
@@ -29,7 +31,9 @@ export async function runSyncOp(
     }
     if (stillCurrent) await onRefresh();
   } catch (error) {
-    toast.error(`${label} failed: ${(error as { message?: string }).message ?? error}`);
+    if (!onError?.(error)) {
+      toast.error(`${label} failed: ${(error as { message?: string }).message ?? error}`);
+    }
   } finally {
     useRepo.getState().setBusy(null);
   }
@@ -40,11 +44,12 @@ export async function runPushOp(
   op: () => Promise<SyncOutcome>,
   repoPath: string,
   onRefresh: () => Promise<void>,
+  onError?: SyncErrorHandler,
 ): Promise<void> {
   if (useRepo.getState().busy) return;
   await ensureRepoProfile(repoPath);
   if (useRepo.getState().repo?.path !== repoPath) return;
-  await runSyncOp(label, op, onRefresh);
+  await runSyncOp(label, op, onRefresh, onError);
   if (useRepo.getState().repo?.path !== repoPath) return;
   void import('@/features/forge/store').then(({ useForge }) => useForge.getState().load(true));
 }

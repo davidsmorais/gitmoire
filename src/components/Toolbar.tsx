@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
+import { PushRejectedDialog } from './PushRejectedDialog';
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -353,6 +354,11 @@ function UndoRedoButtons({ onRefresh }: { onRefresh: () => Promise<void> }) {
   );
 }
 
+function isNonFastForward(error: unknown): boolean {
+  const e = error as { code?: string; message?: string } | null;
+  return e?.code === 'non_fast_forward' || /non-fast-?forward/i.test(e?.message ?? '');
+}
+
 export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const repo = useRepo((s) => s.repo);
   const status = useRepo((s) => s.status);
@@ -365,6 +371,7 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const openDialog = useUi((s) => s.openDialog);
   const setPaletteOpen = useUi((s) => s.setPaletteOpen);
   const [spinning, setSpinning] = useState(false);
+  const [pushRejected, setPushRejected] = useState(false);
 
   if (!repo) return null;
   const remote = remotes[0]?.name ?? 'origin';
@@ -377,8 +384,19 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const run = (label: string, op: () => Promise<{ status: string; message: string } | void>) =>
     void runSyncOp(label, op, onRefresh);
 
-  const runPush = (label: string, op: () => Promise<{ status: string; message: string } | void>) =>
-    void runPushOp(label, op, repo.path, onRefresh);
+  const runPush = (
+    label: string,
+    op: () => Promise<{ status: string; message: string } | void>,
+    onError?: (error: unknown) => boolean,
+  ) => void runPushOp(label, op, repo.path, onRefresh, onError);
+
+  const handlePushError = (error: unknown) => {
+    if (isNonFastForward(error)) {
+      setPushRejected(true);
+      return true;
+    }
+    return false;
+  };
 
   return (
     <header className="glass-chrome flex h-12 shrink-0 items-center gap-1 border-b border-border-subtle px-2">
@@ -404,6 +422,21 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
       <StateActions onRefresh={onRefresh} />
 
       <UndoRedoButtons onRefresh={onRefresh} />
+
+      <PushRejectedDialog
+        open={pushRejected}
+        remote={remote}
+        branch={repo.headBranch ?? null}
+        onClose={() => setPushRejected(false)}
+        onPullRebase={() => {
+          setPushRejected(false);
+          run('Pull (rebase)', () => ipc.pull(repo.path, remote, 'rebase'));
+        }}
+        onForcePush={() => {
+          setPushRejected(false);
+          runPush('Push (force)', () => ipc.push(repo.path, remote, true, false, true));
+        }}
+      />
 
       <Separator orientation="vertical" className="mx-2 h-6" />
 
@@ -483,7 +516,7 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
             className="rounded-r-none"
             disabled={!!busy}
             aria-keyshortcuts="p"
-            onClick={() => runPush('Push', () => ipc.push(repo.path, remote, false, false, true))}
+            onClick={() => runPush('Push', () => ipc.push(repo.path, remote, false, false, true), handlePushError)}
           >
             <ArrowUpFromLine />
             <ShortcutLabel text="Push" shortcutKey="p" />
