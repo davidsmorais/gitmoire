@@ -21,9 +21,9 @@ export function QuitButton({
       }
     >
       <Button
-        variant="outline"
+        variant="ghost"
         size={size}
-        className={cn('border-danger text-danger hover:bg-danger/10 hover:text-danger', className)}
+        className={cn('text-danger hover:bg-danger/10 hover:text-danger', className)}
         aria-label="Quit gitmoire"
         onClick={() => void quitApp()}
       >
