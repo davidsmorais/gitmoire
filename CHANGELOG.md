@@ -6,6 +6,21 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Stage or discard a whole folder from the working copy.** Folder rows in
+  the staged and unstaged trees now expose a checkbox to stage or unstage
+  every file underneath plus a discard button, reusing the existing bulk
+  paths — so folder-wide operations no longer require selecting files one
+  by one.
+
+### 🐛 Bug Fixes
+
+- **Dialog scrim now follows the theme.** The modal overlay moves from a
+  hardcoded black fill to a theme-driven `--overlay` token registered in
+  the design system, so light and custom themes dim correctly instead of
+  dropping a dark scrim over a light UI.
+
 
 ## [0.5.2] — 2026-09-25
 
