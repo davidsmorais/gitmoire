@@ -2,6 +2,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+  signing_key="${TAURI_SIGNING_PRIVATE_KEY_FILE:-$HOME/.tauri/gitmoire.key}"
+  if [ -f "$signing_key" ]; then
+    TAURI_SIGNING_PRIVATE_KEY="$(cat "$signing_key")"
+    export TAURI_SIGNING_PRIVATE_KEY
+    export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
+  fi
+fi
+
 if [ "$(uname -s)" = "Linux" ]; then
   export NO_STRIP=1
   bash "$(dirname "$0")/patch-linuxdeploy-gtk.sh"

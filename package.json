@@ -22,7 +22,7 @@
     "build:all": "pnpm -r build && tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit && pnpm -r typecheck",
     "preview": "vite preview",
-    "tauri": "tauri",
+    "tauri": "scripts/tauri.sh",
     "tauri:dev": "tauri dev",
     "tauri:build": "scripts/tauri-build.sh",
     "release:mac": "pnpm tauri:build && open src-tauri/target/release/bundle/dmg",
