@@ -44,7 +44,7 @@ import { FileIcon } from '@/components/FileIcon';
 import { RunesLoader } from '@/components/RunesLoader';
 import { FileExplorer } from '@/features/inspector/FileExplorer';
 import { InspectorSection } from '@/features/inspector/InspectorSection';
-import { FileTree, treeIndent as sharedTreeIndent, FileTreeFoldButton, INITIAL_FOLD, nextFold, type FileTreeFold, type FileTreeFoldState } from '@/components/FileTree';
+import { FileTree, treeIndent as sharedTreeIndent, FileTreeFoldButton, INITIAL_FOLD, nextFold, type FileTreeFold, type FileTreeFoldState, type FileTreeFolderInfo } from '@/components/FileTree';
 import { basename, dirname, isMac, modKey } from '@/shared/utils';
 
 function statusBadge(kind: string | null) {
@@ -929,6 +929,64 @@ export function WorkingCopyPanel() {
     />
   );
 
+  const renderUnstagedFolderActions = (folder: FileTreeFolderInfo<FileStatus>) => {
+    const paths = folder.items.map((f) => f.path);
+    if (paths.length === 0) return null;
+    return (
+      <span className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/folder:opacity-100">
+        <Checkbox
+          checked={false}
+          aria-label={`Stage all in ${folder.path}`}
+          onCheckedChange={() => void stageMany(paths, false)}
+          onClick={(e) => e.stopPropagation()}
+        />
+        <Hint label={`Discard changes in ${folder.path}`}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Discard folder ${folder.path}`}
+            className="text-muted hover:text-danger"
+            onClick={(e) => {
+              e.stopPropagation();
+              requestDiscardMany(paths, false);
+            }}
+          >
+            <Trash2 className="size-3" />
+          </Button>
+        </Hint>
+      </span>
+    );
+  };
+
+  const renderStagedFolderActions = (folder: FileTreeFolderInfo<FileStatus>) => {
+    const paths = folder.items.map((f) => f.path);
+    if (paths.length === 0) return null;
+    return (
+      <span className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/folder:opacity-100">
+        <Checkbox
+          checked
+          aria-label={`Unstage all in ${folder.path}`}
+          onCheckedChange={() => void stageMany(paths, true)}
+          onClick={(e) => e.stopPropagation()}
+        />
+        <Hint label={`Discard staged changes in ${folder.path}`}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Discard staged folder ${folder.path}`}
+            className="text-muted hover:text-danger"
+            onClick={(e) => {
+              e.stopPropagation();
+              requestDiscardMany(paths, true);
+            }}
+          >
+            <Trash2 className="size-3" />
+          </Button>
+        </Hint>
+      </span>
+    );
+  };
+
   const countLabel = (shown: number, total: number) =>
     filtering ? (
       <span className="text-faint">
@@ -1045,6 +1103,7 @@ export function WorkingCopyPanel() {
             items={unstagedFiles}
             pathOf={fileStatusPath}
             renderFile={renderUnstaged}
+            renderFolderActions={renderUnstagedFolderActions}
             fold={unstagedFold}
             onFoldState={setUnstagedFoldState}
           />
@@ -1105,6 +1164,7 @@ export function WorkingCopyPanel() {
             items={stagedFiles}
             pathOf={fileStatusPath}
             renderFile={renderStaged}
+            renderFolderActions={renderStagedFolderActions}
             fold={stagedFold}
             onFoldState={setStagedFoldState}
           />

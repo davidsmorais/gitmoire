@@ -60,36 +60,64 @@ function buildFileTree<T>(items: T[], pathOf: (item: T) => string): TreeFolder<T
   return finalize(root);
 }
 
+export interface FileTreeFolderInfo<T> {
+  name: string;
+  path: string;
+  count: number;
+  items: T[];
+}
+
+function collectDescendants<T>(folder: TreeFolder<T>): T[] {
+  const out: T[] = [...folder.files];
+  for (const child of folder.folders) out.push(...collectDescendants(child));
+  return out;
+}
+
 function TreeLevel<T>({
   folder,
   depth,
   collapsed,
   onToggle,
   renderFile,
+  renderFolderActions,
 }: {
   folder: TreeFolder<T>;
   depth: number;
   collapsed: Set<string>;
   onToggle: (path: string) => void;
   renderFile: (item: T, depth: number) => React.ReactNode;
+  renderFolderActions?: (folder: FileTreeFolderInfo<T>, depth: number) => React.ReactNode;
 }) {
   return (
     <>
       {folder.folders.map((child) => (
         <div key={child.path}>
-          <button
-            type="button"
-            className="flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-xs text-muted hover:bg-surface-raised"
+          <div
+            className="group/folder flex w-full items-center gap-1 rounded-md pr-1 text-xs text-muted hover:bg-surface-raised"
             style={{ paddingLeft: 8 + depth * 14 }}
-            onClick={() => onToggle(child.path)}
           >
-            <ChevronRight
-              className={cn('size-3 shrink-0 transition-transform', !collapsed.has(child.path) && 'rotate-90')}
-            />
-            <Folder className="size-3 shrink-0" />
-            <span className="min-w-0 flex-1 truncate text-left font-medium">{child.name}</span>
-            <span className="text-[10px] text-faint">{child.count}</span>
-          </button>
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-left"
+              onClick={() => onToggle(child.path)}
+              aria-label={`${collapsed.has(child.path) ? 'Expand' : 'Collapse'} folder ${child.path}`}
+            >
+              <ChevronRight
+                className={cn('size-3 shrink-0 transition-transform', !collapsed.has(child.path) && 'rotate-90')}
+              />
+              <Folder className="size-3 shrink-0" />
+              <span className="min-w-0 flex-1 truncate text-left font-medium">{child.name}</span>
+              <span className="shrink-0 text-[10px] text-faint">{child.count}</span>
+            </button>
+            {renderFolderActions ? (
+              <span className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
+                {renderFolderActions(
+                  { name: child.name, path: child.path, count: child.count, items: collectDescendants(child) },
+                  depth,
+                )}
+              </span>
+            ) : null}
+          </div>
           {!collapsed.has(child.path) && (
             <TreeLevel
               folder={child}
@@ -97,6 +125,7 @@ function TreeLevel<T>({
               collapsed={collapsed}
               onToggle={onToggle}
               renderFile={renderFile}
+              renderFolderActions={renderFolderActions}
             />
           )}
         </div>
@@ -163,6 +192,7 @@ export function FileTree<T>({
   items,
   pathOf,
   renderFile,
+  renderFolderActions,
   fold,
   onFoldState,
   defaultCollapsed = false,
@@ -170,6 +200,7 @@ export function FileTree<T>({
   items: T[];
   pathOf: (item: T) => string;
   renderFile: (item: T, depth: number) => React.ReactNode;
+  renderFolderActions?: (folder: FileTreeFolderInfo<T>, depth: number) => React.ReactNode;
   fold?: FileTreeFold;
   onFoldState?: (state: FileTreeFoldState) => void;
   defaultCollapsed?: boolean;
@@ -203,6 +234,13 @@ export function FileTree<T>({
       return next;
     });
   return (
-    <TreeLevel folder={root} depth={0} collapsed={collapsedSet} onToggle={onToggle} renderFile={renderFile} />
+    <TreeLevel
+      folder={root}
+      depth={0}
+      collapsed={collapsedSet}
+      onToggle={onToggle}
+      renderFile={renderFile}
+      renderFolderActions={renderFolderActions}
+    />
   );
 }
