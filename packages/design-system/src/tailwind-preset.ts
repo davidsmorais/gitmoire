@@ -15,6 +15,7 @@ const preset: Partial<Config> = {
           DEFAULT: 'hsl(var(--border) / <alpha-value>)',
           subtle: 'hsl(var(--border-subtle) / <alpha-value>)',
         },
+        overlay: 'hsl(var(--overlay) / <alpha-value>)',
         foreground: 'hsl(var(--foreground) / <alpha-value>)',
         muted: 'hsl(var(--muted-foreground) / <alpha-value>)',
         faint: 'hsl(var(--faint-foreground) / <alpha-value>)',

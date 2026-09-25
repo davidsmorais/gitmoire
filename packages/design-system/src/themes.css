@@ -15,6 +15,7 @@
   --syntax-variable: 220 60% 83.3%;
   --syntax-type: 58.7 44.8% 60.2%;
   --glass: 240 22.4% 9.6%;
+  --overlay: 240 21% 4%;
   color-scheme: dark;
 }
 
@@ -35,6 +36,7 @@
   --syntax-variable: 236.3 78% 48.2%;
   --syntax-type: 28.1 88.7% 48.6%;
   --glass: 240 100% 98%;
+  --overlay: 239 30% 28%;
   color-scheme: light;
 }
 
@@ -55,6 +57,7 @@
   --syntax-variable: 150 80% 66.7%;
   --syntax-type: 58.7 44.8% 60.2%;
   --glass: 0 0% 10.2%;
+  --overlay: 0 0% 3%;
   color-scheme: dark;
 }
 
@@ -75,6 +78,7 @@
   --syntax-variable: 193.3 43.4% 67.5%;
   --syntax-type: 14.4 50.5% 62.7%;
   --glass: 220 16.5% 24.9%;
+  --overlay: 220 16% 12%;
   color-scheme: dark;
 }
 
@@ -95,6 +99,7 @@
   --syntax-variable: 206.3 67.2% 88%;
   --syntax-type: 60 100% 75.3%;
   --glass: 234.5 14.3% 15.1%;
+  --overlay: 232 15% 10%;
   color-scheme: dark;
 }
 
@@ -115,6 +120,7 @@
   --syntax-variable: 150 52.1% 81.2%;
   --syntax-type: 58.7 44.8% 60.2%;
   --glass: 169.1 22.4% 9.6%;
+  --overlay: 165 21% 4%;
   color-scheme: dark;
 }
 
@@ -135,6 +141,7 @@
   --syntax-variable: 228.7 72.6% 85.7%;
   --syntax-type: 22.5 100% 69.6%;
   --glass: 235 18.8% 12.5%;
+  --overlay: 240 15% 5%;
   color-scheme: dark;
 }
 
@@ -155,6 +162,7 @@
   --syntax-variable: 220 38.1% 75.3%;
   --syntax-type: 58.4 30.4% 51%;
   --glass: 240 25.7% 6.9%;
+  --overlay: 240 27% 2%;
   color-scheme: dark;
 }
 
@@ -175,5 +183,6 @@
   --syntax-variable: 220 60% 83.3%;
   --syntax-type: 58.7 44.8% 60.2%;
   --glass: 0 0% 3.5%;
+  --overlay: 0 0% 0%;
   color-scheme: dark;
 }

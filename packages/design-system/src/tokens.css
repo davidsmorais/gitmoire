@@ -59,6 +59,7 @@
   --syntax-type: 40 80% 65%;
 
   --glass: 221 39% 11%;
+  --overlay: 221 39% 4%;
   --shadow-soft: 0 8px 32px -12px rgb(0 0 0 / 0.55);
   color-scheme: dark;
 }
@@ -103,6 +104,7 @@
   --syntax-type: 40 90% 34%;
 
   --glass: 0 0% 100%;
+  --overlay: 220 20% 30%;
   --shadow-soft: 0 8px 32px -16px rgb(15 23 42 / 0.25);
   color-scheme: light;
 }
