@@ -37,7 +37,7 @@ export type DialogKind =
   | 'openRepo'
   | null;
 
-export type PaletteMode = 'commands' | 'fileHistory' | 'blame' | 'openFile';
+export type PaletteMode = 'commands' | 'fileHistory' | 'blame' | 'openFile' | 'theme';
 
 export interface ResetPending {
   mode: 'soft' | 'mixed' | 'hard';

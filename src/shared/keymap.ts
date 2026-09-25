@@ -45,6 +45,7 @@ export const KEYMAP = [
 
   { id: 'repo.palette', keys: ['mod+p'], label: 'Command palette', scope: 'repo', group: 'General' },
   { id: 'repo.openFile', keys: ['ctrl+shift+p'], label: 'Open file', scope: 'repo', group: 'General' },
+  { id: 'repo.themeSwitcher', keys: ['ctrl+shift+t'], label: 'Switch theme', scope: 'repo', group: 'General' },
   { id: 'palette.fileMode', keys: ['@'], label: 'Open file from palette', scope: 'palette', group: 'General', reference: true },
   { id: 'repo.openRepo', keys: ['mod+o'], label: 'Open a repository', scope: 'repo', group: 'General' },
   {

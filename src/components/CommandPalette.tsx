@@ -25,6 +25,7 @@ import {
   Home,
   Layers,
   Moon,
+  Palette,
   PanelLeft,
   Pencil,
   Plus,
@@ -61,7 +62,7 @@ import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { sidebarVisible, useUi } from '@/features/ui/store';
 import { SIDEBAR_SECTIONS } from '@/features/sidebar/Sidebar';
-import { themeBase, useSettings } from '@/features/settings/store';
+import { applyTheme, THEMES, themeBase, useSettings, type Theme, type ThemeMeta } from '@/features/settings/store';
 import { installCliTool } from '@/features/settings/cliTool';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { useUndo } from '@/features/history/undoStore';
@@ -109,6 +110,10 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
 
   const [mode, setMode] = useState<PaletteMode>('commands');
   const [search, setSearch] = useState('');
+  const [themeIndex, setThemeIndex] = useState(0);
+  const originalTheme = useRef<Theme | null>(null);
+  const themeCommitted = useRef(false);
+  const themeItemRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [files, setFiles] = useState<string[]>([]);
   const [filesLoading, setFilesLoading] = useState(false);
   const [filesError, setFilesError] = useState(false);
@@ -122,6 +127,15 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
     if (!paletteOpen) return;
     setMode(paletteInitialMode);
     setSearch('');
+    if (paletteInitialMode === 'theme') {
+      const current = useSettings.getState().theme;
+      originalTheme.current = current;
+      themeCommitted.current = false;
+      setThemeIndex(Math.max(0, THEMES.findIndex((t) => t.id === current)));
+    } else {
+      originalTheme.current = null;
+      themeCommitted.current = false;
+    }
   }, [paletteOpen, paletteInitialMode]);
 
   const handleSearchChange = (value: string) => {
@@ -131,6 +145,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
       return;
     }
     setSearch(value);
+    if (mode === 'theme') setThemeIndex(0);
   };
 
   useEffect(() => {
@@ -206,12 +221,64 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
     return openFiles.filter((f) => f.toLowerCase().includes(q)).slice(0, 8);
   }, [mode, openFiles, search]);
 
+  const visibleThemes = useMemo(() => {
+    if (mode !== 'theme') return [];
+    const q = search.trim().toLowerCase();
+    return q ? THEMES.filter((t) => t.label.toLowerCase().includes(q)) : THEMES;
+  }, [mode, search]);
+
+  useEffect(() => {
+    if (mode !== 'theme') return;
+    const option = visibleThemes[themeIndex];
+    if (option) applyTheme(option.id);
+  }, [mode, visibleThemes, themeIndex]);
+
+  useEffect(() => {
+    if (mode !== 'theme') return;
+    themeItemRefs.current[themeIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [mode, themeIndex]);
+
+  const moveTheme = (delta: number) => {
+    setThemeIndex((current) => {
+      const count = visibleThemes.length;
+      if (count === 0) return current;
+      return (current + delta + count) % count;
+    });
+  };
+
   const openChosenFile = (file: string) => {
     close();
     useUi.getState().openEditor(file);
   };
 
   const close = () => setPaletteOpen(false);
+
+  const restorePreviewTheme = () => {
+    if (originalTheme.current && !themeCommitted.current) applyTheme(originalTheme.current);
+    originalTheme.current = null;
+    themeCommitted.current = false;
+  };
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next) restorePreviewTheme();
+    setPaletteOpen(next);
+  };
+
+  const enterThemePicker = () => {
+    const current = useSettings.getState().theme;
+    originalTheme.current = current;
+    themeCommitted.current = false;
+    setThemeIndex(Math.max(0, THEMES.findIndex((t) => t.id === current)));
+    setMode('theme');
+    setSearch('');
+  };
+
+  const chooseTheme = (id: Theme) => {
+    themeCommitted.current = true;
+    originalTheme.current = null;
+    setTheme(id);
+    close();
+  };
 
   const run = (label: string, op: () => Promise<unknown>) => {
     close();
@@ -308,7 +375,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   return (
     <Command.Dialog
       open={paletteOpen}
-      onOpenChange={setPaletteOpen}
+      onOpenChange={handleOpenChange}
       label="Command palette"
       shouldFilter={mode === 'commands'}
       className="fixed left-1/2 top-24 z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-lg border border-primary/25 bg-surface-overlay shadow-soft animate-slide-up"
@@ -324,11 +391,32 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
               ? 'Search a file to blame…'
               : mode === 'openFile'
                 ? 'Search files to open…'
-                : 'Type a command, branch name, or @ for files…'
+                : mode === 'theme'
+                  ? 'Search themes…'
+                  : 'Type a command, branch name, or @ for files…'
         }
         onKeyDown={(e) => {
+          if (mode === 'theme') {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              moveTheme(1);
+              return;
+            }
+            if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              moveTheme(-1);
+              return;
+            }
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              const option = visibleThemes[themeIndex];
+              if (option) chooseTheme(option.id);
+              return;
+            }
+          }
           if (mode !== 'commands' && e.key === 'Backspace' && search === '') {
             e.preventDefault();
+            if (mode === 'theme') restorePreviewTheme();
             setMode('commands');
           }
         }}
@@ -352,6 +440,23 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
                 icon={<FileIcon path={file} className="size-4" />}
                 label={<FileLabel path={file} />}
                 onSelect={() => openChosenFile(file)}
+              />
+            ))}
+          </Command.Group>
+        )}
+
+        {mode === 'theme' && (
+          <Command.Group heading="Theme">
+            {visibleThemes.map((themeOption, index) => (
+              <ThemePaletteItem
+                key={themeOption.id}
+                option={themeOption}
+                highlighted={index === themeIndex}
+                itemRef={(el) => {
+                  themeItemRefs.current[index] = el;
+                }}
+                onHover={() => setThemeIndex(index)}
+                onSelect={() => chooseTheme(themeOption.id)}
               />
             ))}
           </Command.Group>
@@ -761,6 +866,12 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             }}
           />
           <PaletteItem
+            icon={<Palette />}
+            label="Switch theme…"
+            keys={['Ctrl', '⇧', 'T']}
+            onSelect={enterThemePicker}
+          />
+          <PaletteItem
             icon={<Settings />}
             label="Settings"
             shortcut=","
@@ -868,6 +979,58 @@ function PaletteItem({
           ))}
         </span>
       )}
+    </Command.Item>
+  );
+}
+
+function ThemePaletteItem({
+  option,
+  highlighted,
+  itemRef,
+  onHover,
+  onSelect,
+}: {
+  option: ThemeMeta;
+  highlighted: boolean;
+  itemRef: (el: HTMLDivElement | null) => void;
+  onHover: () => void;
+  onSelect: () => void;
+}) {
+  return (
+    <Command.Item
+      ref={itemRef}
+      value={option.id}
+      keywords={[option.label]}
+      onMouseEnter={onHover}
+      onSelect={onSelect}
+      className={`flex cursor-default select-none items-center gap-2.5 rounded-md px-2 py-2 text-sm text-foreground ${
+        highlighted ? 'bg-primary/10 shadow-[inset_2px_0_0_hsl(var(--primary))]' : ''
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className="flex size-6 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border border-border-subtle"
+        style={{ backgroundColor: option.swatch.bg }}
+      >
+        <span className="flex items-center gap-0.5">
+          {option.swatch.dots.map((dot) => (
+            <span key={dot} className="size-1 rounded-full" style={{ backgroundColor: dot }} />
+          ))}
+        </span>
+        <span
+          className="h-0.5 w-3 rounded-full opacity-60"
+          style={{ backgroundColor: option.swatch.fg }}
+        />
+      </span>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="truncate">{option.label}</span>
+        {option.base === 'dark' ? (
+          <Moon className="size-3 shrink-0 text-faint" />
+        ) : (
+          <Sun className="size-3 shrink-0 text-faint" />
+        )}
+      </span>
+      {highlighted && <Check className="size-4 shrink-0 text-primary" />}
     </Command.Item>
   );
 }

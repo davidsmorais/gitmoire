@@ -246,6 +246,7 @@ export function RepositoryPage() {
     () => [
       { id: 'repo.palette', handler: () => setPaletteOpen(true) },
       { id: 'repo.openFile', handler: () => openPalette('openFile') },
+      { id: 'repo.themeSwitcher', handler: () => openPalette('theme') },
       { id: 'repo.toggleTerminal', handler: () => toggleTerminal() },
       { id: 'repo.toggleSidebar', handler: () => toggleSidebar() },
       { id: 'repo.toggleInspector', handler: () => useUi.getState().toggleInspector() },

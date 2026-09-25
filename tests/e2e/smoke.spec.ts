@@ -30,6 +30,45 @@ test('command palette opens with keyboard shortcut', async ({ page }) => {
   await expect(page.getByPlaceholder(/Type a command/)).toBeVisible();
 });
 
+test('the command palette links to the theme switcher', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+
+  await page.keyboard.press('ControlOrMeta+p');
+  await expect(page.getByPlaceholder(/Type a command/)).toBeVisible();
+  await page.getByText('Switch theme…').click();
+  await expect(page.getByPlaceholder('Search themes…')).toBeVisible();
+});
+
+test('theme switcher previews with arrows, commits on enter and restores on escape', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+
+  const hasTheme = (id: string) =>
+    page.locator('html').evaluate((el, name) => el.classList.contains(name), `theme-${id}`);
+
+  await page.keyboard.press('Control+Shift+T');
+  await expect(page.getByPlaceholder('Search themes…')).toBeVisible();
+  expect(await hasTheme('dark-magic')).toBe(true);
+
+  await page.keyboard.press('ArrowDown');
+  expect(await hasTheme('dark-magic-light')).toBe(true);
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByPlaceholder('Search themes…')).toBeHidden();
+  expect(await hasTheme('dark-magic-light')).toBe(false);
+  expect(await hasTheme('dark-magic')).toBe(true);
+
+  await page.keyboard.press('Control+Shift+T');
+  await expect(page.getByPlaceholder('Search themes…')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByPlaceholder('Search themes…')).toBeHidden();
+  expect(await hasTheme('dark-magic-light')).toBe(true);
+});
+
 test('commit search finds matches in the full graph and steps through them', async ({ page }) => {
   await page.goto('/');
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
