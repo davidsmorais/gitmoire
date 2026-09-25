@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.5.2] — 2026-09-25
+
 ### 🐛 Bug Fixes
 
 - **Push now names the refs the remote rejected.** When a push fails, the
@@ -24,7 +27,6 @@ All notable changes to gitmoire are documented here. The format follows
   probes the login shell once for its environment on start, so Homebrew tools,
   fnm/nvm/volta shims and CJK input resolve the same way they do in a normal
   terminal — and a UTF-8 locale is kept so echoed text is not mangled.
-
 ## [0.5.1] — 2026-09-25
 
 The let-the-machine-book-it release. AI now reads your working copy and
