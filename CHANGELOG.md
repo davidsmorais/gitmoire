@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.5.3] — 2026-09-25
+
 ### ✨ Enhancements
 
 - **Stage or discard a whole folder from the working copy.** Folder rows in
@@ -20,8 +23,6 @@ All notable changes to gitmoire are documented here. The format follows
   hardcoded black fill to a theme-driven `--overlay` token registered in
   the design system, so light and custom themes dim correctly instead of
   dropping a dark scrim over a light UI.
-
-
 ## [0.5.2] — 2026-09-25
 
 ### 🐛 Bug Fixes
