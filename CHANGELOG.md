@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.5.1] — 2026-09-25
+
 The let-the-machine-book-it release. AI now reads your working copy and
 books every change into its own commit, the Git verbs you reach for a
 hundred times a day finally have keys, and the AppImage stops leaking its
@@ -65,7 +68,6 @@ own launch environment into everything it spawns.
 - **Fortified the suite.** Engine tests for the atomic batch planner, demo-mode
   coverage for the prefix picker, file-filter and atomic dialog, and e2e cases
   for force push, push-with-tags and amend abort.
-
 ## [0.5.0] — 2026-09-24
 
 The keyboard-first release. Commit prefixes turn conventions into
