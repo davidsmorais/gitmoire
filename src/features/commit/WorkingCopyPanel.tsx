@@ -35,7 +35,7 @@ import { abortMergeFlow } from '@/features/repository/merge';
 import { useCommitDraft } from './draftStore';
 import { CommitPrefixPicker, type CommitPrefixPickerHandle } from './CommitPrefixPicker';
 import { AtomicCommitsDialog } from './AtomicCommitsDialog';
-import { requestDiscardAllUnstaged, stageAllChanges } from './workingCopyActions';
+import { populateAmendMessage, requestDiscardAllUnstaged, stageAllChanges } from './workingCopyActions';
 import { confirmDialog } from '@/components/confirm';
 import { FileFilterInput } from '@/components/FileFilterInput';
 import { FileViewToggles } from '@/components/FileViewToggles';
@@ -276,6 +276,10 @@ export function WorkingCopyPanel() {
     window.addEventListener('mouseup', onUp);
   };
   const setAmend = (value: boolean) => useCommitDraft.getState().setAmend(path, value);
+  const handleAmendChange = (value: boolean) => {
+    setAmend(value);
+    if (value) void populateAmendMessage(path);
+  };
   const [committing, setCommitting] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const aiRunRef = useRef(0);
@@ -1328,7 +1332,7 @@ export function WorkingCopyPanel() {
 
       {status === null ? null : files.length === 0 && !amend && repo?.state !== 'merge' ? (
         <div className="shrink-0 border-t border-border-subtle px-3 py-2">
-          <Button variant="ghost" size="sm" className="text-muted" onClick={() => setAmend(true)}>
+          <Button variant="ghost" size="sm" className="text-muted" onClick={() => handleAmendChange(true)}>
             <Undo2 className="size-3" /> Amend last commit…
           </Button>
         </div>
@@ -1512,7 +1516,7 @@ export function WorkingCopyPanel() {
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
             <label className="mr-auto flex cursor-pointer items-center gap-1.5 text-xs text-muted">
-              <Checkbox checked={amend} onCheckedChange={(v) => setAmend(v === true)} />
+              <Checkbox checked={amend} onCheckedChange={(v) => handleAmendChange(v === true)} />
               <Undo2 className="size-3" /> Amend
             </label>
             <Hint label={`Split the changes into atomic commits with AI (${modKey()}+⇧A)`}>

@@ -74,12 +74,25 @@ export function toggleCommitFocus(): void {
   ui.focusCommit();
 }
 
+export async function populateAmendMessage(path: string): Promise<void> {
+  const headOid = useRepo.getState().repo?.headOid;
+  if (!headOid) return;
+  try {
+    const info = await ipc.commitInfo(path, headOid);
+    if (useCommitDraft.getState().amendFor !== path) return;
+    const message = info.body ? `${info.summary}\n\n${info.body}` : info.summary;
+    useCommitDraft.getState().setDraft(path, message);
+  } catch {
+    return;
+  }
+}
+
 export function toggleAmend(): void {
   const path = useRepo.getState().repo?.path;
   if (!path) return;
   const amending = useCommitDraft.getState().amendFor === path;
   useCommitDraft.getState().setAmend(path, !amending);
-  toggleCommitFocus();
+  if (!amending) void populateAmendMessage(path);
 }
 
 export async function yoloAmend(onRefresh: () => Promise<void>): Promise<void> {
