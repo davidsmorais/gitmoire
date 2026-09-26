@@ -120,6 +120,62 @@ export function pickAccentFromPixels(pixels: ArrayLike<number>, base: AccentBase
   return hslToHex(hue, s, l);
 }
 
+export function pickPaletteFromPixels(
+  pixels: ArrayLike<number>,
+  base: AccentBase,
+  count = 6,
+): string[] {
+  const scores = new Array<number>(HUE_BINS).fill(0);
+  const saturation = new Array<number>(HUE_BINS).fill(0);
+  const lightness = new Array<number>(HUE_BINS).fill(0);
+  const counts = new Array<number>(HUE_BINS).fill(0);
+
+  for (let i = 0; i + 3 < pixels.length; i += 4) {
+    if (pixels[i + 3] < ALPHA_FLOOR) continue;
+    const { h, s, l } = rgbToHsl(pixels[i], pixels[i + 1], pixels[i + 2]);
+    if (l < LIGHTNESS_FLOOR || l > LIGHTNESS_CEILING) continue;
+    if (s < SATURATION_FLOOR) continue;
+    const bin = Math.min(HUE_BINS - 1, Math.floor(h / BIN_WIDTH));
+    scores[bin] += s;
+    saturation[bin] += s;
+    lightness[bin] += l;
+    counts[bin] += 1;
+  }
+
+  const ranked = scores
+    .map((score, bin) => ({ score, bin }))
+    .filter(({ bin }) => counts[bin] > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const range = LIGHTNESS_CLAMPS[base];
+  const picked: string[] = [];
+  const pickedBins: number[] = [];
+  for (const { bin } of ranked) {
+    if (picked.length >= count) break;
+    const tooClose = pickedBins.some((other) => {
+      const distance = Math.abs(other - bin);
+      return Math.min(distance, HUE_BINS - distance) < 1;
+    });
+    if (tooClose) continue;
+    const s = clamp(saturation[bin] / counts[bin], SATURATION_MIN, SATURATION_MAX);
+    const l = clamp(lightness[bin] / counts[bin], range.lMin, range.lMax);
+    picked.push(hslToHex(bin * BIN_WIDTH + BIN_WIDTH / 2, s, l));
+    pickedBins.push(bin);
+  }
+
+  let fallbackBin = ranked.length > 0 ? ranked[0].bin : 0;
+  while (picked.length < count) {
+    fallbackBin = (fallbackBin + Math.floor(HUE_BINS / count)) % HUE_BINS;
+    if (pickedBins.includes(fallbackBin)) {
+      fallbackBin = (fallbackBin + 1) % HUE_BINS;
+      if (pickedBins.includes(fallbackBin)) break;
+    }
+    picked.push(hslToHex(fallbackBin * BIN_WIDTH + BIN_WIDTH / 2, 0.7, (range.lMin + range.lMax) / 2));
+    pickedBins.push(fallbackBin);
+  }
+  return picked;
+}
+
 function hashDataUrl(dataUrl: string): string {
   let hash = 2166136261;
   for (let i = 0; i < dataUrl.length; i += 1) {
@@ -321,5 +377,53 @@ export async function extractAccentFromImage(
     return await task;
   } finally {
     inflight.delete(flightKey);
+  }
+}
+
+const paletteCache = new Map<string, string[]>();
+const paletteInflight = new Map<string, Promise<string[] | null>>();
+
+export function clearPaletteCache(): void {
+  paletteCache.clear();
+  paletteInflight.clear();
+}
+
+export async function extractPaletteFromImage(
+  dataUrl: string,
+  base: AccentBase,
+  count = 6,
+  signal?: AbortSignal,
+): Promise<string[] | null> {
+  if (!dataUrl || !dataUrl.startsWith(DATA_URL_PREFIX)) return null;
+  const key = `${hashDataUrl(dataUrl)}|${base}|palette-${count}`;
+  const cached = paletteCache.get(key);
+  if (cached) return cached;
+  const running = paletteInflight.get(key);
+  if (running) return running;
+  const task = (async (): Promise<string[] | null> => {
+    let pixels: Uint8ClampedArray | null;
+    try {
+      pixels = await readPixels(dataUrl, signal);
+    } catch {
+      return null;
+    }
+    if (!pixels) return null;
+    const palette = pickPaletteFromPixels(pixels, base, count);
+    if (palette.length === 0) return null;
+    if (!signal?.aborted) {
+      paletteCache.set(key, palette);
+      while (paletteCache.size > ACCENT_CACHE_LIMIT) {
+        const oldest = paletteCache.keys().next().value;
+        if (oldest === undefined) break;
+        paletteCache.delete(oldest);
+      }
+    }
+    return palette;
+  })();
+  paletteInflight.set(key, task);
+  try {
+    return await task;
+  } finally {
+    paletteInflight.delete(key);
   }
 }

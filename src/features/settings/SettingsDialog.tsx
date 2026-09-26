@@ -78,7 +78,8 @@ import { useRepo } from '@/features/repository/store';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { LogoPickerDialog } from '@/features/home/LogoPickerDialog';
 import { useUi } from '@/features/ui/store';
-import { ACCENTS, DEFAULT_INTERFACE_FONT, DEFAULT_TERMINAL_FONT, INTERFACE_FONT_SIZE_DEFAULT, INTERFACE_FONT_SIZE_MAX, INTERFACE_FONT_SIZE_MIN, THEMES, hexToHslTriplet, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile } from './store';
+import { ACCENTS, DEFAULT_INTERFACE_FONT, DEFAULT_TERMINAL_FONT, INTERFACE_FONT_SIZE_DEFAULT, INTERFACE_FONT_SIZE_MAX, INTERFACE_FONT_SIZE_MIN, THEMES, hexToHslTriplet, themeBase, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile } from './store';
+import { GRAPH_PRESETS, resolveGraphColors } from './graphColors';
 import { applyProfileToRepo } from './profiles';
 import { installCliTool } from './cliTool';
 import { useEditors } from './editors';
@@ -97,7 +98,7 @@ const SECTIONS: Array<{
   description: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'appearance', label: 'Appearance', description: 'Theme, accent color, fonts, zoom and motion', icon: Palette },
+  { id: 'appearance', label: 'Appearance', description: 'Theme, accent color, graph colors, fonts, zoom and motion', icon: Palette },
   { id: 'git', label: 'Git', description: 'Auto fetch, pull requests, command line, commit prefixes, identity and profiles', icon: User },
   { id: 'accounts', label: 'Authentication', description: 'https:// remotes use accounts · git@ remotes use SSH keys', icon: Github },
   { id: 'ai', label: 'AI Assistant', description: 'Provider, connection and message style', icon: Sparkles },
@@ -937,7 +938,7 @@ function AccentCard() {
   return (
     <SettingCard
       title="Accent color"
-      description="Buttons, highlights and focus follow your accent. Graph and diff colors keep their meaning."
+      description="Buttons, highlights and focus follow your accent. Diff colors keep their meaning."
     >
       <div className="flex flex-col gap-3">
         {logoAccentActive && (
@@ -1104,6 +1105,109 @@ function AccentCard() {
               />
             </div>
           </div>
+        </div>
+      </div>
+    </SettingCard>
+  );
+}
+
+const UI_SWATCHES: Array<{ label: string; css: string }> = [
+  { label: 'Primary', css: 'hsl(var(--primary))' },
+  { label: 'Success', css: 'hsl(var(--success))' },
+  { label: 'Info', css: 'hsl(var(--info))' },
+  { label: 'Warning', css: 'hsl(var(--warning))' },
+  { label: 'Danger', css: 'hsl(var(--danger))' },
+  { label: 'Muted', css: 'hsl(var(--muted-foreground))' },
+];
+
+function GraphColorsCard() {
+  const settings = useSettings();
+  const repo = useRepo((s) => s.repo);
+  const logos = useProjects((s) => s.logos);
+  const base = themeBase(settings.theme);
+  const repoPath = repo?.path ?? null;
+  const hasLogo = repoPath ? Boolean(logoFromMap(logos, repoPath)) : false;
+  const activeColors = resolveGraphColors(settings.graphPreset, base, settings.projectGraphPalette);
+
+  return (
+    <SettingCard
+      title="Git graph colors"
+      description="Lane colors for the commit graph. Presets are tuned for dark and light themes."
+    >
+      <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {GRAPH_PRESETS.map((preset) => {
+            const isActive = settings.graphPreset === preset.id;
+            const dots =
+              preset.id === 'project' && settings.projectGraphPalette
+                ? settings.projectGraphPalette
+                : base === 'light'
+                  ? preset.light
+                  : preset.dark;
+            const needsLogo = preset.id === 'project' && !hasLogo;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => settings.setGraphPreset(preset.id)}
+                aria-label={`Graph colors: ${preset.label}`}
+                title={needsLogo ? 'Open a repository with a project logo to extract its palette' : preset.description}
+                className={cn(
+                  'flex flex-col gap-2 rounded-lg border p-2.5 text-left transition-colors',
+                  isActive
+                    ? 'border-primary ring-1 ring-primary'
+                    : 'border-border-subtle hover:border-border',
+                )}
+              >
+                <span className="flex items-center gap-1">
+                  {dots.slice(0, 6).map((color) => (
+                    <span
+                      key={color}
+                      className="size-4 rounded-full border border-black/10"
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+                </span>
+                <span className="flex items-center justify-between gap-1">
+                  <span className={cn('text-xs', isActive ? 'font-medium text-primary' : 'text-muted')}>
+                    {preset.label}
+                  </span>
+                  {isActive && <Check className="size-3.5 shrink-0 text-primary" />}
+                </span>
+                {needsLogo && (
+                  <span className="text-[11px] leading-tight text-faint">
+                    {repo ? 'No logo on this repo yet' : 'Needs a project logo'}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col gap-1.5 rounded-md border border-border-subtle bg-surface-raised/40 p-2.5">
+          <span className="text-[11px] font-medium text-muted">Preview</span>
+          <span className="flex items-center gap-1">
+            {activeColors.map((color, i) => (
+              <span
+                key={`${color}-${i}`}
+                className="h-6 w-2 rounded-full"
+                style={{ backgroundColor: color }}
+              />
+            ))}
+            <span className="ml-2 flex items-center gap-1">
+              {UI_SWATCHES.map((swatch) => (
+                <Hint key={swatch.label} label={swatch.label}>
+                  <span
+                    className="size-4 rounded-full border border-black/10"
+                    style={{ backgroundColor: swatch.css }}
+                  />
+                </Hint>
+              ))}
+            </span>
+          </span>
+          <span className="text-[11px] leading-relaxed text-faint">
+            Lanes on the left keep their meaning against buttons, status and diff colors on the right.
+          </span>
         </div>
       </div>
     </SettingCard>
@@ -1558,6 +1662,8 @@ export function SettingsDialog() {
                   </SettingCard>
 
                   <AccentCard />
+
+                  <GraphColorsCard />
 
                   <InterfaceFontCard />
 

@@ -21,7 +21,8 @@ import {
   themeBase,
   useSettings,
 } from '@/features/settings/store';
-import { extractAccentFromImage, type AccentBase } from '@/features/settings/logoAccent';
+import { extractAccentFromImage, extractPaletteFromImage, type AccentBase } from '@/features/settings/logoAccent';
+import { GRAPH_COLOR_COUNT } from '@/features/settings/graphColors';
 import { useUi, type ClonePreset } from '@/features/ui/store';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { KeymapOverlay } from '@/components/KeymapOverlay';
@@ -194,6 +195,45 @@ export function syncRepoLogoAccent(
   };
 }
 
+export type LogoPaletteExtractor = (
+  dataUrl: string,
+  base: AccentBase,
+  count: number,
+  signal?: AbortSignal,
+) => Promise<string[] | null>;
+
+export function syncRepoGraphPalette(
+  repoPath: string | null,
+  logo: string | undefined,
+  graphPreset: string,
+  base: AccentBase,
+  extract: LogoPaletteExtractor,
+): () => void {
+  const { applyEffectiveGraphColors, setProjectGraphPalette } = useSettings.getState();
+  if (graphPreset !== 'project' || !logo) {
+    setProjectGraphPalette(null, null);
+    applyEffectiveGraphColors();
+    return () => undefined;
+  }
+  const controller = new AbortController();
+  let active = true;
+  void extract(logo, base, GRAPH_COLOR_COUNT, controller.signal)
+    .then((palette) => {
+      if (!active) return;
+      setProjectGraphPalette(palette, repoPath);
+      applyEffectiveGraphColors();
+    })
+    .catch(() => {
+      if (!active) return;
+      setProjectGraphPalette(null, null);
+      applyEffectiveGraphColors();
+    });
+  return () => {
+    active = false;
+    controller.abort();
+  };
+}
+
 export function App() {
   const theme = useSettings((s) => s.theme);
   const reduceMotion = useSettings((s) => s.reduceMotion);
@@ -204,10 +244,12 @@ export function App() {
   const logoAccentLockOverrides = useSettings((s) => s.logoAccentLockOverrides);
   const repoPath = useRepo((s) => s.repo?.path ?? null);
   const logo = useProjects((s) => (repoPath ? logoFromMap(s.logos, repoPath) : undefined));
+  const graphPreset = useSettings((s) => s.graphPreset);
   const base = themeBase(theme);
 
   useEffect(() => {
     applyTheme(theme);
+    useSettings.getState().applyEffectiveGraphColors();
   }, [theme]);
 
   useEffect(() => {
@@ -218,6 +260,10 @@ export function App() {
     );
     return syncRepoLogoAccent(repoPath, logo, lockEnabled, base, extractAccentFromImage);
   }, [repoPath, logo, logoAccentLock, logoAccentLockOverrides, base]);
+
+  useEffect(() => {
+    return syncRepoGraphPalette(repoPath, logo, graphPreset, base, extractPaletteFromImage);
+  }, [repoPath, logo, graphPreset, base]);
 
   useEffect(() => {
     void ipc.setCredentialPrefs(sshKeyPath.trim() || null, sshUseAgent, useCredentialHelper);

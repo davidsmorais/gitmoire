@@ -15,6 +15,7 @@ import {
 } from '@darkmagicstudios/core';
 import { ipc, isTauri } from '@/core/ipc';
 import { hslToHex, rgbToHsl } from './logoAccent';
+import { applyGraphColors, resolveGraphColors, type GraphPresetId } from './graphColors';
 
 export type Theme =
   | 'dark-magic'
@@ -333,6 +334,9 @@ interface SettingsState {
   logoAccentLockOverrides: Record<string, boolean>;
   repoLogoAccent: string | null;
   repoLogoAccentPath: string | null;
+  graphPreset: GraphPresetId;
+  projectGraphPalette: string[] | null;
+  projectGraphPalettePath: string | null;
   terminalFont: string;
   terminalCopyOnSelect: boolean;
   interfaceFont: string;
@@ -364,6 +368,9 @@ interface SettingsState {
   setRepoLogoAccent: (repoLogoAccent: string | null, repoPath: string | null) => void;
   effectiveLogoAccentLock: (repoPath: string | null) => boolean;
   applyEffectiveAccent: () => void;
+  setGraphPreset: (preset: GraphPresetId) => void;
+  setProjectGraphPalette: (palette: string[] | null, repoPath: string | null) => void;
+  applyEffectiveGraphColors: () => void;
   setTerminalFont: (font: string) => void;
   setTerminalCopyOnSelect: (value: boolean) => void;
   setInterfaceFont: (font: string) => void;
@@ -440,6 +447,9 @@ export const useSettings = create<SettingsState>()(
       logoAccentLockOverrides: {},
       repoLogoAccent: null,
       repoLogoAccentPath: null,
+      graphPreset: 'gitmoire',
+      projectGraphPalette: null,
+      projectGraphPalettePath: null,
       terminalFont: DEFAULT_TERMINAL_FONT,
       terminalCopyOnSelect: false,
       interfaceFont: DEFAULT_INTERFACE_FONT,
@@ -468,6 +478,7 @@ export const useSettings = create<SettingsState>()(
         applyTheme(theme);
         set({ theme });
         get().applyEffectiveAccent();
+        get().applyEffectiveGraphColors();
       },
       setAccent: (accent) => {
         set({ accent });
@@ -522,6 +533,23 @@ export const useSettings = create<SettingsState>()(
             lockEnabled: s.effectiveLogoAccentLock(accentContext.repoPath),
           }),
         );
+      },
+      setGraphPreset: (graphPreset) => {
+        set({ graphPreset });
+        get().applyEffectiveGraphColors();
+      },
+      setProjectGraphPalette: (projectGraphPalette, repoPath) =>
+        set({
+          projectGraphPalette,
+          projectGraphPalettePath: projectGraphPalette ? repoPath : null,
+        }),
+      applyEffectiveGraphColors: () => {
+        const s = get();
+        const palette =
+          s.projectGraphPalette && s.projectGraphPalettePath === accentContext.repoPath
+            ? s.projectGraphPalette
+            : null;
+        applyGraphColors(resolveGraphColors(s.graphPreset, themeBase(s.theme), palette));
       },
       setTerminalFont: (terminalFont) => {
         applyTerminalFont(terminalFont);
@@ -618,6 +646,8 @@ export const useSettings = create<SettingsState>()(
         aiProfiles: stripApiKeys(state.aiProfiles),
         repoLogoAccent: null,
         repoLogoAccentPath: null,
+        projectGraphPalette: null,
+        projectGraphPalettePath: null,
       }),
       merge: (persisted, current) => {
         const stored = (persisted ?? {}) as Partial<SettingsState>;
@@ -638,6 +668,9 @@ export const useSettings = create<SettingsState>()(
           logoAccentLockOverrides: sanitizeLogoAccentOverrides(stored.logoAccentLockOverrides),
           repoLogoAccent: null,
           repoLogoAccentPath: null,
+          graphPreset: (stored as { graphPreset?: GraphPresetId }).graphPreset ?? 'gitmoire',
+          projectGraphPalette: null,
+          projectGraphPalettePath: null,
           terminalFont: stored.terminalFont ?? DEFAULT_TERMINAL_FONT,
           terminalCopyOnSelect: stored.terminalCopyOnSelect ?? false,
           interfaceFont: stored.interfaceFont ?? DEFAULT_INTERFACE_FONT,
@@ -659,6 +692,7 @@ export const useSettings = create<SettingsState>()(
         const zoom = state?.zoom ?? 1;
         if (zoom !== 1) applyZoom(zoom);
         if (state) useSettings.getState().applyEffectiveAccent();
+        if (state) useSettings.getState().applyEffectiveGraphColors();
         applyReduceMotion(state?.reduceMotion ?? false);
         applyInterfaceFont(state?.interfaceFont ?? DEFAULT_INTERFACE_FONT);
         applyTerminalFont(state?.terminalFont ?? DEFAULT_TERMINAL_FONT);
