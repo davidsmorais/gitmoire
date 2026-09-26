@@ -28,6 +28,7 @@ import {
 } from '@darkmagicstudios/design-system';
 import { aiCapabilities, forgeNoun, type ForgeUser } from '@darkmagicstudios/core';
 import { ipc, openExternal } from '@/core/ipc';
+import { RunesLoader } from '@/components/RunesLoader';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
 import { aiConfigured, getAiProvider } from '@/features/ai/client';
@@ -315,7 +316,7 @@ export function CreatePrDialog() {
             )}
             {generating && (
               <span className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-1.5 rounded bg-surface-overlay/90 px-1.5 py-0.5 text-[11px] text-muted">
-                <Logo size={14} animated="loop" className="logo-draw-loop shrink-0" />
+                <RunesLoader size={14} />
                 Writing…
               </span>
             )}

@@ -32,13 +32,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Hint,
-  Logo,
   cn,
 } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
 import { FileIcon } from '@/components/FileIcon';
 import { FileFilterInput } from '@/components/FileFilterInput';
 import { FileViewToggles } from '@/components/FileViewToggles';
+import { RunesLoader } from '@/components/RunesLoader';
 import { useGraph } from '@/features/graph/store';
 import { useRepo } from '@/features/repository/store';
 import { focusRequests, useUi } from '@/features/ui/store';
@@ -525,7 +525,7 @@ export function CommitDetails({
           <Button variant="ghost" size="sm" className="text-muted" onClick={() => void explain()} disabled={loading}>
             {aiBusy ? (
               <>
-                <Logo size={14} animated="loop" className="logo-draw-loop" />
+                <RunesLoader size={14} />
                 Stop explaining
               </>
             ) : (

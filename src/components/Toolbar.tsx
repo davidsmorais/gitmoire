@@ -40,11 +40,11 @@ import {
   Kbd,
   Logo,
   Separator,
-  Spinner,
   cn,
 } from '@darkmagicstudios/design-system';
 import { ipc, pickDirectory } from '@/core/ipc';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
+import { RunesLoader } from '@/components/RunesLoader';
 import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow, abortRebaseFlow } from '@/features/repository/merge';
@@ -637,11 +637,7 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
       </div>
 
       <div className="ml-auto flex items-center gap-1">
-        {busy && (
-          <span className="mr-1 flex items-center gap-2 text-xs text-muted">
-            <Spinner /> {busy}…
-          </span>
-        )}
+        {busy && <RunesLoader size={14} label={`${busy}…`} className="mr-1" />}
         <Hint
           label={
             <span className="flex items-center gap-1">

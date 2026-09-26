@@ -32,6 +32,7 @@ import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { aiConfigured, getAiProvider } from '@/features/ai/client';
 import { AiText } from '@/features/ai/AiText';
+import { RunesLoader } from '@/components/RunesLoader';
 import { confirmDialog } from '@/components/confirm';
 
 type Side = 'current' | 'incoming';
@@ -1088,7 +1089,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
               onClick={() => void explain(block.current.join('\n'), block.incoming.join('\n'))}
             >
               {aiBusy ? (
-                <Logo size={14} animated="loop" className="logo-draw-loop" />
+                <RunesLoader size={14} glyphs={1} />
               ) : (
                 <Sparkles className="size-3 text-primary" />
               )}

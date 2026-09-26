@@ -15,7 +15,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Hint,
-  Logo,
   Spinner,
   Textarea,
   cn,
@@ -1371,7 +1370,7 @@ export function WorkingCopyPanel() {
                 </Hint>
               </div>
               <div className="flex items-center gap-2.5 px-3 pb-2.5 pt-1.5 text-muted">
-                <Logo size={18} animated="loop" className="logo-draw-loop shrink-0" />
+                <RunesLoader size={16} />
                 <span key={waitIndex} className="animate-fade-in">
                   {REVIEW_WAIT_MESSAGES[waitIndex % REVIEW_WAIT_MESSAGES.length]}
                 </span>
@@ -1478,7 +1477,7 @@ export function WorkingCopyPanel() {
                   onClick={() => void generateMessage()}
                 >
                   {aiBusy ? (
-                    <Logo size={14} animated="loop" className="logo-draw-loop" />
+                    <RunesLoader size={14} glyphs={1} />
                   ) : (
                     <Sparkles className="size-3.5 text-primary" />
                   )}
@@ -1535,7 +1534,7 @@ export function WorkingCopyPanel() {
                 onClick={() => void reviewStaged()}
               >
                 {reviewBusy ? (
-                  <Logo size={14} animated="loop" className="logo-draw-loop" />
+                  <RunesLoader size={14} />
                 ) : (
                   <SearchCheck className="size-3 text-primary" />
                 )}
