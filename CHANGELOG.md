@@ -7,6 +7,64 @@ All notable changes to gitmoire are documented here. The format follows
 ## [Unreleased]
 
 
+## [0.6.0] — 2026-09-27
+
+The worktrees-get-serious release. Worktrees now have a manager of their own, a
+setup script so a fresh checkout is never a half-installed one, and a hue of
+their own so you can tell six of them apart at a glance. Plus the graph wears
+whatever colors you point it at, and amend hands you the message you already
+wrote.
+
+### ✨ Enhancements
+
+- **A manager for your worktrees.** `mod+Shift+W` (or the palette's "Manage
+  worktrees…", or the new button in the sidebar's worktrees header) opens a
+  keyboard-driven list of every linked worktree: ↑ ↓ to move, ⏎ to switch,
+  ⌫ to remove, and `⇧`+`⌫` to remove the folder *and* its branch in one go.
+  Missing folders can be forgotten instead of deleted, removing the worktree
+  you are standing in bounces you back to the main checkout first and kills its
+  terminal session, and a branch can be deleted on its own without ever
+  touching the folder.
+
+- **New worktrees install themselves.** Settings gains a Worktrees section with
+  an install script that runs in every new worktree the moment it is created —
+  `pnpm install`, a `.env` copy, a toolchain fetch, whatever your project
+  needs — with `GITMOIRE_WORKTREE` pointing at the folder. Output is surfaced
+  in the toast, a failure keeps the worktree and shows the log so you can rerun
+  it, and "Test on current repo" runs the script where you are before you trust
+  it with every future checkout.
+
+- **Worktree settings finally have a home.** The default worktrees location
+  moves out of the sidebar of your mind and into Settings → Worktrees, with a
+  browse button, a reset to "beside the repository", a live list of the linked
+  worktrees with their branch and path, and per-row remove / delete-branch
+  actions.
+
+- **Every worktree gets its own color.** A worktree tab and its sidebar row now
+  wear the main repo's logo hue-rotated by a stable hash of its path, so eight
+  checkouts of the same project read as eight distinct things at a glance —
+  and the app accent follows the same shift, per repo, so the worktree you are
+  in is the color you are working in.
+
+- **Git graph colors are yours to pick.** Appearance gains six lane palettes —
+  Gitmoire, Dark Magic, Neon, Pastel, Mono and Project — each tuned separately
+  for dark and light themes, previewed next to the UI swatches so you can see
+  the lanes still read against your buttons, status and diff colors. Project
+  extracts a six-color palette from the open repo's logo, re-extracted on repo
+  and theme switches and never bleeding between repos.
+
+- **The rune loader is now the app's only busy state.** Toolbar fetches, AI
+  commit messages, AI review, AI conflict resolution, PR descriptions and
+  "Stop explaining" all cycle the same rune strip instead of a generic spinner
+  or a re-animating logo, and the glyph count is now a prop so a button can
+  show one rune where a panel shows three.
+
+### 🐛 Bug Fixes
+
+- **Amend starts from the message you already wrote.** Flipping the Amend
+  checkbox — or hitting "Amend last commit…" or the keyboard shortcut — now
+  loads HEAD's summary and body into the commit box, and the toggle no longer
+  yanks focus out from under you.
 ## [0.5.3] — 2026-09-25
 
 ### ✨ Enhancements
@@ -23,6 +81,7 @@ All notable changes to gitmoire are documented here. The format follows
   hardcoded black fill to a theme-driven `--overlay` token registered in
   the design system, so light and custom themes dim correctly instead of
   dropping a dark scrim over a light UI.
+
 ## [0.5.2] — 2026-09-25
 
 ### 🐛 Bug Fixes
