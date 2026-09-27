@@ -549,6 +549,13 @@ export const ipc = {
     if (!isTauri()) return demo.demoWorktrees.filter((w) => w.isMissing).map((w) => w.name);
     return invoke('worktree_prune', { path });
   },
+  async worktreeRunSetup(path: string, script: string): Promise<string> {
+    if (!isTauri()) {
+      await delay(300);
+      return `demo: ran setup in ${path}`;
+    }
+    return invoke('worktree_run_setup', { path, script });
+  },
 
   async diffFile(path: string, file: string, staged: boolean, contextLines?: number): Promise<FileDiff> {
     if (!isTauri()) return demo.demoFileDiffFor(file);

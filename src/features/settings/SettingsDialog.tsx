@@ -90,7 +90,7 @@ import { modKey } from '@/shared/utils';
 import { KEYMAP } from '@/shared/keymap';
 import { KeymapList } from '@/components/KeymapList';
 
-type SectionId = 'appearance' | 'git' | 'accounts' | 'ai' | 'shortcuts';
+type SectionId = 'appearance' | 'git' | 'worktrees' | 'accounts' | 'ai' | 'shortcuts';
 
 const SECTIONS: Array<{
   id: SectionId;
@@ -100,6 +100,7 @@ const SECTIONS: Array<{
 }> = [
   { id: 'appearance', label: 'Appearance', description: 'Theme, accent color, graph colors, fonts, zoom and motion', icon: Palette },
   { id: 'git', label: 'Git', description: 'Auto fetch, pull requests, command line, commit prefixes, identity and profiles', icon: User },
+  { id: 'worktrees', label: 'Worktrees', description: 'Default location, setup script, and cleanup for linked worktrees', icon: FolderOpen },
   { id: 'accounts', label: 'Authentication', description: 'https:// remotes use accounts · git@ remotes use SSH keys', icon: Github },
   { id: 'ai', label: 'AI Assistant', description: 'Provider, connection and message style', icon: Sparkles },
   { id: 'shortcuts', label: 'Shortcuts', description: 'Keyboard reference', icon: Keyboard },
@@ -1402,6 +1403,227 @@ function TerminalFontCard() {
   );
 }
 
+function WorktreeLocationCard() {
+  const worktreeRoot = useSettings((s) => s.worktreeRoot);
+  const setWorktreeRoot = useSettings((s) => s.setWorktreeRoot);
+  const [draft, setDraft] = useState(worktreeRoot ?? '');
+  useEffect(() => setDraft(worktreeRoot ?? ''), [worktreeRoot]);
+  return (
+    <SettingCard
+      title="Worktrees location"
+      description="Parent folder for new worktrees. Empty means beside the repository."
+      action={
+        <Button
+          size="sm"
+          disabled={(draft.trim() || '') === (worktreeRoot ?? '')}
+          onClick={() => setWorktreeRoot(draft.trim() ? draft.trim() : null)}
+        >
+          Save
+        </Button>
+      }
+    >
+      <div className="flex gap-2">
+        <Input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="e.g. ~/worktrees"
+          className="font-mono text-xs"
+        />
+        <Hint label="Browse for a folder">
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="Browse for worktrees location"
+            onClick={async () => {
+              const { pickDirectory } = await import('@/core/ipc');
+              const dir = await pickDirectory('Choose the default worktrees folder');
+              if (dir) setDraft(dir);
+            }}
+          >
+            <FolderOpen />
+          </Button>
+        </Hint>
+      </div>
+      {worktreeRoot && (
+        <button
+          className="mt-1 self-start text-[11px] text-faint hover:text-foreground"
+          onClick={() => {
+            setDraft('');
+            setWorktreeRoot(null);
+          }}
+        >
+          Reset to beside the repository
+        </button>
+      )}
+    </SettingCard>
+  );
+}
+
+function WorktreeSetupScriptCard() {
+  const script = useSettings((s) => s.worktreeSetupScript);
+  const setScript = useSettings((s) => s.setWorktreeSetupScript);
+  const [draft, setDraft] = useState(script);
+  const [testing, setTesting] = useState(false);
+  const repo = useRepo((s) => s.repo);
+  useEffect(() => setDraft(script), [script]);
+  const dirty = draft !== script;
+  const runNow = async () => {
+    if (!repo) {
+      toast.info('Open a repository to test the script — it runs with the repo as the working folder.');
+      return;
+    }
+    const value = draft.trim();
+    if (!value) return;
+    setTesting(true);
+    try {
+      const output = await ipc.worktreeRunSetup(repo.path, value);
+      toast.success('Setup script finished', { description: output.trim().slice(0, 300) || value });
+    } catch (error) {
+      toast.error(`Setup failed: ${(error as { message?: string }).message ?? error}`);
+    } finally {
+      setTesting(false);
+    }
+  };
+  return (
+    <SettingCard
+      title="Install script"
+      description="Runs inside every new worktree right after creation (GITMOIRE_WORKTREE is set). Use it for pnpm install, toolchains, or secrets."
+      action={
+        <span className="flex gap-2">
+          <Button variant="secondary" size="sm" disabled={!draft.trim() || testing} onClick={() => void runNow()}>
+            {testing ? <Spinner /> : null} Test on current repo
+          </Button>
+          <Button size="sm" disabled={!dirty} onClick={() => setScript(draft)}>
+            Save
+          </Button>
+        </span>
+      }
+    >
+      <Textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        placeholder={'e.g. pnpm install\ncp ../.env .env'}
+        rows={3}
+        className="font-mono text-xs"
+      />
+      <p className="text-[11px] leading-relaxed text-faint">
+        Runs with sh -c (cmd /C on Windows). A failure keeps the worktree and shows the output so you can rerun it manually.
+      </p>
+    </SettingCard>
+  );
+}
+
+function WorktreeManageCard() {
+  const repo = useRepo((s) => s.repo);
+  const worktrees = useRepo((s) => s.worktrees);
+  const status = useRepo((s) => s.status);
+  const refresh = useRepo((s) => s.refresh);
+  const openDialog = useUi((s) => s.openDialog);
+  const path = repo?.path ?? '';
+  const linked = worktrees.filter((w) => !w.isMain);
+  const remove = async (name: string, wtPath: string, isCurrent: boolean, isMissing: boolean, dirty: boolean) => {
+    if (isMissing) {
+      try {
+        await ipc.worktreeRemove(path, name, false);
+        toast.success(`Forgot ${name}`);
+        await refresh();
+      } catch (error) {
+        toast.error(`Forget failed: ${(error as { message?: string }).message ?? error}`);
+      }
+      return;
+    }
+    const ok = await confirmDialog({
+      title: `Remove worktree "${name}"?`,
+      description: dirty
+        ? 'This folder has uncommitted changes. Removing it deletes the folder and everything in it.'
+        : 'The folder is deleted. The branch and its commits stay unless you delete the branch too.',
+      path: wtPath,
+      confirmLabel: dirty ? 'Delete changes and remove' : 'Remove worktree',
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      if (isCurrent) {
+        const main = worktrees.find((w) => w.isMain);
+        if (main) {
+          await useRepo.getState().open(main.path);
+          useUi.getState().closeRepoTab(wtPath);
+        }
+      }
+      await ipc.worktreeRemove(isCurrent ? (worktrees.find((w) => w.isMain)?.path ?? path) : path, name, dirty);
+      toast.success(`Removed worktree ${name}`);
+      await useRepo.getState().refresh();
+    } catch (error) {
+      toast.error(`Remove failed: ${(error as { message?: string }).message ?? error}`);
+    }
+  };
+  const removeBranch = async (branch: string) => {
+    const ok = await confirmDialog({
+      title: `Delete branch "${branch}"?`,
+      description: 'Worktree folders stay. Commits on this branch become unreachable unless merged.',
+      confirmLabel: 'Delete branch',
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await ipc.deleteBranch(path, branch, false);
+      toast.success(`Deleted branch ${branch}`);
+      await refresh();
+    } catch (error) {
+      toast.error(`Delete failed: ${(error as { message?: string }).message ?? error}`);
+    }
+  };
+  if (!repo) {
+    return (
+      <SettingCard title="Worktrees" description="Open a repository to manage its linked worktrees." />
+    );
+  }
+  return (
+    <SettingCard
+      title="Worktrees"
+      description={`${linked.length} linked worktree${linked.length === 1 ? '' : 's'} in this repository. Deleting a branch never deletes the folder.`}
+      action={
+        <Button variant="secondary" size="sm" onClick={() => openDialog('manageWorktrees')}>
+          Manage…
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-1.5">
+        {linked.length === 0 && (
+          <p className="rounded-md border border-dashed border-border-subtle px-3 py-2.5 text-xs text-faint">
+            No linked worktrees yet.
+          </p>
+        )}
+        {linked.map((wt) => {
+          const dirty = wt.isCurrent ? (status?.files.length ?? 0) > 0 : wt.isDirty === true;
+          return (
+            <div key={wt.path} className="flex items-center gap-2 rounded-md border border-border-subtle px-2.5 py-1.5">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xs font-medium text-foreground">{wt.name}</span>
+                <span className="block truncate font-mono text-[10px] text-faint">
+                  {wt.branch ?? (wt.isDetached ? `detached @ ${wt.headOid?.slice(0, 8) ?? '?'}` : 'no branch')} · {wt.path}
+                </span>
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void remove(wt.name, wt.path, wt.isCurrent, wt.isMissing, dirty)}
+              >
+                <Trash2 className="size-3.5 text-danger" /> {wt.isMissing ? 'Forget' : 'Remove'}
+              </Button>
+              {wt.branch && !wt.isDetached && (
+                <Button variant="ghost" size="sm" onClick={() => void removeBranch(wt.branch as string)}>
+                  Delete branch
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </SettingCard>
+  );
+}
+
 function ProjectLogoCard({ onOpenPicker }: { onOpenPicker: () => void }) {
   const repo = useRepo((s) => s.repo);
   const logos = useProjects((s) => s.logos);
@@ -1990,6 +2212,14 @@ export function SettingsDialog() {
                       )}
                     </div>
                   </SettingCard>
+                </div>
+              )}
+
+              {section === 'worktrees' && (
+                <div className="flex flex-col gap-4">
+                  <WorktreeLocationCard />
+                  <WorktreeSetupScriptCard />
+                  <WorktreeManageCard />
                 </div>
               )}
 

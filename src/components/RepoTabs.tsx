@@ -9,6 +9,7 @@ import { useRepo } from '@/features/repository/store';
 import { activateRepo, closeRepo } from '@/features/repository/repoActions';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { useUi } from '@/features/ui/store';
+import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import { isMac } from '@/shared/utils';
 
 function SlotChip({ n }: { n: number }) {
@@ -104,7 +105,12 @@ export function RepoTabs() {
         </button>
         {tabs.map((path, index) => {
           const active = path === repo?.path;
-          const logo = logoFromMap(logos, path);
+          const isWt = worktreeTabs.includes(path);
+          let logo = logoFromMap(logos, path);
+          if (!logo && active && repo?.isWorktree && repo.mainPath) {
+            logo = logoFromMap(logos, repo.mainPath);
+          }
+          const hue = isWt ? worktreeHueFor(path) : 0;
           return (
             <div
               key={path}
@@ -151,7 +157,13 @@ export function RepoTabs() {
               )}
             >
               {logo && (
-                <img src={logo} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" />
+                <img
+                  src={logo}
+                  alt=""
+                  className="size-3.5 shrink-0 rounded-sm object-cover"
+                  style={isWt ? { filter: worktreeLogoFilter(hue) } : undefined}
+                  title={isWt ? `Worktree logo · hue +${Math.round(hue)}°` : undefined}
+                />
               )}
               {worktreeTabs.includes(path) && (
                 <FolderTree

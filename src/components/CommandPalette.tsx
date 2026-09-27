@@ -658,6 +658,23 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             }}
           />
           <PaletteItem
+            icon={<FolderTree />}
+            label="Manage worktrees…"
+            shortcut="W"
+            onSelect={() => {
+              close();
+              openDialog('manageWorktrees');
+            }}
+          />
+          <PaletteItem
+            icon={<FolderTree />}
+            label="Worktree settings…"
+            onSelect={() => {
+              close();
+              openDialog('settings', { section: 'worktrees' });
+            }}
+          />
+          <PaletteItem
             icon={<TagIcon />}
             label={<ShortcutLabel text="Create tag…" shortcutKey="t" />}
             bareShortcut="T"

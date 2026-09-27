@@ -58,6 +58,8 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { ipc, openExternal } from '@/core/ipc';
+import { logoFromMap, useProjects } from '@/features/home/projectsStore';
+import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
@@ -560,6 +562,8 @@ export function Sidebar() {
     : '';
   const branchMenuHeld = branchMenu ? heldBy.get(branchMenuLocalName) : undefined;
 
+  const projectLogos = useProjects((s) => s.logos);
+  const mainLogo = repo ? (logoFromMap(projectLogos, repo.mainPath ?? repo.path) ?? logoFromMap(projectLogos, repo.path)) : undefined;
   const renderWorktree = (wt: WorktreeInfo) => {
     const dirty = worktreeDirty(wt);
     const subtitle = wt.isMissing
@@ -567,6 +571,7 @@ export function Sidebar() {
       : wt.isDetached
         ? `detached @ ${wt.headOid?.slice(0, 8) ?? '?'}`
         : wt.branch ?? 'no branch';
+    const hue = wt.isMain ? 0 : worktreeHueFor(wt.path);
     return (
       <div
         key={wt.path}
@@ -593,6 +598,15 @@ export function Sidebar() {
         }
       >
         <HeadMark active={wt.isCurrent} />
+        {mainLogo && !wt.isMain && (
+          <img
+            src={mainLogo}
+            alt=""
+            className="size-4 shrink-0 rounded-sm object-cover"
+            style={{ filter: worktreeLogoFilter(hue) }}
+            title={`Project logo · hue +${Math.round(hue)}°`}
+          />
+        )}
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="min-w-0 truncate">{wt.name}</span>
@@ -944,7 +958,17 @@ export function Sidebar() {
                   </Button>
                 </Hint>
               )}
-              <Hint label="New worktree">
+              <Hint label="Manage worktrees (Shift+W)">
+                <Button variant="ghost" size="icon-sm" aria-label="Manage worktrees" onClick={() => openDialog('manageWorktrees')}>
+                  <FolderTree className="size-3.5" />
+                </Button>
+              </Hint>
+              <Hint label="Worktree settings">
+                <Button variant="ghost" size="icon-sm" aria-label="Worktree settings" onClick={() => openDialog('settings', { section: 'worktrees' })}>
+                  <MoreHorizontal className="size-3.5" />
+                </Button>
+              </Hint>
+              <Hint label="New worktree (W)">
                 <Button variant="ghost" size="icon-sm" aria-label="New worktree" onClick={() => openDialog('createWorktree')}>
                   <Plus className="size-3.5" />
                 </Button>
@@ -1452,6 +1476,25 @@ export function Sidebar() {
                     </>
                   )}
                 </DropdownMenuItem>
+                {worktreeMenu.worktree.branch && !worktreeMenu.worktree.isDetached && (
+                  <DropdownMenuItem
+                    destructive
+                    onClick={() => {
+                      const wt = worktreeMenu.worktree;
+                      const branch = wt.branch as string;
+                      void confirmDialog({
+                        title: `Delete branch "${branch}"?`,
+                        description: 'The worktree folder stays. Commits on this branch become unreachable unless merged.',
+                        confirmLabel: 'Delete branch',
+                        destructive: true,
+                      }).then((ok) => {
+                        if (ok) void act(`Delete branch ${branch}`, () => ipc.deleteBranch(path, branch, false), { kind: 'branchDelete', extra: { branch, oid: wt.headOid ?? '' } });
+                      });
+                    }}
+                  >
+                    <Trash2 /> Delete branch {worktreeMenu.worktree.branch}…
+                  </DropdownMenuItem>
+                )}
               </>
             )}
           </DropdownMenuContent>

@@ -60,7 +60,7 @@ pub mod test_api {
     pub use crate::core::types::WorktreeAddRequest;
     pub use crate::core::worktree::{
         add as worktree_add, list as worktree_list, prune as worktree_prune,
-        remove as worktree_remove,
+        remove as worktree_remove, run_setup as worktree_run_setup,
     };
 }
 
@@ -174,6 +174,7 @@ pub fn run() {
             commands::worktree_add,
             commands::worktree_remove,
             commands::worktree_prune,
+            commands::worktree_run_setup,
             commands::diff_file,
             commands::diff_commit,
             commands::diff_commit_files,

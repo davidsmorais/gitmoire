@@ -22,6 +22,7 @@ import {
   useSettings,
 } from '@/features/settings/store';
 import { extractAccentFromImage, extractPaletteFromImage, type AccentBase } from '@/features/settings/logoAccent';
+import { shiftHexHue, worktreeHueFor } from '@darkmagicstudios/core';
 import { GRAPH_COLOR_COUNT } from '@/features/settings/graphColors';
 import { useUi, type ClonePreset } from '@/features/ui/store';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
@@ -167,6 +168,8 @@ export function syncRepoLogoAccent(
   lockEnabled: boolean,
   base: AccentBase,
   extract: LogoAccentExtractor,
+  hueShift = 0,
+  shiftHex?: (hex: string, degrees: number) => string | null,
 ): () => void {
   const { applyEffectiveAccent, setRepoLogoAccent } = useSettings.getState();
   setAccentContext({ repoPath, hasLogo: Boolean(logo) });
@@ -181,7 +184,8 @@ export function syncRepoLogoAccent(
   void extract(logo, base, controller.signal)
     .then((hex) => {
       if (!active) return;
-      setRepoLogoAccent(hex, repoPath);
+      const shifted = hueShift && shiftHex && hex ? (shiftHex(hex, hueShift) ?? hex) : hex;
+      setRepoLogoAccent(shifted, repoPath);
       applyEffectiveAccent();
     })
     .catch(() => {
@@ -243,7 +247,13 @@ export function App() {
   const logoAccentLock = useSettings((s) => s.logoAccentLock);
   const logoAccentLockOverrides = useSettings((s) => s.logoAccentLockOverrides);
   const repoPath = useRepo((s) => s.repo?.path ?? null);
-  const logo = useProjects((s) => (repoPath ? logoFromMap(s.logos, repoPath) : undefined));
+  const mainPath = useRepo((s) => s.repo?.mainPath ?? null);
+  const isWorktree = useRepo((s) => s.repo?.isWorktree ?? false);
+  const logos = useProjects((s) => s.logos);
+  const logo = repoPath
+    ? (logoFromMap(logos, repoPath) ?? (isWorktree && mainPath ? logoFromMap(logos, mainPath) : undefined))
+    : undefined;
+  const worktreeHue = isWorktree && repoPath ? worktreeHueFor(repoPath) : 0;
   const graphPreset = useSettings((s) => s.graphPreset);
   const base = themeBase(theme);
 
@@ -258,8 +268,8 @@ export function App() {
       logoAccentLock,
       repoPath,
     );
-    return syncRepoLogoAccent(repoPath, logo, lockEnabled, base, extractAccentFromImage);
-  }, [repoPath, logo, logoAccentLock, logoAccentLockOverrides, base]);
+    return syncRepoLogoAccent(repoPath, logo, lockEnabled, base, extractAccentFromImage, worktreeHue, shiftHexHue);
+  }, [repoPath, logo, logoAccentLock, logoAccentLockOverrides, base, worktreeHue]);
 
   useEffect(() => {
     return syncRepoGraphPalette(repoPath, logo, graphPreset, base, extractPaletteFromImage);

@@ -31,6 +31,7 @@ export type DialogKind =
   | 'createPullRequest'
   | 'cherryPick'
   | 'createWorktree'
+  | 'manageWorktrees'
   | 'reset'
   | 'mergePicker'
   | 'editCommitMessage'
@@ -106,7 +107,7 @@ export interface ClonePreset {
 }
 
 export interface SettingsPreset {
-  section: 'appearance' | 'git' | 'accounts' | 'ai' | 'shortcuts';
+  section: 'appearance' | 'git' | 'worktrees' | 'accounts' | 'ai' | 'shortcuts';
 }
 
 export type DialogContext =

@@ -43,6 +43,7 @@ export function CreateWorktreeDialog() {
   const closeDialog = useUi((s) => s.closeDialog);
   const worktreeRoot = useSettings((s) => s.worktreeRoot);
   const setWorktreeRoot = useSettings((s) => s.setWorktreeRoot);
+  const setupPreview = useSettings((s) => s.worktreeSetupScript.trim());
   const open = dialog === 'createWorktree';
   const preset: CreateWorktreePreset | null =
     open &&
@@ -130,10 +131,27 @@ export function CreateWorktreeDialog() {
         base: mode === 'new' ? baseOid : null,
       });
       setWorktreeRoot(parentDirectory(created));
-      toast.success(`Worktree ready · ${basename(created)}`, {
-        description:
-          'Ignored files such as node_modules are not copied. Run your install step in its terminal when you need it.',
-      });
+      const setupScript = useSettings.getState().worktreeSetupScript.trim();
+      if (setupScript) {
+        toast.info(`Running setup in ${basename(created)}…`, {
+          description: setupScript.length > 80 ? `${setupScript.slice(0, 80)}…` : setupScript,
+        });
+        try {
+          const output = await ipc.worktreeRunSetup(created, setupScript);
+          toast.success(`Worktree ready · ${basename(created)}`, {
+            description: output.trim() ? output.trim().slice(0, 300) : 'Setup script finished.',
+          });
+        } catch (error) {
+          toast.error(`Worktree created, setup failed: ${(error as { message?: string }).message ?? error}`, {
+            description: 'The folder and branch are ready — fix the script in Settings → Worktrees and run it manually.',
+          });
+        }
+      } else {
+        toast.success(`Worktree ready · ${basename(created)}`, {
+          description:
+            'Ignored files such as node_modules are not copied. Set a setup script in Settings → Worktrees to install them automatically.',
+        });
+      }
       closeDialog();
       if (openAfter) {
         await useRepo.getState().open(created);
@@ -252,6 +270,11 @@ export function CreateWorktreeDialog() {
             <Checkbox checked={openAfter} onCheckedChange={(v) => setOpenAfter(v === true)} />
             Open it in a new tab
           </label>
+          {setupPreview && (
+            <p className="rounded-md border border-border-subtle bg-surface-raised/40 px-2.5 py-1.5 text-[11px] leading-relaxed text-muted">
+              Setup script from Settings → Worktrees runs here after creation.
+            </p>
+          )}
         </div>
 
         <DialogFooter>

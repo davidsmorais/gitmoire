@@ -628,6 +628,11 @@ pub async fn worktree_prune(path: String) -> AppResult<Vec<String>> {
 }
 
 #[tauri::command]
+pub async fn worktree_run_setup(path: String, script: String) -> AppResult<String> {
+    blocking(move || worktree::run_setup(&path, &script)).await
+}
+
+#[tauri::command]
 pub async fn diff_file(
     path: String,
     file: String,

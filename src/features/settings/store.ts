@@ -350,6 +350,7 @@ interface SettingsState {
   showPullRequests: boolean;
   cherryPickRecordOrigin: boolean;
   worktreeRoot: string | null;
+  worktreeSetupScript: string;
   editorId: string | null;
   profiles: IdentityProfile[];
   ai: AiConfig;
@@ -387,6 +388,7 @@ interface SettingsState {
   setShowPullRequests: (value: boolean) => void;
   setCherryPickRecordOrigin: (value: boolean) => void;
   setWorktreeRoot: (value: string | null) => void;
+  setWorktreeSetupScript: (value: string) => void;
   setEditorId: (value: string | null) => void;
   addProfile: (profile: Omit<IdentityProfile, 'id'>) => void;
   updateProfile: (id: string, patch: Partial<Omit<IdentityProfile, 'id'>>) => void;
@@ -462,6 +464,7 @@ export const useSettings = create<SettingsState>()(
       showPullRequests: true,
       cherryPickRecordOrigin: true,
       worktreeRoot: null,
+      worktreeSetupScript: '',
       editorId: null,
       reduceMotion:
         typeof window !== 'undefined' &&
@@ -583,6 +586,7 @@ export const useSettings = create<SettingsState>()(
       setShowPullRequests: (showPullRequests) => set({ showPullRequests }),
       setCherryPickRecordOrigin: (cherryPickRecordOrigin) => set({ cherryPickRecordOrigin }),
       setWorktreeRoot: (worktreeRoot) => set({ worktreeRoot }),
+      setWorktreeSetupScript: (worktreeSetupScript) => set({ worktreeSetupScript }),
       setEditorId: (editorId) => set({ editorId }),
       setReduceMotion: (reduceMotion) => {
         applyReduceMotion(reduceMotion);

@@ -33,6 +33,7 @@ import { RepoDialogs } from './RepoDialogs';
 import { CloneDialog } from './CloneDialog';
 import { CreatePrDialog } from '@/features/forge/CreatePrDialog';
 import { CreateWorktreeDialog } from '@/features/worktrees/CreateWorktreeDialog';
+import { ManageWorktreesDialog } from '@/features/worktrees/ManageWorktreesDialog';
 import { useForge } from '@/features/forge/store';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { fetchAllRemotes, pullDefault, pushDefault, pushForceDefault, pushTagsDefault, requestMergePicker, requestResetArm } from './syncActions';
@@ -380,6 +381,7 @@ export function RepositoryPage() {
       { id: 'git.mergeIntoTarget', handler: () => { if (!suspended()) requestMergePicker('intoTarget'); } },
       { id: 'git.branch', handler: () => { if (!suspended()) useUi.getState().openDialog('createBranch'); } },
       { id: 'git.worktree', handler: () => { if (!suspended()) useUi.getState().openDialog('createWorktree'); } },
+      { id: 'git.worktrees', handler: () => { if (!suspended()) useUi.getState().openDialog('manageWorktrees'); } },
       { id: 'git.tag', handler: () => { if (!suspended()) useUi.getState().openDialog('createTag'); } },
       { id: 'git.home', handler: () => { if (!suspended()) navigate('/welcome'); } },
     ];
@@ -523,6 +525,7 @@ export function RepositoryPage() {
       <RepoDialogs onDone={refreshAll} />
       <CreatePrDialog />
       <CreateWorktreeDialog />
+      <ManageWorktreesDialog />
       <InteractiveRebaseDialog />
       <EditCommitMessageDialog />
       <CloneDialog

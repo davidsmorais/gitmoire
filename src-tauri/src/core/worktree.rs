@@ -324,6 +324,53 @@ pub fn remove(path: &str, name: &str, force: bool) -> AppResult<()> {
     Ok(())
 }
 
+pub fn run_setup(path: &str, script: &str) -> AppResult<String> {
+    let script = script.trim();
+    if script.is_empty() {
+        return Err(AppError::other("setup script is empty"));
+    }
+    let workdir = Path::new(path);
+    if !workdir.is_dir() {
+        return Err(AppError::other("worktree folder does not exist"));
+    }
+    #[cfg(windows)]
+    let mut command = {
+        let mut c = crate::proc::hidden("cmd");
+        c.args(["/C", script]);
+        c
+    };
+    #[cfg(not(windows))]
+    let mut command = {
+        let mut c = crate::proc::hidden("sh");
+        c.args(["-c", script]);
+        c
+    };
+    command.current_dir(workdir);
+    command.env("GITMOIRE_WORKTREE", path);
+    let output = command.output()?;
+    let mut combined = String::new();
+    combined.push_str(&String::from_utf8_lossy(&output.stdout));
+    if !output.stderr.is_empty() {
+        if !combined.is_empty() && !combined.ends_with('\n') {
+            combined.push('\n');
+        }
+        combined.push_str(&String::from_utf8_lossy(&output.stderr));
+    }
+    const LIMIT: usize = 4000;
+    if combined.len() > LIMIT {
+        combined.truncate(LIMIT);
+        combined.push_str("\n…(truncated)");
+    }
+    if !output.status.success() {
+        return Err(AppError::other(format!(
+            "setup script exited with {}:\n{}",
+            output.status,
+            combined.trim()
+        )));
+    }
+    Ok(combined)
+}
+
 pub fn prune(path: &str) -> AppResult<Vec<String>> {
     let main = open_main(path)?;
     let mut pruned = Vec::new();

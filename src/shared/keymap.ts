@@ -91,6 +91,7 @@ export const KEYMAP = [
   { id: 'git.mergeIntoTarget', keys: ['i'], label: 'Merge the current branch into another', scope: 'repo', group: 'Git' },
   { id: 'git.branch', keys: ['b'], label: 'Create branch', scope: 'repo', group: 'Git' },
   { id: 'git.worktree', keys: ['w'], label: 'New worktree', scope: 'repo', group: 'Git' },
+  { id: 'git.worktrees', keys: ['shift+w', 'mod+shift+w'], label: 'Manage worktrees', scope: 'repo', group: 'Git' },
   { id: 'git.tag', keys: ['t'], label: 'Create tag', scope: 'repo', group: 'Git' },
   { id: 'git.home', keys: ['h'], label: 'Go home', scope: 'repo', group: 'Git' },
 
