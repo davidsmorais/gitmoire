@@ -80,6 +80,13 @@ wrote.
   checkbox — or hitting "Amend last commit…" or the keyboard shortcut — now
   loads HEAD's summary and body into the commit box, and the toggle no longer
   yanks focus out from under you.
+
+- **`pnpm tauri:build` works on Windows.** The build wrapper was a bash script,
+  which `cmd` refused to run — every release build on Windows died with
+  "'scripts' is not recognized as an internal or external command". The wrapper
+  is now a Node script (like the other release tooling), so signing-key
+  loading, the Linux `NO_STRIP` + linuxdeploy patch, and the updater-signing
+  exit-1 tolerance all behave identically on every platform.
 ## [0.5.3] — 2026-09-25
 
 ### ✨ Enhancements

@@ -138,7 +138,7 @@ For when you build on your own machine instead of (or in addition to) CI:
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm release:build` | `scripts/tauri-build.sh` — `tauri build` with the signing env and Linux patches |
+| `pnpm release:build` | `scripts/tauri-build.mjs` — `tauri build` with the signing env and Linux patches |
 | `pnpm release:upload` | Upload everything under `src-tauri/target/release/bundle/` to the release for the current `package.json` version (needs `gh auth` or `GITHUB_TOKEN`) |
 | `pnpm release:local` | `release:build` then `release:upload` |
 | `pnpm release:mac` | build, then open the dmg folder |
@@ -150,7 +150,7 @@ For when you build on your own machine instead of (or in addition to) CI:
   while the app runs; the `.app` still builds.
 - **Updater signing makes `tauri build` exit 1 after producing bundles** unless
   `TAURI_SIGNING_PRIVATE_KEY` is exported (`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
-  empty). The `.app`/`.AppImage` is still usable. `scripts/tauri-build.sh`
+  empty). The `.app`/`.AppImage` is still usable. `scripts/tauri-build.mjs`
   tolerates this on Linux once the `.AppImage` exists — export the key for a
   clean exit everywhere.
 - **Linux AppImage:** `tauri dev` never bundles; use `pnpm tauri:build`. The

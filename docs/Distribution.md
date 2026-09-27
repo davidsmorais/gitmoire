@@ -23,7 +23,7 @@ cannot be automated by contributors.
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm release:build` | `tauri:build` with signing env (see `scripts/tauri-build.sh`) |
+| `pnpm release:build` | `tauri:build` with signing env (see `scripts/tauri-build.mjs`) |
 | `pnpm release:upload` | Upload bundles under `src-tauri/target/release/bundle/` to the release for the current `package.json` version |
 | `pnpm release:local` | Build then upload on this machine |
 
