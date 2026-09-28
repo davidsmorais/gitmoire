@@ -427,32 +427,69 @@ function CliAgentPicker() {
 }
 
 function CommitPrefixCard() {
-  const lists = useSettings((s) => s.commitPrefixes);
+  const repo = useRepo((s) => s.repo);
+  const repoPath = repo?.path ?? null;
+  const globalLists = useSettings((s) => s.commitPrefixes);
+  const listsOverrides = useSettings((s) => s.commitPrefixesOverrides);
+  const globalTemplate = useSettings((s) => s.commitPrefixTemplate);
+  const templateOverrides = useSettings((s) => s.commitPrefixTemplateOverrides);
   const setLists = useSettings((s) => s.setCommitPrefixes);
-  const template = useSettings((s) => s.commitPrefixTemplate);
   const setTemplate = useSettings((s) => s.setCommitPrefixTemplate);
+  const setRepoLists = useSettings((s) => s.setRepoCommitPrefixes);
+  const setRepoTemplate = useSettings((s) => s.setRepoCommitPrefixTemplate);
+
+  const overriddenLists = repoPath
+    ? Object.prototype.hasOwnProperty.call(listsOverrides, repoPath)
+    : false;
+  const overriddenTemplate = repoPath
+    ? Object.prototype.hasOwnProperty.call(templateOverrides, repoPath)
+    : false;
+  const overridden = overriddenLists || overriddenTemplate;
+  const shownLists =
+    repoPath && overriddenLists ? (listsOverrides[repoPath] ?? []) : globalLists;
+  const shownTemplate =
+    repoPath && overriddenTemplate ? (templateOverrides[repoPath] ?? '') : globalTemplate;
+
+  const writeLists = (next: CommitPrefixList[]) => {
+    if (repoPath && overriddenLists) setRepoLists(repoPath, next);
+    else setLists(next);
+  };
+  const writeTemplate = (next: string) => {
+    if (repoPath && overriddenTemplate) setRepoTemplate(repoPath, next);
+    else setTemplate(next);
+  };
+  const customizeForRepo = () => {
+    if (!repoPath) return;
+    if (!overriddenLists) setRepoLists(repoPath, globalLists);
+    if (!overriddenTemplate) setRepoTemplate(repoPath, globalTemplate);
+  };
+  const resetToDefault = () => {
+    if (!repoPath) return;
+    if (overriddenLists) setRepoLists(repoPath, null);
+    if (overriddenTemplate) setRepoTemplate(repoPath, null);
+  };
 
   const updateList = (id: string, patch: Partial<CommitPrefixList>) => {
-    setLists(lists.map((list) => (list.id === id ? { ...list, ...patch } : list)));
+    writeLists(shownLists.map((list) => (list.id === id ? { ...list, ...patch } : list)));
   };
-  const removeList = (id: string) => setLists(lists.filter((list) => list.id !== id));
-  const addList = () => setLists([...lists, { id: crypto.randomUUID(), name: '', values: [] }]);
+  const removeList = (id: string) => writeLists(shownLists.filter((list) => list.id !== id));
+  const addList = () => writeLists([...shownLists, { id: crypto.randomUUID(), name: '', values: [] }]);
   const addGitmojiList = () =>
-    setLists([
-      ...lists,
+    writeLists([
+      ...shownLists,
       ...DEFAULT_COMMIT_PREFIXES.map((list) => ({ ...list, id: crypto.randomUUID() })),
     ]);
   const insertGitmoji = (id: string, emoji: string, label: string) => {
-    const list = lists.find((entry) => entry.id === id);
+    const list = shownLists.find((entry) => entry.id === id);
     if (!list) return;
     updateList(id, { values: [...list.values, `${emoji} ${label}`] });
   };
 
-  const sampleValues = lists.map(
+  const sampleValues = shownLists.map(
     (list) => list.values.find((value) => value.trim())?.trim() ?? list.name.trim(),
   );
   const preview = applyCommitPrefix(
-    renderCommitPrefix(lists, sampleValues, template),
+    renderCommitPrefix(shownLists, sampleValues, shownTemplate),
     'your summary',
   );
 
@@ -464,7 +501,7 @@ function CommitPrefixCard() {
         <Button
           variant="secondary"
           size="sm"
-          disabled={lists.length >= COMMIT_PREFIX_MAX}
+          disabled={shownLists.length >= COMMIT_PREFIX_MAX}
           onClick={addList}
         >
           <Plus className="size-3.5" /> Add list
@@ -472,11 +509,41 @@ function CommitPrefixCard() {
       }
     >
       <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-4 rounded-md border border-border-subtle bg-surface-raised/40 px-2.5 py-1.5">
+          <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
+            <span className="truncate">
+              {repo ? `Prefixes for ${repo.name}` : 'Default prefixes'}
+            </span>
+            {repo && (
+              <Badge tone={overridden ? 'primary' : 'neutral'}>
+                {overridden ? 'Overridden' : 'Inherited'}
+              </Badge>
+            )}
+          </span>
+          {repo ? (
+            overridden ? (
+              <Button variant="ghost" size="sm" onClick={resetToDefault}>
+                Reset to default
+              </Button>
+            ) : (
+              <Button variant="ghost" size="sm" onClick={customizeForRepo}>
+                Customize for this repo
+              </Button>
+            )
+          ) : (
+            <span className="shrink-0 text-[11px] text-faint">Default for new repositories</span>
+          )}
+        </div>
+        {!repoPath || overridden ? null : (
+          <p className="text-[11px] leading-relaxed text-faint">
+            Showing the default. Customize for this repo to give it its own lists and template.
+          </p>
+        )}
         <div className="flex flex-col gap-1.5">
           <Field label="Template" hint="optional">
             <Input
-              value={template}
-              onChange={(e) => setTemplate(e.target.value)}
+              value={shownTemplate}
+              onChange={(e) => writeTemplate(e.target.value)}
               placeholder="<type>(<scope>):"
               aria-label="Commit prefix template"
               className="h-8 font-mono text-xs"
@@ -491,7 +558,7 @@ function CommitPrefixCard() {
             Preview <span className="font-mono text-foreground">{preview}</span>
           </p>
         </div>
-        {lists.length === 0 ? (
+        {shownLists.length === 0 ? (
         <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed border-border-subtle px-3 py-2.5">
           <p className="text-xs text-faint">
             No prefix lists. Add one to pick prefixes like <span className="font-mono">✨ feat</span> or{' '}
@@ -503,7 +570,7 @@ function CommitPrefixCard() {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          {lists.map((list) => (
+          {shownLists.map((list) => (
             <div
               key={list.id}
               className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-raised/40 p-2.5"
@@ -562,18 +629,29 @@ function CommitPrefixCard() {
 function CommitStyleCard() {
   const commit = useSettings((s) => s.aiStyle.commit);
   const setCommitStyle = useSettings((s) => s.setCommitStyle);
+  const rulesOverrides = useSettings((s) => s.prefixRulesOverrides);
+  const setRepoRules = useSettings((s) => s.setRepoPrefixRules);
+  const repo = useRepo((s) => s.repo);
   const branch = useRepo((s) => s.status?.branch ?? null);
+  const repoPath = repo?.path ?? null;
+  const overriddenRules = repoPath
+    ? Object.prototype.hasOwnProperty.call(rulesOverrides, repoPath)
+    : false;
+  const prefixRules =
+    repoPath && overriddenRules ? (rulesOverrides[repoPath] ?? []) : commit.prefixRules;
 
+  const writeRules = (next: Array<{ pattern: string; prefix: string }>) => {
+    if (repoPath && overriddenRules) setRepoRules(repoPath, next);
+    else setCommitStyle({ prefixRules: next });
+  };
   const updateRule = (index: number, patch: Partial<{ pattern: string; prefix: string }>) => {
-    setCommitStyle({
-      prefixRules: commit.prefixRules.map((rule, i) => (i === index ? { ...rule, ...patch } : rule)),
-    });
+    writeRules(prefixRules.map((rule, i) => (i === index ? { ...rule, ...patch } : rule)));
   };
   const removeRule = (index: number) => {
-    setCommitStyle({ prefixRules: commit.prefixRules.filter((_, i) => i !== index) });
+    writeRules(prefixRules.filter((_, i) => i !== index));
   };
 
-  const preview = branch ? resolveCommitPrefix(commit.prefixRules, branch) : null;
+  const preview = branch ? resolveCommitPrefix(prefixRules, branch) : null;
 
   return (
     <SettingCard
@@ -611,6 +689,37 @@ function CommitStyleCard() {
           </Field>
         )}
         <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-4 rounded-md border border-border-subtle bg-surface-raised/40 px-2.5 py-1.5">
+            <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
+              <span className="truncate">
+                {repo ? `Branch rules for ${repo.name}` : 'Branch prefix rules'}
+              </span>
+              {repo && (
+                <Badge tone={overriddenRules ? 'primary' : 'neutral'}>
+                  {overriddenRules ? 'Overridden' : 'Inherited'}
+                </Badge>
+              )}
+            </span>
+            {repo ? (
+              overriddenRules ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => repoPath && setRepoRules(repoPath, null)}
+                >
+                  Reset to default
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => repoPath && setRepoRules(repoPath, commit.prefixRules)}
+                >
+                  Customize for this repo
+                </Button>
+              )
+            ) : null}
+          </div>
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted">
               Branch prefix rules <span className="font-normal text-faint">· first match wins, applied by gitmoire itself</span>
@@ -618,15 +727,13 @@ function CommitStyleCard() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() =>
-                setCommitStyle({ prefixRules: [...commit.prefixRules, { pattern: '', prefix: '' }] })
-              }
+              onClick={() => writeRules([...prefixRules, { pattern: '', prefix: '' }])}
             >
               <Plus className="size-3.5" />
               Add rule
             </Button>
           </div>
-          {commit.prefixRules.length > 0 ? (
+          {prefixRules.length > 0 ? (
             <div className="flex flex-col divide-y divide-border-subtle rounded-lg border border-border-subtle bg-surface-raised/40">
               <div className="grid grid-cols-[1fr_auto_1fr_28px] items-center gap-2 px-2.5 pt-2 text-[10px] font-semibold uppercase tracking-wide text-faint">
                 <span>Branch matches</span>
@@ -634,7 +741,7 @@ function CommitStyleCard() {
                 <span>Message starts with</span>
                 <span />
               </div>
-              {commit.prefixRules.map((rule, index) => (
+              {prefixRules.map((rule, index) => (
                 <div key={index} className="grid grid-cols-[1fr_auto_1fr_28px] items-center gap-2 px-2.5 py-2">
                   <Input
                     value={rule.pattern}
@@ -671,7 +778,12 @@ function CommitStyleCard() {
             <span className="font-mono">{'{branch}'}</span>, <span className="font-mono">{'{suffix}'}</span>,{' '}
             <span className="font-mono">{'{ticket}'}</span>.
           </p>
-          {branch && commit.prefixRules.length > 0 && (
+          {!repoPath || overriddenRules ? null : (
+            <p className="text-[11px] leading-relaxed text-faint">
+              Showing the default. Customize for this repo to give it its own branch rules.
+            </p>
+          )}
+          {branch && prefixRules.length > 0 && (
             <p className="flex flex-wrap items-center gap-1.5 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1.5 text-xs text-muted">
               On <span className="font-mono text-foreground">{branch}</span>
               {preview ? (

@@ -10,6 +10,7 @@ import {
   type AiStyleConfig,
   type AtomicStyle,
   type CommitPrefixList,
+  type CommitPrefixRule,
   type CommitStyle,
   type ReviewStyle,
 } from '@darkmagicstudios/core';
@@ -285,6 +286,83 @@ export function sanitizeLogoAccentOverrides(value: unknown): Record<string, bool
   return overrides;
 }
 
+export function sanitizeCommitPrefixesOverrides(value: unknown): Record<string, CommitPrefixList[]> {
+  if (!value || typeof value !== 'object') return {};
+  const overrides: Record<string, CommitPrefixList[]> = {};
+  for (const [repoPath, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (!Array.isArray(entry)) continue;
+    const lists = (entry as unknown[])
+      .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+      .map((item) => ({
+        id: typeof item.id === 'string' ? item.id : crypto.randomUUID(),
+        name: typeof item.name === 'string' ? item.name : '',
+        values: Array.isArray(item.values)
+          ? (item.values as unknown[]).filter((v): v is string => typeof v === 'string')
+          : [],
+      }))
+      .slice(0, COMMIT_PREFIX_MAX);
+    overrides[repoPath] = lists;
+  }
+  return overrides;
+}
+
+export function sanitizeCommitPrefixTemplateOverrides(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object') return {};
+  const overrides: Record<string, string> = {};
+  for (const [repoPath, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof entry === 'string') overrides[repoPath] = entry;
+  }
+  return overrides;
+}
+
+export function sanitizePrefixRulesOverrides(value: unknown): Record<string, CommitPrefixRule[]> {
+  if (!value || typeof value !== 'object') return {};
+  const overrides: Record<string, CommitPrefixRule[]> = {};
+  for (const [repoPath, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (!Array.isArray(entry)) continue;
+    overrides[repoPath] = (entry as unknown[])
+      .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+      .map((item) => ({
+        pattern: typeof item.pattern === 'string' ? item.pattern : '',
+        prefix: typeof item.prefix === 'string' ? item.prefix : '',
+      }));
+  }
+  return overrides;
+}
+
+export function effectiveCommitPrefixesFor(
+  overrides: Record<string, CommitPrefixList[]>,
+  globalLists: CommitPrefixList[],
+  repoPath: string | null,
+): CommitPrefixList[] {
+  if (repoPath && Object.prototype.hasOwnProperty.call(overrides, repoPath)) {
+    return overrides[repoPath];
+  }
+  return globalLists;
+}
+
+export function effectiveCommitPrefixTemplateFor(
+  overrides: Record<string, string>,
+  globalTemplate: string,
+  repoPath: string | null,
+): string {
+  if (repoPath && Object.prototype.hasOwnProperty.call(overrides, repoPath)) {
+    return overrides[repoPath];
+  }
+  return globalTemplate;
+}
+
+export function effectivePrefixRulesFor(
+  overrides: Record<string, CommitPrefixRule[]>,
+  globalRules: CommitPrefixRule[],
+  repoPath: string | null,
+): CommitPrefixRule[] {
+  if (repoPath && Object.prototype.hasOwnProperty.call(overrides, repoPath)) {
+    return overrides[repoPath];
+  }
+  return globalRules;
+}
+
 export interface AccentResolutionInput {
   accent: string;
   repoLogoAccent: string | null;
@@ -397,6 +475,9 @@ interface SettingsState {
   aiStyle: AiStyleConfig;
   commitPrefixes: CommitPrefixList[];
   commitPrefixTemplate: string;
+  commitPrefixesOverrides: Record<string, CommitPrefixList[]>;
+  commitPrefixTemplateOverrides: Record<string, string>;
+  prefixRulesOverrides: Record<string, CommitPrefixRule[]>;
   setTheme: (theme: Theme) => void;
   setAccent: (accent: string) => void;
   addCustomAccent: (color: string) => void;
@@ -438,6 +519,13 @@ interface SettingsState {
   setAtomicStyle: (style: Partial<AtomicStyle>) => void;
   setCommitPrefixes: (lists: CommitPrefixList[]) => void;
   setCommitPrefixTemplate: (template: string) => void;
+  setRepoCommitPrefixes: (repoPath: string, lists: CommitPrefixList[] | null) => void;
+  setRepoCommitPrefixTemplate: (repoPath: string, template: string | null) => void;
+  setRepoPrefixRules: (repoPath: string, rules: CommitPrefixRule[] | null) => void;
+  effectiveCommitPrefixes: (repoPath: string | null) => CommitPrefixList[];
+  effectiveCommitPrefixTemplate: (repoPath: string | null) => string;
+  effectiveCommitStyle: (repoPath: string | null) => CommitStyle;
+  effectivePrefixRules: (repoPath: string | null) => CommitPrefixRule[];
 }
 
 const clampZoom = (zoom: number): number =>
@@ -514,6 +602,9 @@ export const useSettings = create<SettingsState>()(
       aiStyle: DEFAULT_AI_STYLE,
       commitPrefixes: [],
       commitPrefixTemplate: '',
+      commitPrefixesOverrides: {},
+      commitPrefixTemplateOverrides: {},
+      prefixRulesOverrides: {},
       setTheme: (theme) => {
         applyTheme(theme);
         set({ theme });
@@ -680,6 +771,55 @@ export const useSettings = create<SettingsState>()(
       setCommitPrefixes: (lists) =>
         set({ commitPrefixes: lists.slice(0, COMMIT_PREFIX_MAX) }),
       setCommitPrefixTemplate: (commitPrefixTemplate) => set({ commitPrefixTemplate }),
+      setRepoCommitPrefixes: (repoPath, lists) => {
+        const overrides = { ...get().commitPrefixesOverrides };
+        if (lists === null) delete overrides[repoPath];
+        else overrides[repoPath] = lists.slice(0, COMMIT_PREFIX_MAX);
+        set({ commitPrefixesOverrides: overrides });
+      },
+      setRepoCommitPrefixTemplate: (repoPath, template) => {
+        const overrides = { ...get().commitPrefixTemplateOverrides };
+        if (template === null) delete overrides[repoPath];
+        else overrides[repoPath] = template;
+        set({ commitPrefixTemplateOverrides: overrides });
+      },
+      setRepoPrefixRules: (repoPath, rules) => {
+        const overrides = { ...get().prefixRulesOverrides };
+        if (rules === null) delete overrides[repoPath];
+        else overrides[repoPath] = [...rules];
+        set({ prefixRulesOverrides: overrides });
+      },
+      effectiveCommitPrefixes: (repoPath) => {
+        const s = get();
+        return effectiveCommitPrefixesFor(s.commitPrefixesOverrides, s.commitPrefixes, repoPath);
+      },
+      effectiveCommitPrefixTemplate: (repoPath) => {
+        const s = get();
+        return effectiveCommitPrefixTemplateFor(
+          s.commitPrefixTemplateOverrides,
+          s.commitPrefixTemplate,
+          repoPath,
+        );
+      },
+      effectivePrefixRules: (repoPath) => {
+        const s = get();
+        return effectivePrefixRulesFor(
+          s.prefixRulesOverrides,
+          s.aiStyle.commit.prefixRules,
+          repoPath,
+        );
+      },
+      effectiveCommitStyle: (repoPath) => {
+        const s = get();
+        return {
+          ...s.aiStyle.commit,
+          prefixRules: effectivePrefixRulesFor(
+            s.prefixRulesOverrides,
+            s.aiStyle.commit.prefixRules,
+            repoPath,
+          ),
+        };
+      },
     }),
     {
       name: 'gitmoire-settings',
@@ -728,6 +868,11 @@ export const useSettings = create<SettingsState>()(
           },
           commitPrefixes: stored.commitPrefixes ?? [],
           commitPrefixTemplate: stored.commitPrefixTemplate ?? '',
+          commitPrefixesOverrides: sanitizeCommitPrefixesOverrides(stored.commitPrefixesOverrides),
+          commitPrefixTemplateOverrides: sanitizeCommitPrefixTemplateOverrides(
+            stored.commitPrefixTemplateOverrides,
+          ),
+          prefixRulesOverrides: sanitizePrefixRulesOverrides(stored.prefixRulesOverrides),
         };
       },
       onRehydrateStorage: () => (state) => {

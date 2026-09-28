@@ -231,8 +231,19 @@ export function WorkingCopyPanel() {
   const { summary, body } = splitCommitMessage(message);
   const setSummary = (text: string) => setMessage(joinCommitMessage(text, body));
   const setBody = (text: string) => setMessage(joinCommitMessage(summary, text));
-  const commitPrefixes = useSettings((s) => s.commitPrefixes);
-  const commitPrefixTemplate = useSettings((s) => s.commitPrefixTemplate);
+  const globalPrefixes = useSettings((s) => s.commitPrefixes);
+  const prefixesOverrides = useSettings((s) => s.commitPrefixesOverrides);
+  const globalTemplate = useSettings((s) => s.commitPrefixTemplate);
+  const templateOverrides = useSettings((s) => s.commitPrefixTemplateOverrides);
+  const repoKey = repo?.path ?? null;
+  const commitPrefixes =
+    repoKey && Object.prototype.hasOwnProperty.call(prefixesOverrides, repoKey)
+      ? (prefixesOverrides[repoKey] ?? [])
+      : globalPrefixes;
+  const commitPrefixTemplate =
+    repoKey && Object.prototype.hasOwnProperty.call(templateOverrides, repoKey)
+      ? (templateOverrides[repoKey] ?? '')
+      : globalTemplate;
   const prefixSelectionsByPath = useCommitDraft((s) => s.prefixSelections);
   const prefixSelections = (path && prefixSelectionsByPath[path]) || EMPTY_PREFIX_SELECTIONS;
   const prefixPickerRef = useRef<CommitPrefixPickerHandle>(null);
@@ -563,7 +574,7 @@ export function WorkingCopyPanel() {
       const patch = await ipc.stagedPatch(path);
       if (!stillRunning()) return;
       const generated = await aiCapabilities.generateCommitMessage(getAiProvider(), patch, {
-        style: useSettings.getState().aiStyle.commit,
+        style: useSettings.getState().effectiveCommitStyle(repo?.path ?? null),
         branch: status?.branch ?? null,
       });
       if (!stillRunning()) return;
@@ -842,9 +853,10 @@ export function WorkingCopyPanel() {
   const commitFocusSeq = useUi((s) => s.commitFocusSeq);
   useEffect(() => {
     if (commitFocusSeq === 0) return;
-    if (useSettings.getState().commitPrefixes.length > 0) prefixPickerRef.current?.focusFirst();
+    if (useSettings.getState().effectiveCommitPrefixes(repo?.path ?? null).length > 0)
+      prefixPickerRef.current?.focusFirst();
     else summaryRef.current?.focus();
-  }, [commitFocusSeq]);
+  }, [commitFocusSeq, repo?.path]);
 
   const onListKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowLeft') {
