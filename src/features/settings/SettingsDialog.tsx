@@ -84,6 +84,8 @@ import { applyProfileToRepo } from './profiles';
 import { installCliTool } from './cliTool';
 import { useEditors } from './editors';
 import { AccountsTab, providerIcon } from './AccountsTab';
+import { OmarchyThemeOption } from './OmarchyThemeOption';
+import { OmarchyAccentOption } from './OmarchyAccentOption';
 import { Field, SettingCard, SettingEmpty, SettingRow } from './SettingCard';
 import { getAiProvider } from '@/features/ai/client';
 import { modKey } from '@/shared/utils';
@@ -939,7 +941,7 @@ function AccentCard() {
   return (
     <SettingCard
       title="Accent color"
-      description="Buttons, highlights and focus follow your accent. Diff colors keep their meaning."
+      description="Buttons, highlights and focus follow your accent. Diff colors keep their meaning. Omarchy tracks your Omarchy Linux accent live."
     >
       <div className="flex flex-col gap-3">
         {logoAccentActive && (
@@ -963,6 +965,7 @@ function AccentCard() {
         )}
 
         <div className="flex flex-wrap items-center gap-3">
+          <OmarchyAccentOption logoAccentActive={logoAccentActive} overrideNote={overrideNote} />
           {ACCENTS.map((accent) => (
             <Hint key={accent.id} label={`${accent.label}${overrideNote}`}>
               <button
@@ -1832,9 +1835,10 @@ export function SettingsDialog() {
                 <div className="flex flex-col gap-4">
                   <SettingCard
                     title="Theme"
-                    description="Dark Magic palettes — surfaces and syntax colors follow the theme."
+                    description="Dark Magic palettes — surfaces and syntax colors follow the theme. Omarchy mirrors your current Omarchy Linux theme and updates when it changes."
                   >
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      <OmarchyThemeOption />
                       {THEMES.map((t) => (
                         <button
                           key={t.id}

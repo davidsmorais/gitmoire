@@ -865,6 +865,14 @@ export const ipc = {
     }
     return invoke('image_data_url', { path, repoPath: repoPath ?? null });
   },
+  async omarchyAvailable(): Promise<boolean> {
+    if (!isTauri()) return false;
+    return invoke('omarchy_available');
+  },
+  async omarchyTheme(): Promise<import('@/features/settings/omarchy').OmarchyTheme | null> {
+    if (!isTauri()) return null;
+    return invoke('omarchy_theme');
+  },
 };
 
 export async function openExternal(url: string): Promise<void> {

@@ -28,6 +28,7 @@ import { useUi, type ClonePreset } from '@/features/ui/store';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { KeymapOverlay } from '@/components/KeymapOverlay';
 import { ipc, listen, quitApp, type CliRequest } from '@/core/ipc';
+import { useOmarchySync } from '@/features/settings/useOmarchySync';
 
 function Shell() {
   const [splash, setSplash] = useState(true);
@@ -255,7 +256,9 @@ export function App() {
     : undefined;
   const worktreeHue = isWorktree && repoPath ? worktreeHueFor(repoPath) : 0;
   const graphPreset = useSettings((s) => s.graphPreset);
+  const omarchyAccent = useSettings((s) => s.accent === 'omarchy');
   const base = themeBase(theme);
+  useOmarchySync(theme === 'omarchy' || omarchyAccent);
 
   useEffect(() => {
     applyTheme(theme);

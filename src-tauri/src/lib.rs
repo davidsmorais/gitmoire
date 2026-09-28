@@ -223,6 +223,8 @@ pub fn run() {
             commands::projects_clear_logo,
             commands::repo_images,
             commands::image_data_url,
+            commands::omarchy_available,
+            commands::omarchy_theme,
         ])
         .build(tauri::generate_context!())
         .expect("error while running gitmoire");

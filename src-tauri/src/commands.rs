@@ -988,3 +988,13 @@ pub async fn repo_images(path: String) -> AppResult<Vec<String>> {
 pub async fn image_data_url(path: String, repoPath: Option<String>) -> AppResult<String> {
     blocking(move || projects::image_data_url(&path, repoPath.as_deref())).await
 }
+
+#[tauri::command]
+pub fn omarchy_available() -> bool {
+    crate::core::omarchy::is_available()
+}
+
+#[tauri::command]
+pub async fn omarchy_theme() -> AppResult<crate::core::omarchy::OmarchyTheme> {
+    blocking(|| Ok(crate::core::omarchy::read())).await
+}

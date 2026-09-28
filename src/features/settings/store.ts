@@ -15,6 +15,7 @@ import {
 } from '@darkmagicstudios/core';
 import { ipc, isTauri } from '@/core/ipc';
 import { hslToHex, rgbToHsl } from './logoAccent';
+import { OMARCHY_ACCENT_ID, applyOmarchyTheme, clearOmarchyVars, fetchOmarchyTheme, getCachedOmarchy } from './omarchy';
 import { applyGraphColors, resolveGraphColors, type GraphPresetId } from './graphColors';
 
 export type Theme =
@@ -26,7 +27,8 @@ export type Theme =
   | 'dark-magic-frankenstein'
   | 'dark-magic-tokyo'
   | 'dark-magic-midnight'
-  | 'dark-magic-oled';
+  | 'dark-magic-oled'
+  | 'omarchy';
 
 export interface ThemeMeta {
   id: Theme;
@@ -47,11 +49,46 @@ export const THEMES: ThemeMeta[] = [
   { id: 'dark-magic-oled', label: 'Dark Magic OLED', base: 'dark', swatch: { bg: '#000000', fg: '#bbccee', dots: ['#cfa3f5', '#6bc7f5', '#db6797'] } },
 ];
 
-export const themeBase = (id: Theme): 'dark' | 'light' =>
-  THEMES.find((t) => t.id === id)?.base ?? 'dark';
+export const OMARCHY_THEME_META: ThemeMeta = {
+  id: 'omarchy',
+  label: 'Omarchy',
+  base: 'dark',
+  swatch: { bg: '#0d0d1a', fg: '#00f7f7', dots: ['#ff0099', '#00ff73', '#0073ff'] },
+};
+
+export const themeBase = (id: Theme): 'dark' | 'light' => {
+  if (id === 'omarchy') return getCachedOmarchy()?.mode ?? 'dark';
+  return THEMES.find((t) => t.id === id)?.base ?? 'dark';
+};
 
 export function applyTheme(theme: Theme): void {
   const el = document.documentElement;
+  if (theme === 'omarchy') {
+    const cached = getCachedOmarchy();
+    const base = cached?.mode ?? 'dark';
+    el.classList.toggle('dark', base === 'dark');
+    el.classList.toggle('light', base === 'light');
+    for (const cls of Array.from(el.classList)) {
+      if (cls.startsWith('theme-')) el.classList.remove(cls);
+    }
+    el.classList.add('theme-omarchy');
+    if (cached) {
+      applyOmarchyTheme(cached);
+    } else {
+      void fetchOmarchyTheme().then((t) => {
+        if (!t) return;
+        if (useSettings.getState().theme !== 'omarchy') return;
+        const baseNow = t.mode;
+        el.classList.toggle('dark', baseNow === 'dark');
+        el.classList.toggle('light', baseNow === 'light');
+        applyOmarchyTheme(t);
+        useSettings.getState().applyEffectiveAccent();
+        useSettings.getState().applyEffectiveGraphColors();
+      });
+    }
+    return;
+  }
+  clearOmarchyVars();
   const known = THEMES.some((t) => t.id === theme);
   const effective = known ? theme : 'dark-magic';
   const base = themeBase(effective);
@@ -528,9 +565,11 @@ export const useSettings = create<SettingsState>()(
           s.repoLogoAccent && s.repoLogoAccentPath === accentContext.repoPath
             ? s.repoLogoAccent
             : null;
+        const dynamic = getCachedOmarchy()?.accent;
+        const base = s.accent === OMARCHY_ACCENT_ID ? (dynamic ?? 'purple') : s.accent;
         applyAccent(
           resolveEffectiveAccent({
-            accent: s.accent,
+            accent: base,
             repoLogoAccent,
             hasLogo: accentContext.hasLogo,
             lockEnabled: s.effectiveLogoAccentLock(accentContext.repoPath),
@@ -660,7 +699,7 @@ export const useSettings = create<SettingsState>()(
           stored.theme === ('moire-dawn' as Theme) ||
           stored.theme === ('dark' as Theme) ||
           !stored.theme ||
-          !THEMES.some((t) => t.id === stored.theme)
+          (stored.theme !== 'omarchy' && !THEMES.some((t) => t.id === stored.theme))
         ) {
           stored.theme = stored.theme === ('light' as Theme) ? 'dark-magic-light' : 'dark-magic';
         }

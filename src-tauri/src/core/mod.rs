@@ -8,6 +8,7 @@ pub mod conflict;
 pub mod diff;
 pub mod history;
 pub mod misc;
+pub mod omarchy;
 pub mod projects;
 pub mod remote;
 pub mod repo;
