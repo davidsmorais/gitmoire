@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { FolderTree, Home, Plus, X } from 'lucide-react';
 import { Button, Hint, cn } from '@darkmagicstudios/design-system';
-import { QuitButton } from '@/components/QuitButton';
+import { WindowControls } from '@/components/WindowControls';
 import { pickDirectory } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { activateRepo, closeRepo } from '@/features/repository/repoActions';
@@ -80,9 +80,13 @@ export function RepoTabs() {
   const label = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
   return (
-    <div className="glass-chrome flex h-9 shrink-0 items-end gap-0.5 border-b border-border-subtle px-2">
+    <div
+      data-tauri-drag-region
+      className="glass-chrome flex h-9 shrink-0 items-end gap-0.5 border-b border-border-subtle px-2"
+    >
       <div
         ref={stripRef}
+        data-tauri-drag-region
         className="scrollbar-none flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto"
         onWheel={(e) => {
           if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
@@ -205,7 +209,7 @@ export function RepoTabs() {
           <Plus className="size-4" />
         </Button>
       </Hint>
-      <QuitButton size="icon-sm" className="mb-0.5 shrink-0" />
+      <WindowControls size="icon-sm" className="mb-0.5 shrink-0" />
     </div>
   );
 }

@@ -37,7 +37,7 @@ import {
 } from '@darkmagicstudios/design-system';
 import type { DiscoveredRepo, ProjectDirectory, RecentRepository } from '@darkmagicstudios/core';
 import { appVersion, ipc, pickDirectory } from '@/core/ipc';
-import { QuitButton } from '@/components/QuitButton';
+import { WindowControls } from '@/components/WindowControls';
 import { useRepo } from './store';
 import { useUi } from '@/features/ui/store';
 import { CloneDialog } from './CloneDialog';
@@ -267,7 +267,7 @@ export function WelcomePage() {
     >
       <TemplePattern className="[mask-image:radial-gradient(ellipse_at_center,transparent_30%,black_75%)]" />
       <div className="relative m-auto w-full max-w-3xl">
-        <div className="mb-10 flex items-center gap-4">
+        <div data-tauri-drag-region className="mb-10 flex items-center gap-4">
           <div className="text-foreground">
             <Logo size={56} />
           </div>
@@ -281,7 +281,7 @@ export function WelcomePage() {
                 <Settings />
               </Button>
             </Hint>
-            <QuitButton />
+            <WindowControls />
           </div>
         </div>
 

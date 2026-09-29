@@ -76,7 +76,11 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
-            use tauri::Manager;
+            use tauri::{
+                menu::{Menu, MenuItem},
+                tray::TrayIconBuilder,
+                Manager,
+            };
             if let Ok(dir) = app.path().app_config_dir() {
                 let _ = core::accounts::CONFIG_DIR.set(dir);
             }
@@ -84,10 +88,29 @@ pub fn run() {
             if let Some(request) = cli::parse_args(&args, None) {
                 cli::queue(request);
             }
+            let show = MenuItem::with_id(app, "show", "Show gitmoire", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit gitmoire", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show, &quit])?;
+            let _tray = TrayIconBuilder::new()
+                .icon(app.default_window_icon().cloned().unwrap())
+                .menu(&menu)
+                .tooltip("gitmoire")
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => cli::focus_main(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .build(app)?;
             Ok(())
         })
         .manage(terminal::TerminalState::default())
         .manage(watcher::WatcherState::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::repo_open,
             commands::repo_info,

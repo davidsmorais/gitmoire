@@ -900,6 +900,24 @@ export async function quitApp(): Promise<void> {
   await exit(0);
 }
 
+export async function minimizeWindow(): Promise<void> {
+  if (!isTauri()) return;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().minimize();
+}
+
+export async function toggleMaximizeWindow(): Promise<void> {
+  if (!isTauri()) return;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().toggleMaximize();
+}
+
+export async function hideWindow(): Promise<void> {
+  if (!isTauri()) return;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().hide();
+}
+
 export async function pickDirectory(title: string): Promise<string | null> {
   if (!isTauri()) {
     return window.prompt(`${title} — enter a path (demo mode)`) || null;
