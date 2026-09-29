@@ -172,6 +172,58 @@ pub fn discard_staged_all(path: &str) -> AppResult<Vec<String>> {
         .collect())
 }
 
+pub fn checkout_file(path: &str, file: &str, rev: &str) -> AppResult<()> {
+    let repo = super::repo::open(path)?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| AppError::other("bare repository"))?
+        .to_path_buf();
+    let commit = repo
+        .revparse_single(rev)
+        .map_err(|_| AppError::other(format!("invalid revision {rev}")))?
+        .peel_to_commit()?;
+    let tree = commit.tree()?;
+    let rel = Path::new(file);
+    let target = workdir.join(rel);
+    match tree.get_path(rel) {
+        Ok(entry) if entry.kind() == Some(git2::ObjectType::Blob) => {
+            let blob = repo.find_blob(entry.id())?;
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&target, blob.content())?;
+            set_executable(&target, entry.filemode() == 0o100755);
+        }
+        Ok(_) => {
+            return Err(AppError::other(format!("{file} is not a file at {rev}")));
+        }
+        Err(_) => {
+            if target.is_file() || target.is_symlink() {
+                std::fs::remove_file(&target)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn set_executable(target: &Path, executable: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    if let Ok(meta) = std::fs::metadata(target) {
+        let mut perms = meta.permissions();
+        let mode = perms.mode();
+        perms.set_mode(if executable {
+            mode | 0o111
+        } else {
+            mode & !0o111
+        });
+        let _ = std::fs::set_permissions(target, perms);
+    }
+}
+
+#[cfg(not(unix))]
+fn set_executable(_target: &Path, _executable: bool) {}
+
 fn discard_to_head(repo: &git2::Repository, file: &str) -> AppResult<()> {
     let workdir = repo
         .workdir()

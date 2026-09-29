@@ -369,6 +369,34 @@ fn discard_staged_file_restores_head_for_index_and_worktree() {
 }
 
 #[test]
+fn checkout_file_restores_any_revision_and_removes_absent_paths() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    repo.write("b.txt", "b\n");
+    let base = commit_all(&repo, "base");
+
+    repo.write("a.txt", "changed\n");
+    let second = commit_all(&repo, "second");
+    repo.write("fresh.txt", "new\n");
+    let third = commit_all(&repo, "add fresh");
+
+    core::checkout_file(repo.path(), "a.txt", &base).unwrap();
+    assert_eq!(repo.read("a.txt"), "base\n");
+
+    core::checkout_file(repo.path(), "a.txt", &second).unwrap();
+    assert_eq!(repo.read("a.txt"), "changed\n");
+
+    core::checkout_file(repo.path(), "fresh.txt", &second).unwrap();
+    assert!(!repo.dir.join("fresh.txt").exists());
+
+    core::checkout_file(repo.path(), "fresh.txt", &third).unwrap();
+    assert_eq!(repo.read("fresh.txt"), "new\n");
+
+    let err = core::checkout_file(repo.path(), "a.txt", "deadbeef").unwrap_err();
+    assert!(err.to_string().contains("invalid revision"));
+}
+
+#[test]
 fn history_shows_stashes_as_single_parent_commits_and_hides_their_helpers() {
     let repo = TempRepo::new();
     repo.write("a.txt", "a\n");

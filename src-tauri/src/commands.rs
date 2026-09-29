@@ -163,6 +163,11 @@ pub async fn discard_hunk(path: String, file: String, hunkIndex: usize) -> AppRe
     blocking(move || stage::discard_hunk(&path, &file, hunkIndex)).await
 }
 
+#[tauri::command]
+pub async fn checkout_file(path: String, file: String, rev: String) -> AppResult<()> {
+    blocking(move || stage::checkout_file(&path, &file, &rev)).await
+}
+
 const MAX_EDITABLE_BYTES: u64 = 5 * 1024 * 1024;
 
 #[tauri::command]

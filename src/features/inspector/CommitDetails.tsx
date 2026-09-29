@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 import {
+  AlertTriangle,
   ArchiveRestore,
   ChevronDown,
   ChevronRight,
@@ -15,8 +16,10 @@ import {
   Maximize2,
   Monitor,
   Pencil,
+  RotateCcw,
   Sparkles,
   Tag as TagIcon,
+  Undo2,
   UserRoundSearch,
 } from 'lucide-react';
 import type { CommitFileInfo, CommitInfo, FileDiff } from '@darkmagicstudios/core';
@@ -310,6 +313,52 @@ export function CommitDetails({
       setPicked(new Set());
     } catch (error) {
       toast.error(`Apply failed: ${(error as { message?: string }).message ?? error}`);
+    }
+  };
+
+  const resetFileToThisState = async (file: CommitFileInfo) => {
+    const rev = file.sourceOid ?? commit.oid;
+    try {
+      await ipc.checkoutFile(repoPath, file.path, rev);
+      await refreshStatus();
+      toast.success(`Reset ${basename(file.path)} to this commit's version`, {
+        description: 'The file is now an uncommitted change.',
+      });
+    } catch (error) {
+      toast.error(`Reset failed: ${(error as { message?: string }).message ?? error}`);
+    }
+  };
+
+  const revertFileChange = async (file: CommitFileInfo) => {
+    const parent = commit.parents[0];
+    if (!parent) {
+      toast.error('This commit has no parent to revert to');
+      return;
+    }
+    try {
+      if (file.status === 'renamed' && file.oldPath) {
+        await ipc.checkoutFile(repoPath, file.oldPath, parent);
+      }
+      await ipc.checkoutFile(repoPath, file.path, parent);
+      await refreshStatus();
+      toast.success(`Reverted ${basename(file.path)} to its previous state`, {
+        description: 'The file is now an uncommitted change.',
+      });
+    } catch (error) {
+      toast.error(`Revert failed: ${(error as { message?: string }).message ?? error}`);
+    }
+  };
+
+  const checkConflicts = async (file: string) => {
+    try {
+      const conflicts = await ipc.conflicts(repoPath);
+      if (conflicts.includes(file)) {
+        useUi.getState().openConflict(file);
+      } else {
+        toast.info('No conflicts in this file');
+      }
+    } catch (error) {
+      toast.error(`Conflict check failed: ${(error as { message?: string }).message ?? error}`);
     }
   };
 
@@ -690,6 +739,26 @@ export function CommitDetails({
                     <ArchiveRestore /> Apply {picked.size} selected files
                   </DropdownMenuItem>
                 )}
+                <DropdownMenuSeparator />
+              </>
+            )}
+            {!stash && (
+              <>
+                <DropdownMenuItem
+                  disabled={fileMenu.file.status === 'deleted'}
+                  onClick={() => void resetFileToThisState(fileMenu.file)}
+                >
+                  <RotateCcw /> Reset file to this state
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={commit.parents.length === 0}
+                  onClick={() => void revertFileChange(fileMenu.file)}
+                >
+                  <Undo2 /> Revert file change
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void checkConflicts(fileMenu.file.path)}>
+                  <AlertTriangle /> Check for conflicts
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
               </>
             )}
