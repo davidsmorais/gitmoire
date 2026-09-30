@@ -20,6 +20,7 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
+import { jumpActiveChange } from '@/features/diff/changeJump';
 import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { focusRequests, useUi } from '@/features/ui/store';
@@ -867,6 +868,11 @@ export function WorkingCopyPanel() {
       return;
     }
     if (e.key === 'ArrowRight') {
+      if (useUi.getState().centerDiff && jumpActiveChange(1)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       const current = useUi.getState().selectedFile;
       const entry = current
         ? visibleOrder.find((x) => x.file.path === current.path && x.staged === current.staged)

@@ -40,6 +40,14 @@ describe('matches: shifted symbols', () => {
   });
 });
 
+describe('matches: repository and change navigation', () => {
+  it('lets the right arrow walk diff changes next to n', () => {
+    const next = KEYMAP.find((b) => b.id === 'diff.nextChange');
+    expect(next?.keys).toEqual(expect.arrayContaining(['n', 'arrowright']));
+    expect(matches(key('ArrowRight'), 'arrowright')).toBe(true);
+  });
+});
+
 describe('keymap registry', () => {
   it('has unique ids', () => {
     const ids = KEYMAP.map((b) => b.id);

@@ -30,6 +30,7 @@ import { stableHunkId, wrapUnavailable } from './diffShared';
 import { useDiffFind } from './diffSearch';
 import { useDiffSelectAll } from './diffCopy';
 import { changeBlocks, DiffMinimap, scrollToFraction } from './DiffMinimap';
+import { jumpToChange, registerChangeJump } from './changeJump';
 
 export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   const repo = useRepo((s) => s.repo);
@@ -208,19 +209,9 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diff, loading, blocks]);
 
-  const jumpChange = (direction: 1 | -1) => {
-    const el = scrollRef.current;
-    if (!el || blocks.length === 0 || el.scrollHeight === 0) return;
-    const current = (el.scrollTop + el.clientHeight * 0.35) / el.scrollHeight;
-    const epsilon = 0.002;
-    const next =
-      direction === 1
-        ? (blocks.find((b) => b.fraction > current + epsilon) ?? blocks[0])
-        : ([...blocks].reverse().find((b) => b.fraction < current - epsilon) ??
-          blocks[blocks.length - 1]);
-    scrollToFraction(el, next.fraction);
-  };
+  const jumpChange = (direction: 1 | -1) => jumpToChange(scrollRef.current, blocks, direction);
   jumpChangeRef.current = jumpChange;
+  useEffect(() => registerChangeJump((direction) => jumpChangeRef.current(direction)), []);
 
   const statusEntry = isWorkingCopy
     ? status?.files.find((f) => f.path === target.path)

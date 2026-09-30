@@ -121,7 +121,7 @@ export const KEYMAP = [
   { id: 'diff.prevFile', keys: ['['], label: 'Previous file', scope: 'diff', group: 'Diff' },
   { id: 'diff.nextFile', keys: [']'], label: 'Next file', scope: 'diff', group: 'Diff' },
   { id: 'diff.prevChange', keys: ['p'], label: 'Previous change', scope: 'diff', group: 'Diff' },
-  { id: 'diff.nextChange', keys: ['n'], label: 'Next change', scope: 'diff', group: 'Diff' },
+  { id: 'diff.nextChange', keys: ['n', 'arrowright'], label: 'Next change', scope: 'diff', group: 'Diff' },
   { id: 'diff.find', keys: ['mod+f'], label: 'Find in diff', scope: 'diff', group: 'Diff', reference: true },
   { id: 'diff.findPrev', keys: ['shift+enter'], label: 'Previous match', scope: 'diff', group: 'Diff', reference: true },
   { id: 'diff.selectSide', keys: ['mod+a', 'mod+c'], label: 'Select / copy diff side', scope: 'diff', group: 'Diff', reference: true },

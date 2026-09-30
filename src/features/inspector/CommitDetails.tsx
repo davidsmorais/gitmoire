@@ -43,6 +43,7 @@ import { FileFilterInput } from '@/components/FileFilterInput';
 import { FileViewToggles } from '@/components/FileViewToggles';
 import { RunesLoader } from '@/components/RunesLoader';
 import { useGraph } from '@/features/graph/store';
+import { jumpActiveChange } from '@/features/diff/changeJump';
 import { useRepo } from '@/features/repository/store';
 import { focusRequests, useUi } from '@/features/ui/store';
 import { useSettings } from '@/features/settings/store';
@@ -276,6 +277,11 @@ export function CommitDetails({
             : shownDiffs.length - 1
           : Math.min(shownDiffs.length - 1, Math.max(0, activeIndex + step));
       openFileAt(next);
+      return;
+    }
+    if (e.key === 'ArrowRight' && centerDiff && jumpActiveChange(1)) {
+      e.preventDefault();
+      e.stopPropagation();
       return;
     }
     if (e.key === 'ArrowRight' || e.key === 'Enter') {
