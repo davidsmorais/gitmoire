@@ -4,6 +4,7 @@ import { ipc } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { useUi, type MergePickerDirection } from '@/features/ui/store';
 import { ensureRepoProfile } from '@/features/settings/profiles';
+import { confirmDialog } from '@/components/confirm';
 
 type SyncOutcome = { status: string; message: string } | void;
 type SyncErrorHandler = (error: unknown) => boolean;
@@ -102,9 +103,21 @@ export function pushDefault(onRefresh: () => Promise<void>): Promise<void> {
   return runPushOp('Push', () => ipc.push(path, currentRemote(), false, false, true), path, onRefresh);
 }
 
-export function pushForceDefault(onRefresh: () => Promise<void>): Promise<void> {
+export function confirmForcePush(remote: string, branch: string | null): Promise<boolean> {
+  const target = branch ? `${remote}/${branch}` : `the branch on ${remote}`;
+  return confirmDialog({
+    title: 'Force push?',
+    description: `${target} will be replaced with your local branch. Commits that exist only on the remote are lost, and anyone who pulled it has to reset.`,
+    confirmLabel: 'Force push',
+    destructive: true,
+  });
+}
+
+export async function pushForceDefault(onRefresh: () => Promise<void>): Promise<void> {
   const path = currentPath();
-  if (!path) return Promise.resolve();
+  if (!path) return;
+  const remote = currentRemote();
+  if (!(await confirmForcePush(remote, useRepo.getState().repo?.headBranch ?? null))) return;
   return runPushOp('Push (force)', () => ipc.push(path, currentRemote(), true, false, true), path, onRefresh);
 }
 

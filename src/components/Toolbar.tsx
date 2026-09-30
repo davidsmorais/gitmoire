@@ -53,7 +53,7 @@ import { sidebarVisible, useUi } from '@/features/ui/store';
 import { useUndo } from '@/features/history/undoStore';
 import { useSettings, type IdentityProfile } from '@/features/settings/store';
 import { applyProfileToRepo } from '@/features/settings/profiles';
-import { runPushOp, runSyncOp } from '@/features/repository/syncActions';
+import { confirmForcePush, runPushOp, runSyncOp } from '@/features/repository/syncActions';
 import { yoloAmend } from '@/features/commit/workingCopyActions';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { capCount, modKey } from '@/shared/utils';
@@ -530,7 +530,14 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-56">
-            <DropdownMenuItem onClick={() => runPush('Push (force)', () => ipc.push(repo.path, remote, true, false, true))} destructive>
+            <DropdownMenuItem
+              onClick={() =>
+                void confirmForcePush(remote, repo.headBranch ?? null).then((ok) => {
+                  if (ok) runPush('Push (force)', () => ipc.push(repo.path, remote, true, false, true));
+                })
+              }
+              destructive
+            >
               Force push
               <span className="ml-auto flex items-center gap-1 pl-4">
                 <Kbd>⇧</Kbd>
