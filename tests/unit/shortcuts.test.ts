@@ -41,6 +41,16 @@ describe('matches: shifted symbols', () => {
 });
 
 describe('matches: repository and change navigation', () => {
+  it('binds mod+shift+[ and ] on layouts that report the shifted symbol', () => {
+    expect(matches(key('{', { ctrlKey: true, shiftKey: true }), 'mod+shift+{')).toBe(true);
+    expect(matches(key('}', { metaKey: true, shiftKey: true }), 'mod+shift+}')).toBe(true);
+    expect(matches(key('[', { ctrlKey: true, shiftKey: true }), 'mod+shift+[')).toBe(true);
+  });
+
+  it('does not treat a bare bracket as repository switching', () => {
+    expect(matches(key('['), 'mod+shift+[')).toBe(false);
+  });
+
   it('lets the right arrow walk diff changes next to n', () => {
     const next = KEYMAP.find((b) => b.id === 'diff.nextChange');
     expect(next?.keys).toEqual(expect.arrayContaining(['n', 'arrowright']));

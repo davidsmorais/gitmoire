@@ -18,6 +18,14 @@ export function activateRepoTab(index: number): void {
   if (path) activateRepo(path);
 }
 
+export function cycleRepoTab(step: 1 | -1): void {
+  const { repoTabs } = useUi.getState();
+  if (repoTabs.length < 2) return;
+  const current = repoTabs.indexOf(useRepo.getState().repo?.path ?? '');
+  const next = current < 0 ? 0 : (current + step + repoTabs.length) % repoTabs.length;
+  activateRepoTab(next);
+}
+
 export function closeRepo(path: string): void {
   const ui = useUi.getState();
   const repo = useRepo.getState();
