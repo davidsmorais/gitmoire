@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Columns2, Copy, FileText, GitCommitHorizontal, History, Pencil, Rows3, TextSelect, UserRoundSearch, WholeWord, WrapText, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Columns2, Copy, FileText, GitCommitHorizontal, History, Pencil, Rows3, TextSelect, UserRoundSearch, WholeWord, WrapText, X } from 'lucide-react';
 import type { CommitInfo, FileDiff } from '@darkmagicstudios/core';
 import {
   Badge,
@@ -24,7 +24,9 @@ import { useUi } from '@/features/ui/store';
 import { timeAgo } from '@/shared/utils';
 import { captureSelectionRanges, useKeepSelection } from '@/shared/useKeepSelection';
 import { DiffViewer } from '@/features/diff/DiffViewer';
-import { DiffMinimap } from '@/features/diff/DiffMinimap';
+import { DiffMinimap, changeBlocks } from '@/features/diff/DiffMinimap';
+import { jumpToChange, registerChangeJump } from '@/features/diff/changeJump';
+import { useShortcuts } from '@/shared/useShortcuts';
 import { BlameView } from '@/features/blame/BlameView';
 import { useDiffFind } from '@/features/diff/diffSearch';
 import { useDiffSelectAll } from '@/features/diff/diffCopy';
@@ -95,6 +97,22 @@ export function FileHistoryPanel({ file }: { file: string }) {
   const listScrollRef = useRef<HTMLDivElement>(null);
   const textDiff = diff && !diff.isBinary && !diff.isImage ? diff : null;
   const { findBar, search } = useDiffFind(textDiff, scrollRef);
+  const blocks = useMemo(() => (textDiff ? changeBlocks(textDiff, diffView) : []), [textDiff, diffView]);
+  const jumpChange = (direction: 1 | -1) => {
+    if (pane === 'diff') jumpToChange(scrollRef.current, blocks, direction);
+  };
+  const jumpChangeRef = useRef(jumpChange);
+  jumpChangeRef.current = jumpChange;
+  useEffect(() => registerChangeJump((direction) => jumpChangeRef.current(direction)), []);
+  useShortcuts(
+    useMemo(
+      () => [
+        { id: 'diff.prevChange', handler: () => jumpChangeRef.current(-1), skipInInput: true },
+        { id: 'diff.nextChange', handler: () => jumpChangeRef.current(1), skipInInput: true },
+      ],
+      [],
+    ),
+  );
   const { selectAllOverlay, selectSide } = useDiffSelectAll(textDiff, scrollRef);
   const [commitMenu, setCommitMenu] = useState<{ x: number; y: number; commit: CommitInfo } | null>(null);
   const openCommit = (commit: CommitInfo) => {
@@ -331,6 +349,35 @@ export function FileHistoryPanel({ file }: { file: string }) {
             <FileText className="size-3.5" />
           </Button>
         </Hint>
+        {blocks.length > 0 && (
+          <>
+            <Hint
+              label={
+                <span className="flex items-center gap-1">
+                  Previous change <Kbd>P</Kbd>
+                </span>
+              }
+            >
+              <Button variant="ghost" size="icon-sm" aria-label="Previous change" onClick={() => jumpChange(-1)}>
+                <ChevronUp className="size-4" />
+              </Button>
+            </Hint>
+            <Hint
+              label={
+                <span className="flex items-center gap-1">
+                  Next change <Kbd>N</Kbd>
+                </span>
+              }
+            >
+              <Button variant="ghost" size="icon-sm" aria-label="Next change" onClick={() => jumpChange(1)}>
+                <ChevronDown className="size-4" />
+              </Button>
+            </Hint>
+            <span className="text-[10px] text-faint">
+              {blocks.length} change{blocks.length === 1 ? '' : 's'}
+            </span>
+          </>
+        )}
           </>
         )}
       </div>
