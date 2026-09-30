@@ -20,6 +20,13 @@ import { useUi } from '@/features/ui/store';
 import { killTerminalSession, sessions, type TerminalSession } from './sessions';
 import { terminalThemeFromTokens } from './theme';
 
+const ALT_ARROW_FINAL: Record<string, string> = {
+  ArrowUp: 'A',
+  ArrowDown: 'B',
+  ArrowRight: 'C',
+  ArrowLeft: 'D',
+};
+
 export function copyTerminalSelection(session: TerminalSession): void {
   const text = session.terminal.getSelection();
   if (!text) return;
@@ -65,6 +72,12 @@ function newSession(): TerminalSession {
   });
   terminal.attachCustomKeyEventHandler((event) => {
     if (event.type !== 'keydown') return true;
+    const altArrow = ALT_ARROW_FINAL[event.key];
+    if (altArrow && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      event.preventDefault();
+      terminal.input(`\x1b[1;3${altArrow}`);
+      return false;
+    }
     if (!event.ctrlKey || !event.shiftKey) return true;
     const key = event.key.toLowerCase();
     if (key === 'c') {
