@@ -6,6 +6,21 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **→ walks the changes.** With a diff open, `→` jumps to the next change, the
+  same jump as `N`, including from the file list. File history gets `N` / `P`
+  and the change arrows too.
+- **Step through repositories.** `mod+Shift+[` and `mod+Shift+]` move to the
+  previous and next open repository, next to `mod+1…9`.
+
+### 🐛 Fixes
+
+- **Force push asks first.** The Push menu and `Shift+P` now confirm and name
+  the remote branch that will be replaced before pushing.
+- **Alt+Arrow reaches the shell.** The embedded terminal sends the Alt arrow
+  sequence itself, so coding agents' "Alt+Up to answer" shortcuts work.
+
 
 ## [0.6.0] — 2026-09-27
 
