@@ -8,6 +8,12 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### ✨ Enhancements
 
+- **Agents run beside your commits.** The sidebar gains an Agents section: add one
+  and it opens an interactive terminal split next to the commit graph (graph 30,
+  agent 70), pre-filled with the AI CLIs found on your machine — Claude Code,
+  Codex, Gemini, OpenCode, Antigravity. Run several at once as closable tabs, or
+  save your own commands in Settings → AI.
+
 - **→ walks the changes.** With a diff open, `→` jumps to the next change, the
   same jump as `N`, including from the file list. File history gets `N` / `P`
   and the change arrows too.
