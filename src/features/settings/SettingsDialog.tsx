@@ -78,7 +78,7 @@ import { useRepo } from '@/features/repository/store';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { LogoPickerDialog } from '@/features/home/LogoPickerDialog';
 import { useUi } from '@/features/ui/store';
-import { ACCENTS, DEFAULT_INTERFACE_FONT, DEFAULT_TERMINAL_FONT, INTERFACE_FONT_SIZE_DEFAULT, INTERFACE_FONT_SIZE_MAX, INTERFACE_FONT_SIZE_MIN, STARTUP_TARGETS, THEMES, hexToHslTriplet, themeBase, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile, type StartupTarget } from './store';
+import { ACCENTS, DEFAULT_INTERFACE_FONT, DEFAULT_TERMINAL_FONT, INTERFACE_FONT_SIZE_DEFAULT, INTERFACE_FONT_SIZE_MAX, INTERFACE_FONT_SIZE_MIN, STARTUP_TARGETS, THEMES, hexToHslTriplet, splitCommandLine, themeBase, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile, type StartupTarget } from './store';
 import { GRAPH_PRESETS, resolveGraphColors } from './graphColors';
 import { applyProfileToRepo } from './profiles';
 import { installCliTool } from './cliTool';
@@ -423,6 +423,80 @@ function CliAgentPicker() {
         sends nothing anywhere itself.
       </p>
     </div>
+  );
+}
+
+function AgentCommandsCard() {
+  const commands = useSettings((s) => s.agentCommands);
+  const [name, setName] = useState('');
+  const [commandDraft, setCommandDraft] = useState('');
+  const parts = splitCommandLine(commandDraft);
+  const canAdd = parts.length > 0;
+
+  const add = () => {
+    if (!canAdd) return;
+    const [program, ...args] = parts;
+    useSettings.getState().addAgentCommand({ name: name.trim() || program, program, args });
+    setName('');
+    setCommandDraft('');
+  };
+
+  return (
+    <SettingCard
+      title="Custom agent commands"
+      description="Launch any installed tool as an agent beside the commit graph. Saved commands appear in the sidebar's Add agent dialog."
+    >
+      <div className="flex flex-col gap-2">
+        {commands.map((command) => (
+          <div
+            key={command.id}
+            className="flex items-center gap-2 rounded-md border border-border-subtle bg-surface-raised/40 px-3 py-2"
+          >
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-surface text-muted">
+              <SquareTerminal className="size-3.5" />
+            </span>
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="truncate text-sm text-foreground">{command.name}</p>
+              <p className="truncate font-mono text-[11px] text-faint">
+                {[command.program, ...command.args].join(' ')}
+              </p>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Remove ${command.name}`}
+              onClick={() => useSettings.getState().removeAgentCommand(command.id)}
+            >
+              <Trash2 className="size-3.5" />
+            </Button>
+          </div>
+        ))}
+        {commands.length === 0 && <p className="text-[11px] text-faint">No custom commands yet.</p>}
+        <div className="mt-1 flex flex-col gap-3 border-t border-border-subtle pt-3 sm:flex-row sm:items-end">
+          <div className="sm:w-44">
+            <Field label="Name" hint="optional">
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="My agent" />
+            </Field>
+          </div>
+          <div className="min-w-0 flex-1">
+            <Field label="Command">
+              <Input
+                value={commandDraft}
+                onChange={(e) => setCommandDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') add();
+                }}
+                placeholder="my-agent --flag"
+                className="font-mono"
+              />
+            </Field>
+          </div>
+          <Button variant="secondary" onClick={add} disabled={!canAdd}>
+            <Plus className="size-3.5" /> Add
+          </Button>
+        </div>
+      </div>
+    </SettingCard>
   );
 }
 
@@ -2462,6 +2536,7 @@ export function SettingsDialog() {
                       </div>
                     </div>
                   </SettingCard>
+                  <AgentCommandsCard />
                   <CommitStyleCard />
                   <ReviewStyleCard />
                   <AtomicCommitsCard />

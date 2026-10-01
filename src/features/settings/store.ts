@@ -383,6 +383,35 @@ export interface IdentityProfile {
   accounts?: Record<string, string>;
 }
 
+export const AGENT_COMMAND_MAX = 32;
+
+export interface AgentCommand {
+  id: string;
+  name: string;
+  program: string;
+  args: string[];
+}
+
+export function splitCommandLine(input: string): string[] {
+  return input.trim().split(/\s+/).filter(Boolean);
+}
+
+export function sanitizeAgentCommands(value: unknown): AgentCommand[] {
+  if (!Array.isArray(value)) return [];
+  return (value as unknown[])
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+    .map((item) => ({
+      id: typeof item.id === 'string' ? item.id : crypto.randomUUID(),
+      name: typeof item.name === 'string' ? item.name : '',
+      program: typeof item.program === 'string' ? item.program : '',
+      args: Array.isArray(item.args)
+        ? (item.args as unknown[]).filter((arg): arg is string => typeof arg === 'string')
+        : [],
+    }))
+    .filter((command) => command.program.trim().length > 0)
+    .slice(0, AGENT_COMMAND_MAX);
+}
+
 export const ZOOM_MIN = 0.5;
 export const ZOOM_MAX = 2;
 export const ZOOM_STEP = 0.1;
@@ -476,6 +505,7 @@ interface SettingsState {
   worktreeSetupScript: string;
   editorId: string | null;
   profiles: IdentityProfile[];
+  agentCommands: AgentCommand[];
   ai: AiConfig;
   aiProfiles: Partial<Record<AiProviderKind, AiProfile>>;
   aiStatus: AiConnectionStatus;
@@ -517,6 +547,9 @@ interface SettingsState {
   setWorktreeRoot: (value: string | null) => void;
   setWorktreeSetupScript: (value: string) => void;
   setEditorId: (value: string | null) => void;
+  addAgentCommand: (command: Omit<AgentCommand, 'id'>) => void;
+  removeAgentCommand: (id: string) => void;
+  setAgentCommands: (commands: AgentCommand[]) => void;
   addProfile: (profile: Omit<IdentityProfile, 'id'>) => void;
   updateProfile: (id: string, patch: Partial<Omit<IdentityProfile, 'id'>>) => void;
   removeProfile: (id: string) => void;
@@ -618,6 +651,7 @@ export const useSettings = create<SettingsState>()(
         window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       startupTarget: 'last',
       profiles: [],
+      agentCommands: [],
       ai: { provider: 'ollama', apiKey: '', model: 'llama3.1', baseUrl: '' },
       aiProfiles: {},
       aiStatus: 'untested',
@@ -741,6 +775,17 @@ export const useSettings = create<SettingsState>()(
       setWorktreeRoot: (worktreeRoot) => set({ worktreeRoot }),
       setWorktreeSetupScript: (worktreeSetupScript) => set({ worktreeSetupScript }),
       setEditorId: (editorId) => set({ editorId }),
+      addAgentCommand: (command) =>
+        set((s) => ({
+          agentCommands: [...s.agentCommands, { ...command, id: crypto.randomUUID() }].slice(
+            0,
+            AGENT_COMMAND_MAX,
+          ),
+        })),
+      removeAgentCommand: (id) =>
+        set((s) => ({ agentCommands: s.agentCommands.filter((c) => c.id !== id) })),
+      setAgentCommands: (commands) =>
+        set({ agentCommands: commands.slice(0, AGENT_COMMAND_MAX) }),
       setReduceMotion: (reduceMotion) => {
         applyReduceMotion(reduceMotion);
         set({ reduceMotion });
@@ -894,6 +939,7 @@ export const useSettings = create<SettingsState>()(
             review: { ...current.aiStyle.review, ...(stored.aiStyle?.review ?? {}) },
             atomic: { ...current.aiStyle.atomic, ...(stored.aiStyle?.atomic ?? {}) },
           },
+          agentCommands: sanitizeAgentCommands(stored.agentCommands),
           commitPrefixes: stored.commitPrefixes ?? [],
           commitPrefixTemplate: stored.commitPrefixTemplate ?? '',
           commitPrefixesOverrides: sanitizeCommitPrefixesOverrides(stored.commitPrefixesOverrides),
