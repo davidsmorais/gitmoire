@@ -721,9 +721,12 @@ pub async fn term_create(
     cwd: String,
     cols: u16,
     rows: u16,
+    program: Option<String>,
+    args: Option<Vec<String>>,
 ) -> AppResult<u32> {
     let sessions = state.sessions();
-    blocking(move || crate::terminal::create(&app, &sessions, &cwd, cols, rows)).await
+    blocking(move || crate::terminal::create(&app, &sessions, &cwd, cols, rows, program, args))
+        .await
 }
 
 #[tauri::command]

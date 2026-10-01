@@ -77,28 +77,60 @@ fn default_shell() -> CommandBuilder {
     let mut cmd = {
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
         let mut cmd = CommandBuilder::new(shell);
-        let login = login_shell_env();
-        for (key, value) in login {
-            cmd.env(key, value);
-        }
-        let lang = login
-            .get("LANG")
-            .cloned()
-            .or_else(|| std::env::var("LANG").ok());
-        cmd.env("LANG", utf8_locale(lang.as_deref()));
-        let lc_all = login
-            .get("LC_ALL")
-            .cloned()
-            .or_else(|| std::env::var("LC_ALL").ok());
-        if let Some(lc_all) = lc_all {
-            if !is_utf8_locale(&lc_all) {
-                cmd.env("LC_ALL", utf8_locale(Some(&lc_all)));
-            }
-        }
-        cmd.env("TERM", "xterm-256color");
-        cmd.env("COLORTERM", "truecolor");
+        apply_pty_env(&mut cmd);
         cmd
     };
+    crate::proc::strip_appimage_runtime_env_for_pty(&mut cmd);
+    cmd
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_pty_env(cmd: &mut CommandBuilder) {
+    let login = login_shell_env();
+    for (key, value) in login {
+        cmd.env(key, value);
+    }
+    let lang = login
+        .get("LANG")
+        .cloned()
+        .or_else(|| std::env::var("LANG").ok());
+    cmd.env("LANG", utf8_locale(lang.as_deref()));
+    let lc_all = login
+        .get("LC_ALL")
+        .cloned()
+        .or_else(|| std::env::var("LC_ALL").ok());
+    if let Some(lc_all) = lc_all {
+        if !is_utf8_locale(&lc_all) {
+            cmd.env("LC_ALL", utf8_locale(Some(&lc_all)));
+        }
+    }
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
+}
+
+#[cfg(target_os = "windows")]
+fn apply_pty_env(cmd: &mut CommandBuilder) {
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
+}
+
+fn build_command(cwd: &str, program: Option<String>, args: Option<Vec<String>>) -> CommandBuilder {
+    let program = program
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty());
+    let Some(program) = program else {
+        let mut cmd = default_shell();
+        cmd.cwd(cwd);
+        return cmd;
+    };
+    let mut cmd = CommandBuilder::new(program);
+    if let Some(args) = args {
+        for arg in args {
+            cmd.arg(arg);
+        }
+    }
+    cmd.cwd(cwd);
+    apply_pty_env(&mut cmd);
     crate::proc::strip_appimage_runtime_env_for_pty(&mut cmd);
     cmd
 }
@@ -166,6 +198,8 @@ pub fn create(
     cwd: &str,
     cols: u16,
     rows: u16,
+    program: Option<String>,
+    args: Option<Vec<String>>,
 ) -> AppResult<u32> {
     let pty_system = native_pty_system();
     let pair = pty_system
@@ -177,12 +211,11 @@ pub fn create(
         })
         .map_err(|e| AppError::other(format!("failed to open pty: {e}")))?;
 
-    let mut cmd = default_shell();
-    cmd.cwd(cwd);
+    let cmd = build_command(cwd, program, args);
     let mut child = pair
         .slave
         .spawn_command(cmd)
-        .map_err(|e| AppError::other(format!("failed to spawn shell: {e}")))?;
+        .map_err(|e| AppError::other(format!("failed to spawn process: {e}")))?;
     let killer = child.clone_killer();
 
     let id = state.next_id.fetch_add(1, Ordering::SeqCst) + 1;
@@ -292,6 +325,37 @@ mod tests {
     fn marked_env_without_marks_is_empty() {
         assert!(parse_marked_env("PATH=/usr/bin\n").is_empty());
         assert!(parse_marked_env(&format!("{ENV_MARK}\nPATH=/usr/bin\n")).is_empty());
+    }
+
+    #[test]
+    fn build_command_uses_program_args_and_cwd() {
+        let cmd = build_command(
+            "/tmp",
+            Some("claude".to_string()),
+            Some(vec!["--foo".to_string(), "bar".to_string()]),
+        );
+        let argv: Vec<String> = cmd
+            .get_argv()
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(argv, vec!["claude", "--foo", "bar"]);
+        assert_eq!(
+            cmd.get_cwd().map(|c| c.to_string_lossy().into_owned()),
+            Some("/tmp".to_string())
+        );
+    }
+
+    #[test]
+    fn build_command_falls_back_to_shell_when_program_missing_or_blank() {
+        for program in [None, Some("   ".to_string())] {
+            let cmd = build_command("/tmp", program, None);
+            assert!(!cmd.get_argv().is_empty());
+            assert_eq!(
+                cmd.get_cwd().map(|c| c.to_string_lossy().into_owned()),
+                Some("/tmp".to_string())
+            );
+        }
     }
 
     #[test]

@@ -621,9 +621,15 @@ export const ipc = {
     return invoke('conflict_resolve', { path, file, content });
   },
 
-  async termCreate(cwd: string, cols: number, rows: number): Promise<number> {
+  async termCreate(
+    cwd: string,
+    cols: number,
+    rows: number,
+    program?: string,
+    args?: string[],
+  ): Promise<number> {
     if (!isTauri()) return -1;
-    return invoke('term_create', { cwd, cols, rows });
+    return invoke('term_create', { cwd, cols, rows, program: program ?? null, args: args ?? null });
   },
   async termWrite(id: number, data: string): Promise<void> {
     if (!isTauri()) return;
