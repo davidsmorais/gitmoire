@@ -544,10 +544,11 @@ async function loadAiKey(provider: AiProviderKind): Promise<void> {
   const key = await ipc.aiKeyGet(provider);
   if (!key) return;
   const s = useSettings.getState();
-  const profile = s.aiProfiles[provider];
+  const profiles = s.aiProfiles && typeof s.aiProfiles === 'object' ? s.aiProfiles : {};
+  const profile = profiles[provider];
   if (profile?.apiKey) return;
   const aiProfiles = {
-    ...s.aiProfiles,
+    ...profiles,
     [provider]: { ...(profile ?? defaultProfile(provider)), apiKey: key },
   };
   if (s.ai.provider === provider && !s.ai.apiKey) {
@@ -560,12 +561,24 @@ async function loadAiKey(provider: AiProviderKind): Promise<void> {
 function stripApiKeys(
   profiles: Partial<Record<AiProviderKind, AiProfile>>,
 ): Partial<Record<AiProviderKind, AiProfile>> {
+  if (!profiles || typeof profiles !== 'object') return {};
   return Object.fromEntries(
     Object.entries(profiles).map(([provider, profile]) => [
       provider,
       { ...profile, apiKey: '' },
     ]),
   ) as Partial<Record<AiProviderKind, AiProfile>>;
+}
+
+function sanitizeAiProfiles(value: unknown): Partial<Record<AiProviderKind, AiProfile>> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const profiles: Partial<Record<AiProviderKind, AiProfile>> = {};
+  for (const [provider, profile] of Object.entries(value as Record<string, unknown>)) {
+    if (profile && typeof profile === 'object' && !Array.isArray(profile)) {
+      profiles[provider as AiProviderKind] = profile as AiProfile;
+    }
+  }
+  return profiles;
 }
 
 const AI_CONNECTION_KEYS = ['provider', 'apiKey', 'baseUrl', 'model', 'cliAgent', 'cliPath'] as const;
@@ -869,7 +882,11 @@ export const useSettings = create<SettingsState>()(
           terminalCopyOnSelect: stored.terminalCopyOnSelect ?? false,
           interfaceFont: stored.interfaceFont ?? DEFAULT_INTERFACE_FONT,
           interfaceFontSize: stored.interfaceFontSize ?? INTERFACE_FONT_SIZE_DEFAULT,
-          ai: { ...current.ai, ...(stored.ai ?? {}) },
+          ai: {
+            ...current.ai,
+            ...(stored.ai && typeof stored.ai === 'object' ? stored.ai : {}),
+          },
+          aiProfiles: sanitizeAiProfiles(stored.aiProfiles),
           aiStyle: {
             ...current.aiStyle,
             ...(stored.aiStyle ?? {}),
