@@ -1,16 +1,7 @@
-import type { Terminal } from '@xterm/xterm';
-import type { FitAddon } from '@xterm/addon-fit';
 import { ipc } from '@/core/ipc';
+import type { XtermSession } from './xterm';
 
-export interface TerminalSession {
-  terminal: Terminal;
-  fit: FitAddon;
-  container: HTMLDivElement;
-  termId: number | null;
-  unlisteners: Array<() => void>;
-  killed: boolean;
-  exited: boolean;
-}
+export type TerminalSession = XtermSession;
 
 export const sessions = new Map<string, TerminalSession>();
 
