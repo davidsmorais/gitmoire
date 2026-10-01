@@ -27,7 +27,7 @@ import { GRAPH_COLOR_COUNT } from '@/features/settings/graphColors';
 import { useUi, type ClonePreset } from '@/features/ui/store';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { KeymapOverlay } from '@/components/KeymapOverlay';
-import { ipc, listen, quitApp, type CliRequest } from '@/core/ipc';
+import { ipc, isTauri, listen, quitApp, type CliRequest } from '@/core/ipc';
 import { useOmarchySync } from '@/features/settings/useOmarchySync';
 
 function Shell() {
@@ -86,6 +86,17 @@ function Shell() {
           if (!finished) finishSplash();
         });
     };
+    const restoreLastRepo = () => {
+      if (!isTauri()) return Promise.resolve();
+      if (useSettings.getState().startupTarget !== 'last') return Promise.resolve();
+      if (useRepo.getState().repo) return Promise.resolve();
+      const last = useRepo.getState().recents[0];
+      if (!last) return Promise.resolve();
+      return ipc
+        .pathsExist([last.path])
+        .then((flags) => (flags[0] ? openFromCli(last.path) : undefined))
+        .catch(() => undefined);
+    };
     const runCli = (request: CliRequest) => {
       if (request.kind === 'open') return openFromCli(request.path);
       const preset: ClonePreset = {
@@ -103,7 +114,7 @@ function Shell() {
     void loadRecents()
       .catch(() => undefined)
       .then(() => ipc.cliPendingOpen())
-      .then((request) => (request ? runCli(request) : undefined))
+      .then((request) => (request ? runCli(request) : restoreLastRepo()))
       .catch(() => undefined)
       .finally(() => {
         if (useRepo.getState().opening) return;

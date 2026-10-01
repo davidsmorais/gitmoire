@@ -75,6 +75,7 @@ if (typeof globalThis.document === 'undefined') {
 
 import {
   DEFAULT_TERMINAL_FONT,
+  STARTUP_TARGETS,
   THEMES,
   accentContrastPair,
   applyAccent,
@@ -226,6 +227,16 @@ describe('terminal font setting', () => {
 
     useSettings.getState().setTerminalFont(DEFAULT_TERMINAL_FONT);
     expect(useSettings.getState().terminalFont).toBe(DEFAULT_TERMINAL_FONT);
+  });
+});
+
+describe('startup target setting', () => {
+  it('offers home and last-opened-repository and stores the choice', () => {
+    expect(STARTUP_TARGETS.map((target) => target.id)).toEqual(['last', 'home']);
+    useSettings.getState().setStartupTarget('home');
+    expect(useSettings.getState().startupTarget).toBe('home');
+    useSettings.getState().setStartupTarget('last');
+    expect(useSettings.getState().startupTarget).toBe('last');
   });
 });
 

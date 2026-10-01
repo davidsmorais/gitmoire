@@ -78,7 +78,7 @@ import { useRepo } from '@/features/repository/store';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { LogoPickerDialog } from '@/features/home/LogoPickerDialog';
 import { useUi } from '@/features/ui/store';
-import { ACCENTS, DEFAULT_INTERFACE_FONT, DEFAULT_TERMINAL_FONT, INTERFACE_FONT_SIZE_DEFAULT, INTERFACE_FONT_SIZE_MAX, INTERFACE_FONT_SIZE_MIN, THEMES, hexToHslTriplet, themeBase, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile } from './store';
+import { ACCENTS, DEFAULT_INTERFACE_FONT, DEFAULT_TERMINAL_FONT, INTERFACE_FONT_SIZE_DEFAULT, INTERFACE_FONT_SIZE_MAX, INTERFACE_FONT_SIZE_MIN, STARTUP_TARGETS, THEMES, hexToHslTriplet, themeBase, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile, type StartupTarget } from './store';
 import { GRAPH_PRESETS, resolveGraphColors } from './graphColors';
 import { applyProfileToRepo } from './profiles';
 import { installCliTool } from './cliTool';
@@ -100,7 +100,7 @@ const SECTIONS: Array<{
   description: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'appearance', label: 'Appearance', description: 'Theme, accent color, graph colors, fonts, zoom and motion', icon: Palette },
+  { id: 'appearance', label: 'Appearance', description: 'Theme, accent color, graph colors, fonts, zoom, motion and startup', icon: Palette },
   { id: 'git', label: 'Git', description: 'Auto fetch, pull requests, command line, commit prefixes, identity and profiles', icon: User },
   { id: 'worktrees', label: 'Worktrees', description: 'Default location, setup script, and cleanup for linked worktrees', icon: FolderOpen },
   { id: 'accounts', label: 'Authentication', description: 'https:// remotes use accounts · git@ remotes use SSH keys', icon: Github },
@@ -1739,6 +1739,34 @@ function WorktreeManageCard() {
   );
 }
 
+function StartupCard() {
+  const startupTarget = useSettings((s) => s.startupTarget);
+  const setStartupTarget = useSettings((s) => s.setStartupTarget);
+  return (
+    <SettingCard
+      title="Startup"
+      description="What gitmoire shows when it opens."
+      action={
+        <Select
+          value={startupTarget}
+          onValueChange={(value) => setStartupTarget(value as StartupTarget)}
+        >
+          <SelectTrigger className="h-8 w-52">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {STARTUP_TARGETS.map((target) => (
+              <SelectItem key={target.id} value={target.id}>
+                {target.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    />
+  );
+}
+
 function ProjectLogoCard({ onOpenPicker }: { onOpenPicker: () => void }) {
   const repo = useRepo((s) => s.repo);
   const logos = useProjects((s) => s.logos);
@@ -2066,6 +2094,8 @@ export function SettingsDialog() {
                     description="Minimize animations across the app"
                     action={<Switch checked={settings.reduceMotion} onCheckedChange={settings.setReduceMotion} />}
                   />
+
+                  <StartupCard />
 
                   <ProjectLogoCard onOpenPicker={() => setLogoPickerOpen(true)} />
                 </div>

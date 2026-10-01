@@ -441,6 +441,13 @@ export function applyInterfaceFontSize(size: number): void {
   document.documentElement.style.fontSize = `${clamped}px`;
 }
 
+export type StartupTarget = 'home' | 'last';
+
+export const STARTUP_TARGETS: Array<{ id: StartupTarget; label: string }> = [
+  { id: 'last', label: 'Last opened repository' },
+  { id: 'home', label: 'Home screen' },
+];
+
 interface SettingsState {
   theme: Theme;
   accent: string;
@@ -461,6 +468,7 @@ interface SettingsState {
   sshUseAgent: boolean;
   useCredentialHelper: boolean;
   reduceMotion: boolean;
+  startupTarget: StartupTarget;
   autoFetchMinutes: number;
   showPullRequests: boolean;
   cherryPickRecordOrigin: boolean;
@@ -502,6 +510,7 @@ interface SettingsState {
   setSshUseAgent: (value: boolean) => void;
   setUseCredentialHelper: (value: boolean) => void;
   setReduceMotion: (value: boolean) => void;
+  setStartupTarget: (target: StartupTarget) => void;
   setAutoFetchMinutes: (minutes: number) => void;
   setShowPullRequests: (value: boolean) => void;
   setCherryPickRecordOrigin: (value: boolean) => void;
@@ -594,6 +603,7 @@ export const useSettings = create<SettingsState>()(
       reduceMotion:
         typeof window !== 'undefined' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      startupTarget: 'last',
       profiles: [],
       ai: { provider: 'ollama', apiKey: '', model: 'llama3.1', baseUrl: '' },
       aiProfiles: {},
@@ -722,6 +732,7 @@ export const useSettings = create<SettingsState>()(
         applyReduceMotion(reduceMotion);
         set({ reduceMotion });
       },
+      setStartupTarget: (startupTarget) => set({ startupTarget }),
       addProfile: (profile) =>
         set((s) => ({
           profiles: [...s.profiles, { ...profile, id: crypto.randomUUID() }],
@@ -873,6 +884,7 @@ export const useSettings = create<SettingsState>()(
             stored.commitPrefixTemplateOverrides,
           ),
           prefixRulesOverrides: sanitizePrefixRulesOverrides(stored.prefixRulesOverrides),
+          startupTarget: stored.startupTarget === 'home' ? 'home' : 'last',
         };
       },
       onRehydrateStorage: () => (state) => {
