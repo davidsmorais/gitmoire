@@ -24,6 +24,11 @@ import { Inspector } from '@/features/inspector/Inspector';
 const TerminalPanel = lazy(() =>
   import('@/features/terminal/TerminalPanel').then((m) => ({ default: m.TerminalPanel })),
 );
+const AgentTerminal = lazy(() =>
+  import('@/features/agents/AgentTerminal').then((m) => ({ default: m.AgentTerminal })),
+);
+import { AddAgentDialog } from '@/features/agents/AddAgentDialog';
+import { useAgents } from '@/features/agents/store';
 import { CommandPalette } from '@/components/CommandPalette';
 const ConflictResolver = lazy(() =>
   import('@/features/conflicts/ConflictResolver').then((m) => ({ default: m.ConflictResolver })),
@@ -108,8 +113,13 @@ export function RepositoryPage() {
   const centerTabs = useUi((s) => s.centerTabs);
   const activeCenterTabId = useUi((s) => s.activeCenterTabId);
   const closeCenterDiff = useUi((s) => s.closeCenterDiff);
+  const agentTabs = useAgents((s) => s.tabs);
 
   const repoPath = repo?.path ?? null;
+  const agentPaneOpen = useMemo(
+    () => agentTabs.some((tab) => tab.repoPath === repoPath),
+    [agentTabs, repoPath],
+  );
   useEffect(() => {
     if (!repoPath) {
       navigate('/welcome', { replace: true });
@@ -481,23 +491,37 @@ export function RepositoryPage() {
           <Panel id="center" order={2} defaultSize={54} minSize={30}>
             <PanelGroup direction="vertical" autoSaveId="gitmoire-center">
               <Panel minSize={30}>
-                <div className="flex h-full flex-col">
-                  {centerTabs.length > 0 && <CenterTabs />}
-                  <div className="relative min-h-0 flex-1">
-                    <div className={activeCenterTabId === 'graph' ? 'h-full' : 'hidden'}>
-                      <CommitGraph key={repo.path} />
+                <PanelGroup direction="horizontal" autoSaveId="gitmoire-center-top">
+                  <Panel minSize={20}>
+                    <div className="flex h-full flex-col">
+                      {centerTabs.length > 0 && <CenterTabs />}
+                      <div className="relative min-h-0 flex-1">
+                        <div className={activeCenterTabId === 'graph' ? 'h-full' : 'hidden'}>
+                          <CommitGraph key={repo.path} />
+                        </div>
+                        {centerEditor ? (
+                          <EditorPanel key={centerEditor} file={centerEditor} />
+                        ) : centerDiff ? (
+                          <DiffPanel target={centerDiff} />
+                        ) : (
+                          centerFileHistory && (
+                            <FileHistoryPanel key={centerFileHistory} file={centerFileHistory} />
+                          )
+                        )}
+                      </div>
                     </div>
-                    {centerEditor ? (
-                      <EditorPanel key={centerEditor} file={centerEditor} />
-                    ) : centerDiff ? (
-                      <DiffPanel target={centerDiff} />
-                    ) : (
-                      centerFileHistory && (
-                        <FileHistoryPanel key={centerFileHistory} file={centerFileHistory} />
-                      )
-                    )}
-                  </div>
-                </div>
+                  </Panel>
+                  {agentPaneOpen && (
+                    <>
+                      <PanelResizeHandle className="w-px bg-border-subtle" />
+                      <Panel defaultSize={70} minSize={25}>
+                        <Suspense fallback={null}>
+                          <AgentTerminal />
+                        </Suspense>
+                      </Panel>
+                    </>
+                  )}
+                </PanelGroup>
               </Panel>
               {terminalOpen && (
                 <>
@@ -530,6 +554,7 @@ export function RepositoryPage() {
 
       <CommandPalette onRefresh={refreshAll} />
       <SettingsDialog />
+      <AddAgentDialog />
       <RepoDialogs onDone={refreshAll} />
       <CreatePrDialog />
       <CreateWorktreeDialog />

@@ -1,0 +1,174 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Bot, RefreshCw, Settings2, SquareTerminal } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Spinner,
+  cn,
+} from '@darkmagicstudios/design-system';
+import { type CliAgentInfo } from '@darkmagicstudios/core';
+import { ipc } from '@/core/ipc';
+import { useRepo } from '@/features/repository/store';
+import { useSettings } from '@/features/settings/store';
+import { useUi } from '@/features/ui/store';
+import { useAgents, type AgentLaunch } from './store';
+
+export function AddAgentDialog() {
+  const open = useUi((s) => s.dialog === 'addAgent');
+  const closeDialog = useUi((s) => s.closeDialog);
+  const openDialog = useUi((s) => s.openDialog);
+  const repoPath = useRepo((s) => s.repo?.path ?? null);
+  const commands = useSettings((s) => s.agentCommands);
+  const [agents, setAgents] = useState<CliAgentInfo[]>([]);
+  const [scanning, setScanning] = useState(false);
+
+  const scan = useCallback(async () => {
+    setScanning(true);
+    try {
+      setAgents(await ipc.aiCliDetect());
+    } catch {
+      setAgents([]);
+    } finally {
+      setScanning(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open) void scan();
+  }, [open, scan]);
+
+  const launch = (agent: AgentLaunch) => {
+    if (!repoPath) return;
+    useAgents.getState().openAgent(repoPath, agent);
+    closeDialog();
+  };
+
+  const detected = agents.map((agent) => ({
+    key: `detected:${agent.id}`,
+    name: agent.label,
+    program: agent.path,
+    args: [] as string[],
+    version: agent.version,
+  }));
+  const custom = commands.map((command) => ({
+    key: `custom:${command.id}`,
+    name: command.name.trim() || command.program,
+    program: command.program,
+    args: command.args,
+    version: '',
+  }));
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && closeDialog()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Add agent</DialogTitle>
+          <DialogDescription>
+            Start an interactive agent in a terminal beside the commit graph. Pick one installed on this
+            machine, or a custom command you saved in Settings.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted">Detected on this machine</span>
+            <Button variant="ghost" size="sm" onClick={() => void scan()} disabled={scanning}>
+              {scanning ? <Spinner /> : <RefreshCw className="size-3.5" />}
+              Scan again
+            </Button>
+          </div>
+          {detected.map((option) => (
+            <button
+              key={option.key}
+              onClick={() => launch(option)}
+              disabled={!repoPath}
+              className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-raised/40 p-3 text-left transition-colors hover:border-border disabled:opacity-50"
+            >
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">
+                <SquareTerminal className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  <span className="truncate">{option.name}</span>
+                  {option.version && (
+                    <span className="font-mono text-[11px] font-normal text-faint">
+                      {option.version}
+                    </span>
+                  )}
+                </span>
+                <span className="block truncate font-mono text-[11px] text-faint">
+                  {option.program}
+                </span>
+              </span>
+            </button>
+          ))}
+          {scanning && detected.length === 0 && (
+            <div className="flex items-center gap-2.5 rounded-md border border-border-subtle p-2.5">
+              <div className="size-8 animate-pulse rounded-md bg-surface-raised" />
+              <div className="flex flex-1 flex-col gap-1.5">
+                <div className="h-3.5 w-32 animate-pulse rounded bg-surface-raised" />
+                <div className="h-3 w-56 animate-pulse rounded bg-surface-raised" />
+              </div>
+            </div>
+          )}
+          {!scanning && detected.length === 0 && (
+            <p className="rounded-md border border-dashed border-border-subtle px-3 py-2 text-[11px] text-faint">
+              No AI CLI found on this machine. Add a custom command below, then it appears here too.
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
+            <Settings2 className="size-3.5" /> Custom commands
+          </span>
+          {custom.map((option) => (
+            <button
+              key={option.key}
+              onClick={() => launch(option)}
+              disabled={!repoPath}
+              className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-raised/40 p-3 text-left transition-colors hover:border-border disabled:opacity-50"
+            >
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface text-muted">
+                <Bot className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block truncate text-sm font-medium text-foreground">
+                  {option.name}
+                </span>
+                <span className="block truncate font-mono text-[11px] text-faint">
+                  {[option.program, ...option.args].join(' ')}
+                </span>
+              </span>
+            </button>
+          ))}
+          {!scanning && custom.length === 0 && (
+            <button
+              onClick={() => openDialog('settings', { section: 'ai' })}
+              className={cn(
+                'flex items-center gap-2 rounded-md border border-dashed border-border-subtle px-3 py-2 text-left text-[11px] text-muted hover:bg-surface-raised',
+              )}
+            >
+              <Badge tone="primary">New</Badge>
+              Add a custom agent command in Settings → AI.
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-border-subtle pt-3">
+          <Button variant="ghost" size="sm" onClick={() => openDialog('settings', { section: 'ai' })}>
+            <Settings2 className="size-3.5" /> Manage custom commands…
+          </Button>
+          <Button variant="secondary" onClick={closeDialog}>
+            Cancel
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

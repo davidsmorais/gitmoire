@@ -2,6 +2,7 @@ import { toast } from 'sonner';
 import { useRepo } from './store';
 import { useUi } from '@/features/ui/store';
 import { killTerminalSession } from '@/features/terminal/sessions';
+import { useAgents } from '@/features/agents/store';
 
 export function activateRepo(path: string): void {
   const repo = useRepo.getState();
@@ -10,6 +11,7 @@ export function activateRepo(path: string): void {
     toast.error(`Could not open: ${(error as { message?: string }).message ?? error}`);
     useUi.getState().closeRepoTab(path);
     killTerminalSession(path);
+    useAgents.getState().closeAllForRepo(path);
   });
 }
 
@@ -32,6 +34,7 @@ export function closeRepo(path: string): void {
   const remaining = ui.repoTabs.filter((tab) => tab !== path);
   ui.closeRepoTab(path);
   killTerminalSession(path);
+  useAgents.getState().closeAllForRepo(path);
   if (repo.repo?.path !== path) return;
   const fallback = remaining[remaining.length - 1];
   if (fallback) activateRepo(fallback);

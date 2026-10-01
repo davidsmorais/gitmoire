@@ -6,6 +6,7 @@ import {
   Archive,
   ArrowDownToLine,
   ArrowUpFromLine,
+  Bot,
   Boxes,
   Check,
   ChevronRight,
@@ -36,6 +37,7 @@ import {
   Tag as TagIcon,
   Trash2,
   Undo2,
+  X,
 } from 'lucide-react';
 import {
   Badge,
@@ -64,6 +66,7 @@ import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { useUi } from '@/features/ui/store';
+import { useAgents } from '@/features/agents/store';
 import { useUndo, type UndoKind } from '@/features/history/undoStore';
 import { useForge } from '@/features/forge/store';
 import { useSettings } from '@/features/settings/store';
@@ -170,6 +173,7 @@ function SidebarEmpty({
 
 export const SIDEBAR_SECTIONS = [
   'branches',
+  'agents',
   'worktrees',
   'pullRequests',
   'remotes',
@@ -234,11 +238,16 @@ export function Sidebar() {
   const setFilters = useGraph((s) => s.setFilters);
   const filters = useGraph((s) => s.filters);
   const openDialog = useUi((s) => s.openDialog);
+  const agentTabsAll = useAgents((s) => s.tabs);
+  const agentActiveId = useAgents((s) => s.activeId);
+  const setAgentActive = useAgents((s) => s.setActive);
+  const closeAgent = useAgents((s) => s.closeAgent);
   const sidebarSections = useUi((s) => s.sidebarSections);
   const setSidebarSection = useUi((s) => s.setSidebarSection);
   const collapseEpoch = useUi((s) => s.sidebarCollapseEpoch);
   const sectionDefaults: Record<(typeof SIDEBAR_SECTIONS)[number], boolean> = {
     branches: true,
+    agents: true,
     worktrees: true,
     pullRequests: true,
     remotes: false,
@@ -283,6 +292,10 @@ export function Sidebar() {
   };
 
   const path = repo?.path ?? '';
+  const agentTabs = useMemo(
+    () => agentTabsAll.filter((tab) => tab.repoPath === path),
+    [agentTabsAll, path],
+  );
 
   const heldBy = useMemo(() => {
     const map = new Map<string, WorktreeInfo>();
@@ -361,6 +374,7 @@ export function Sidebar() {
     }
     useUi.getState().closeRepoTab(wt.path);
     killTerminalSession(wt.path);
+    useAgents.getState().closeAllForRepo(wt.path);
     try {
       await ipc.worktreeRemove(main.path, wt.name, dirty);
       toast.success(`Removed worktree ${wt.name}`);
@@ -512,6 +526,7 @@ export function Sidebar() {
   const showPullRequestSection = Boolean(forgeRemote && showPullRequests && forgeRepoPath === repo?.path);
   const visibleSections: (typeof SIDEBAR_SECTIONS)[number][] = [
     'branches',
+    'agents',
     'worktrees',
     ...(showPullRequestSection ? (['pullRequests'] as const) : []),
     'remotes',
@@ -938,6 +953,78 @@ export function Sidebar() {
           {noFilterMatches && <div className="px-2 py-1 pl-7 text-xs text-faint">No refs match the filter.</div>}
         </Section>
         {spacerAfter('branches')}
+
+        <Section
+          {...section('agents')}
+          icon={<Bot className="size-3.5" />}
+          title="Agents"
+          count={agentTabs.length}
+          action={
+            <Hint label="Add agent">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Add agent"
+                onClick={() => openDialog('addAgent')}
+              >
+                <Plus className="size-3.5" />
+              </Button>
+            </Hint>
+          }
+        >
+          {agentTabs.length === 0 && (
+            <SidebarEmpty
+              icon={<Bot />}
+              title="Run an agent beside the graph"
+              description="Start an installed AI agent in a terminal split next to your commits."
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="w-full justify-center"
+                  onClick={() => openDialog('addAgent')}
+                >
+                  <Plus className="size-3.5" /> Add agent
+                </Button>
+              }
+            />
+          )}
+          {agentTabs.map((tab) => (
+            <div
+              key={tab.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => setAgentActive(tab.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') setAgentActive(tab.id);
+              }}
+              className={cn(
+                'group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised',
+                agentActiveId === tab.id ? 'text-primary' : 'text-foreground',
+              )}
+              title={`${tab.name} — ${tab.program}`}
+            >
+              <HeadMark active={agentActiveId === tab.id} />
+              <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                <span className="min-w-0 truncate">{tab.name}</span>
+                <span className="truncate font-mono text-[10px] text-faint">{tab.program}</span>
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                aria-label={`Close ${tab.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeAgent(tab.id);
+                }}
+              >
+                <X className="size-3.5" />
+              </Button>
+            </div>
+          ))}
+        </Section>
+        {spacerAfter('agents')}
 
         <Section
           {...section('worktrees')}

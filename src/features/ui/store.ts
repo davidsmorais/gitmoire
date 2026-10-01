@@ -36,6 +36,7 @@ export type DialogKind =
   | 'mergePicker'
   | 'editCommitMessage'
   | 'openRepo'
+  | 'addAgent'
   | null;
 
 export type PaletteMode = 'commands' | 'fileHistory' | 'blame' | 'openFile' | 'theme';
