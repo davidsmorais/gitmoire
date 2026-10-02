@@ -58,6 +58,20 @@ pub struct DiscardOptions {
     #[serde(skip_serializing)]
     pub gui: bool,
 }
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanupOptions {
+    #[serde(skip_serializing)]
+    pub merged_only: bool,
+    #[serde(skip_serializing)]
+    pub include_remote: bool,
+    #[serde(skip_serializing)]
+    pub dry_run: bool,
+    #[serde(skip_serializing)]
+    pub force: bool,
+    #[serde(skip_serializing)]
+    pub gui: bool,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CliRequest {
@@ -87,6 +101,8 @@ pub enum CliRequest {
     },
     Cleanup {
         path: String,
+        #[serde(skip_serializing)]
+        options: CleanupOptions,
     },
     WorktreeList {
         path: String,
@@ -284,24 +300,29 @@ fn parse_discard_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
 }
 
 fn parse_cleanup_wizard(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
-    if args.iter().any(|a| is_help_flag(a)) {
-        return None;
-    }
+    let mut options = CleanupOptions::default();
     let mut path: Option<&str> = None;
     for arg in args {
-        if *arg == "--gui" {
-            continue;
+        match *arg {
+            "-h" | "--help" => return None,
+            "--gui" => options.gui = true,
+            "--merged-only" => options.merged_only = true,
+            "--include-remote" => options.include_remote = true,
+            "--dry-run" => options.dry_run = true,
+            "--force" => options.force = true,
+            flag if flag.starts_with('-') => return None,
+            value => {
+                if path.is_some() {
+                    return None;
+                }
+                path = Some(value);
+            }
         }
-        if arg.starts_with('-') {
-            return None;
-        }
-        if path.is_some() {
-            return None;
-        }
-        path = Some(arg);
     }
-    let path = resolve_path(path.unwrap_or("."), cwd);
-    Some(CliRequest::Cleanup { path })
+    Some(CliRequest::Cleanup {
+        path: resolve_path(path.unwrap_or("."), cwd),
+        options,
+    })
 }
 
 fn parse_wizard_inner(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
@@ -360,7 +381,7 @@ pub fn wizard_verb_and_path(request: &CliRequest) -> Option<(&'static str, Strin
         CliRequest::Commit { path, .. } => Some(("commit", path.clone())),
         CliRequest::Yolo { path, .. } => Some(("yolo", path.clone())),
         CliRequest::Discard { path, .. } => Some(("discard", path.clone())),
-        CliRequest::Cleanup { path } => Some(("cleanup", path.clone())),
+        CliRequest::Cleanup { path, .. } => Some(("cleanup", path.clone())),
         CliRequest::WorktreeList { path } => Some(("worktree-list", path.clone())),
         CliRequest::WorktreeAdd { path, .. } => Some(("worktree-add", path.clone())),
         CliRequest::WorktreeRemove { path, .. } => Some(("worktree-remove", path.clone())),
@@ -384,6 +405,9 @@ pub fn run_wizard(verb: &str, path: &str) -> i32 {
     if verb == "discard" {
         return crate::wizard::run_discard(path, &DiscardOptions::default());
     }
+    if verb == "cleanup" {
+        return crate::wizard::run_cleanup(path, &CleanupOptions::default());
+    }
     eprintln!("gitmoire: '{verb}' wizard is not yet implemented (phase 0 stub): {path}");
     1
 }
@@ -393,6 +417,7 @@ pub fn run_wizard_request(request: &CliRequest) -> i32 {
         CliRequest::Commit { path, options } => crate::wizard::run_commit(path, options),
         CliRequest::Yolo { path, options } => crate::wizard::run_yolo(path, options),
         CliRequest::Discard { path, options } => crate::wizard::run_discard(path, options),
+        CliRequest::Cleanup { path, options } => crate::wizard::run_cleanup(path, options),
         other => match wizard_verb_and_path(other) {
             Some((verb, path)) => run_wizard(verb, &path),
             None => {
@@ -421,6 +446,10 @@ pub fn dispatch_headless(argv: &[String]) -> Option<i32> {
             None
         }
         Some(CliRequest::Discard { path, options }) if options.gui => {
+            queue(CliRequest::Open { path });
+            None
+        }
+        Some(CliRequest::Cleanup { path, options }) if options.gui => {
             queue(CliRequest::Open { path });
             None
         }
@@ -590,6 +619,7 @@ pub fn on_second_instance(app: &AppHandle, argv: Vec<String>, cwd: String) {
             CliRequest::Commit { path, options } if options.gui => CliRequest::Open { path },
             CliRequest::Yolo { path, options } if options.gui => CliRequest::Open { path },
             CliRequest::Discard { path, options } if options.gui => CliRequest::Open { path },
+            CliRequest::Cleanup { path, options } if options.gui => CliRequest::Open { path },
             other => other,
         };
         if is_wizard(&request) {
@@ -863,7 +893,8 @@ mod tests {
         assert_eq!(
             parse_args(&args(&["cleanup"]), Some("/cwd")),
             Some(CliRequest::Cleanup {
-                path: "/cwd".into()
+                path: "/cwd".into(),
+                options: CleanupOptions::default(),
             })
         );
     }
@@ -894,7 +925,8 @@ mod tests {
         assert_eq!(
             parse_args(&args(&["cleanup", "/tmp/repo"]), Some("/cwd")),
             Some(CliRequest::Cleanup {
-                path: "/tmp/repo".into()
+                path: "/tmp/repo".into(),
+                options: CleanupOptions::default(),
             })
         );
         assert_eq!(
@@ -945,7 +977,8 @@ mod tests {
         assert_eq!(
             parse_args(&args(&["_wizard", "cleanup"]), Some("/cwd")),
             Some(CliRequest::Cleanup {
-                path: "/cwd".into()
+                path: "/cwd".into(),
+                options: CleanupOptions::default(),
             })
         );
         assert_eq!(
@@ -1127,7 +1160,10 @@ mod tests {
             Some(("discard", "/r".to_string()))
         );
         assert_eq!(
-            wizard_verb_and_path(&CliRequest::Cleanup { path: "/r".into() }),
+            wizard_verb_and_path(&CliRequest::Cleanup {
+                path: "/r".into(),
+                options: CleanupOptions::default(),
+            }),
             Some(("cleanup", "/r".to_string()))
         );
         assert_eq!(
@@ -1167,7 +1203,10 @@ mod tests {
                 path: "/x".into(),
                 options: DiscardOptions::default(),
             },
-            CliRequest::Cleanup { path: "/x".into() },
+            CliRequest::Cleanup {
+                path: "/x".into(),
+                options: CleanupOptions::default(),
+            },
             CliRequest::WorktreeList { path: "/x".into() },
             CliRequest::WorktreeAdd {
                 path: "/x".into(),
@@ -1286,7 +1325,27 @@ mod tests {
             None
         );
         assert_eq!(
-            parse_args(&args(&["cleanup", "--force"]), Some("/cwd")),
+            parse_args(&args(&["cleanup", "--no-prefix"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["cleanup", "--staged-only"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["cleanup", "--unstaged-only"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["cleanup", "--bogus"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["cleanup", "/a", "/b"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["_wizard", "cleanup", "--bogus"]), Some("/cwd")),
             None
         );
         assert_eq!(parse_args(&args(&["yolo", "--bogus"]), Some("/cwd")), None);
@@ -1484,6 +1543,105 @@ mod tests {
     }
 
     #[test]
+    fn cleanup_flag_parsing() {
+        assert_eq!(
+            parse_args(&args(&["cleanup"]), Some("/cwd")),
+            Some(CliRequest::Cleanup {
+                path: "/cwd".into(),
+                options: CleanupOptions::default(),
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["cleanup", "--merged-only", "/tmp/repo"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::Cleanup {
+                path: "/tmp/repo".into(),
+                options: CleanupOptions {
+                    merged_only: true,
+                    ..CleanupOptions::default()
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["cleanup", "--include-remote", "--dry-run", "--force"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::Cleanup {
+                path: "/cwd".into(),
+                options: CleanupOptions {
+                    include_remote: true,
+                    dry_run: true,
+                    force: true,
+                    ..CleanupOptions::default()
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["_wizard", "cleanup", "--merged-only"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::Cleanup {
+                path: "/cwd".into(),
+                options: CleanupOptions {
+                    merged_only: true,
+                    ..CleanupOptions::default()
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn cleanup_flag_parsing_is_strict() {
+        for extra in [
+            "--prefix",
+            "--no-prefix",
+            "--staged-only",
+            "--unstaged-only",
+            "--bogus",
+            "--branch",
+        ] {
+            assert_eq!(parse_args(&args(&["cleanup", extra]), Some("/cwd")), None);
+            assert_eq!(
+                parse_args(&args(&["_wizard", "cleanup", extra]), Some("/cwd")),
+                None
+            );
+        }
+        assert_eq!(
+            parse_args(
+                &args(&["cleanup", "--merged-only", "--merged-only"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::Cleanup {
+                path: "/cwd".into(),
+                options: CleanupOptions {
+                    merged_only: true,
+                    ..CleanupOptions::default()
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["cleanup", "/a", "/b"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["commit", "--merged-only"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["yolo", "--include-remote"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["discard", "--merged-only"]), Some("/cwd")),
+            None
+        );
+    }
+
+    #[test]
     fn dispatch_headless_gates_bad_wizard_invocations() {
         assert_eq!(dispatch_headless(&args(&["commit", "--bogus"])), Some(2));
         assert_eq!(dispatch_headless(&args(&["commit", "--help"])), Some(0));
@@ -1545,9 +1703,25 @@ mod tests {
     }
 
     #[test]
+    fn cleanup_gui_flag_queues_an_open_request() {
+        queue(CliRequest::Open {
+            path: "/stale".into(),
+        });
+        assert_eq!(
+            dispatch_headless(&args(&["cleanup", "--gui", "/tmp/repo"])),
+            None
+        );
+        assert_eq!(
+            take_pending(),
+            Some(CliRequest::Open {
+                path: "/tmp/repo".into()
+            })
+        );
+    }
+
+    #[test]
     fn run_wizard_stub_exits_non_zero() {
         for verb in [
-            "cleanup",
             "worktree-list",
             "worktree-add",
             "worktree-remove",
@@ -1556,6 +1730,13 @@ mod tests {
         ] {
             assert_ne!(run_wizard(verb, "/tmp/repo"), 0);
         }
+    }
+
+    #[test]
+    fn run_cleanup_wizard_routes_with_default_options() {
+        assert_ne!(run_wizard("cleanup", "/tmp/does-not-exist-gizmo"), 0);
+        assert_eq!(dispatch_headless(&args(&["cleanup", "--bogus"])), Some(2));
+        assert_eq!(dispatch_headless(&args(&["cleanup", "--help"])), Some(0));
     }
 
     #[test]

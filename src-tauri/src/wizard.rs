@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use crate::cli::{CommitOptions, DiscardOptions, YoloOptions};
+use crate::cli::{CleanupOptions, CommitOptions, DiscardOptions, YoloOptions};
 use crate::core::types::{BranchInfo, FileStatus};
 use crate::error::{AppError, AppResult};
 
@@ -842,6 +842,458 @@ pub fn run_discard(path: &str, options: &DiscardOptions) -> i32 {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MergedState {
+    Merged,
+    Unmerged,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CleanupBranch {
+    pub name: String,
+    pub is_remote: bool,
+    pub ahead: usize,
+    pub behind: usize,
+    pub upstream: Option<String>,
+    pub merged: MergedState,
+    pub target_oid8: String,
+    pub protection: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CleanupSummary {
+    pub deleted_local: Vec<String>,
+    pub deleted_remote: Vec<String>,
+    pub kept: Vec<String>,
+    pub skipped: Vec<String>,
+}
+
+pub fn merged_label(state: MergedState) -> &'static str {
+    match state {
+        MergedState::Merged => "yes",
+        MergedState::Unmerged => "no",
+        MergedState::Unknown => "?",
+    }
+}
+
+fn cleanup_short_name(name: &str, is_remote: bool) -> &str {
+    if is_remote {
+        name.split_once('/').map(|(_, rest)| rest).unwrap_or(name)
+    } else {
+        name
+    }
+}
+
+pub fn protection_reason(
+    name: &str,
+    is_remote: bool,
+    is_head: bool,
+    held_at: Option<&str>,
+) -> Option<String> {
+    if is_head {
+        return Some("current branch".to_string());
+    }
+    match cleanup_short_name(name, is_remote) {
+        "main" | "master" => Some("protected branch".to_string()),
+        _ => held_at.map(|location| format!("checked out in worktree at {location}")),
+    }
+}
+
+pub fn requires_second_confirm(branch: &CleanupBranch) -> bool {
+    branch.is_remote || branch.merged != MergedState::Merged
+}
+
+pub fn batch_candidates(branches: &[CleanupBranch], options: &CleanupOptions) -> Vec<usize> {
+    branches
+        .iter()
+        .enumerate()
+        .filter_map(|(index, branch)| {
+            if branch.protection.is_some() || branch.merged != MergedState::Merged {
+                return None;
+            }
+            if branch.is_remote && !options.include_remote {
+                return None;
+            }
+            Some(index)
+        })
+        .collect()
+}
+
+fn resolve_default_oid(repo: &git2::Repository, remotes: &[String]) -> Option<git2::Oid> {
+    for remote in remotes {
+        let candidate = format!("{remote}/HEAD");
+        if let Ok(reference) = repo.resolve_reference_from_short_name(&candidate) {
+            if let Ok(commit) = reference.peel_to_commit() {
+                return Some(commit.id());
+            }
+        }
+    }
+    for candidate in ["main", "master"] {
+        if let Ok(reference) = repo.resolve_reference_from_short_name(candidate) {
+            if let Ok(commit) = reference.peel_to_commit() {
+                return Some(commit.id());
+            }
+        }
+    }
+    for remote in remotes {
+        for branch in ["main", "master"] {
+            let candidate = format!("{remote}/{branch}");
+            if let Ok(reference) = repo.resolve_reference_from_short_name(&candidate) {
+                if let Ok(commit) = reference.peel_to_commit() {
+                    return Some(commit.id());
+                }
+            }
+        }
+    }
+    None
+}
+
+pub fn merged_of(repo: &git2::Repository, tip: &str, default: Option<git2::Oid>) -> MergedState {
+    let base = match default {
+        Some(oid) => oid,
+        None => return MergedState::Unknown,
+    };
+    let tip_oid = match tip.parse() {
+        Ok(oid) => oid,
+        Err(_) => return MergedState::Unknown,
+    };
+    if tip_oid == base {
+        return MergedState::Merged;
+    }
+    match repo.graph_descendant_of(base, tip_oid) {
+        Ok(true) => MergedState::Merged,
+        Ok(false) => MergedState::Unmerged,
+        Err(_) => MergedState::Unknown,
+    }
+}
+
+pub fn collect_cleanup_branches(path: &str) -> AppResult<Vec<CleanupBranch>> {
+    let repo = crate::core::repo::open(path)?;
+    let remotes: Vec<String> = crate::core::remote::list(path)?
+        .into_iter()
+        .map(|remote| remote.name)
+        .collect();
+    let default = resolve_default_oid(&repo, &remotes);
+    let mut branches = Vec::new();
+    for info in crate::core::branch::list(path)? {
+        let short = cleanup_short_name(&info.name, info.is_remote).to_string();
+        let held = crate::core::worktree::checked_out_elsewhere(&repo, &short);
+        let merged = merged_of(&repo, &info.target_oid, default);
+        let protection =
+            protection_reason(&info.name, info.is_remote, info.is_head, held.as_deref());
+        branches.push(CleanupBranch {
+            name: info.name,
+            is_remote: info.is_remote,
+            ahead: info.ahead,
+            behind: info.behind,
+            upstream: info.upstream,
+            merged,
+            target_oid8: info.target_oid.chars().take(8).collect(),
+            protection,
+        });
+    }
+    branches.sort_by(|a, b| (a.is_remote, &a.name).cmp(&(b.is_remote, &b.name)));
+    Ok(branches)
+}
+
+pub fn fetch_prune_all(path: &str) -> Vec<String> {
+    let remotes = match crate::core::remote::list(path) {
+        Ok(remotes) => remotes,
+        Err(error) => return vec![format!("cannot list remotes: {error}")],
+    };
+    let mut failures = Vec::new();
+    for remote in &remotes {
+        if let Err(error) = crate::core::remote::fetch(path, &remote.name, true, true) {
+            failures.push(format!("{}: {error}", remote.name));
+        }
+    }
+    failures
+}
+
+pub fn format_cleanup_row(branch: &CleanupBranch) -> String {
+    let scope = if branch.is_remote { "remote" } else { "local" };
+    let upstream = branch.upstream.as_deref().unwrap_or("-");
+    format!(
+        "{}  {scope}  ahead {} behind {}  upstream {upstream}  merged {}  {}",
+        branch.name,
+        branch.ahead,
+        branch.behind,
+        merged_label(branch.merged),
+        branch.target_oid8
+    )
+}
+
+pub fn format_cleanup_option(branch: &CleanupBranch) -> String {
+    let scope = if branch.is_remote { "remote" } else { "local" };
+    format!(
+        "{} [{} merged:{} {}]",
+        branch.name,
+        scope,
+        merged_label(branch.merged),
+        branch.target_oid8
+    )
+}
+
+pub fn perform_cleanup_delete(path: &str, branch: &CleanupBranch) -> AppResult<()> {
+    if let Some(reason) = branch.protection.as_deref() {
+        return Err(AppError::other(format!(
+            "refusing to delete '{}': {reason}",
+            branch.name
+        )));
+    }
+    crate::core::branch::delete(path, &branch.name, branch.is_remote)
+}
+
+fn print_cleanup_dry_run(root: &str, branches: &[CleanupBranch], options: &CleanupOptions) {
+    println!("Dry run: no changes made.");
+    println!("Repository: {root}");
+    for branch in branches {
+        match branch.protection.as_deref() {
+            Some(reason) => println!("{} [skipped: {reason}]", format_cleanup_row(branch)),
+            None => println!("{}", format_cleanup_row(branch)),
+        }
+    }
+    if options.merged_only {
+        let batch = batch_candidates(branches, options);
+        println!("would delete {} merged branch(es):", batch.len());
+        for index in batch {
+            println!("  {}", branches[index].name);
+        }
+    } else {
+        let offered = branches
+            .iter()
+            .filter(|branch| branch.protection.is_none())
+            .count();
+        println!("the picker would offer {offered} deletable branch(es); merged are pre-checked.");
+    }
+    if options.force {
+        println!("note: --force still requires per-branch confirm; nothing is deleted silently.");
+    }
+}
+
+fn print_cleanup_summary(summary: &CleanupSummary) {
+    println!(
+        "Deleted {} local, {} remote; kept {}; skipped {} protected.",
+        summary.deleted_local.len(),
+        summary.deleted_remote.len(),
+        summary.kept.len(),
+        summary.skipped.len()
+    );
+    if !summary.deleted_local.is_empty() {
+        println!("deleted local: {}", summary.deleted_local.join(", "));
+    }
+    if !summary.deleted_remote.is_empty() {
+        println!("deleted remote: {}", summary.deleted_remote.join(", "));
+    }
+    if !summary.kept.is_empty() {
+        println!("kept: {}", summary.kept.join(", "));
+    }
+    if !summary.skipped.is_empty() {
+        println!("skipped: {}", summary.skipped.join(", "));
+    }
+}
+
+fn confirm_cleanup(prompt: &str) -> Result<bool, String> {
+    inquire::Confirm::new(prompt)
+        .with_default(false)
+        .prompt()
+        .map_err(|error| format!("confirm prompt failed: {error}"))
+}
+
+fn prompt_cleanup_selection(branches: &[CleanupBranch]) -> Result<Vec<usize>, String> {
+    let mut order: Vec<usize> = (0..branches.len())
+        .filter(|index| branches[*index].protection.is_none())
+        .collect();
+    order.sort_by(|a, b| {
+        (branches[*a].is_remote, &branches[*a].name)
+            .cmp(&(branches[*b].is_remote, &branches[*b].name))
+    });
+    let labels: Vec<String> = order
+        .iter()
+        .map(|index| format_cleanup_option(&branches[*index]))
+        .collect();
+    let defaults: Vec<usize> = order
+        .iter()
+        .enumerate()
+        .filter_map(|(position, index)| {
+            if branches[*index].merged == MergedState::Merged {
+                Some(position)
+            } else {
+                None
+            }
+        })
+        .collect();
+    let picked = inquire::MultiSelect::new("branches to delete (type to filter):", labels.clone())
+        .with_help_message(
+            "locals first, then remotes; merged are pre-checked; protected branches are not listed",
+        )
+        .with_page_size(15)
+        .with_default(&defaults)
+        .prompt()
+        .map_err(|error| format!("branch prompt failed: {error}"))?;
+    let mut selected = Vec::new();
+    for label in &picked {
+        if let Some(position) = labels.iter().position(|candidate| candidate == label) {
+            selected.push(order[position]);
+        }
+    }
+    selected.sort_unstable();
+    selected.dedup();
+    Ok(selected)
+}
+
+fn delete_cleanup_branch(root: &str, branch: &CleanupBranch, summary: &mut CleanupSummary) {
+    if requires_second_confirm(branch) {
+        let prompt = if branch.is_remote {
+            format!(
+                "Delete remote branch '{}'? This cannot be undone.",
+                branch.name
+            )
+        } else {
+            format!(
+                "Branch '{}' is not merged into the default branch. Delete anyway?",
+                branch.name
+            )
+        };
+        match confirm_cleanup(&prompt) {
+            Ok(true) => {}
+            Ok(false) => {
+                eprintln!("gitmoire: cleanup: keeping '{}'", branch.name);
+                summary.kept.push(branch.name.clone());
+                return;
+            }
+            Err(reason) => {
+                eprintln!("gitmoire: cleanup: {reason}");
+                summary.kept.push(branch.name.clone());
+                return;
+            }
+        }
+    }
+    match perform_cleanup_delete(root, branch) {
+        Ok(()) => {
+            println!("Deleted '{}'", branch.name);
+            if branch.is_remote {
+                summary.deleted_remote.push(branch.name.clone());
+            } else {
+                summary.deleted_local.push(branch.name.clone());
+            }
+        }
+        Err(error) => {
+            eprintln!(
+                "gitmoire: cleanup: cannot delete '{}': {error}",
+                branch.name
+            );
+            summary.kept.push(branch.name.clone());
+        }
+    }
+}
+
+pub fn run_cleanup(path: &str, options: &CleanupOptions) -> i32 {
+    ensure_config_dir();
+    let root = match crate::core::repo::discover(path) {
+        Ok(root) => root,
+        Err(error) => {
+            eprintln!("gitmoire: cleanup: {error}");
+            return 1;
+        }
+    };
+    for failure in fetch_prune_all(&root) {
+        eprintln!("gitmoire: cleanup: fetch failed ({failure}); continuing offline");
+    }
+    let branches = match collect_cleanup_branches(&root) {
+        Ok(branches) => branches,
+        Err(error) => {
+            eprintln!("gitmoire: cleanup: {error}");
+            return 1;
+        }
+    };
+    if branches.is_empty() {
+        println!("nothing to clean up: no branches found");
+        return 0;
+    }
+    if options.dry_run {
+        print_cleanup_dry_run(&root, &branches, options);
+        return 0;
+    }
+    if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+        eprintln!(
+            "gitmoire: cleanup: needs an interactive terminal; refusing to prompt on piped stdin. Use --dry-run for non-interactive runs."
+        );
+        return 2;
+    }
+    println!("Repository: {root}");
+    for branch in &branches {
+        match branch.protection.as_deref() {
+            Some(reason) => println!("{} [skipped: {reason}]", format_cleanup_row(branch)),
+            None => println!("{}", format_cleanup_row(branch)),
+        }
+    }
+    let mut summary = CleanupSummary::default();
+    for branch in &branches {
+        if branch.protection.is_some() {
+            summary.skipped.push(branch.name.clone());
+        }
+    }
+    if options.merged_only {
+        let batch = batch_candidates(&branches, options);
+        if batch.is_empty() {
+            println!("nothing to clean up: no merged branches eligible for batch delete");
+            print_cleanup_summary(&summary);
+            return 0;
+        }
+        let names = batch
+            .iter()
+            .map(|index| branches[*index].name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        match confirm_cleanup(&format!(
+            "Delete {} merged branch(es)? This cannot be undone: {names}",
+            batch.len()
+        )) {
+            Ok(true) => {}
+            Ok(false) => {
+                eprintln!("gitmoire: cleanup: cancelled; branches untouched");
+                return 1;
+            }
+            Err(reason) => {
+                eprintln!("gitmoire: cleanup: {reason}");
+                return 1;
+            }
+        }
+        for index in batch {
+            delete_cleanup_branch(&root, &branches[index], &mut summary);
+        }
+    } else {
+        let selected = match prompt_cleanup_selection(&branches) {
+            Ok(selected) => selected,
+            Err(reason) => {
+                eprintln!("gitmoire: cleanup: {reason}");
+                return 1;
+            }
+        };
+        if selected.is_empty() {
+            println!("nothing selected; branches untouched");
+            print_cleanup_summary(&summary);
+            return 0;
+        }
+        for index in selected {
+            let branch = &branches[index];
+            if !branch.is_remote && branch.merged != MergedState::Merged && !options.force {
+                eprintln!(
+                    "gitmoire: cleanup: keeping unmerged '{}': use --force to delete with confirm",
+                    branch.name
+                );
+                summary.kept.push(branch.name.clone());
+                continue;
+            }
+            delete_cleanup_branch(&root, branch, &mut summary);
+        }
+    }
+    print_cleanup_summary(&summary);
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -1490,6 +1942,361 @@ mod tests {
     fn run_discard_needs_a_repo() {
         assert_ne!(
             run_discard("/tmp/does-not-exist-gizmo", &DiscardOptions::default()),
+            0
+        );
+    }
+
+    fn cleanup_branch(
+        name: &str,
+        is_remote: bool,
+        merged: MergedState,
+        protection: Option<&str>,
+    ) -> CleanupBranch {
+        CleanupBranch {
+            name: name.to_string(),
+            is_remote,
+            ahead: 0,
+            behind: 0,
+            upstream: None,
+            merged,
+            target_oid8: "abc12345".to_string(),
+            protection: protection.map(str::to_string),
+        }
+    }
+
+    fn cleanup_options(merged_only: bool, include_remote: bool) -> CleanupOptions {
+        CleanupOptions {
+            merged_only,
+            include_remote,
+            ..CleanupOptions::default()
+        }
+    }
+
+    #[test]
+    fn merged_label_marks_the_unknown_state() {
+        assert_eq!(merged_label(MergedState::Merged), "yes");
+        assert_eq!(merged_label(MergedState::Unmerged), "no");
+        assert_eq!(merged_label(MergedState::Unknown), "?");
+    }
+
+    #[test]
+    fn protection_matrix_refuses_current_main_and_held_branches() {
+        assert_eq!(
+            protection_reason("feature", false, true, None),
+            Some("current branch".to_string())
+        );
+        assert_eq!(
+            protection_reason("origin/feature", true, true, None),
+            Some("current branch".to_string())
+        );
+        assert_eq!(
+            protection_reason("main", false, false, None),
+            Some("protected branch".to_string())
+        );
+        assert_eq!(
+            protection_reason("master", false, false, None),
+            Some("protected branch".to_string())
+        );
+        assert_eq!(
+            protection_reason("origin/main", true, false, None),
+            Some("protected branch".to_string())
+        );
+        assert_eq!(
+            protection_reason("origin/master", true, false, None),
+            Some("protected branch".to_string())
+        );
+        assert_eq!(protection_reason("maintenance", false, false, None), None);
+        assert_eq!(protection_reason("origin/feature", true, false, None), None);
+        assert_eq!(
+            protection_reason("feature", false, false, Some("/tmp/wt")),
+            Some("checked out in worktree at /tmp/wt".to_string())
+        );
+        assert_eq!(
+            protection_reason("origin/feature", true, false, Some("/tmp/wt")),
+            Some("checked out in worktree at /tmp/wt".to_string())
+        );
+        assert_eq!(
+            protection_reason("main", false, false, Some("/tmp/wt")),
+            Some("protected branch".to_string())
+        );
+    }
+
+    #[test]
+    fn second_confirm_covers_remotes_and_everything_unmerged() {
+        assert!(!requires_second_confirm(&cleanup_branch(
+            "merged-local",
+            false,
+            MergedState::Merged,
+            None
+        )));
+        assert!(requires_second_confirm(&cleanup_branch(
+            "wip",
+            false,
+            MergedState::Unmerged,
+            None
+        )));
+        assert!(requires_second_confirm(&cleanup_branch(
+            "mystery",
+            false,
+            MergedState::Unknown,
+            None
+        )));
+        assert!(requires_second_confirm(&cleanup_branch(
+            "origin/merged",
+            true,
+            MergedState::Merged,
+            None
+        )));
+        assert!(requires_second_confirm(&cleanup_branch(
+            "origin/wip",
+            true,
+            MergedState::Unmerged,
+            None
+        )));
+    }
+
+    #[test]
+    fn batch_candidates_keep_locals_only_unless_remote_opt_in() {
+        let branches = vec![
+            cleanup_branch("merged-a", false, MergedState::Merged, None),
+            cleanup_branch("wip", false, MergedState::Unmerged, None),
+            cleanup_branch("mystery", false, MergedState::Unknown, None),
+            cleanup_branch("main", false, MergedState::Merged, Some("protected branch")),
+            cleanup_branch("origin/merged", true, MergedState::Merged, None),
+            cleanup_branch("origin/wip", true, MergedState::Unmerged, None),
+        ];
+        let locals = batch_candidates(&branches, &cleanup_options(true, false));
+        assert_eq!(
+            locals
+                .iter()
+                .map(|index| branches[*index].name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["merged-a"]
+        );
+        let with_remote = batch_candidates(&branches, &cleanup_options(true, true));
+        assert_eq!(
+            with_remote
+                .iter()
+                .map(|index| branches[*index].name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["merged-a", "origin/merged"]
+        );
+        assert!(batch_candidates(&[], &cleanup_options(true, true)).is_empty());
+    }
+
+    #[test]
+    fn merged_of_without_a_default_is_always_unknown() {
+        let repo = temp_repo();
+        let path = repo.to_string_lossy().into_owned();
+        commit_file(&repo, &path, "a.txt", "one\n", "first");
+        let opened = crate::core::repo::open(&path).unwrap();
+        let tip = crate::core::repo::info(&path).unwrap().head_oid.unwrap();
+        assert_eq!(merged_of(&opened, &tip, None), MergedState::Unknown);
+        assert_eq!(merged_of(&opened, "not-an-oid", None), MergedState::Unknown);
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    fn setup_merged_repo() -> (PathBuf, String) {
+        let repo = temp_repo();
+        let path = repo.to_string_lossy().into_owned();
+        commit_file(&repo, &path, "a.txt", "one\n", "first");
+        let default = crate::test_api::repo_info(&path)
+            .unwrap()
+            .head_branch
+            .unwrap();
+        crate::test_api::branch_create(&path, "merged-feature", None, false).unwrap();
+        crate::test_api::branch_create(&path, "wip-feature", None, false).unwrap();
+        crate::test_api::checkout_branch(&path, "wip-feature").unwrap();
+        write(&repo, "a.txt", "wip\n");
+        crate::test_api::stage_all(&path).unwrap();
+        crate::test_api::commit(&path, "wip work").unwrap();
+        crate::test_api::checkout_branch(&path, &default).unwrap();
+        crate::test_api::checkout_branch(&path, "merged-feature").unwrap();
+        write(&repo, "a.txt", "two\n");
+        crate::test_api::stage_all(&path).unwrap();
+        crate::test_api::commit(&path, "feature work").unwrap();
+        crate::test_api::checkout_branch(&path, &default).unwrap();
+        crate::test_api::merge(&path, "merged-feature", false).unwrap();
+        (repo, default)
+    }
+
+    #[test]
+    fn merged_heuristic_separates_merged_from_unmerged() {
+        let (repo, default) = setup_merged_repo();
+        let path = repo.to_string_lossy().into_owned();
+        let branches = collect_cleanup_branches(&path).unwrap();
+        let by_name = |name: &str| branches.iter().find(|branch| branch.name == name).unwrap();
+        assert_eq!(by_name("merged-feature").merged, MergedState::Merged);
+        assert_eq!(by_name("wip-feature").merged, MergedState::Unmerged);
+        assert_eq!(by_name(&default).merged, MergedState::Merged);
+        assert_eq!(
+            by_name(&default).protection,
+            Some("current branch".to_string())
+        );
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn unresolvable_default_marks_everything_unknown_and_never_batches() {
+        let repo = temp_repo();
+        let path = repo.to_string_lossy().into_owned();
+        commit_file(&repo, &path, "a.txt", "one\n", "first");
+        let default = crate::test_api::repo_info(&path)
+            .unwrap()
+            .head_branch
+            .unwrap();
+        crate::test_api::branch_create(&path, "lonely", None, false).unwrap();
+        crate::test_api::checkout_branch(&path, "lonely").unwrap();
+        crate::core::branch::delete(&path, &default, false).unwrap();
+        let branches = collect_cleanup_branches(&path).unwrap();
+        assert!(!branches.is_empty());
+        for branch in &branches {
+            assert_eq!(branch.merged, MergedState::Unknown);
+        }
+        assert!(batch_candidates(&branches, &cleanup_options(true, true)).is_empty());
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn worktree_held_branches_carry_their_location_as_protection() {
+        let (repo, _) = setup_merged_repo();
+        let path = repo.to_string_lossy().into_owned();
+        let wt_dir = std::env::temp_dir().join(format!(
+            "gitmoire-wt-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let request = crate::core::types::WorktreeAddRequest {
+            directory: wt_dir.to_string_lossy().into_owned(),
+            branch: "held-branch".to_string(),
+            create_branch: true,
+            base: None,
+        };
+        crate::test_api::worktree_add(&path, &request).unwrap();
+        let branches = collect_cleanup_branches(&path).unwrap();
+        let held = branches
+            .iter()
+            .find(|branch| branch.name == "held-branch")
+            .unwrap();
+        assert!(held
+            .protection
+            .as_deref()
+            .is_some_and(|reason| reason.starts_with("checked out in worktree at")));
+        assert!(perform_cleanup_delete(&path, held).is_err());
+        let wt_name = wt_dir.file_name().unwrap().to_string_lossy().into_owned();
+        crate::test_api::worktree_remove(&path, &wt_name, true).unwrap();
+        let _ = std::fs::remove_dir_all(&wt_dir);
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn remote_tracking_branches_list_with_merged_state_and_delete_locally() {
+        let (repo, _) = setup_merged_repo();
+        let path = repo.to_string_lossy().into_owned();
+        let opened = crate::core::repo::open(&path).unwrap();
+        let tip = opened
+            .resolve_reference_from_short_name("merged-feature")
+            .unwrap()
+            .peel_to_commit()
+            .unwrap()
+            .id();
+        opened
+            .reference("refs/remotes/origin/merged-feature", tip, false, "")
+            .unwrap();
+        let branches = collect_cleanup_branches(&path).unwrap();
+        let remote = branches
+            .iter()
+            .find(|branch| branch.name == "origin/merged-feature")
+            .unwrap();
+        assert!(remote.is_remote);
+        assert_eq!(remote.merged, MergedState::Merged);
+        assert_eq!(remote.protection, None);
+        assert!(requires_second_confirm(remote));
+        assert!(perform_cleanup_delete(&path, remote).is_ok());
+        let after = collect_cleanup_branches(&path).unwrap();
+        assert!(after
+            .iter()
+            .all(|branch| branch.name != "origin/merged-feature"));
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn perform_cleanup_delete_refuses_protected_branches() {
+        let (repo, _) = setup_merged_repo();
+        let path = repo.to_string_lossy().into_owned();
+        let current_name = crate::test_api::repo_info(&path)
+            .unwrap()
+            .head_branch
+            .unwrap();
+        let branches = collect_cleanup_branches(&path).unwrap();
+        let current = branches
+            .iter()
+            .find(|branch| branch.name == current_name)
+            .unwrap();
+        assert_eq!(current.protection.as_deref(), Some("current branch"));
+        assert!(perform_cleanup_delete(&path, current).is_err());
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    fn dry_cleanup_options() -> CleanupOptions {
+        CleanupOptions {
+            dry_run: true,
+            ..CleanupOptions::default()
+        }
+    }
+
+    #[test]
+    fn run_cleanup_dry_run_is_piped_safe_and_keeps_every_branch() {
+        let (repo, _) = setup_merged_repo();
+        let path = repo.to_string_lossy().into_owned();
+        let before: Vec<String> = crate::test_api::branches(&path)
+            .unwrap()
+            .iter()
+            .map(|branch| branch.name.clone())
+            .collect();
+        assert_eq!(run_cleanup(&path, &dry_cleanup_options()), 0);
+        assert_eq!(
+            run_cleanup(
+                &path,
+                &CleanupOptions {
+                    dry_run: true,
+                    merged_only: true,
+                    ..CleanupOptions::default()
+                }
+            ),
+            0
+        );
+        assert_eq!(
+            run_cleanup(
+                &path,
+                &CleanupOptions {
+                    dry_run: true,
+                    merged_only: true,
+                    include_remote: true,
+                    force: true,
+                    ..CleanupOptions::default()
+                }
+            ),
+            0
+        );
+        let after: Vec<String> = crate::test_api::branches(&path)
+            .unwrap()
+            .iter()
+            .map(|branch| branch.name.clone())
+            .collect();
+        assert_eq!(before, after);
+        assert!(after.contains(&"merged-feature".to_string()));
+        assert!(after.contains(&"wip-feature".to_string()));
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn run_cleanup_needs_a_repo() {
+        assert_ne!(
+            run_cleanup("/tmp/does-not-exist-gizmo", &CleanupOptions::default()),
             0
         );
     }

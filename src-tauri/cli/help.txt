@@ -16,7 +16,11 @@ Usage:
                                       --unstaged-only Discard unstaged changes only
                                       --dry-run       Show what would happen without changing anything
                                       --force         Still confirms; never discards silently
-  gitmoire cleanup [path]             Delete merged branches via a terminal picker
+  gitmoire cleanup [options] [path]  Delete merged branches via a terminal picker
+                                    --merged-only   Batch-delete merged locals after confirm
+                                    --include-remote  Include remote branches (always per-branch confirm)
+                                    --dry-run       Show what would happen without changing anything
+                                    --force         Allow unmerged deletes, still with per-branch confirm
   gitmoire worktree <command> [args]  Manage linked worktrees (list, add, remove, prune, enter)
 
 gitmo is a short alias for gitmoire

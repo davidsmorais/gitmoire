@@ -79,6 +79,8 @@ wizard_simple() {
   force=
   staged_only=
   unstaged_only=
+  merged_only=
+  include_remote=
   while [ $# -gt 0 ]; do
     case "$1" in
       -h|--help)
@@ -114,7 +116,7 @@ wizard_simple() {
         shift
         ;;
       --force)
-        if [ "$verb" != "yolo" ] && [ "$verb" != "discard" ]; then
+        if [ "$verb" != "yolo" ] && [ "$verb" != "discard" ] && [ "$verb" != "cleanup" ]; then
           echo "gitmoire: $verb: unknown option: $1" >&2
           usage >&2
           exit 1
@@ -123,7 +125,7 @@ wizard_simple() {
         shift
         ;;
       --dry-run)
-        if [ "$verb" != "commit" ] && [ "$verb" != "yolo" ] && [ "$verb" != "discard" ]; then
+        if [ "$verb" != "commit" ] && [ "$verb" != "yolo" ] && [ "$verb" != "discard" ] && [ "$verb" != "cleanup" ]; then
           echo "gitmoire: $verb: unknown option: $1" >&2
           usage >&2
           exit 1
@@ -147,6 +149,24 @@ wizard_simple() {
           exit 1
         fi
         unstaged_only=1
+        shift
+        ;;
+      --merged-only)
+        if [ "$verb" != "cleanup" ]; then
+          echo "gitmoire: $verb: unknown option: $1" >&2
+          usage >&2
+          exit 1
+        fi
+        merged_only=1
+        shift
+        ;;
+      --include-remote)
+        if [ "$verb" != "cleanup" ]; then
+          echo "gitmoire: $verb: unknown option: $1" >&2
+          usage >&2
+          exit 1
+        fi
+        include_remote=1
         shift
         ;;
       -*)
@@ -188,6 +208,8 @@ wizard_simple() {
   [ -n "$force" ] && set -- "$@" --force
   [ -n "$staged_only" ] && set -- "$@" --staged-only
   [ -n "$unstaged_only" ] && set -- "$@" --unstaged-only
+  [ -n "$merged_only" ] && set -- "$@" --merged-only
+  [ -n "$include_remote" ] && set -- "$@" --include-remote
   [ -n "$no_prefix" ] && set -- "$@" --no-prefix
   [ "$has_prefix" = 1 ] && set -- "$@" --prefix "$prefix"
   verb=$1

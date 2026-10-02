@@ -83,6 +83,8 @@ set "WDRY="
 set "WFORCE="
 set "WSTAGED="
 set "WUNSTAGED="
+set "WMERGED="
+set "WREMOTE="
 :wizard_loop
 if "%~1"=="" goto wizard_run
 if /I "%~1"=="-h" goto help
@@ -98,6 +100,8 @@ if /I "%~1"=="--dry-run" goto wizard_dry
 if /I "%~1"=="--force" goto wizard_force
 if /I "%~1"=="--staged-only" goto wizard_staged
 if /I "%~1"=="--unstaged-only" goto wizard_unstaged
+if /I "%~1"=="--merged-only" goto wizard_merged
+if /I "%~1"=="--include-remote" goto wizard_remote
 set "WARG=%~1"
 if "%WARG:~0,1%"=="-" (
   echo gitmoire: %VERB%: unknown option: %~1 1>&2
@@ -138,7 +142,8 @@ goto wizard_loop
 :wizard_dry
 if /I "%VERB%"=="commit" goto wizard_dry_ok
 if /I "%VERB%"=="yolo" goto wizard_dry_ok
-if /I not "%VERB%"=="discard" (
+if /I "%VERB%"=="discard" goto wizard_dry_ok
+if /I not "%VERB%"=="cleanup" (
   echo gitmoire: %VERB%: unknown option: --dry-run 1>&2
   exit /b 1
 )
@@ -149,7 +154,8 @@ goto wizard_loop
 
 :wizard_force
 if /I "%VERB%"=="yolo" goto wizard_force_ok
-if /I not "%VERB%"=="discard" (
+if /I "%VERB%"=="discard" goto wizard_force_ok
+if /I not "%VERB%"=="cleanup" (
   echo gitmoire: %VERB%: unknown option: --force 1>&2
   exit /b 1
 )
@@ -176,6 +182,24 @@ set "WUNSTAGED=--unstaged-only"
 shift
 goto wizard_loop
 
+:wizard_merged
+if /I not "%VERB%"=="cleanup" (
+  echo gitmoire: %VERB%: unknown option: --merged-only 1>&2
+  exit /b 1
+)
+set "WMERGED=--merged-only"
+shift
+goto wizard_loop
+
+:wizard_remote
+if /I not "%VERB%"=="cleanup" (
+  echo gitmoire: %VERB%: unknown option: --include-remote 1>&2
+  exit /b 1
+)
+set "WREMOTE=--include-remote"
+shift
+goto wizard_loop
+
 :wizard_run
 if defined WGUI (
   if defined WPATH (
@@ -199,9 +223,9 @@ if defined WPATH (
   set "WABS=%CD%"
 )
 if defined WHAS_PREFIX (
-  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WFORCE% %WSTAGED% %WUNSTAGED% %WNO_PREFIX% --prefix "%WPREFIX%"
+  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WFORCE% %WSTAGED% %WUNSTAGED% %WMERGED% %WREMOTE% %WNO_PREFIX% --prefix "%WPREFIX%"
 ) else (
-  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WFORCE% %WSTAGED% %WUNSTAGED% %WNO_PREFIX%
+  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WFORCE% %WSTAGED% %WUNSTAGED% %WMERGED% %WREMOTE% %WNO_PREFIX%
 )
 exit /b %ERRORLEVEL%
 
@@ -243,7 +267,11 @@ echo                                     --staged-only   Discard staged changes 
 echo                                     --unstaged-only Discard unstaged changes only
 echo                                     --dry-run       Show what would happen without changing anything
 echo                                     --force         Still confirms; never discards silently
-echo   gitmoire cleanup [path]             Delete merged branches via a terminal picker
+echo   gitmoire cleanup [options] [path]  Delete merged branches via a terminal picker
+echo                                     --merged-only   Batch-delete merged locals after confirm
+echo                                     --include-remote  Include remote branches ^(always per-branch confirm^)
+echo                                     --dry-run       Show what would happen without changing anything
+echo                                     --force         Allow unmerged deletes, still with per-branch confirm
 echo   gitmoire worktree ^<command^> [args]  Manage linked worktrees ^(list, add, remove, prune, enter^)
 echo.
 echo gitmo is a short alias for gitmoire
@@ -268,7 +296,11 @@ echo                                     --staged-only   Discard staged changes 
 echo                                     --unstaged-only Discard unstaged changes only
 echo                                     --dry-run       Show what would happen without changing anything
 echo                                     --force         Still confirms; never discards silently
-echo   gitmoire cleanup [path]             Delete merged branches via a terminal picker
+echo   gitmoire cleanup [options] [path]  Delete merged branches via a terminal picker
+echo                                     --merged-only   Batch-delete merged locals after confirm
+echo                                     --include-remote  Include remote branches ^(always per-branch confirm^)
+echo                                     --dry-run       Show what would happen without changing anything
+echo                                     --force         Allow unmerged deletes, still with per-branch confirm
 echo   gitmoire worktree ^<command^> [args]  Manage linked worktrees ^(list, add, remove, prune, enter^)
 echo.
 echo gitmo is a short alias for gitmoire
