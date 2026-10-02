@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.7.0] — 2026-10-02
+
 ### ✨ Enhancements
 
 - **Agents run beside your commits.** The sidebar gains an Agents section: add one
@@ -26,8 +29,6 @@ All notable changes to gitmoire are documented here. The format follows
   the remote branch that will be replaced before pushing.
 - **Alt+Arrow reaches the shell.** The embedded terminal sends the Alt arrow
   sequence itself, so coding agents' "Alt+Up to answer" shortcuts work.
-
-
 ## [0.6.0] — 2026-09-27
 
 The worktrees-get-serious release. Worktrees now have a manager of their own, a
