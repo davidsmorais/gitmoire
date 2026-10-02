@@ -6,6 +6,11 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🐛 Fixes
+
+- **Staging a folder just works.** Checking the box on a folder stages
+  everything inside in one go instead of failing with an index-locked
+  error, and a stale lock now tells you to remove `.git/index.lock`.
 
 ## [0.7.0] — 2026-10-02
 

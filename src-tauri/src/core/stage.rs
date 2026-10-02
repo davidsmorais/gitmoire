@@ -19,6 +19,23 @@ pub fn stage_file(path: &str, file: &str) -> AppResult<()> {
     Ok(())
 }
 
+pub fn stage_files(path: &str, files: &[String]) -> AppResult<()> {
+    let repo = super::repo::open(path)?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| AppError::other("bare repository"))?;
+    let mut index = repo.index()?;
+    for file in files {
+        if workdir.join(file).symlink_metadata().is_ok() {
+            index.add_path(Path::new(file))?;
+        } else {
+            index.remove_path(Path::new(file))?;
+        }
+    }
+    index.write()?;
+    Ok(())
+}
+
 pub fn unstage_file(path: &str, file: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
     match repo.head() {
@@ -29,6 +46,24 @@ pub fn unstage_file(path: &str, file: &str) -> AppResult<()> {
         Err(_) => {
             let mut index = repo.index()?;
             index.remove_path(Path::new(file))?;
+            index.write()?;
+        }
+    }
+    Ok(())
+}
+
+pub fn unstage_files(path: &str, files: &[String]) -> AppResult<()> {
+    let repo = super::repo::open(path)?;
+    match repo.head() {
+        Ok(head) => {
+            let obj = head.peel(git2::ObjectType::Commit)?;
+            repo.reset_default(Some(&obj), files.iter())?;
+        }
+        Err(_) => {
+            let mut index = repo.index()?;
+            for file in files {
+                let _ = index.remove_path(Path::new(file));
+            }
             index.write()?;
         }
     }

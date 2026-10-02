@@ -38,7 +38,16 @@ impl AppError {
         matches!(self, AppError::Git(error) if error.code() == git2::ErrorCode::NotFastForward)
     }
 
+    fn is_index_locked(&self) -> bool {
+        matches!(self, AppError::Git(error) if error.code() == git2::ErrorCode::Locked)
+    }
+
     fn message(&self) -> String {
+        if self.is_index_locked() {
+            return "The index is locked by another git process. If no fetch, push, or other \
+                    git client is running, delete .git/index.lock in the repository and try again."
+                .to_string();
+        }
         if self.is_non_fast_forward() {
             return "The remote has commits this branch does not have yet. Pull with rebase to \
                     bring them in first, or force push if you rewrote commits that were already \
