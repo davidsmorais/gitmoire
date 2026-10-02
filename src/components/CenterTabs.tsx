@@ -18,6 +18,8 @@ import { confirmDialog } from '@/components/confirm';
 import { useEditorStore } from '@/features/editor/editorStore';
 import { useUi, type CenterTab } from '@/features/ui/store';
 import { modKey } from '@/shared/utils';
+import { MenuShortcut } from '@/components/MenuShortcut';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 
 export const editorSaveAction = { current: null as (() => Promise<void>) | null };
 
@@ -225,17 +227,18 @@ export function CenterTabs({ saving = false }: { saving?: boolean }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-40">
             <DropdownMenuItem onClick={() => closeWithCheck(menuPos.tab)}>
-              Close tab
+              <ShortcutLabel text="Close tab" shortcutKey="c" />
+              <MenuShortcut id="repo.close" />
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => closeOtherCenterTabs(menuPos.tab.id)}>
-              Close other tabs
+              Close <ShortcutLabel text="other tabs" shortcutKey="o" />
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => closeAllCenterTabs()}>
-              Close all tabs
+              Close <ShortcutLabel text="all tabs" shortcutKey="a" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => copyTabPath(menuPos.tab)}>
-              Copy path
+              <ShortcutLabel text="Copy path" shortcutKey="p" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -273,11 +276,11 @@ export function CenterTabs({ saving = false }: { saving?: boolean }) {
           </Hint>
           <DropdownMenuContent align="end" className="w-44">
             <DropdownMenuItem onClick={() => closeAllCenterTabs()}>
-              Close all tabs
+              Close <ShortcutLabel text="all tabs" shortcutKey="a" />
             </DropdownMenuItem>
             {activeTab && (
               <DropdownMenuItem onClick={() => closeOtherCenterTabs(activeTab.id)}>
-                Close other tabs
+                Close <ShortcutLabel text="other tabs" shortcutKey="o" />
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

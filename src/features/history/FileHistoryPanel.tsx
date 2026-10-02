@@ -22,6 +22,8 @@ import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { useUi } from '@/features/ui/store';
 import { timeAgo } from '@/shared/utils';
+import { MenuShortcut } from '@/components/MenuShortcut';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { captureSelectionRanges, useKeepSelection } from '@/shared/useKeepSelection';
 import { DiffViewer } from '@/features/diff/DiffViewer';
 import { DiffMinimap, changeBlocks } from '@/features/diff/DiffMinimap';
@@ -552,7 +554,7 @@ export function FileHistoryPanel({ file }: { file: string }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="bottom">
             <DropdownMenuItem onClick={() => openCommit(commitMenu.commit)}>
-              <GitCommitHorizontal /> Open commit with all its files
+              <GitCommitHorizontal /> <ShortcutLabel text="Open commit with all its files" shortcutKey="o" />
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -560,7 +562,7 @@ export function FileHistoryPanel({ file }: { file: string }) {
                 toast.success('Hash copied');
               }}
             >
-              <Copy /> Copy hash
+              <Copy /> <ShortcutLabel text="Copy hash" shortcutKey="c" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -579,7 +581,7 @@ export function FileHistoryPanel({ file }: { file: string }) {
                   toast.success('Copied');
                 }}
               >
-                <Copy /> Copy
+                <Copy /> <ShortcutLabel text="Copy" shortcutKey="c" />
               </DropdownMenuItem>
             )}
             <DropdownMenuItem
@@ -593,7 +595,8 @@ export function FileHistoryPanel({ file }: { file: string }) {
             <DropdownMenuItem
               onClick={() => selectSide(lineMenu.info.side ?? 'new')}
             >
-              <TextSelect /> Select all
+              <TextSelect /> <ShortcutLabel text="Select all" shortcutKey="a" />
+              <MenuShortcut id="diff.selectSide" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

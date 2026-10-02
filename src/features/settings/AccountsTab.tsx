@@ -33,6 +33,7 @@ import {
 } from '@darkmagicstudios/design-system';
 import { ipc, openExternal, type AccountCheckStatus, type HostingAccount } from '@/core/ipc';
 import { timeAgo } from '@/shared/utils';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { confirmDialog } from '@/components/confirm';
 import { Field, SettingCard } from './SettingCard';
 
@@ -468,7 +469,7 @@ export function AccountsTab() {
                   >
                     {multi && !account.isDefault && (
                       <DropdownMenuItem onClick={() => void makeDefault(account)}>
-                        <Star /> Make default for {account.host}
+                        <Star /> <ShortcutLabel text="Make default" shortcutKey="m" /> for {account.host}
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuItem
@@ -477,11 +478,11 @@ export function AccountsTab() {
                         reconnect(account);
                       }}
                     >
-                      <RefreshCw /> Reconnect with a new token…
+                      <RefreshCw /> <ShortcutLabel text="Reconnect with a new token…" shortcutKey="r" />
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem destructive onClick={() => void confirmRemove(account)}>
-                      <Trash2 /> Remove account…
+                      <Trash2 /> <ShortcutLabel text="Remove account…" shortcutKey="e" />
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>

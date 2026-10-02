@@ -38,6 +38,7 @@ import {
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { useSettings } from '@/features/settings/store';
 import { basename, isMac } from '@/shared/utils';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { InspectorSection } from './InspectorSection';
 
 let consumedFileExplorerFocus = 0;
@@ -178,18 +179,18 @@ export function FileExplorer() {
           <DropdownMenuContent align="start" side="bottom">
             <DropdownMenuLabel className="max-w-64 truncate font-mono">{menu.file}</DropdownMenuLabel>
             <DropdownMenuItem onClick={() => useUi.getState().openEditor(menu.file)}>
-              <Pencil /> Edit file
+              <Pencil /> <ShortcutLabel text="Edit file" shortcutKey="e" />
             </DropdownMenuItem>
             {editor && (
               <DropdownMenuItem onClick={() => void openInEditor(editor.id, `${repoPath}/${menu.file}`)}>
-                <Code /> Open in {editor.label}
+                <Code /> <ShortcutLabel text="Open in" shortcutKey="o" /> {editor.label}
               </DropdownMenuItem>
             )}
             <DropdownMenuItem onClick={() => useUi.getState().openFileHistory(menu.file)}>
-              <History /> File history
+              <History /> <ShortcutLabel text="File history" shortcutKey="h" />
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => useUi.getState().openBlame(menu.file)}>
-              <UserRoundSearch /> Blame
+              <UserRoundSearch /> <ShortcutLabel text="Blame" shortcutKey="b" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -201,7 +202,7 @@ export function FileExplorer() {
                   )
               }
             >
-              <ExternalLink /> Open in external app
+              <ExternalLink /> <ShortcutLabel text="Open in external app" shortcutKey="x" />
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() =>
@@ -212,7 +213,12 @@ export function FileExplorer() {
                   )
               }
             >
-              <FolderOpen /> {isMac ? 'Show in Finder' : 'Show in file manager'}
+              <FolderOpen />{' '}
+              {isMac ? (
+                <ShortcutLabel text="Show in Finder" shortcutKey="w" />
+              ) : (
+                <ShortcutLabel text="Show in file manager" shortcutKey="w" />
+              )}
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -220,7 +226,7 @@ export function FileExplorer() {
                 toast.success('Path copied');
               }}
             >
-              <Copy /> Copy path
+              <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {

@@ -63,6 +63,7 @@ import {
   type FileTreeFoldState,
 } from '@/components/FileTree';
 import { basename, dirname, formatDate, isMac, timeAgo } from '@/shared/utils';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 
 const diffPath = (diff: CommitFileInfo) => diff.path;
 
@@ -738,11 +739,11 @@ export function CommitDetails({
             {stash && (
               <>
                 <DropdownMenuItem onClick={() => void restoreFromStash([fileMenu.file.path])}>
-                  <ArchiveRestore /> Apply this file to the working copy
+                  <ArchiveRestore /> <ShortcutLabel text="Apply this file to the working copy" shortcutKey="a" />
                 </DropdownMenuItem>
                 {picked.size > 1 && picked.has(fileMenu.file.path) && (
                   <DropdownMenuItem onClick={() => void restoreFromStash([...picked])}>
-                    <ArchiveRestore /> Apply {picked.size} selected files
+                    <ArchiveRestore /> <ShortcutLabel text="Apply" shortcutKey="a" /> {picked.size} selected files
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />
@@ -754,16 +755,16 @@ export function CommitDetails({
                   disabled={fileMenu.file.status === 'deleted'}
                   onClick={() => void resetFileToThisState(fileMenu.file)}
                 >
-                  <RotateCcw /> Reset file to this state
+                  <RotateCcw /> <ShortcutLabel text="Reset file to this state" shortcutKey="r" />
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={commit.parents.length === 0}
                   onClick={() => void revertFileChange(fileMenu.file)}
                 >
-                  <Undo2 /> Revert file change
+                  <Undo2 /> <ShortcutLabel text="Revert file change" shortcutKey="v" />
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void checkConflicts(fileMenu.file.path)}>
-                  <AlertTriangle /> Check for conflicts
+                  <AlertTriangle /> <ShortcutLabel text="Check for conflicts" shortcutKey="c" />
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
               </>
@@ -772,24 +773,24 @@ export function CommitDetails({
               disabled={fileMenu.file.status === 'deleted'}
               onClick={() => useUi.getState().openEditor(fileMenu.file.path)}
             >
-              <Pencil /> Edit file
+              <Pencil /> <ShortcutLabel text="Edit file" shortcutKey="e" />
             </DropdownMenuItem>
             {editor && (
               <DropdownMenuItem
                 disabled={fileMenu.file.status === 'deleted'}
                 onClick={() => void openInEditor(editor.id, `${repoPath}/${fileMenu.file.path}`)}
               >
-                <Code /> Open in {editor.label}
+                <Code /> <ShortcutLabel text="Open in" shortcutKey="o" /> {editor.label}
               </DropdownMenuItem>
             )}
             <DropdownMenuItem onClick={() => useUi.getState().openFileHistory(fileMenu.file.path)}>
-              <History /> File history
+              <History /> <ShortcutLabel text="File history" shortcutKey="h" />
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={fileMenu.file.status === 'deleted'}
               onClick={() => useUi.getState().openBlame(fileMenu.file.path, fileMenu.file.sourceOid ?? commit.oid)}
             >
-              <UserRoundSearch /> Blame at this commit
+              <UserRoundSearch /> <ShortcutLabel text="Blame at this commit" shortcutKey="b" />
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={fileMenu.file.status === 'deleted'}
@@ -801,7 +802,7 @@ export function CommitDetails({
                   )
               }
             >
-              <ExternalLink /> Open in external app
+              <ExternalLink /> <ShortcutLabel text="Open in external app" shortcutKey="x" />
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={fileMenu.file.status === 'deleted'}
@@ -813,7 +814,12 @@ export function CommitDetails({
                   )
               }
             >
-              <FolderOpen /> {isMac ? 'Show in Finder' : 'Show in file manager'}
+              <FolderOpen />{' '}
+              {isMac ? (
+                <ShortcutLabel text="Show in Finder" shortcutKey="w" />
+              ) : (
+                <ShortcutLabel text="Show in file manager" shortcutKey="w" />
+              )}
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -821,7 +827,7 @@ export function CommitDetails({
                 toast.success('Path copied');
               }}
             >
-              <Copy /> Copy path
+              <Copy /> <ShortcutLabel text="Copy path" shortcutKey="p" />
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {

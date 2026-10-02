@@ -18,6 +18,7 @@ import { ipc } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { highlightLine, languageOf } from '@/shared/highlight';
 import { formatDate, timeAgo } from '@/shared/utils';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 
 const ROW_HEIGHT = 22;
 
@@ -159,13 +160,13 @@ export function BlameView({
           <DropdownMenuContent align="start" side="bottom">
             <DropdownMenuLabel className="max-w-64 truncate">{menu.hunk.summary}</DropdownMenuLabel>
             <DropdownMenuItem disabled={!menu.hunk.committed} onClick={() => onOpenCommit(menu.hunk.oid)}>
-              <GitCommitHorizontal /> Open commit {menu.hunk.shortOid}
+              <GitCommitHorizontal /> <ShortcutLabel text="Open commit" shortcutKey="o" /> {menu.hunk.shortOid}
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!menu.hunk.committed} onClick={() => onBlameAt(menu.hunk.oid)}>
-              <UserRoundSearch /> Blame at this commit
+              <UserRoundSearch /> <ShortcutLabel text="Blame at this commit" shortcutKey="b" />
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!menu.hunk.committed} onClick={() => onBlameAt(`${menu.hunk.oid}^`)}>
-              <UserRoundSearch /> Blame before this commit
+              <UserRoundSearch /> Blame <ShortcutLabel text="before" shortcutKey="f" /> this commit
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -175,7 +176,7 @@ export function BlameView({
                 toast.success('Hash copied');
               }}
             >
-              <Copy /> Copy hash
+              <Copy /> <ShortcutLabel text="Copy hash" shortcutKey="c" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

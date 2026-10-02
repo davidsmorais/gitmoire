@@ -47,6 +47,7 @@ import { LogoPickerDialog } from '@/features/home/LogoPickerDialog';
 import { groupDiscoveries, logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { isMac, timeAgo } from '@/shared/utils';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 
 function shortenHome(path: string): string {
   return path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Z]:\\Users\\[^\\]+)(?=[/\\]|$)/, '~');
@@ -651,20 +652,26 @@ export function WelcomePage() {
                   disabled={missing.has(menu.repo.path)}
                   onClick={() => void openRepository(menu.repo.path)}
                 >
-                  <FolderGit2 /> Open
+                  <FolderGit2 /> <ShortcutLabel text="Open" shortcutKey="o" />
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={missing.has(menu.repo.path)}
                   onClick={() => void ipc.revealPath(menu.repo.path)}
                 >
-                  <FolderOpen /> {isMac ? 'Reveal in Finder' : 'Show in file manager'}
+                  <FolderOpen />{' '}
+                  {isMac ? (
+                    <ShortcutLabel text="Reveal in Finder" shortcutKey="v" />
+                  ) : (
+                    <ShortcutLabel text="Show in file manager" shortcutKey="w" />
+                  )}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => copyPath(menu.repo.path)}>
-                  <Copy /> Copy path
+                  <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem destructive onClick={() => void removeRecent(menu.repo.path)}>
-                  {missing.has(menu.repo.path) ? <Trash2 /> : <X />} Remove from recents
+                  {missing.has(menu.repo.path) ? <Trash2 /> : <X />}{' '}
+                  <ShortcutLabel text="Remove from recents" shortcutKey="r" />
                 </DropdownMenuItem>
               </>
             )}
@@ -677,26 +684,36 @@ export function WelcomePage() {
                   disabled={missing.has(menu.repo.path)}
                   onClick={() => void openRepository(menu.repo.path)}
                 >
-                  <FolderGit2 /> Open
+                  <FolderGit2 /> <ShortcutLabel text="Open" shortcutKey="o" />
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={missing.has(menu.repo.path)}
                   onClick={() => void ipc.revealPath(menu.repo.path)}
                 >
-                  <FolderOpen /> {isMac ? 'Reveal in Finder' : 'Show in file manager'}
+                  <FolderOpen />{' '}
+                  {isMac ? (
+                    <ShortcutLabel text="Reveal in Finder" shortcutKey="v" />
+                  ) : (
+                    <ShortcutLabel text="Show in file manager" shortcutKey="w" />
+                  )}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => copyPath(menu.repo.path)}>
-                  <Copy /> Copy path
+                  <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={() => setLogoRepo({ path: menu.repo.path, name: menu.repo.name })}
                 >
-                  <ImagePlus /> {logoFromMap(logos, menu.repo.path) ? 'Change logo…' : 'Set logo…'}
+                  <ImagePlus />{' '}
+                  {logoFromMap(logos, menu.repo.path) ? (
+                    <ShortcutLabel text="Change logo…" shortcutKey="h" />
+                  ) : (
+                    <ShortcutLabel text="Set logo…" shortcutKey="s" />
+                  )}
                 </DropdownMenuItem>
                 {logoFromMap(logos, menu.repo.path) && (
                   <DropdownMenuItem destructive onClick={() => void clearLogo(menu.repo.path)}>
-                    <Trash2 /> Clear logo
+                    <Trash2 /> <ShortcutLabel text="Clear logo" shortcutKey="l" />
                   </DropdownMenuItem>
                 )}
               </>
@@ -710,17 +727,22 @@ export function WelcomePage() {
                   disabled={missing.has(menu.directory.path)}
                   onClick={() => void ipc.revealPath(menu.directory.path)}
                 >
-                  <FolderOpen /> {isMac ? 'Reveal in Finder' : 'Show in file manager'}
+                  <FolderOpen />{' '}
+                  {isMac ? (
+                    <ShortcutLabel text="Reveal in Finder" shortcutKey="v" />
+                  ) : (
+                    <ShortcutLabel text="Show in file manager" shortcutKey="w" />
+                  )}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => copyPath(menu.directory.path)}>
-                  <Copy /> Copy path
+                  <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   destructive
                   onClick={() => void removeProjectDirectory(menu.directory)}
                 >
-                  <Trash2 /> Remove project directory
+                  <Trash2 /> <ShortcutLabel text="Remove project directory" shortcutKey="r" />
                 </DropdownMenuItem>
               </>
             )}

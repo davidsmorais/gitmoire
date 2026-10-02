@@ -19,6 +19,8 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { confirmDialog } from '@/components/confirm';
+import { MenuShortcut } from '@/components/MenuShortcut';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 import type { LineMenuInfo } from './VirtualDiff';
 import { ipc } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
@@ -775,7 +777,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
                       )
                     }
                   >
-                    <Minus /> Unstage this line
+                    <Minus /> <ShortcutLabel text="Unstage this line" shortcutKey="u" />
                   </DropdownMenuItem>
                 ) : (
                   <>
@@ -795,7 +797,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
                         )
                       }
                     >
-                      <Plus /> Stage this line
+                      <Plus /> <ShortcutLabel text="Stage this line" shortcutKey="s" />
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       destructive
@@ -822,7 +824,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
                         });
                       }}
                     >
-                      <Trash2 /> Discard this line…
+                      <Trash2 /> <ShortcutLabel text="Discard this line…" shortcutKey="d" />
                     </DropdownMenuItem>
                   </>
                 )}
@@ -836,7 +838,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
                   toast.success('Copied');
                 }}
               >
-                <Copy /> Copy
+                <Copy /> <ShortcutLabel text="Copy" shortcutKey="c" />
               </DropdownMenuItem>
             )}
             <DropdownMenuItem
@@ -850,7 +852,8 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
             <DropdownMenuItem
               onClick={() => selectSide(lineMenu.info.side ?? 'new')}
             >
-              <TextSelect /> Select all
+              <TextSelect /> <ShortcutLabel text="Select all" shortcutKey="a" />
+              <MenuShortcut id="diff.selectSide" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

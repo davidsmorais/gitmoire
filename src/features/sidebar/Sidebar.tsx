@@ -63,6 +63,8 @@ import { ipc, openExternal } from '@/core/ipc';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import { confirmDialog } from '@/components/confirm';
+import { MenuShortcut } from '@/components/MenuShortcut';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { useUi } from '@/features/ui/store';
@@ -1398,7 +1400,7 @@ export function Sidebar() {
           <DropdownMenuContent align="start" side="bottom">
             <DropdownMenuLabel className="max-w-64 truncate font-mono">{subMenu.sub.path}</DropdownMenuLabel>
             <DropdownMenuItem onClick={() => openSubmodule(subMenu.sub)}>
-              <FolderGit2 /> Open as repository
+              <FolderGit2 /> <ShortcutLabel text="Open as repository" shortcutKey="o" />
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -1406,7 +1408,7 @@ export function Sidebar() {
                 void act(`Update ${sub.name}`, () => ipc.submoduleUpdate(path, sub.name));
               }}
             >
-              <ListRestart /> Update (checkout recorded commit)
+              <ListRestart /> <ShortcutLabel text="Update" shortcutKey="u" /> (checkout recorded commit)
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -1415,7 +1417,7 @@ export function Sidebar() {
                 toast.success('Path copied');
               }}
             >
-              <Copy /> Copy path
+              <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -1431,10 +1433,10 @@ export function Sidebar() {
               #{prMenu.pr.number} {prMenu.pr.title}
             </DropdownMenuLabel>
             <DropdownMenuItem onClick={() => checkoutPullRequest(prMenu.pr)}>
-              <Check /> Checkout
+              <Check /> <ShortcutLabel text="Checkout" shortcutKey="c" />
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => void openExternal(prMenu.pr.url)}>
-              <Cloud /> Open in browser
+              <Cloud /> <ShortcutLabel text="Open in browser" shortcutKey="o" />
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -1442,7 +1444,7 @@ export function Sidebar() {
                 toast.success('URL copied');
               }}
             >
-              <Copy /> Copy URL
+              <Copy /> <ShortcutLabel text="Copy URL" shortcutKey="u" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -1461,7 +1463,7 @@ export function Sidebar() {
                 void act(`Checkout ${tag.name}`, () => ipc.checkoutDetached(path, tag.name), { kind: 'checkout' });
               }}
             >
-              <Check /> Checkout (detached)
+              <Check /> <ShortcutLabel text="Checkout" shortcutKey="c" /> (detached)
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -1469,7 +1471,7 @@ export function Sidebar() {
                 void act(`Push tag ${tag.name}`, () => ipc.pushTag(path, remotes[0]?.name ?? 'origin', tag.name));
               }}
             >
-              <Cloud /> Push to remote
+              <Cloud /> <ShortcutLabel text="Push to remote" shortcutKey="p" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -1479,7 +1481,7 @@ export function Sidebar() {
                 void act(`Delete tag ${tag.name}`, () => ipc.tagDelete(path, tag.name));
               }}
             >
-              <Trash2 /> Delete
+              <Trash2 /> <ShortcutLabel text="Delete" shortcutKey="d" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -1498,7 +1500,7 @@ export function Sidebar() {
                 void act('Apply stash', () => ipc.stashApply(path, stash.index));
               }}
             >
-              <Play /> Apply
+              <Play /> <ShortcutLabel text="Apply" shortcutKey="a" />
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -1506,7 +1508,7 @@ export function Sidebar() {
                 void act('Pop stash', () => ipc.stashPop(path, stash.index));
               }}
             >
-              <Undo2 /> Pop
+              <Undo2 /> <ShortcutLabel text="Pop" shortcutKey="p" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -1516,7 +1518,7 @@ export function Sidebar() {
                 void act('Drop stash', () => ipc.stashDrop(path, stash.index));
               }}
             >
-              <Trash2 /> Delete
+              <Trash2 /> <ShortcutLabel text="Delete" shortcutKey="d" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -1533,13 +1535,23 @@ export function Sidebar() {
               disabled={worktreeMenu.worktree.isCurrent || worktreeMenu.worktree.isMissing}
               onClick={() => openWorktree(worktreeMenu.worktree)}
             >
-              <FolderTree /> {worktreeMenu.worktree.isCurrent ? 'Open in this tab' : 'Switch to this worktree'}
+              <FolderTree />{' '}
+              {worktreeMenu.worktree.isCurrent ? (
+                <ShortcutLabel text="Open in this tab" shortcutKey="o" />
+              ) : (
+                <ShortcutLabel text="Switch to this worktree" shortcutKey="s" />
+              )}
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={worktreeMenu.worktree.isMissing}
               onClick={() => void ipc.revealPath(worktreeMenu.worktree.path)}
             >
-              <FolderOpen /> {isMac ? 'Reveal in Finder' : 'Show in file manager'}
+              <FolderOpen />{' '}
+              {isMac ? (
+                <ShortcutLabel text="Reveal in Finder" shortcutKey="v" />
+              ) : (
+                <ShortcutLabel text="Show in file manager" shortcutKey="w" />
+              )}
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -1547,7 +1559,7 @@ export function Sidebar() {
                 toast.success('Path copied');
               }}
             >
-              <Copy /> Copy path
+              <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
             </DropdownMenuItem>
             {!worktreeMenu.worktree.isMain && (
               <>
@@ -1555,11 +1567,11 @@ export function Sidebar() {
                 <DropdownMenuItem destructive onClick={() => void removeWorktree(worktreeMenu.worktree)}>
                   {worktreeMenu.worktree.isMissing ? (
                     <>
-                      <Eraser /> Forget missing worktree
+                      <Eraser /> <ShortcutLabel text="Forget missing worktree" shortcutKey="f" />
                     </>
                   ) : (
                     <>
-                      <Trash2 /> Remove worktree…
+                      <Trash2 /> <ShortcutLabel text="Remove worktree…" shortcutKey="r" />
                     </>
                   )}
                 </DropdownMenuItem>
@@ -1579,7 +1591,7 @@ export function Sidebar() {
                       });
                     }}
                   >
-                    <Trash2 /> Delete branch {worktreeMenu.worktree.branch}…
+                    <Trash2 /> <ShortcutLabel text="Delete branch" shortcutKey="d" /> {worktreeMenu.worktree.branch}…
                   </DropdownMenuItem>
                 )}
               </>
@@ -1601,7 +1613,8 @@ export function Sidebar() {
                 void act(`Fetch ${r.name}`, () => ipc.fetch(path, r.name, true, true));
               }}
             >
-              <ArrowDownToLine /> Fetch {remoteMenu.remote.name}
+              <ArrowDownToLine /> <ShortcutLabel text="Fetch" shortcutKey="f" /> {remoteMenu.remote.name}
+              <MenuShortcut id="git.fetch" />
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={remoteWebUrl(remoteMenu.remote.url) === null}
@@ -1610,7 +1623,7 @@ export function Sidebar() {
                 if (url) void openExternal(url);
               }}
             >
-              <Globe /> Open in browser
+              <Globe /> <ShortcutLabel text="Open in browser" shortcutKey="o" />
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -1618,7 +1631,7 @@ export function Sidebar() {
                 setRemoteForm({ original: r.name, name: r.name, url: r.url });
               }}
             >
-              <Pencil /> Edit remote…
+              <Pencil /> <ShortcutLabel text="Edit remote…" shortcutKey="e" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -1636,7 +1649,7 @@ export function Sidebar() {
                 });
               }}
             >
-              <Trash2 /> Remove remote…
+              <Trash2 /> <ShortcutLabel text="Remove remote…" shortcutKey="r" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -1701,7 +1714,7 @@ export function Sidebar() {
             <DropdownMenuLabel className="max-w-64 truncate font-mono">{branchMenu.branch.name}</DropdownMenuLabel>
             {branchMenuHeld ? (
               <DropdownMenuItem onClick={() => openWorktree(branchMenuHeld)}>
-                <FolderTree /> Switch to worktree {branchMenuHeld.name}
+                <FolderTree /> <ShortcutLabel text="Switch to worktree" shortcutKey="s" /> {branchMenuHeld.name}
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem
@@ -1712,12 +1725,13 @@ export function Sidebar() {
                   })
                 }
               >
-                <Check /> Checkout
+                <Check /> <ShortcutLabel text="Checkout" shortcutKey="c" />
               </DropdownMenuItem>
             )}
             {!branchMenu.branch.isHead && !branchMenuHeld && (
               <DropdownMenuItem onClick={() => openDialog('createWorktree', { branch: branchMenu.branch.name })}>
-                <FolderTree /> Open in new worktree…
+                <FolderTree /> <ShortcutLabel text="Open in new worktree…" shortcutKey="w" />
+                <MenuShortcut id="git.worktree" />
               </DropdownMenuItem>
             )}
             <DropdownMenuItem
@@ -1728,7 +1742,8 @@ export function Sidebar() {
                 })
               }
             >
-              <GitMerge /> Merge into current
+              <GitMerge /> <ShortcutLabel text="Merge into current" shortcutKey="m" />
+              <MenuShortcut id="git.mergeIntoCurrent" />
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={branchMenu.branch.isHead || branchMenuFf !== true}
@@ -1738,7 +1753,7 @@ export function Sidebar() {
                 })
               }
             >
-              <FastForward /> Fast-forward current to this
+              <FastForward /> <ShortcutLabel text="Fast-forward current to this" shortcutKey="f" />
             </DropdownMenuItem>
             {!branchMenu.branch.isRemote && (
               <DropdownMenuItem
@@ -1749,7 +1764,7 @@ export function Sidebar() {
                   })
                 }
               >
-                <ListRestart /> Rebase current onto this
+                <ListRestart /> <ShortcutLabel text="Rebase current onto this" shortcutKey="r" />
               </DropdownMenuItem>
             )}
             {!branchMenu.branch.isRemote && (
@@ -1761,8 +1776,9 @@ export function Sidebar() {
                     void act(`Pull ${branchMenu.branch.name}`, () => ipc.pullBranch(path, branchMenu.branch.name))
                   }
                 >
-                  <ArrowDownToLine /> Pull
+                  <ArrowDownToLine /> <ShortcutLabel text="Pull" shortcutKey="u" />
                   {branchMenu.branch.behind > 0 && <Badge tone="info">↓{capCount(branchMenu.branch.behind)}</Badge>}
+                  <MenuShortcut id="git.pull" />
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() =>
@@ -1771,19 +1787,21 @@ export function Sidebar() {
                     )
                   }
                 >
-                  <ArrowUpFromLine /> Push
+                  <ArrowUpFromLine /> <ShortcutLabel text="Push" shortcutKey="p" />
                   {branchMenu.branch.ahead > 0 && <Badge tone="primary">↑{capCount(branchMenu.branch.ahead)}</Badge>}
+                  <MenuShortcut id="git.push" />
                 </DropdownMenuItem>
               </>
             )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => openDialog('createBranch', branchMenu.branch.targetOid)}>
-              <GitBranchPlus /> Create branch here…
+              <GitBranchPlus /> <ShortcutLabel text="Create branch here…" shortcutKey="b" />
+              <MenuShortcut id="git.branch" />
             </DropdownMenuItem>
             {!branchMenu.branch.isRemote && (
               <>
                 <DropdownMenuItem onClick={() => openDialog('rename', branchMenu.branch.name)}>
-                  <Pencil /> Rename…
+                  <Pencil /> <ShortcutLabel text="Rename…" shortcutKey="n" />
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   destructive
@@ -1796,7 +1814,7 @@ export function Sidebar() {
                     )
                   }
                 >
-                  <Trash2 /> Delete
+                  <Trash2 /> <ShortcutLabel text="Delete" shortcutKey="d" />
                 </DropdownMenuItem>
               </>
             )}

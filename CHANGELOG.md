@@ -6,6 +6,14 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Every menu shows its keys.** Context menus across the app now underline
+  the quick-select letter for each action and print the keyboard shortcut
+  beside it wherever one exists, so it is obvious that `M` merges or `R`
+  resets. Right-clicking a local branch pill on the commit graph also offers
+  Rename, opening the same dialog the sidebar uses.
+
 ### 🐛 Fixes
 
 - **Staging a folder just works.** Checking the box on a folder stages

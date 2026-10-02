@@ -19,6 +19,8 @@ import { terminalThemeFromTokens } from '@/features/terminal/theme';
 import { createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal } from '@/features/terminal/xterm';
 import { agentSessions, killAgentSession, type AgentSession } from './sessions';
 import { useAgents, type AgentTab } from './store';
+import { MenuShortcut } from '@/components/MenuShortcut';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 
 function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): void {
   const { terminal } = session;
@@ -211,7 +213,8 @@ export function AgentTerminal() {
                 session.terminal.clearSelection();
               }}
             >
-              <Copy /> Copy
+              <Copy /> <ShortcutLabel text="Copy" shortcutKey="c" />
+              <MenuShortcut id="terminal.copy" />
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -220,7 +223,8 @@ export function AgentTerminal() {
                 pasteClipboardIntoTerminal(session);
               }}
             >
-              <ClipboardPaste /> Paste
+              <ClipboardPaste /> <ShortcutLabel text="Paste" shortcutKey="p" />
+              <MenuShortcut id="terminal.paste" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -231,7 +235,7 @@ export function AgentTerminal() {
                 session.terminal.focus();
               }}
             >
-              <TextSelect /> Select all
+              <TextSelect /> <ShortcutLabel text="Select all" shortcutKey="a" />
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -241,7 +245,7 @@ export function AgentTerminal() {
                 session.terminal.focus();
               }}
             >
-              <Eraser /> Clear
+              <Eraser /> <ShortcutLabel text="Clear" shortcutKey="l" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

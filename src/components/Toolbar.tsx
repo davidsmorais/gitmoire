@@ -44,6 +44,7 @@ import {
 } from '@darkmagicstudios/design-system';
 import { ipc, pickDirectory } from '@/core/ipc';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
+import { MenuShortcut } from '@/components/MenuShortcut';
 import { RunesLoader } from '@/components/RunesLoader';
 import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
@@ -160,10 +161,11 @@ function RepoSwitcher() {
             })()
           }
         >
-          <FolderOpen /> Open repository…
+          <FolderOpen /> <ShortcutLabel text="Open repository…" shortcutKey="o" />
+          <MenuShortcut id="repo.openRepo" />
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => openDialog('clone')}>
-          <GitBranchPlus /> Clone repository…
+          <GitBranchPlus /> <ShortcutLabel text="Clone repository…" shortcutKey="c" />
         </DropdownMenuItem>
         {profiles.length > 0 && (
           <>
@@ -266,21 +268,21 @@ function StateActions({ onRefresh }: { onRefresh: () => Promise<void> }) {
         {state === 'rebase' && (
           <>
             <DropdownMenuItem onClick={continueRebase}>
-              <Redo2 /> Continue rebase
+              <Redo2 /> <ShortcutLabel text="Continue rebase" shortcutKey="c" />
             </DropdownMenuItem>
             <DropdownMenuItem destructive onClick={abortRebase}>
-              <Undo2 /> Abort rebase
+              <Undo2 /> <ShortcutLabel text="Abort rebase" shortcutKey="a" />
             </DropdownMenuItem>
           </>
         )}
         {state === 'merge' && (
           <DropdownMenuItem destructive onClick={abortMerge}>
-            <Undo2 /> Abort merge
+            <Undo2 /> Abort <ShortcutLabel text="merge" shortcutKey="m" />
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={clearState}>
-          <Check /> Clear state, keep everything as is
+          <Check /> <ShortcutLabel text="Clear state, keep everything as is" shortcutKey="l" />
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -493,10 +495,10 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuItem onClick={() => void run('Pull (merge)', () => ipc.pull(repo.path, remote, 'merge'))}>
-              Pull with merge
+              Pull with <ShortcutLabel text="merge" shortcutKey="m" />
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => void run('Pull (rebase)', () => ipc.pull(repo.path, remote, 'rebase'))}>
-              Pull with rebase
+              Pull with <ShortcutLabel text="rebase" shortcutKey="r" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -538,22 +540,16 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
               }
               destructive
             >
-              Force push
-              <span className="ml-auto flex items-center gap-1 pl-4">
-                <Kbd>⇧</Kbd>
-                <Kbd>P</Kbd>
-              </span>
+              <ShortcutLabel text="Force push" shortcutKey="f" />
+              <MenuShortcut id="git.forcePush" />
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => runPush('Push with tags', () => ipc.push(repo.path, remote, false, true, true))}>
-              Push with tags
-              <span className="ml-auto flex items-center gap-1 pl-4">
-                <Kbd>⇧</Kbd>
-                <Kbd>T</Kbd>
-              </span>
+              <ShortcutLabel text="Push with tags" shortcutKey="t" />
+              <MenuShortcut id="git.pushTags" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => void run('Fetch tags', () => ipc.fetch(repo.path, remote, true, false))}>
-              Fetch tags
+              <ShortcutLabel text="Fetch tags" shortcutKey="e" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -635,8 +631,8 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             {editors.map((candidate) => (
-              <DropdownMenuItem key={candidate.id} onClick={() => void openInEditor(candidate.id, repo.path)}>
-                {candidate.id === editor?.id ? <Check /> : <Code />} Open in {candidate.label}
+                <DropdownMenuItem key={candidate.id} onClick={() => void openInEditor(candidate.id, repo.path)}>
+                {candidate.id === editor?.id ? <Check /> : <Code />} <ShortcutLabel text="Open in" shortcutKey="o" /> {candidate.label}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>

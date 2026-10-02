@@ -89,6 +89,7 @@ import { OmarchyAccentOption } from './OmarchyAccentOption';
 import { Field, SettingCard, SettingEmpty, SettingRow } from './SettingCard';
 import { getAiProvider } from '@/features/ai/client';
 import { modKey } from '@/shared/utils';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { KEYMAP } from '@/shared/keymap';
 import { KeymapList } from '@/components/KeymapList';
 
@@ -2302,10 +2303,15 @@ export function SettingsDialog() {
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                   <DropdownMenuItem disabled={isActive} onClick={() => void applyProfile(profile)}>
-                                    <Check /> {repo ? 'Use for this repo' : 'Use as global identity'}
+                                    <Check />{' '}
+                                    {repo ? (
+                                      <ShortcutLabel text="Use for this repo" shortcutKey="u" />
+                                    ) : (
+                                      <ShortcutLabel text="Use as global identity" shortcutKey="u" />
+                                    )}
                                   </DropdownMenuItem>
                                   <DropdownMenuItem destructive onClick={() => void removeProfile(profile)}>
-                                    <Trash2 /> Remove profile…
+                                    <Trash2 /> <ShortcutLabel text="Remove profile…" shortcutKey="r" />
                                   </DropdownMenuItem>
                                 </DropdownMenuContent>
                               </DropdownMenu>

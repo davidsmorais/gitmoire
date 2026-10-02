@@ -30,6 +30,8 @@ import { useUndo, type UndoKind } from '@/features/history/undoStore';
 import { AUTHOR_COL_WIDTH, CommitRow, GUTTER_GAP, GraphTailDefs, REF_COL_WIDTH, ROW_HEIGHT, gutterWidthFor, laneWidthFor } from './GraphRow';
 import { WipRow } from './WipRow';
 import { confirmDialog } from '@/components/confirm';
+import { MenuShortcut } from '@/components/MenuShortcut';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { RunesLoader } from '@/components/RunesLoader';
 import { useAiWork } from '@/features/ai/workStore';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
@@ -785,12 +787,12 @@ export function CommitGraph() {
                 <DropdownMenuItem
                   onClick={() => void act('Apply stash', () => ipc.stashApply(path, stashIndexOf(refMenu.ref)))}
                 >
-                  <Archive /> Apply stash (keep it)
+                  <Archive /> <ShortcutLabel text="Apply stash (keep it)" shortcutKey="a" />
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => void act('Pop stash', () => ipc.stashPop(path, stashIndexOf(refMenu.ref)))}
                 >
-                  <ArchiveRestore /> Pop stash
+                  <ArchiveRestore /> <ShortcutLabel text="Pop stash" shortcutKey="p" />
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   destructive
@@ -807,7 +809,7 @@ export function CommitGraph() {
                     });
                   }}
                 >
-                  <Trash2 /> Drop stash…
+                  <Trash2 /> <ShortcutLabel text="Drop stash…" shortcutKey="d" />
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
               </>
@@ -815,7 +817,7 @@ export function CommitGraph() {
             {refMenu.ref.kind !== 'tag' && refMenu.ref.kind !== 'stash' && (
               <>
                 <DropdownMenuItem onClick={() => checkoutRef(refMenu.ref)}>
-                  <Check /> Checkout {refMenu.ref.shorthand}
+                  <Check /> <ShortcutLabel text="Checkout" shortcutKey="c" /> {refMenu.ref.shorthand}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() =>
@@ -825,7 +827,8 @@ export function CommitGraph() {
                     })
                   }
                 >
-                  <GitMerge /> Merge into current branch
+                  <GitMerge /> <ShortcutLabel text="Merge" shortcutKey="m" /> into current branch
+                  <MenuShortcut id="git.mergeIntoCurrent" />
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={refMenuFf !== true}
@@ -836,7 +839,7 @@ export function CommitGraph() {
                     })
                   }
                 >
-                  <FastForward /> Fast-forward current branch to this
+                  <FastForward /> <ShortcutLabel text="Fast-forward current branch to this" shortcutKey="f" />
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() =>
@@ -845,11 +848,12 @@ export function CommitGraph() {
                     })
                   }
                 >
-                  <ListRestart /> Rebase current branch onto this
+                  <ListRestart /> <ShortcutLabel text="Rebase" shortcutKey="r" /> current branch onto this
                 </DropdownMenuItem>
                 {refMenuResetTarget && (
                   <DropdownMenuItem destructive onClick={() => resetToRemote(refMenu.ref, refMenu.commit)}>
-                    <RotateCcw /> Reset {refMenuResetTarget} to this…
+                    <RotateCcw /> <ShortcutLabel text="Reset" shortcutKey="r" /> {refMenuResetTarget} to this…
+                    <MenuShortcut id="git.reset" />
                   </DropdownMenuItem>
                 )}
                 {refMenu.ref.kind === 'localBranch' && (
@@ -861,10 +865,15 @@ export function CommitGraph() {
                         )
                       }
                     >
-                      <ArrowDownToLine /> Pull
+                      <ArrowDownToLine /> <ShortcutLabel text="Pull" shortcutKey="u" />
+                      <MenuShortcut id="git.pull" />
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => void pushBranch(refMenu.ref.shorthand)}>
-                      <ArrowUpFromLine /> Push
+                      <ArrowUpFromLine /> <ShortcutLabel text="Push" shortcutKey="p" />
+                      <MenuShortcut id="git.push" />
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => openDialog('rename', refMenu.ref.shorthand)}>
+                      <Pencil /> <ShortcutLabel text="Rename…" shortcutKey="n" />
                     </DropdownMenuItem>
                   </>
                 )}
@@ -877,7 +886,7 @@ export function CommitGraph() {
                 toast.success('Name copied');
               }}
             >
-              <Copy /> Copy name
+              <Copy /> <ShortcutLabel text="Copy name" shortcutKey="o" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -893,16 +902,19 @@ export function CommitGraph() {
             <DropdownMenuItem
               onClick={() => void act(`Checkout ${menu.commit.shortOid}`, () => ipc.checkoutDetached(path, menu.commit.oid), { kind: 'checkout' })}
             >
-              Checkout commit (detached)
+              <ShortcutLabel text="Checkout commit (detached)" shortcutKey="c" />
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => openDialog('createBranch', menu.commit.oid)}>
-              <GitBranchPlus /> Create branch here…
+              <GitBranchPlus /> <ShortcutLabel text="Create branch here…" shortcutKey="b" />
+              <MenuShortcut id="git.branch" />
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => openDialog('createTag', menu.commit.oid)}>
-              <TagIcon /> Create tag here…
+              <TagIcon /> <ShortcutLabel text="Create tag here…" shortcutKey="t" />
+              <MenuShortcut id="git.tag" />
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => openDialog('createWorktree', { oid: menu.commit.oid })}>
-              <FolderTree /> New worktree from here…
+              <FolderTree /> <ShortcutLabel text="New worktree from here…" shortcutKey="w" />
+              <MenuShortcut id="git.worktree" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             {menu.commit.refs.some((ref) => ref.kind === 'localBranch') && (
@@ -912,10 +924,11 @@ export function CommitGraph() {
                   .map((ref) => (
                     <DropdownMenuItem key={ref.name} onClick={() => void pushBranch(ref.shorthand)}>
                       <ArrowUpFromLine />
-                      <span className="max-w-64 truncate">Push {ref.shorthand}</span>
+                      <span className="max-w-64 truncate"><ShortcutLabel text="Push" shortcutKey="p" /> {ref.shorthand}</span>
                       {aheadOf(ref.shorthand) > 0 && (
-                        <span className="ml-auto pl-3 text-[11px] tabular-nums text-muted">↑{aheadOf(ref.shorthand)}</span>
+                        <span className="pl-3 text-[11px] tabular-nums text-muted">↑{aheadOf(ref.shorthand)}</span>
                       )}
+                      <MenuShortcut id="git.push" />
                     </DropdownMenuItem>
                   ))}
                 <DropdownMenuSeparator />
@@ -923,11 +936,11 @@ export function CommitGraph() {
             )}
             {pickSelection ? (
               <DropdownMenuItem onClick={() => openDialog('cherryPick', { oids: pickSelection })}>
-                <ListRestart /> Cherry-pick {pickSelection.length} commits onto current branch…
+                <ListRestart /> <ShortcutLabel text="Cherry-pick" shortcutKey="k" /> {pickSelection.length} commits onto current branch…
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem onClick={() => openDialog('cherryPick', menu.commit.oid)}>
-                <ListRestart /> Cherry-pick onto current branch…
+                <ListRestart /> <ShortcutLabel text="Cherry-pick onto current branch…" shortcutKey="k" />
               </DropdownMenuItem>
             )}
             <DropdownMenuItem
@@ -937,7 +950,7 @@ export function CommitGraph() {
                 })
               }
             >
-              <Undo2 /> Revert commit
+              <Undo2 /> <ShortcutLabel text="Revert commit" shortcutKey="v" />
             </DropdownMenuItem>
             {multiSelection?.contiguous && (
               <DropdownMenuItem
@@ -948,7 +961,7 @@ export function CommitGraph() {
                   })
                 }
               >
-                <Combine /> Squash {multiSelection.count} commits
+                <Combine /> <ShortcutLabel text="Squash" shortcutKey="s" /> {multiSelection.count} commits
               </DropdownMenuItem>
             )}
             {multiSelection && (
@@ -961,12 +974,12 @@ export function CommitGraph() {
                   })
                 }
               >
-                <Trash2 /> Drop {multiSelection.count} commits
+                <Trash2 /> <ShortcutLabel text="Drop" shortcutKey="d" /> {multiSelection.count} commits
               </DropdownMenuItem>
             )}
             {!menu.commit.isHead && (
               <DropdownMenuItem onClick={() => openDialog('interactiveRebase', menu.commit.oid)}>
-                <ListOrdered /> Interactively rebase onto here…
+                <ListOrdered /> <ShortcutLabel text="Interactively rebase onto here…" shortcutKey="i" />
               </DropdownMenuItem>
             )}
             <DropdownMenuItem
@@ -974,20 +987,23 @@ export function CommitGraph() {
               title={menuEditBlocker ?? undefined}
               onClick={() => openDialog('editCommitMessage', { oid: menu.commit.oid })}
             >
-              <Pencil /> Edit message…
+              <Pencil /> <ShortcutLabel text="Edit message…" shortcutKey="e" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => void resetSoft(menu.commit)}>
-              <RotateCcw /> Reset here (soft)
+              <RotateCcw /> <ShortcutLabel text="Reset here (soft)" shortcutKey="r" />
+              <MenuShortcut id="git.reset" />
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => void resetMixed(menu.commit)}>
               <RotateCcw /> Reset here (mixed)
+              <MenuShortcut id="git.reset" />
             </DropdownMenuItem>
             <DropdownMenuItem destructive onClick={() => {
               useUi.getState().setResetPending(null);
               resetHard(menu.commit);
             }}>
               <RotateCcw /> Reset here (hard)
+              <MenuShortcut id="git.reset" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

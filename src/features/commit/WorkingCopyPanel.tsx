@@ -38,6 +38,8 @@ import { CommitPrefixPicker, type CommitPrefixPickerHandle } from './CommitPrefi
 import { AtomicCommitsDialog } from './AtomicCommitsDialog';
 import { populateAmendMessage, requestDiscardAllUnstaged, stageAllChanges } from './workingCopyActions';
 import { confirmDialog } from '@/components/confirm';
+import { MenuShortcut } from '@/components/MenuShortcut';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { FileFilterInput } from '@/components/FileFilterInput';
 import { FileViewToggles } from '@/components/FileViewToggles';
 import { FileIcon } from '@/components/FileIcon';
@@ -1217,17 +1219,22 @@ export function WorkingCopyPanel() {
               <>
                 <DropdownMenuLabel>{menuMulti.paths.length} files selected</DropdownMenuLabel>
                 <DropdownMenuItem onClick={() => void stageMany(menuMulti.paths, menuMulti.staged)}>
-                  {menuMulti.staged ? <Minus /> : <Plus />}
-                  {menuMulti.staged ? `Unstage ${menuMulti.paths.length} files` : `Stage ${menuMulti.paths.length} files`}
+                  {menuMulti.staged ? <Minus /> : <Plus />}{' '}
+                  {menuMulti.staged ? (
+                    <><ShortcutLabel text="Unstage" shortcutKey="u" /> {menuMulti.paths.length} files</>
+                  ) : (
+                    <><ShortcutLabel text="Stage" shortcutKey="s" /> {menuMulti.paths.length} files</>
+                  )}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => useUi.getState().openDialog('createStash', { paths: menuMulti.paths })}
                 >
-                  <Archive /> Stash {menuMulti.paths.length} files…
+                  <Archive /> <ShortcutLabel text="Stash" shortcutKey="a" /> {menuMulti.paths.length} files…
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem destructive onClick={() => requestDiscardMany(menuMulti.paths, menuMulti.staged)}>
-                  <Trash2 /> Discard changes in {menuMulti.paths.length} files…
+                  <Trash2 /> <ShortcutLabel text="Discard" shortcutKey="d" /> changes in {menuMulti.paths.length} files…
+                  <MenuShortcut id="git.discard" />
                 </DropdownMenuItem>
               </>
             ) : (
@@ -1238,10 +1245,11 @@ export function WorkingCopyPanel() {
                 <DropdownMenuItem
                   onClick={() => void run(() => ipc.unstageFile(path, fileMenu.file.path), 'Unstage failed')}
                 >
-                  <Minus /> Unstage file
+                  <Minus /> <ShortcutLabel text="Unstage file" shortcutKey="u" />
                 </DropdownMenuItem>
                 <DropdownMenuItem destructive onClick={() => requestDiscard(fileMenu.file, true)}>
-                  <Trash2 /> Discard changes…
+                  <Trash2 /> <ShortcutLabel text="Discard changes…" shortcutKey="d" />
+                  <MenuShortcut id="git.discard" />
                 </DropdownMenuItem>
               </>
             ) : (
@@ -1249,35 +1257,41 @@ export function WorkingCopyPanel() {
                 <DropdownMenuItem
                   onClick={() => void run(() => ipc.stageFile(path, fileMenu.file.path), 'Stage failed')}
                 >
-                  <Plus /> Stage file
+                  <Plus /> <ShortcutLabel text="Stage file" shortcutKey="s" />
                 </DropdownMenuItem>
                 <DropdownMenuItem destructive onClick={() => requestDiscard(fileMenu.file)}>
-                  <Trash2 /> Discard changes…
+                  <Trash2 /> <ShortcutLabel text="Discard changes…" shortcutKey="d" />
+                  <MenuShortcut id="git.discard" />
                 </DropdownMenuItem>
               </>
             )}
             <DropdownMenuItem
               onClick={() => useUi.getState().openDialog('createStash', { paths: [fileMenu.file.path] })}
             >
-              <Archive /> Stash this file…
+              <Archive /> <ShortcutLabel text="Stash this file…" shortcutKey="a" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => openEditor(fileMenu.file.path)}>
-              <Pencil /> Edit file
+              <Pencil /> <ShortcutLabel text="Edit file" shortcutKey="e" />
             </DropdownMenuItem>
             {editor && (
               <DropdownMenuItem onClick={() => void openInEditor(editor.id, `${path}/${fileMenu.file.path}`)}>
-                <Code /> Open in {editor.label}
+                <Code /> <ShortcutLabel text="Open in" shortcutKey="o" /> {editor.label}
               </DropdownMenuItem>
             )}
             <DropdownMenuItem onClick={() => useUi.getState().openFileHistory(fileMenu.file.path)}>
-              <History /> File history
+              <History /> <ShortcutLabel text="File history" shortcutKey="h" />
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!hasCommittedHistory(fileMenu.file)}
               onClick={() => useUi.getState().openBlame(fileMenu.file.path)}
             >
-              <UserRoundSearch /> {hasCommittedHistory(fileMenu.file) ? 'Blame' : 'Blame (no commits yet)'}
+              <UserRoundSearch />{' '}
+              {hasCommittedHistory(fileMenu.file) ? (
+                <ShortcutLabel text="Blame" shortcutKey="b" />
+              ) : (
+                'Blame (no commits yet)'
+              )}
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() =>
@@ -1290,7 +1304,7 @@ export function WorkingCopyPanel() {
                   )
               }
             >
-              <ExternalLink /> Open in external app
+              <ExternalLink /> <ShortcutLabel text="Open in external app" shortcutKey="x" />
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() =>
@@ -1303,7 +1317,12 @@ export function WorkingCopyPanel() {
                   )
               }
             >
-              <FolderOpen /> {isMac ? 'Show in Finder' : 'Show in file manager'}
+              <FolderOpen />{' '}
+              {isMac ? (
+                <ShortcutLabel text="Show in Finder" shortcutKey="w" />
+              ) : (
+                <ShortcutLabel text="Show in file manager" shortcutKey="w" />
+              )}
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -1311,7 +1330,7 @@ export function WorkingCopyPanel() {
                 toast.success('Path copied');
               }}
             >
-              <Copy /> Copy path
+              <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -1340,7 +1359,7 @@ export function WorkingCopyPanel() {
                 });
               }}
             >
-              <Trash2 /> Delete file…
+              <Trash2 /> <ShortcutLabel text="Delete file…" shortcutKey="t" />
             </DropdownMenuItem>
             </>
             )}
