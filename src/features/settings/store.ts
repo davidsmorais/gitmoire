@@ -449,17 +449,33 @@ export const INTERFACE_FONT_SIZE_DEFAULT = 16;
 export const INTERFACE_FONT_SIZE_MIN = 12;
 export const INTERFACE_FONT_SIZE_MAX = 20;
 
-export function applyInterfaceFont(font: string): void {
+export function applyInterfaceFont(font: unknown): void {
   const el = document.documentElement;
-  if (font.trim()) el.style.setProperty('--font-sans', font);
+  if (typeof font === 'string' && font.trim()) el.style.setProperty('--font-sans', font);
   else el.style.removeProperty('--font-sans');
 }
 
 /** Everything monospace (diffs, hashes, paths, editor) follows the terminal font. */
-export function applyTerminalFont(font: string): void {
+export function applyTerminalFont(font: unknown): void {
   const el = document.documentElement;
-  if (font.trim()) el.style.setProperty('--font-mono', font);
+  if (typeof font === 'string' && font.trim()) el.style.setProperty('--font-mono', font);
   else el.style.removeProperty('--font-mono');
+}
+
+export function sanitizeInterfaceFont(value: unknown): string {
+  return typeof value === 'string' ? value : DEFAULT_INTERFACE_FONT;
+}
+
+export function sanitizeTerminalFont(value: unknown): string {
+  return typeof value === 'string' ? value : DEFAULT_TERMINAL_FONT;
+}
+
+export function sanitizeInterfaceFontSize(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return INTERFACE_FONT_SIZE_DEFAULT;
+  return Math.min(
+    INTERFACE_FONT_SIZE_MAX,
+    Math.max(INTERFACE_FONT_SIZE_MIN, Math.round(value)),
+  );
 }
 
 export function applyInterfaceFontSize(size: number): void {
@@ -923,10 +939,10 @@ export const useSettings = create<SettingsState>()(
           graphPreset: (stored as { graphPreset?: GraphPresetId }).graphPreset ?? 'gitmoire',
           projectGraphPalette: null,
           projectGraphPalettePath: null,
-          terminalFont: stored.terminalFont ?? DEFAULT_TERMINAL_FONT,
+          terminalFont: sanitizeTerminalFont(stored.terminalFont),
           terminalCopyOnSelect: stored.terminalCopyOnSelect ?? false,
-          interfaceFont: stored.interfaceFont ?? DEFAULT_INTERFACE_FONT,
-          interfaceFontSize: stored.interfaceFontSize ?? INTERFACE_FONT_SIZE_DEFAULT,
+          interfaceFont: sanitizeInterfaceFont(stored.interfaceFont),
+          interfaceFontSize: sanitizeInterfaceFontSize(stored.interfaceFontSize),
           ai: {
             ...current.ai,
             ...(stored.ai && typeof stored.ai === 'object' ? stored.ai : {}),
@@ -951,15 +967,15 @@ export const useSettings = create<SettingsState>()(
         };
       },
       onRehydrateStorage: () => (state) => {
+        applyInterfaceFont(sanitizeInterfaceFont(state?.interfaceFont));
+        applyTerminalFont(sanitizeTerminalFont(state?.terminalFont));
+        applyInterfaceFontSize(sanitizeInterfaceFontSize(state?.interfaceFontSize));
         applyTheme(state?.theme ?? 'dark-magic');
         const zoom = state?.zoom ?? 1;
         if (zoom !== 1) applyZoom(zoom);
         if (state) useSettings.getState().applyEffectiveAccent();
         if (state) useSettings.getState().applyEffectiveGraphColors();
         applyReduceMotion(state?.reduceMotion ?? false);
-        applyInterfaceFont(state?.interfaceFont ?? DEFAULT_INTERFACE_FONT);
-        applyTerminalFont(state?.terminalFont ?? DEFAULT_TERMINAL_FONT);
-        applyInterfaceFontSize(state?.interfaceFontSize ?? INTERFACE_FONT_SIZE_DEFAULT);
         if (state && Object.keys(state.aiProfiles ?? {}).length === 0) {
           const { provider, profile } = splitProvider(state.ai);
           state.aiProfiles = { [provider]: profile };

@@ -100,6 +100,70 @@ describe('settings persist', () => {
     expect(typeof parsed.state.aiProfiles).toBe('object');
   });
 
+  it('restores persisted terminal font, interface size and root font size', async () => {
+    const storage = makeMemoryStorage({
+      'gitmoire-settings': JSON.stringify({
+        version: 0,
+        state: {
+          interfaceFont: SYSTEM,
+          terminalFont: MONO,
+          interfaceFontSize: 18,
+          theme: 'dark-magic',
+        },
+      }),
+    });
+    const mockStyle = new MockStyle();
+    (mockStyle as unknown as Record<string, unknown>).fontSize = '';
+    const documentElement = {
+      classList: { toggle() {}, remove() {}, add() {} },
+      style: mockStyle,
+    };
+    vi.stubGlobal('window', {
+      localStorage: storage,
+      matchMedia: () => ({ matches: false }),
+    });
+    vi.stubGlobal('document', { documentElement });
+    vi.stubGlobal('localStorage', storage);
+
+    const { useSettings } = await import('@/features/settings/store');
+    await useSettings.persist.rehydrate();
+
+    expect(useSettings.getState().terminalFont).toBe(MONO);
+    expect(useSettings.getState().interfaceFontSize).toBe(18);
+    expect(mockStyle.getPropertyValue('--font-mono')).toBe(MONO);
+    expect((documentElement.style as unknown as Record<string, unknown>).fontSize).toBe('18px');
+  });
+
+  it('heals non-string fonts and a non-numeric size back to defaults', async () => {
+    const storage = makeMemoryStorage({
+      'gitmoire-settings': JSON.stringify({
+        version: 0,
+        state: {
+          interfaceFont: 123,
+          terminalFont: { family: 'Mono' },
+          interfaceFontSize: 'huge',
+          theme: 'dark-magic',
+        },
+      }),
+    });
+    const mockStyle = new MockStyle();
+    stubBrowser(storage, mockStyle);
+
+    const {
+      useSettings,
+      DEFAULT_INTERFACE_FONT,
+      DEFAULT_TERMINAL_FONT,
+      INTERFACE_FONT_SIZE_DEFAULT,
+    } = await import('@/features/settings/store');
+    await useSettings.persist.rehydrate();
+
+    expect(useSettings.getState().interfaceFont).toBe(DEFAULT_INTERFACE_FONT);
+    expect(useSettings.getState().terminalFont).toBe(DEFAULT_TERMINAL_FONT);
+    expect(useSettings.getState().interfaceFontSize).toBe(INTERFACE_FONT_SIZE_DEFAULT);
+    expect(mockStyle.getPropertyValue('--font-sans')).toBe(DEFAULT_INTERFACE_FONT);
+    expect(mockStyle.getPropertyValue('--font-mono')).toBe(DEFAULT_TERMINAL_FONT);
+  });
+
   it('keeps persisting when aiProfiles is null in memory', async () => {
     const storage = makeMemoryStorage();
     stubBrowser(storage, new MockStyle());

@@ -15,6 +15,9 @@ const RepositoryPage = lazy(() =>
 import { useRepo } from '@/features/repository/store';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import {
+  applyInterfaceFont,
+  applyInterfaceFontSize,
+  applyTerminalFont,
   applyTheme,
   effectiveLogoAccentLockFor,
   setAccentContext,
@@ -267,6 +270,9 @@ export function App() {
     : undefined;
   const worktreeHue = isWorktree && repoPath ? worktreeHueFor(repoPath) : 0;
   const graphPreset = useSettings((s) => s.graphPreset);
+  const interfaceFont = useSettings((s) => s.interfaceFont);
+  const terminalFont = useSettings((s) => s.terminalFont);
+  const interfaceFontSize = useSettings((s) => s.interfaceFontSize);
   const omarchyAccent = useSettings((s) => s.accent === 'omarchy');
   const base = themeBase(theme);
   useOmarchySync(theme === 'omarchy' || omarchyAccent);
@@ -275,6 +281,12 @@ export function App() {
     applyTheme(theme);
     useSettings.getState().applyEffectiveGraphColors();
   }, [theme]);
+
+  useEffect(() => {
+    applyInterfaceFont(interfaceFont);
+    applyTerminalFont(terminalFont);
+    applyInterfaceFontSize(interfaceFontSize);
+  }, [interfaceFont, terminalFont, interfaceFontSize]);
 
   useEffect(() => {
     const lockEnabled = effectiveLogoAccentLockFor(
