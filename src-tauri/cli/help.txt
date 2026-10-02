@@ -11,7 +11,11 @@ Usage:
   gitmoire yolo [options] [path]      Amend staged changes into HEAD, skipping hooks
                                      --force           Bypass upstream-ahead block after confirm
                                      --dry-run         Show what would happen without changing anything
-  gitmoire discard [path]             Discard all working copy changes after confirm
+  gitmoire discard [options] [path]   Discard working copy changes after confirm
+                                      --staged-only   Discard staged changes only
+                                      --unstaged-only Discard unstaged changes only
+                                      --dry-run       Show what would happen without changing anything
+                                      --force         Still confirms; never discards silently
   gitmoire cleanup [path]             Delete merged branches via a terminal picker
   gitmoire worktree <command> [args]  Manage linked worktrees (list, add, remove, prune, enter)
 

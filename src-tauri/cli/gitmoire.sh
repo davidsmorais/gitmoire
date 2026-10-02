@@ -77,6 +77,8 @@ wizard_simple() {
   no_prefix=
   dry_run=
   force=
+  staged_only=
+  unstaged_only=
   while [ $# -gt 0 ]; do
     case "$1" in
       -h|--help)
@@ -102,8 +104,17 @@ wizard_simple() {
         prefix=$2
         shift 2
         ;;
+      --no-prefix)
+        if [ "$verb" != "commit" ]; then
+          echo "gitmoire: $verb: unknown option: $1" >&2
+          usage >&2
+          exit 1
+        fi
+        no_prefix=1
+        shift
+        ;;
       --force)
-        if [ "$verb" != "yolo" ]; then
+        if [ "$verb" != "yolo" ] && [ "$verb" != "discard" ]; then
           echo "gitmoire: $verb: unknown option: $1" >&2
           usage >&2
           exit 1
@@ -112,7 +123,7 @@ wizard_simple() {
         shift
         ;;
       --dry-run)
-        if [ "$verb" != "commit" ] && [ "$verb" != "yolo" ]; then
+        if [ "$verb" != "commit" ] && [ "$verb" != "yolo" ] && [ "$verb" != "discard" ]; then
           echo "gitmoire: $verb: unknown option: $1" >&2
           usage >&2
           exit 1
@@ -120,7 +131,24 @@ wizard_simple() {
         dry_run=1
         shift
         ;;
-      --no-prefix)
+      --staged-only)
+        if [ "$verb" != "discard" ]; then
+          echo "gitmoire: $verb: unknown option: $1" >&2
+          usage >&2
+          exit 1
+        fi
+        staged_only=1
+        shift
+        ;;
+      --unstaged-only)
+        if [ "$verb" != "discard" ]; then
+          echo "gitmoire: $verb: unknown option: $1" >&2
+          usage >&2
+          exit 1
+        fi
+        unstaged_only=1
+        shift
+        ;;
       -*)
         echo "gitmoire: $verb: unknown option: $1" >&2
         usage >&2
@@ -158,6 +186,8 @@ wizard_simple() {
   set -- "$verb" "$abs"
   [ -n "$dry_run" ] && set -- "$@" --dry-run
   [ -n "$force" ] && set -- "$@" --force
+  [ -n "$staged_only" ] && set -- "$@" --staged-only
+  [ -n "$unstaged_only" ] && set -- "$@" --unstaged-only
   [ -n "$no_prefix" ] && set -- "$@" --no-prefix
   [ "$has_prefix" = 1 ] && set -- "$@" --prefix "$prefix"
   verb=$1

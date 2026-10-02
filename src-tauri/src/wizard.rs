@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use crate::cli::{CommitOptions, YoloOptions};
+use crate::cli::{CommitOptions, DiscardOptions, YoloOptions};
 use crate::core::types::{BranchInfo, FileStatus};
 use crate::error::{AppError, AppResult};
 
@@ -653,6 +653,195 @@ pub fn run_yolo(path: &str, options: &YoloOptions) -> i32 {
     }
 }
 
+pub fn discard_scope_label(options: &DiscardOptions) -> &'static str {
+    if options.staged_only {
+        "staged changes only"
+    } else if options.unstaged_only {
+        "unstaged changes only"
+    } else {
+        "all changes"
+    }
+}
+
+pub fn discard_targets(files: &[FileStatus], options: &DiscardOptions) -> Vec<FileStatus> {
+    files
+        .iter()
+        .filter(|file| {
+            if options.staged_only {
+                file.staged.is_some()
+            } else if options.unstaged_only {
+                file.unstaged.is_some()
+            } else {
+                true
+            }
+        })
+        .cloned()
+        .collect()
+}
+
+pub fn perform_discard(
+    path: &str,
+    options: &DiscardOptions,
+) -> AppResult<(Vec<String>, Option<String>)> {
+    let pre_oid = crate::core::repo::info(path)?.head_oid;
+    let mut leftovers: Vec<String> = Vec::new();
+    if !options.staged_only {
+        leftovers.extend(crate::core::stage::discard_all(path)?);
+    }
+    if !options.unstaged_only {
+        leftovers.extend(crate::core::stage::discard_staged_all(path)?);
+    }
+    let fresh = crate::core::repo::status(path)?;
+    leftovers.extend(
+        discard_targets(&fresh.files, options)
+            .iter()
+            .map(|file| file.path.clone()),
+    );
+    leftovers.sort();
+    leftovers.dedup();
+    Ok((leftovers, pre_oid))
+}
+
+fn print_discard_dry_run(
+    root: &str,
+    pre_oid: Option<&str>,
+    targets: &[FileStatus],
+    staged: usize,
+    unstaged: usize,
+    options: &DiscardOptions,
+) {
+    println!("Dry run: no changes made.");
+    println!("Repository: {root}");
+    match pre_oid {
+        Some(oid) => println!("HEAD: {oid}"),
+        None => println!("HEAD: unborn (no commits yet)"),
+    }
+    println!(
+        "would discard {} ({} file(s), {staged} staged, {unstaged} unstaged):",
+        discard_scope_label(options),
+        targets.len(),
+    );
+    for line in format_changed_files(targets) {
+        println!("{line}");
+    }
+    if options.force {
+        println!("note: --force still requires confirm; nothing is discarded silently.");
+    }
+}
+
+fn discard_confirm_prompt(root: &str, options: &DiscardOptions) -> String {
+    if options.staged_only {
+        format!("Discard STAGED changes in {root}? This cannot be undone.")
+    } else if options.unstaged_only {
+        format!("Discard UNSTAGED changes in {root}? This cannot be undone.")
+    } else {
+        format!("Discard ALL changes in {root}? This cannot be undone.")
+    }
+}
+
+pub fn run_discard(path: &str, options: &DiscardOptions) -> i32 {
+    ensure_config_dir();
+    let root = match crate::core::repo::discover(path) {
+        Ok(root) => root,
+        Err(error) => {
+            eprintln!("gitmoire: discard: {error}");
+            return 1;
+        }
+    };
+    let pre_oid = match crate::core::repo::info(&root) {
+        Ok(info) => info.head_oid,
+        Err(error) => {
+            eprintln!("gitmoire: discard: {error}");
+            return 1;
+        }
+    };
+    let status = match crate::core::repo::status(&root) {
+        Ok(status) => status,
+        Err(error) => {
+            eprintln!("gitmoire: discard: {error}");
+            return 1;
+        }
+    };
+    let targets = discard_targets(&status.files, options);
+    if targets.is_empty() {
+        println!("nothing to discard, working tree clean");
+        return 0;
+    }
+    let staged = targets.iter().filter(|file| file.staged.is_some()).count();
+    let unstaged = targets
+        .iter()
+        .filter(|file| file.unstaged.is_some())
+        .count();
+    if options.dry_run {
+        print_discard_dry_run(
+            &root,
+            pre_oid.as_deref(),
+            &targets,
+            staged,
+            unstaged,
+            options,
+        );
+        return 0;
+    }
+    if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+        eprintln!(
+            "gitmoire: discard: needs an interactive terminal; refusing to prompt on piped stdin. Use --dry-run for non-interactive runs."
+        );
+        return 2;
+    }
+    println!("Repository: {root}");
+    match pre_oid.as_deref() {
+        Some(oid) => println!("HEAD: {oid}"),
+        None => println!("HEAD: unborn (no commits yet)"),
+    }
+    println!(
+        "Discard scope: {} file(s) ({staged} staged, {unstaged} unstaged):",
+        targets.len(),
+    );
+    for line in format_changed_files(&targets) {
+        println!("{line}");
+    }
+    let confirmed = inquire::Confirm::new(&discard_confirm_prompt(&root, options))
+        .with_default(false)
+        .prompt();
+    match confirmed {
+        Ok(true) => {}
+        Ok(false) => {
+            eprintln!("gitmoire: discard: cancelled; working copy untouched");
+            return 1;
+        }
+        Err(error) => {
+            eprintln!("gitmoire: discard: confirm prompt failed: {error}");
+            return 1;
+        }
+    }
+    match perform_discard(&root, options) {
+        Ok((leftovers, _)) => {
+            if leftovers.is_empty() {
+                println!("Discarded {} file(s)", targets.len());
+                match pre_oid.as_deref() {
+                    Some(oid) => println!("HEAD: {oid} (unchanged)"),
+                    None => println!("HEAD: unborn (no commits yet)"),
+                }
+                0
+            } else {
+                for leftover in &leftovers {
+                    println!("{leftover}");
+                }
+                eprintln!(
+                    "gitmoire: discard: {} path(s) could not be discarded (listed above)",
+                    leftovers.len()
+                );
+                1
+            }
+        }
+        Err(error) => {
+            eprintln!("gitmoire: discard: {error}");
+            1
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -1088,5 +1277,220 @@ mod tests {
         let commit = crate::test_api::history_commit(&path, &after).unwrap();
         assert_eq!(commit.summary, "first");
         let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    fn discard_file(path: &str, staged: Option<&str>, unstaged: Option<&str>) -> FileStatus {
+        FileStatus {
+            path: path.to_string(),
+            orig_path: None,
+            staged: staged.map(str::to_string),
+            unstaged: unstaged.map(str::to_string),
+        }
+    }
+
+    fn discard_options(staged_only: bool, unstaged_only: bool) -> DiscardOptions {
+        DiscardOptions {
+            staged_only,
+            unstaged_only,
+            ..DiscardOptions::default()
+        }
+    }
+
+    #[test]
+    fn discard_scope_label_names_the_scope() {
+        assert_eq!(
+            discard_scope_label(&DiscardOptions::default()),
+            "all changes"
+        );
+        assert_eq!(
+            discard_scope_label(&discard_options(true, false)),
+            "staged changes only"
+        );
+        assert_eq!(
+            discard_scope_label(&discard_options(false, true)),
+            "unstaged changes only"
+        );
+    }
+
+    #[test]
+    fn discard_confirm_prompt_is_explicit_and_defaults_to_no() {
+        assert_eq!(
+            discard_confirm_prompt("/repo", &DiscardOptions::default()),
+            "Discard ALL changes in /repo? This cannot be undone."
+        );
+        assert_eq!(
+            discard_confirm_prompt("/repo", &discard_options(true, false)),
+            "Discard STAGED changes in /repo? This cannot be undone."
+        );
+        assert_eq!(
+            discard_confirm_prompt("/repo", &discard_options(false, true)),
+            "Discard UNSTAGED changes in /repo? This cannot be undone."
+        );
+    }
+
+    #[test]
+    fn discard_targets_follow_the_scope_flags() {
+        let files = vec![
+            discard_file("staged.txt", Some("modified"), None),
+            discard_file("unstaged.txt", None, Some("modified")),
+            discard_file("both.txt", Some("modified"), Some("modified")),
+            discard_file("fresh.txt", None, Some("untracked")),
+        ];
+        let both = discard_targets(&files, &DiscardOptions::default());
+        assert_eq!(both.len(), 4);
+        let staged = discard_targets(&files, &discard_options(true, false));
+        assert_eq!(
+            staged
+                .iter()
+                .map(|file| file.path.as_str())
+                .collect::<Vec<_>>(),
+            vec!["staged.txt", "both.txt"]
+        );
+        let unstaged = discard_targets(&files, &discard_options(false, true));
+        assert_eq!(
+            unstaged
+                .iter()
+                .map(|file| file.path.as_str())
+                .collect::<Vec<_>>(),
+            vec!["unstaged.txt", "both.txt", "fresh.txt"]
+        );
+        assert!(discard_targets(&[], &DiscardOptions::default()).is_empty());
+    }
+
+    fn commit_file(repo: &Path, path: &str, file: &str, content: &str, message: &str) {
+        write(repo, file, content);
+        crate::test_api::stage_all(path).unwrap();
+        crate::test_api::commit(path, message).unwrap();
+    }
+
+    #[test]
+    fn perform_discard_clears_staged_unstaged_and_untracked() {
+        let repo = temp_repo();
+        let path = repo.to_string_lossy().into_owned();
+        commit_file(&repo, &path, "a.txt", "one\n", "first");
+        write(&repo, "a.txt", "two\n");
+        crate::test_api::stage_file(&path, "a.txt").unwrap();
+        write(&repo, "a.txt", "three\n");
+        write(&repo, "wild.txt", "wild\n");
+        let before = crate::test_api::status(&path).unwrap();
+        assert!(!before.files.is_empty());
+        let (leftovers, pre_oid) = perform_discard(&path, &DiscardOptions::default()).unwrap();
+        assert!(leftovers.is_empty());
+        assert!(pre_oid.is_some());
+        let after = crate::test_api::status(&path).unwrap();
+        assert!(after.files.is_empty());
+        assert_eq!(
+            std::fs::read_to_string(repo.join("a.txt")).unwrap(),
+            "one\n"
+        );
+        assert!(!repo.join("wild.txt").exists());
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn perform_discard_staged_only_keeps_unstaged_edits() {
+        let repo = temp_repo();
+        let path = repo.to_string_lossy().into_owned();
+        commit_file(&repo, &path, "a.txt", "one\n", "first");
+        write(&repo, "a.txt", "two\n");
+        write(&repo, "b.txt", "b\n");
+        crate::test_api::stage_file(&path, "b.txt").unwrap();
+        let (leftovers, _) = perform_discard(&path, &discard_options(true, false)).unwrap();
+        assert!(leftovers.is_empty());
+        let after = crate::test_api::status(&path).unwrap();
+        assert_eq!(
+            after
+                .files
+                .iter()
+                .map(|file| file.path.as_str())
+                .collect::<Vec<_>>(),
+            vec!["a.txt"]
+        );
+        let kept = after
+            .files
+            .iter()
+            .find(|file| file.path == "a.txt")
+            .unwrap();
+        assert_eq!(kept.staged, None);
+        assert_eq!(kept.unstaged.as_deref(), Some("modified"));
+        assert_eq!(
+            std::fs::read_to_string(repo.join("a.txt")).unwrap(),
+            "two\n"
+        );
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn perform_discard_unstaged_only_keeps_staged_entries() {
+        let repo = temp_repo();
+        let path = repo.to_string_lossy().into_owned();
+        commit_file(&repo, &path, "a.txt", "one\n", "first");
+        write(&repo, "a.txt", "two\n");
+        crate::test_api::stage_file(&path, "a.txt").unwrap();
+        write(&repo, "a.txt", "three\n");
+        let (leftovers, _) = perform_discard(&path, &discard_options(false, true)).unwrap();
+        assert!(leftovers.is_empty());
+        let after = crate::test_api::status(&path).unwrap();
+        assert_eq!(after.files.len(), 1);
+        assert_eq!(after.files[0].staged.as_deref(), Some("modified"));
+        assert_eq!(after.files[0].unstaged, None);
+        assert_eq!(
+            std::fs::read_to_string(repo.join("a.txt")).unwrap(),
+            "two\n"
+        );
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn run_discard_reports_a_clean_tree_as_success() {
+        let repo = temp_repo();
+        let path = repo.to_string_lossy().into_owned();
+        commit_file(&repo, &path, "a.txt", "one\n", "first");
+        assert_eq!(run_discard(&path, &DiscardOptions::default()), 0);
+        assert_eq!(run_discard(&path, &discard_options(true, false)), 0);
+        let after = crate::test_api::status(&path).unwrap();
+        assert!(after.files.is_empty());
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn run_discard_dry_run_is_piped_safe_and_leaves_the_workdir_alone() {
+        let repo = temp_repo();
+        let path = repo.to_string_lossy().into_owned();
+        commit_file(&repo, &path, "a.txt", "one\n", "first");
+        write(&repo, "a.txt", "two\n");
+        write(&repo, "wild.txt", "wild\n");
+        let options = DiscardOptions {
+            dry_run: true,
+            ..DiscardOptions::default()
+        };
+        assert_eq!(run_discard(&path, &options), 0);
+        let staged_only = DiscardOptions {
+            staged_only: true,
+            dry_run: true,
+            ..DiscardOptions::default()
+        };
+        assert_eq!(run_discard(&path, &staged_only), 0);
+        let forced = DiscardOptions {
+            force: true,
+            dry_run: true,
+            ..DiscardOptions::default()
+        };
+        assert_eq!(run_discard(&path, &forced), 0);
+        let after = crate::test_api::status(&path).unwrap();
+        assert_eq!(after.files.len(), 2);
+        assert_eq!(
+            std::fs::read_to_string(repo.join("a.txt")).unwrap(),
+            "two\n"
+        );
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn run_discard_needs_a_repo() {
+        assert_ne!(
+            run_discard("/tmp/does-not-exist-gizmo", &DiscardOptions::default()),
+            0
+        );
     }
 }

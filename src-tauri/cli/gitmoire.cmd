@@ -81,6 +81,8 @@ set "WHAS_PREFIX="
 set "WNO_PREFIX="
 set "WDRY="
 set "WFORCE="
+set "WSTAGED="
+set "WUNSTAGED="
 :wizard_loop
 if "%~1"=="" goto wizard_run
 if /I "%~1"=="-h" goto help
@@ -94,6 +96,8 @@ if /I "%~1"=="--prefix" goto wizard_prefix
 if /I "%~1"=="--no-prefix" goto wizard_noprefix
 if /I "%~1"=="--dry-run" goto wizard_dry
 if /I "%~1"=="--force" goto wizard_force
+if /I "%~1"=="--staged-only" goto wizard_staged
+if /I "%~1"=="--unstaged-only" goto wizard_unstaged
 set "WARG=%~1"
 if "%WARG:~0,1%"=="-" (
   echo gitmoire: %VERB%: unknown option: %~1 1>&2
@@ -133,7 +137,8 @@ goto wizard_loop
 
 :wizard_dry
 if /I "%VERB%"=="commit" goto wizard_dry_ok
-if /I not "%VERB%"=="yolo" (
+if /I "%VERB%"=="yolo" goto wizard_dry_ok
+if /I not "%VERB%"=="discard" (
   echo gitmoire: %VERB%: unknown option: --dry-run 1>&2
   exit /b 1
 )
@@ -143,11 +148,31 @@ shift
 goto wizard_loop
 
 :wizard_force
-if /I not "%VERB%"=="yolo" (
+if /I "%VERB%"=="yolo" goto wizard_force_ok
+if /I not "%VERB%"=="discard" (
   echo gitmoire: %VERB%: unknown option: --force 1>&2
   exit /b 1
 )
+:wizard_force_ok
 set "WFORCE=--force"
+shift
+goto wizard_loop
+
+:wizard_staged
+if /I not "%VERB%"=="discard" (
+  echo gitmoire: %VERB%: unknown option: --staged-only 1>&2
+  exit /b 1
+)
+set "WSTAGED=--staged-only"
+shift
+goto wizard_loop
+
+:wizard_unstaged
+if /I not "%VERB%"=="discard" (
+  echo gitmoire: %VERB%: unknown option: --unstaged-only 1>&2
+  exit /b 1
+)
+set "WUNSTAGED=--unstaged-only"
 shift
 goto wizard_loop
 
@@ -174,9 +199,9 @@ if defined WPATH (
   set "WABS=%CD%"
 )
 if defined WHAS_PREFIX (
-  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WFORCE% %WNO_PREFIX% --prefix "%WPREFIX%"
+  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WFORCE% %WSTAGED% %WUNSTAGED% %WNO_PREFIX% --prefix "%WPREFIX%"
 ) else (
-  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WFORCE% %WNO_PREFIX%
+  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WFORCE% %WSTAGED% %WUNSTAGED% %WNO_PREFIX%
 )
 exit /b %ERRORLEVEL%
 
@@ -213,7 +238,11 @@ echo                                     --dry-run         Show what would happe
 echo   gitmoire yolo [options] [path]      Amend staged changes into HEAD, skipping hooks
 echo                                     --force           Bypass upstream-ahead block after confirm
 echo                                     --dry-run         Show what would happen without changing anything
-echo   gitmoire discard [path]             Discard all working copy changes after confirm
+echo   gitmoire discard [options] [path]   Discard working copy changes after confirm
+echo                                     --staged-only   Discard staged changes only
+echo                                     --unstaged-only Discard unstaged changes only
+echo                                     --dry-run       Show what would happen without changing anything
+echo                                     --force         Still confirms; never discards silently
 echo   gitmoire cleanup [path]             Delete merged branches via a terminal picker
 echo   gitmoire worktree ^<command^> [args]  Manage linked worktrees ^(list, add, remove, prune, enter^)
 echo.
@@ -234,7 +263,11 @@ echo                                     --dry-run         Show what would happe
 echo   gitmoire yolo [options] [path]      Amend staged changes into HEAD, skipping hooks
 echo                                     --force           Bypass upstream-ahead block after confirm
 echo                                     --dry-run         Show what would happen without changing anything
-echo   gitmoire discard [path]             Discard all working copy changes after confirm
+echo   gitmoire discard [options] [path]   Discard working copy changes after confirm
+echo                                     --staged-only   Discard staged changes only
+echo                                     --unstaged-only Discard unstaged changes only
+echo                                     --dry-run       Show what would happen without changing anything
+echo                                     --force         Still confirms; never discards silently
 echo   gitmoire cleanup [path]             Delete merged branches via a terminal picker
 echo   gitmoire worktree ^<command^> [args]  Manage linked worktrees ^(list, add, remove, prune, enter^)
 echo.

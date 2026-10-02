@@ -44,6 +44,20 @@ pub struct YoloOptions {
     #[serde(skip_serializing)]
     pub gui: bool,
 }
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscardOptions {
+    #[serde(skip_serializing)]
+    pub staged_only: bool,
+    #[serde(skip_serializing)]
+    pub unstaged_only: bool,
+    #[serde(skip_serializing)]
+    pub dry_run: bool,
+    #[serde(skip_serializing)]
+    pub force: bool,
+    #[serde(skip_serializing)]
+    pub gui: bool,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CliRequest {
@@ -68,6 +82,8 @@ pub enum CliRequest {
     },
     Discard {
         path: String,
+        #[serde(skip_serializing)]
+        options: DiscardOptions,
     },
     Cleanup {
         path: String,
@@ -117,8 +133,8 @@ pub fn parse_args(args: &[String], cwd: Option<&str>) -> Option<CliRequest> {
         "_wizard" => parse_wizard_inner(&rest[1..], cwd),
         "commit" => parse_commit_flags(&rest[1..], cwd),
         "yolo" => parse_yolo_flags(&rest[1..], cwd),
-        "discard" => parse_simple_wizard(&rest[1..], cwd, WizardKind::Discard),
-        "cleanup" => parse_simple_wizard(&rest[1..], cwd, WizardKind::Cleanup),
+        "discard" => parse_discard_flags(&rest[1..], cwd),
+        "cleanup" => parse_cleanup_wizard(&rest[1..], cwd),
         "worktree" => parse_worktree_flags(&rest[1..], cwd),
         flag if flag.starts_with('-') => None,
         path => Some(CliRequest::Open {
@@ -153,11 +169,6 @@ fn parse_clone_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
     let url = resolve_clone_url(&url?);
     let into = resolve_path(into.as_deref().unwrap_or("."), cwd);
     Some(CliRequest::Clone { url, into, branch })
-}
-
-enum WizardKind {
-    Discard,
-    Cleanup,
 }
 
 fn is_help_flag(arg: &str) -> bool {
@@ -243,7 +254,36 @@ fn parse_yolo_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
     })
 }
 
-fn parse_simple_wizard(args: &[&str], cwd: Option<&str>, kind: WizardKind) -> Option<CliRequest> {
+fn parse_discard_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
+    let mut options = DiscardOptions::default();
+    let mut path: Option<&str> = None;
+    for arg in args {
+        match *arg {
+            "-h" | "--help" => return None,
+            "--gui" => options.gui = true,
+            "--staged-only" => options.staged_only = true,
+            "--unstaged-only" => options.unstaged_only = true,
+            "--dry-run" => options.dry_run = true,
+            "--force" => options.force = true,
+            flag if flag.starts_with('-') => return None,
+            value => {
+                if path.is_some() {
+                    return None;
+                }
+                path = Some(value);
+            }
+        }
+    }
+    if options.staged_only && options.unstaged_only {
+        return None;
+    }
+    Some(CliRequest::Discard {
+        path: resolve_path(path.unwrap_or("."), cwd),
+        options,
+    })
+}
+
+fn parse_cleanup_wizard(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
     if args.iter().any(|a| is_help_flag(a)) {
         return None;
     }
@@ -261,10 +301,7 @@ fn parse_simple_wizard(args: &[&str], cwd: Option<&str>, kind: WizardKind) -> Op
         path = Some(arg);
     }
     let path = resolve_path(path.unwrap_or("."), cwd);
-    match kind {
-        WizardKind::Discard => Some(CliRequest::Discard { path }),
-        WizardKind::Cleanup => Some(CliRequest::Cleanup { path }),
-    }
+    Some(CliRequest::Cleanup { path })
 }
 
 fn parse_wizard_inner(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
@@ -272,8 +309,8 @@ fn parse_wizard_inner(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
         "-h" | "--help" => None,
         "commit" => parse_commit_flags(&args[1..], cwd),
         "yolo" => parse_yolo_flags(&args[1..], cwd),
-        "discard" => parse_simple_wizard(&args[1..], cwd, WizardKind::Discard),
-        "cleanup" => parse_simple_wizard(&args[1..], cwd, WizardKind::Cleanup),
+        "discard" => parse_discard_flags(&args[1..], cwd),
+        "cleanup" => parse_cleanup_wizard(&args[1..], cwd),
         "worktree" => parse_worktree_flags(&args[1..], cwd),
         _ => None,
     }
@@ -322,7 +359,7 @@ pub fn wizard_verb_and_path(request: &CliRequest) -> Option<(&'static str, Strin
     match request {
         CliRequest::Commit { path, .. } => Some(("commit", path.clone())),
         CliRequest::Yolo { path, .. } => Some(("yolo", path.clone())),
-        CliRequest::Discard { path } => Some(("discard", path.clone())),
+        CliRequest::Discard { path, .. } => Some(("discard", path.clone())),
         CliRequest::Cleanup { path } => Some(("cleanup", path.clone())),
         CliRequest::WorktreeList { path } => Some(("worktree-list", path.clone())),
         CliRequest::WorktreeAdd { path, .. } => Some(("worktree-add", path.clone())),
@@ -344,6 +381,9 @@ pub fn run_wizard(verb: &str, path: &str) -> i32 {
     if verb == "yolo" {
         return crate::wizard::run_yolo(path, &YoloOptions::default());
     }
+    if verb == "discard" {
+        return crate::wizard::run_discard(path, &DiscardOptions::default());
+    }
     eprintln!("gitmoire: '{verb}' wizard is not yet implemented (phase 0 stub): {path}");
     1
 }
@@ -352,6 +392,7 @@ pub fn run_wizard_request(request: &CliRequest) -> i32 {
     match request {
         CliRequest::Commit { path, options } => crate::wizard::run_commit(path, options),
         CliRequest::Yolo { path, options } => crate::wizard::run_yolo(path, options),
+        CliRequest::Discard { path, options } => crate::wizard::run_discard(path, options),
         other => match wizard_verb_and_path(other) {
             Some((verb, path)) => run_wizard(verb, &path),
             None => {
@@ -376,6 +417,10 @@ pub fn dispatch_headless(argv: &[String]) -> Option<i32> {
             None
         }
         Some(CliRequest::Yolo { path, options }) if options.gui => {
+            queue(CliRequest::Open { path });
+            None
+        }
+        Some(CliRequest::Discard { path, options }) if options.gui => {
             queue(CliRequest::Open { path });
             None
         }
@@ -544,6 +589,7 @@ pub fn on_second_instance(app: &AppHandle, argv: Vec<String>, cwd: String) {
         let request = match request {
             CliRequest::Commit { path, options } if options.gui => CliRequest::Open { path },
             CliRequest::Yolo { path, options } if options.gui => CliRequest::Open { path },
+            CliRequest::Discard { path, options } if options.gui => CliRequest::Open { path },
             other => other,
         };
         if is_wizard(&request) {
@@ -810,7 +856,8 @@ mod tests {
         assert_eq!(
             parse_args(&args(&["discard"]), Some("/cwd")),
             Some(CliRequest::Discard {
-                path: "/cwd".into()
+                path: "/cwd".into(),
+                options: DiscardOptions::default(),
             })
         );
         assert_eq!(
@@ -840,7 +887,8 @@ mod tests {
         assert_eq!(
             parse_args(&args(&["discard", "/tmp/repo"]), Some("/cwd")),
             Some(CliRequest::Discard {
-                path: "/tmp/repo".into()
+                path: "/tmp/repo".into(),
+                options: DiscardOptions::default(),
             })
         );
         assert_eq!(
@@ -890,7 +938,8 @@ mod tests {
         assert_eq!(
             parse_args(&args(&["_wizard", "discard", "/tmp/repo"]), Some("/cwd")),
             Some(CliRequest::Discard {
-                path: "/tmp/repo".into()
+                path: "/tmp/repo".into(),
+                options: DiscardOptions::default(),
             })
         );
         assert_eq!(
@@ -1071,7 +1120,10 @@ mod tests {
             Some(("yolo", "/r".to_string()))
         );
         assert_eq!(
-            wizard_verb_and_path(&CliRequest::Discard { path: "/r".into() }),
+            wizard_verb_and_path(&CliRequest::Discard {
+                path: "/r".into(),
+                options: DiscardOptions::default(),
+            }),
             Some(("discard", "/r".to_string()))
         );
         assert_eq!(
@@ -1111,7 +1163,10 @@ mod tests {
                 path: "/x".into(),
                 options: YoloOptions::default(),
             },
-            CliRequest::Discard { path: "/x".into() },
+            CliRequest::Discard {
+                path: "/x".into(),
+                options: DiscardOptions::default(),
+            },
             CliRequest::Cleanup { path: "/x".into() },
             CliRequest::WorktreeList { path: "/x".into() },
             CliRequest::WorktreeAdd {
@@ -1204,11 +1259,26 @@ mod tests {
             None
         );
         assert_eq!(
-            parse_args(&args(&["discard", "--force"]), Some("/cwd")),
+            parse_args(&args(&["discard", "--prefix", "x"]), Some("/cwd")),
             None
         );
         assert_eq!(
-            parse_args(&args(&["discard", "--dry-run"]), Some("/cwd")),
+            parse_args(&args(&["discard", "--no-prefix"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["discard", "--bogus"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["discard", "--staged-only", "--unstaged-only"]),
+                Some("/cwd")
+            ),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["discard", "/a", "/b"]), Some("/cwd")),
             None
         );
         assert_eq!(
@@ -1301,6 +1371,119 @@ mod tests {
     }
 
     #[test]
+    fn discard_flag_parsing() {
+        assert_eq!(
+            parse_args(&args(&["discard", "--staged-only"]), Some("/cwd")),
+            Some(CliRequest::Discard {
+                path: "/cwd".into(),
+                options: DiscardOptions {
+                    staged_only: true,
+                    ..DiscardOptions::default()
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["discard", "--unstaged-only", "/tmp/repo"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::Discard {
+                path: "/tmp/repo".into(),
+                options: DiscardOptions {
+                    unstaged_only: true,
+                    ..DiscardOptions::default()
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["discard", "--dry-run"]), Some("/cwd")),
+            Some(CliRequest::Discard {
+                path: "/cwd".into(),
+                options: DiscardOptions {
+                    dry_run: true,
+                    ..DiscardOptions::default()
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["discard", "--force", "--dry-run", "/tmp/repo"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::Discard {
+                path: "/tmp/repo".into(),
+                options: DiscardOptions {
+                    force: true,
+                    dry_run: true,
+                    ..DiscardOptions::default()
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["discard", "--gui", "/tmp/repo"]), Some("/cwd")),
+            Some(CliRequest::Discard {
+                path: "/tmp/repo".into(),
+                options: DiscardOptions {
+                    gui: true,
+                    ..DiscardOptions::default()
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["_wizard", "discard", "--staged-only", "--force"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::Discard {
+                path: "/cwd".into(),
+                options: DiscardOptions {
+                    staged_only: true,
+                    force: true,
+                    ..DiscardOptions::default()
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn discard_flag_parsing_is_strict() {
+        assert_eq!(
+            parse_args(
+                &args(&["discard", "--staged-only", "--unstaged-only"]),
+                Some("/cwd")
+            ),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["discard", "--prefix", "x"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["discard", "--no-prefix"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["discard", "--bogus"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["discard", "/a", "/b"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["_wizard", "discard", "--bogus"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["_wizard", "discard", "--staged-only", "--unstaged-only"]),
+                Some("/cwd")
+            ),
+            None
+        );
+    }
+
+    #[test]
     fn dispatch_headless_gates_bad_wizard_invocations() {
         assert_eq!(dispatch_headless(&args(&["commit", "--bogus"])), Some(2));
         assert_eq!(dispatch_headless(&args(&["commit", "--help"])), Some(0));
@@ -1345,9 +1528,25 @@ mod tests {
     }
 
     #[test]
+    fn discard_gui_flag_queues_an_open_request() {
+        queue(CliRequest::Open {
+            path: "/stale".into(),
+        });
+        assert_eq!(
+            dispatch_headless(&args(&["discard", "--gui", "/tmp/repo"])),
+            None
+        );
+        assert_eq!(
+            take_pending(),
+            Some(CliRequest::Open {
+                path: "/tmp/repo".into()
+            })
+        );
+    }
+
+    #[test]
     fn run_wizard_stub_exits_non_zero() {
         for verb in [
-            "discard",
             "cleanup",
             "worktree-list",
             "worktree-add",
@@ -1357,6 +1556,13 @@ mod tests {
         ] {
             assert_ne!(run_wizard(verb, "/tmp/repo"), 0);
         }
+    }
+
+    #[test]
+    fn run_discard_wizard_routes_with_default_options() {
+        assert_ne!(run_wizard("discard", "/tmp/does-not-exist-gizmo"), 0);
+        assert_eq!(dispatch_headless(&args(&["discard", "--bogus"])), Some(2));
+        assert_eq!(dispatch_headless(&args(&["discard", "--help"])), Some(0));
     }
 
     #[test]
