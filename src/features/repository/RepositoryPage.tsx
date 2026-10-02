@@ -28,7 +28,8 @@ const AgentTerminal = lazy(() =>
   import('@/features/agents/AgentTerminal').then((m) => ({ default: m.AgentTerminal })),
 );
 import { AddAgentDialog } from '@/features/agents/AddAgentDialog';
-import { useAgents } from '@/features/agents/store';
+import { agentTabAction, useAgents } from '@/features/agents/store';
+import { useAgentSummonShortcuts } from '@/features/agents/useAgentSummon';
 import { terminalClosePaneAction, terminalSplitAction } from '@/features/terminal/sessions';
 import { CommandPalette } from '@/components/CommandPalette';
 const ConflictResolver = lazy(() =>
@@ -273,6 +274,18 @@ export function RepositoryPage() {
         allowInInput: true,
         handler: () => terminalClosePaneAction.current?.(),
       },
+      { id: 'agent.nextTab', allowInInput: true, handler: () => agentTabAction.next() },
+      { id: 'agent.prevTab', allowInInput: true, handler: () => agentTabAction.prev() },
+      {
+        id: 'agent.tabNumber',
+        allowInInput: true,
+        handler: (event: KeyboardEvent) => {
+          const codeDigit = /^Digit([1-9])$/.exec(event.code ?? '');
+          const keyDigit = /^[1-9]$/.test(event.key) ? event.key : null;
+          const digit = codeDigit ? codeDigit[1] : keyDigit;
+          if (digit) agentTabAction.jump(Number(digit) - 1);
+        },
+      },
       { id: 'repo.toggleSidebar', handler: () => toggleSidebar() },
       { id: 'repo.toggleInspector', handler: () => useUi.getState().toggleInspector() },
       { id: 'repo.toggleExplorer', handler: () => useUi.getState().toggleFileExplorer() },
@@ -368,6 +381,7 @@ export function RepositoryPage() {
     [setPaletteOpen, openPalette, toggleTerminal, toggleSidebar, refreshAll, closeCenterDiff],
   );
   useShortcuts(shortcuts);
+  useAgentSummonShortcuts();
 
   const gitFlow = useMemo<Shortcut[]>(() => {
     const suspended = () => {

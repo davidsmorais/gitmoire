@@ -18,7 +18,14 @@ import { useUi } from '@/features/ui/store';
 import { terminalThemeFromTokens } from '@/features/terminal/theme';
 import { createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal } from '@/features/terminal/xterm';
 import { agentSessions, killAgentSession, type AgentSession } from './sessions';
-import { useAgents, type AgentTab } from './store';
+import { agentTabAction, useAgents, type AgentTab } from './store';
+import { DEFAULT_AGENT_STYLE } from './agentStyle';
+
+function focusSession(session: AgentSession): void {
+  requestAnimationFrame(() => {
+    if (!session.killed) session.terminal.focus();
+  });
+}
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 
@@ -42,6 +49,7 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): voi
         return;
       }
       session.termId = id;
+      session.send = (data) => void ipc.termWrite(id, data);
       const dataUnlisten = await listen(`term-data-${id}`, (payload) => {
         terminal.write((payload as { data: string }).data);
       });
@@ -90,6 +98,18 @@ export function AgentTerminal() {
     () => repoTabs.find((t) => t.id === activeId) ?? repoTabs[0] ?? null,
     [repoTabs, activeId],
   );
+
+  useEffect(() => {
+    agentTabAction.next = () => {
+      if (repoPath) useAgents.getState().cycleAgent(repoPath, 1);
+    };
+    agentTabAction.prev = () => {
+      if (repoPath) useAgents.getState().cycleAgent(repoPath, -1);
+    };
+    agentTabAction.jump = (index: number) => {
+      if (repoPath) useAgents.getState().jumpToAgent(repoPath, index);
+    };
+  }, [repoPath]);
   const effectiveAccent =
     repoLogoAccent && repoLogoAccentPath === repoPath ? repoLogoAccent : accent;
 
@@ -127,10 +147,11 @@ export function AgentTerminal() {
       session.terminal.open(session.container);
       session.fit.fit();
       spawnAgent(session, repoPath, active);
+      focusSession(session);
     } else {
       session.terminal.options.theme = terminalThemeFromTokens();
       session.fit.fit();
-      session.terminal.focus();
+      focusSession(session);
     }
 
     const attached = session;
@@ -147,18 +168,31 @@ export function AgentTerminal() {
     <div className="glass-panel flex h-full flex-col">
       <div className="glass-bar flex h-8 shrink-0 items-center gap-1 border-b border-border-subtle px-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
-          {repoTabs.map((tab) => {
+          {repoTabs.map((tab, index) => {
             const isActive = active?.id === tab.id;
+            const color = tab.color || DEFAULT_AGENT_STYLE.color;
+            const icon = tab.icon || tab.name.trim().charAt(0).toUpperCase() || '›';
             return (
               <div
                 key={tab.id}
+                role="tab"
+                aria-selected={isActive}
+                title={`${tab.name} — ${tab.program} (Alt+${index + 1})`}
                 className={cn(
-                  'group flex min-w-0 max-w-48 items-center gap-1 rounded-md px-2 py-1 text-xs',
+                  'group flex min-w-0 max-w-48 items-center gap-1.5 rounded-md px-2 py-1 text-xs',
                   isActive
                     ? 'bg-surface-raised text-foreground'
                     : 'text-muted hover:bg-surface-raised/60',
                 )}
+                style={isActive ? { boxShadow: `inset 2px 0 0 ${color}` } : undefined}
               >
+                <span
+                  aria-hidden="true"
+                  className="flex size-5 shrink-0 items-center justify-center rounded text-[11px] leading-none"
+                  style={{ backgroundColor: `${color}26`, color }}
+                >
+                  {icon}
+                </span>
                 <button
                   className="min-w-0 flex-1 truncate text-left"
                   onClick={() => setActive(tab.id)}
@@ -166,6 +200,11 @@ export function AgentTerminal() {
                 >
                   {tab.name}
                 </button>
+                {repoTabs.length > 1 && index < 9 && (
+                  <span className="hidden shrink-0 font-mono text-[9px] text-faint group-hover:inline">
+                    ⌥{index + 1}
+                  </span>
+                )}
                 <button
                   className="shrink-0 rounded p-0.5 text-faint opacity-0 hover:bg-surface hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
                   aria-label={`Close ${tab.name}`}

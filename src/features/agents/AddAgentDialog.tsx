@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bot, RefreshCw, Settings2, SquareTerminal } from 'lucide-react';
+import { RefreshCw, Settings2 } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -17,6 +17,7 @@ import { useRepo } from '@/features/repository/store';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { useAgents, type AgentLaunch } from './store';
+import { DEFAULT_AGENT_STYLE, styleForAgent } from './agentStyle';
 
 export function AddAgentDialog() {
   const open = useUi((s) => s.dialog === 'addAgent');
@@ -44,23 +45,32 @@ export function AddAgentDialog() {
 
   const launch = (agent: AgentLaunch) => {
     if (!repoPath) return;
-    useAgents.getState().openAgent(repoPath, agent);
+    useAgents.getState().focusOrOpenAgent(repoPath, agent);
     closeDialog();
   };
 
-  const detected = agents.map((agent) => ({
-    key: `detected:${agent.id}`,
-    name: agent.label,
-    program: agent.path,
-    args: [] as string[],
-    version: agent.version,
-  }));
+  const detected = agents.map((agent) => {
+    const style = styleForAgent(agent.id);
+    return {
+      key: `detected:${agent.id}`,
+      name: agent.label,
+      program: agent.path,
+      args: [] as string[],
+      version: agent.version,
+      commandId: `detected:${agent.id}`,
+      color: style.color,
+      icon: style.icon,
+    };
+  });
   const custom = commands.map((command) => ({
     key: `custom:${command.id}`,
     name: command.name.trim() || command.program,
     program: command.program,
     args: command.args,
     version: '',
+    commandId: `custom:${command.id}`,
+    color: command.color || DEFAULT_AGENT_STYLE.color,
+    icon: command.icon || DEFAULT_AGENT_STYLE.icon,
   }));
 
   return (
@@ -89,8 +99,11 @@ export function AddAgentDialog() {
               disabled={!repoPath}
               className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-raised/40 p-3 text-left transition-colors hover:border-border disabled:opacity-50"
             >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">
-                <SquareTerminal className="size-4" />
+              <span
+                className="flex size-8 shrink-0 items-center justify-center rounded-md text-base leading-none"
+                style={{ backgroundColor: `${option.color}26`, color: option.color }}
+              >
+                {option.icon}
               </span>
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="flex items-center gap-2 text-sm font-medium text-foreground">
@@ -134,8 +147,11 @@ export function AddAgentDialog() {
               disabled={!repoPath}
               className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-raised/40 p-3 text-left transition-colors hover:border-border disabled:opacity-50"
             >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface text-muted">
-                <Bot className="size-4" />
+              <span
+                className="flex size-8 shrink-0 items-center justify-center rounded-md text-base leading-none"
+                style={{ backgroundColor: `${option.color}26`, color: option.color }}
+              >
+                {option.icon}
               </span>
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate text-sm font-medium text-foreground">

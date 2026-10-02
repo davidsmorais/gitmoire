@@ -91,6 +91,16 @@ export const KEYMAP = [
   { id: 'terminal.paste', keys: ['ctrl+shift+v'], label: 'Paste into terminal', scope: 'repo', group: 'Panels', reference: true },
   { id: 'terminal.split', keys: ['ctrl+shift+d'], label: 'Split terminal', scope: 'repo', group: 'Panels' },
   { id: 'terminal.closePane', keys: ['ctrl+shift+w'], label: 'Close active terminal pane', scope: 'repo', group: 'Panels' },
+  { id: 'agent.nextTab', keys: ['alt+arrowright', 'ctrl+pagedown'], label: 'Next agent tab', scope: 'repo', group: 'Panels' },
+  { id: 'agent.prevTab', keys: ['alt+arrowleft', 'ctrl+pageup'], label: 'Previous agent tab', scope: 'repo', group: 'Panels' },
+  {
+    id: 'agent.tabNumber',
+    keys: ['alt+1', 'alt+2', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+8', 'alt+9'],
+    display: ['Alt', '1…9'],
+    label: 'Switch to agent tab 1–9',
+    scope: 'repo',
+    group: 'Panels',
+  },
 
   { id: 'git.fetch', keys: ['f'], label: 'Fetch all remotes', scope: 'repo', group: 'Git' },
   { id: 'git.pull', keys: ['l'], label: 'Pull from upstream', scope: 'repo', group: 'Git' },

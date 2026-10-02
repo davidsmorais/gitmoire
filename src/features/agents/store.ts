@@ -7,22 +7,45 @@ export interface AgentTab {
   name: string;
   program: string;
   args: string[];
+  commandId?: string;
+  color?: string;
+  icon?: string;
 }
 
 export interface AgentLaunch {
   name: string;
   program: string;
   args?: string[];
+  commandId?: string;
+  color?: string;
+  icon?: string;
+}
+
+function sameLaunch(a: Pick<AgentTab, 'program' | 'args' | 'commandId'>, b: AgentLaunch): boolean {
+  if (a.commandId && b.commandId) return a.commandId === b.commandId;
+  if (a.program !== b.program) return false;
+  const argsA = a.args ?? [];
+  const argsB = b.args ?? [];
+  return argsA.length === argsB.length && argsA.every((arg, i) => arg === argsB[i]);
 }
 
 interface AgentsState {
   tabs: AgentTab[];
   activeId: string | null;
   openAgent: (repoPath: string, launch: AgentLaunch) => string;
+  focusOrOpenAgent: (repoPath: string, launch: AgentLaunch) => string;
+  cycleAgent: (repoPath: string, direction: 1 | -1) => void;
+  jumpToAgent: (repoPath: string, index: number) => void;
   closeAgent: (id: string) => void;
   setActive: (id: string) => void;
   closeAllForRepo: (repoPath: string) => void;
 }
+
+export const agentTabAction = {
+  next: () => {},
+  prev: () => {},
+  jump: (_index: number) => {},
+};
 
 export const useAgents = create<AgentsState>((set, get) => ({
   tabs: [],
@@ -32,11 +55,44 @@ export const useAgents = create<AgentsState>((set, get) => ({
     set((s) => ({
       tabs: [
         ...s.tabs,
-        { id, repoPath, name: launch.name, program: launch.program, args: launch.args ?? [] },
+        {
+          id,
+          repoPath,
+          name: launch.name,
+          program: launch.program,
+          args: launch.args ?? [],
+          commandId: launch.commandId,
+          color: launch.color,
+          icon: launch.icon,
+        },
       ],
       activeId: id,
     }));
     return id;
+  },
+  focusOrOpenAgent: (repoPath, launch) => {
+    const existing = get().tabs.find((t) => t.repoPath === repoPath && sameLaunch(t, launch));
+    if (existing) {
+      set({ activeId: existing.id });
+      return existing.id;
+    }
+    return get().openAgent(repoPath, launch);
+  },
+  cycleAgent: (repoPath, direction) => {
+    const tabs = get().tabs.filter((t) => t.repoPath === repoPath);
+    if (tabs.length < 2) return;
+    const activeId = get().activeId;
+    const current = Math.max(
+      0,
+      tabs.findIndex((t) => t.id === activeId),
+    );
+    const next = tabs[(current + direction + tabs.length) % tabs.length];
+    set({ activeId: next.id });
+  },
+  jumpToAgent: (repoPath, index) => {
+    const tabs = get().tabs.filter((t) => t.repoPath === repoPath);
+    const target = tabs[index];
+    if (target) set({ activeId: target.id });
   },
   closeAgent: (id) => {
     killAgentSession(id);

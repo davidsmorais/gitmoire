@@ -390,6 +390,9 @@ export interface AgentCommand {
   name: string;
   program: string;
   args: string[];
+  color: string;
+  icon: string;
+  shortcut: string;
 }
 
 export function splitCommandLine(input: string): string[] {
@@ -407,6 +410,15 @@ export function sanitizeAgentCommands(value: unknown): AgentCommand[] {
       args: Array.isArray(item.args)
         ? (item.args as unknown[]).filter((arg): arg is string => typeof arg === 'string')
         : [],
+      color:
+        typeof item.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(item.color.trim())
+          ? item.color.trim()
+          : '',
+      icon: typeof item.icon === 'string' ? Array.from(item.icon.trim()).slice(0, 4).join('') : '',
+      shortcut:
+        typeof item.shortcut === 'string' && /^ctrl\+shift\+[1-9]$/.test(item.shortcut.trim().toLowerCase())
+          ? item.shortcut.trim().toLowerCase()
+          : '',
     }))
     .filter((command) => command.program.trim().length > 0)
     .slice(0, AGENT_COMMAND_MAX);
@@ -563,7 +575,11 @@ interface SettingsState {
   setWorktreeRoot: (value: string | null) => void;
   setWorktreeSetupScript: (value: string) => void;
   setEditorId: (value: string | null) => void;
-  addAgentCommand: (command: Omit<AgentCommand, 'id'>) => void;
+  addAgentCommand: (
+    command: Omit<AgentCommand, 'id' | 'color' | 'icon' | 'shortcut'> &
+      Partial<Pick<AgentCommand, 'color' | 'icon' | 'shortcut'>>,
+  ) => void;
+  updateAgentCommand: (id: string, patch: Partial<Omit<AgentCommand, 'id'>>) => void;
   removeAgentCommand: (id: string) => void;
   setAgentCommands: (commands: AgentCommand[]) => void;
   addProfile: (profile: Omit<IdentityProfile, 'id'>) => void;
@@ -793,13 +809,23 @@ export const useSettings = create<SettingsState>()(
       setEditorId: (editorId) => set({ editorId }),
       addAgentCommand: (command) =>
         set((s) => ({
-          agentCommands: [...s.agentCommands, { ...command, id: crypto.randomUUID() }].slice(
-            0,
-            AGENT_COMMAND_MAX,
-          ),
+          agentCommands: [
+            ...s.agentCommands,
+            {
+              color: '',
+              icon: '',
+              shortcut: '',
+              ...command,
+              id: crypto.randomUUID(),
+            },
+          ].slice(0, AGENT_COMMAND_MAX),
         })),
       removeAgentCommand: (id) =>
         set((s) => ({ agentCommands: s.agentCommands.filter((c) => c.id !== id) })),
+      updateAgentCommand: (id, patch) =>
+        set((s) => ({
+          agentCommands: s.agentCommands.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+        })),
       setAgentCommands: (commands) =>
         set({ agentCommands: commands.slice(0, AGENT_COMMAND_MAX) }),
       setReduceMotion: (reduceMotion) => {

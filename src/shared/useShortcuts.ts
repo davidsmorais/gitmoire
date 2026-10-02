@@ -18,6 +18,9 @@ export function matches(event: KeyboardEvent, combo: string): boolean {
   const needAlt = parts.includes('alt');
 
   const eventKey = event.key.toLowerCase();
+  const codeDigit = /^Digit([0-9])$/.exec(event.code ?? '');
+  const effectiveKey =
+    codeDigit && codeDigit[1] === key && /^[0-9]$/.test(key) ? key : eventKey;
   const isTabKey =
     key === 'tab' &&
     (eventKey === 'tab' ||
@@ -46,7 +49,7 @@ export function matches(event: KeyboardEvent, combo: string): boolean {
 
   if (key === '=' && eventKey === '+') return true;
   if (isTabKey) return true;
-  return eventKey === key;
+  return effectiveKey === key;
 }
 
 function inEditable(event: KeyboardEvent): boolean {

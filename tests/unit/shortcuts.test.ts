@@ -38,6 +38,14 @@ describe('matches: shifted symbols', () => {
     expect(matches(key('+', { ctrlKey: true, shiftKey: true }), 'mod+shift+=')).toBe(true);
     expect(matches(key('-', { ctrlKey: true }), 'mod+-')).toBe(true);
   });
+
+  it('binds alt+digits by physical key when the layout reports a symbol', () => {
+    const alt1 = { key: '¡', code: 'Digit1', altKey: true };
+    expect(matches(alt1 as KeyboardEvent, 'alt+1')).toBe(true);
+    expect(matches(alt1 as KeyboardEvent, 'alt+2')).toBe(false);
+    expect(matches(key('1', { altKey: true }), 'alt+1')).toBe(true);
+    expect(matches(key('1', {}), 'alt+1')).toBe(false);
+  });
 });
 
 describe('matches: repository and change navigation', () => {

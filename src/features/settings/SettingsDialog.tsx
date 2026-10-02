@@ -92,6 +92,12 @@ import { modKey } from '@/shared/utils';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { KEYMAP } from '@/shared/keymap';
 import { KeymapList } from '@/components/KeymapList';
+import {
+  AGENT_COLOR_CHOICES,
+  AGENT_ICON_CHOICES,
+  AGENT_SHORTCUT_CHOICES,
+  DEFAULT_AGENT_STYLE,
+} from '@/features/agents/agentStyle';
 
 type SectionId = 'appearance' | 'git' | 'worktrees' | 'accounts' | 'ai' | 'shortcuts';
 
@@ -429,6 +435,7 @@ function CliAgentPicker() {
 
 function AgentCommandsCard() {
   const commands = useSettings((s) => s.agentCommands);
+  const updateAgentCommand = useSettings((s) => s.updateAgentCommand);
   const [name, setName] = useState('');
   const [commandDraft, setCommandDraft] = useState('');
   const parts = splitCommandLine(commandDraft);
@@ -437,41 +444,136 @@ function AgentCommandsCard() {
   const add = () => {
     if (!canAdd) return;
     const [program, ...args] = parts;
-    useSettings.getState().addAgentCommand({ name: name.trim() || program, program, args });
+    const fallback = AGENT_COLOR_CHOICES[commands.length % AGENT_COLOR_CHOICES.length];
+    const fallbackIcon = AGENT_ICON_CHOICES[commands.length % AGENT_ICON_CHOICES.length];
+    useSettings.getState().addAgentCommand({
+      name: name.trim() || program,
+      program,
+      args,
+      color: fallback,
+      icon: fallbackIcon,
+    });
     setName('');
     setCommandDraft('');
   };
 
+  const shortcutTakenBy = (shortcut: string, selfId: string) =>
+    commands.find((c) => c.id !== selfId && c.shortcut === shortcut);
+
   return (
     <SettingCard
       title="Custom agent commands"
-      description="Launch any installed tool as an agent beside the commit graph. Saved commands appear in the sidebar's Add agent dialog."
+      description="Launch any installed tool as an agent beside the commit graph. Saved commands appear in the Add agent dialog and the command palette, each with its own color, icon, and summon shortcut."
     >
       <div className="flex flex-col gap-2">
-        {commands.map((command) => (
-          <div
-            key={command.id}
-            className="flex items-center gap-2 rounded-md border border-border-subtle bg-surface-raised/40 px-3 py-2"
-          >
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-surface text-muted">
-              <SquareTerminal className="size-3.5" />
-            </span>
-            <div className="min-w-0 flex-1 leading-tight">
-              <p className="truncate text-sm text-foreground">{command.name}</p>
-              <p className="truncate font-mono text-[11px] text-faint">
-                {[command.program, ...command.args].join(' ')}
-              </p>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Remove ${command.name}`}
-              onClick={() => useSettings.getState().removeAgentCommand(command.id)}
+        {commands.map((command) => {
+          const color = command.color || DEFAULT_AGENT_STYLE.color;
+          const icon = command.icon || DEFAULT_AGENT_STYLE.icon;
+          const clash = command.shortcut ? shortcutTakenBy(command.shortcut, command.id) : undefined;
+          return (
+            <div
+              key={command.id}
+              className="flex flex-col gap-2.5 rounded-md border border-border-subtle bg-surface-raised/40 px-3 py-2.5"
             >
-              <Trash2 className="size-3.5" />
-            </Button>
-          </div>
-        ))}
+              <div className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-md text-sm leading-none"
+                  style={{ backgroundColor: `${color}26`, color }}
+                >
+                  {icon}
+                </span>
+                <div className="min-w-0 flex-1 leading-tight">
+                  <p className="truncate text-sm text-foreground">{command.name}</p>
+                  <p className="truncate font-mono text-[11px] text-faint">
+                    {[command.program, ...command.args].join(' ')}
+                  </p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Remove ${command.name}`}
+                  onClick={() => useSettings.getState().removeAgentCommand(command.id)}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
+              <div className="flex flex-col gap-2 border-t border-border-subtle pt-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {AGENT_COLOR_CHOICES.map((choice) => (
+                    <button
+                      key={choice}
+                      title={choice}
+                      aria-label={`Use color ${choice}`}
+                      aria-pressed={command.color === choice}
+                      onClick={() => updateAgentCommand(command.id, { color: choice })}
+                      className={cn(
+                        'size-5 rounded-full border transition-transform hover:scale-110',
+                        command.color === choice
+                          ? 'border-foreground ring-2 ring-foreground/30'
+                          : 'border-border-subtle',
+                      )}
+                      style={{ backgroundColor: choice }}
+                    />
+                  ))}
+                  <Input
+                    value={command.color}
+                    onChange={(e) => updateAgentCommand(command.id, { color: e.target.value })}
+                    placeholder="#8C15F9"
+                    spellCheck={false}
+                    className="h-6 w-20 font-mono text-[11px]"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {AGENT_ICON_CHOICES.map((choice) => (
+                    <button
+                      key={choice}
+                      title={choice}
+                      aria-label={`Use icon ${choice}`}
+                      aria-pressed={command.icon === choice}
+                      onClick={() => updateAgentCommand(command.id, { icon: choice })}
+                      className={cn(
+                        'flex size-7 items-center justify-center rounded-md text-sm leading-none transition-colors',
+                        command.icon === choice
+                          ? 'bg-primary/15 ring-1 ring-primary/40'
+                          : 'hover:bg-surface-raised',
+                      )}
+                    >
+                      {choice}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-muted">Summon shortcut</span>
+                  <Select
+                    value={command.shortcut || '__none'}
+                    onValueChange={(value) =>
+                      updateAgentCommand(command.id, {
+                        shortcut: value === '__none' ? '' : value,
+                      })
+                    }
+                  >
+                    <SelectTrigger className="h-7 w-44 font-mono text-[11px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {AGENT_SHORTCUT_CHOICES.map((choice) => (
+                        <SelectItem key={choice || '__none'} value={choice || '__none'}>
+                          {choice ? `Ctrl+Shift+${choice.slice(-1)}` : 'None'}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {clash && (
+                    <span className="text-[11px] text-warning">
+                      Also used by {clash.name.trim() || clash.program}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
         {commands.length === 0 && <p className="text-[11px] text-faint">No custom commands yet.</p>}
         <div className="mt-1 flex flex-col gap-3 border-t border-border-subtle pt-3 sm:flex-row sm:items-end">
           <div className="sm:w-44">

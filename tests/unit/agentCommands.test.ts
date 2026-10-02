@@ -43,16 +43,21 @@ describe('agent commands', () => {
     stubBrowser(makeMemoryStorage(), new MockStyle());
     const { sanitizeAgentCommands } = await import('@/features/settings/store');
     const result = sanitizeAgentCommands([
-      { id: 'a', name: 'Claude', program: 'claude', args: ['--x', 5, 'y'] },
+      { id: 'a', name: 'Claude', program: 'claude', args: ['--x', 5, 'y'], color: '#D97757', icon: '✳️', shortcut: 'ctrl+shift+1' },
       { name: 'no program', program: '   ', args: [] },
       'nope',
       { program: '/bin/htop' },
+      { id: 'b', name: 'Bad style', program: 'x', args: [], color: 'red', icon: '', shortcut: 'ctrl+q' },
     ]);
-    expect(result).toHaveLength(2);
-    expect(result[0]).toEqual({ id: 'a', name: 'Claude', program: 'claude', args: ['--x', 'y'] });
+    expect(result).toHaveLength(3);
+    expect(result[0]).toEqual({ id: 'a', name: 'Claude', program: 'claude', args: ['--x', 'y'], color: '#D97757', icon: '✳️', shortcut: 'ctrl+shift+1' });
     expect(result[1].program).toBe('/bin/htop');
     expect(result[1].name).toBe('');
+    expect(result[1].color).toBe('');
+    expect(result[1].icon).toBe('');
+    expect(result[1].shortcut).toBe('');
     expect(typeof result[1].id).toBe('string');
+    expect(result[2]).toMatchObject({ color: '', icon: '', shortcut: '' });
   });
 
   it('splits a command line into program and args', async () => {
@@ -73,7 +78,7 @@ describe('agent commands', () => {
     const { useSettings } = await import('@/features/settings/store');
     await useSettings.persist.rehydrate();
     expect(useSettings.getState().agentCommands).toEqual([
-      { id: 'x', name: 'Htop', program: 'htop', args: [] },
+      { id: 'x', name: 'Htop', program: 'htop', args: [], color: '', icon: '', shortcut: '' },
     ]);
 
     useSettings.getState().addAgentCommand({ name: 'Vim', program: 'vim', args: [] });

@@ -19,6 +19,12 @@ All notable changes to gitmoire are documented here. The format follows
   pane, and the active pane wears a primary-colored edge so you always know
   where you are typing.
 
+- **Agents get names, colors, and keys.** Saved agent commands can carry a
+  color, an icon, and a `Ctrl+Shift+1…9` summon shortcut, while detected CLIs
+  show their own house colors. The command palette gains an Agents section
+  that launches them without opening duplicates, and agent tabs switch with
+  `Alt+←/→`, `Ctrl+PageUp/PageDown`, or `Alt+1…9`.
+
 ### 🐛 Fixes
 
 - **Staging a folder just works.** Checking the box on a folder stages

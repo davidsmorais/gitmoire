@@ -8,6 +8,7 @@ import {
   ArchiveRestore,
   ArrowDownToLine,
   ArrowUpFromLine,
+  Bot,
   Check,
   ChevronsDownUp,
   Code,
@@ -68,6 +69,10 @@ import { openInEditor, preferredEditor, useEditors } from '@/features/settings/e
 import { useUndo } from '@/features/history/undoStore';
 import { useForge } from '@/features/forge/store';
 import { forgeNoun, pickForgeRemote, remoteWebUrl } from '@darkmagicstudios/core';
+import type { CliAgentInfo } from '@darkmagicstudios/core';
+import { DEFAULT_AGENT_STYLE, styleForAgent } from '@/features/agents/agentStyle';
+import { useAgents } from '@/features/agents/store';
+import { formatCombo } from '@/shared/keymap';
 import { currentPullRequestUrl, basename, dirname, modKey } from '@/shared/utils';
 import type { PaletteMode } from '@/features/ui/store';
 
@@ -122,6 +127,24 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   const [openFilesLoading, setOpenFilesLoading] = useState(false);
   const openFilesRequest = useRef(0);
   const paletteInitialMode = useUi((s) => s.paletteInitialMode);
+  const agentCommands = useSettings((s) => s.agentCommands);
+  const [detectedAgents, setDetectedAgents] = useState<CliAgentInfo[]>([]);
+
+  useEffect(() => {
+    if (!paletteOpen) return;
+    let live = true;
+    void ipc
+      .aiCliDetect()
+      .then((found) => {
+        if (live) setDetectedAgents(found);
+      })
+      .catch(() => {
+        if (live) setDetectedAgents([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [paletteOpen]);
 
   useEffect(() => {
     if (!paletteOpen) return;
@@ -252,6 +275,19 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   };
 
   const close = () => setPaletteOpen(false);
+
+  const summonAgent = (launch: {
+    name: string;
+    program: string;
+    args?: string[];
+    commandId?: string;
+    color?: string;
+    icon?: string;
+  }) => {
+    if (!repo) return;
+    close();
+    useAgents.getState().focusOrOpenAgent(repo.path, launch);
+  };
 
   const restorePreviewTheme = () => {
     if (originalTheme.current && !themeCommitted.current) applyTheme(originalTheme.current);
@@ -736,6 +772,63 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
           </Command.Group>
         )}
 
+        <Command.Group heading="Agents">
+          <PaletteItem
+            icon={<Bot />}
+            label="Add agent…"
+            onSelect={() => {
+              close();
+              openDialog('addAgent');
+            }}
+          />
+          {detectedAgents.map((agent) => {
+            const style = styleForAgent(agent.id);
+            return (
+              <PaletteItem
+                key={`detected:${agent.id}`}
+                icon={<AgentGlyph color={style.color} glyph={style.icon} />}
+                label={agent.label}
+                onSelect={() =>
+                  summonAgent({
+                    name: agent.label,
+                    program: agent.path,
+                    args: [],
+                    commandId: `detected:${agent.id}`,
+                    color: style.color,
+                    icon: style.icon,
+                  })
+                }
+              />
+            );
+          })}
+          {agentCommands.map((command) => {
+            const name = command.name.trim() || command.program;
+            return (
+              <PaletteItem
+                key={`custom:${command.id}`}
+                icon={
+                  <AgentGlyph
+                    color={command.color || DEFAULT_AGENT_STYLE.color}
+                    glyph={command.icon || DEFAULT_AGENT_STYLE.icon}
+                  />
+                }
+                label={name}
+                keys={command.shortcut ? formatCombo(command.shortcut) : undefined}
+                onSelect={() =>
+                  summonAgent({
+                    name,
+                    program: command.program,
+                    args: command.args,
+                    commandId: `custom:${command.id}`,
+                    color: command.color || undefined,
+                    icon: command.icon || undefined,
+                  })
+                }
+              />
+            );
+          })}
+        </Command.Group>
+
         {repoState !== 'clean' && (
           <Command.Group heading="Repository state">
             {repoState === 'rebase' && (
@@ -943,6 +1036,18 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
         )}
       </Command.List>
     </Command.Dialog>
+  );
+}
+
+function AgentGlyph({ color, glyph }: { color: string; glyph: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-5 items-center justify-center rounded text-[12px] leading-none"
+      style={{ backgroundColor: `${color}26`, color }}
+    >
+      {glyph}
+    </span>
   );
 }
 
