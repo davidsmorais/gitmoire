@@ -1,5 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { ClipboardPaste, Copy, Eraser, TextSelect, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ClipboardPaste,
+  Columns2,
+  Copy,
+  Eraser,
+  PanelRightClose,
+  TextSelect,
+  X,
+} from 'lucide-react';
 import {
   Button,
   DropdownMenu,
@@ -8,13 +16,25 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Hint,
+  Kbd,
+  cn,
 } from '@darkmagicstudios/design-system';
 import '@xterm/xterm/css/xterm.css';
 import { ipc, isTauri, listen } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
-import { killTerminalSession, sessions, type TerminalSession } from './sessions';
+import { modKey } from '@/shared/utils';
+import {
+  killTerminalPane,
+  paneKeyFor,
+  panesForRepo,
+  sessions,
+  setPanesForRepo,
+  terminalClosePaneAction,
+  terminalSplitAction,
+  type TerminalSession,
+} from './sessions';
 import { terminalThemeFromTokens } from './theme';
 import { copyTerminalSelection, createXtermSession, pasteClipboardIntoTerminal } from './xterm';
 
@@ -38,6 +58,7 @@ function spawnShell(session: TerminalSession, repoPath: string): void {
         return;
       }
       session.termId = id;
+      session.send = (data) => void ipc.termWrite(id, data);
       const dataUnlisten = await listen(`term-data-${id}`, (payload) => {
         terminal.write((payload as { data: string }).data);
       });
@@ -67,6 +88,81 @@ function spawnShell(session: TerminalSession, repoPath: string): void {
   })();
 }
 
+function focusSession(session: TerminalSession): void {
+  requestAnimationFrame(() => {
+    if (!session.killed) session.terminal.focus();
+  });
+}
+
+function TerminalPane({
+  repoPath,
+  paneId,
+  active,
+  onActivate,
+  onContextMenu,
+}: {
+  repoPath: string;
+  paneId: string;
+  active: boolean;
+  onActivate: () => void;
+  onContextMenu: (e: React.MouseEvent, paneId: string) => void;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const key = paneKeyFor(repoPath, paneId);
+    let session = sessions.get(key);
+    if (session?.exited) {
+      killTerminalPane(repoPath, paneId);
+      session = undefined;
+    }
+    const fresh = !session;
+    if (!session) {
+      session = createXtermSession();
+      sessions.set(key, session);
+    }
+    host.appendChild(session.container);
+    if (fresh) {
+      session.terminal.open(session.container);
+      session.fit.fit();
+      spawnShell(session, repoPath);
+    } else {
+      session.terminal.options.theme = terminalThemeFromTokens();
+      session.fit.fit();
+    }
+    if (active) focusSession(session);
+
+    const attached = session;
+    const observer = new ResizeObserver(() => attached.fit.fit());
+    observer.observe(host);
+
+    return () => {
+      observer.disconnect();
+      attached.container.remove();
+    };
+  }, [repoPath, paneId, active]);
+
+  useEffect(() => {
+    if (!active) return;
+    const session = sessions.get(paneKeyFor(repoPath, paneId));
+    if (session && !session.exited) focusSession(session);
+  }, [active, repoPath, paneId]);
+
+  return (
+    <div
+      ref={hostRef}
+      className={cn(
+        'terminal-host min-h-0 min-w-0 flex-1',
+        active && 'terminal-host-active',
+      )}
+      onMouseDown={onActivate}
+      onContextMenu={(e) => onContextMenu(e, paneId)}
+    />
+  );
+}
+
 export function TerminalPanel() {
   const repoPath = useRepo((s) => s.repo?.path ?? null);
   const toggleTerminal = useUi((s) => s.toggleTerminal);
@@ -75,10 +171,20 @@ export function TerminalPanel() {
   const repoLogoAccent = useSettings((s) => s.repoLogoAccent);
   const repoLogoAccentPath = useSettings((s) => s.repoLogoAccentPath);
   const terminalFont = useSettings((s) => s.terminalFont);
-  const hostRef = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; hasSelection: boolean } | null>(null);
+  const [panes, setPanes] = useState<string[]>(() =>
+    repoPath ? [...panesForRepo(repoPath)] : ['main'],
+  );
+  const [activePane, setActivePane] = useState<string>(panes[0] ?? 'main');
+  const [menu, setMenu] = useState<{ x: number; y: number; paneId: string; hasSelection: boolean } | null>(null);
   const effectiveAccent =
     repoLogoAccent && repoLogoAccentPath === repoPath ? repoLogoAccent : accent;
+
+  useEffect(() => {
+    if (!repoPath) return;
+    const restored = [...panesForRepo(repoPath)];
+    setPanes(restored);
+    setActivePane(restored[0]);
+  }, [repoPath]);
 
   useEffect(() => {
     const next = terminalThemeFromTokens();
@@ -95,66 +201,99 @@ export function TerminalPanel() {
     }
   }, [terminalFont]);
 
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host || !repoPath) return;
-
-    let session = sessions.get(repoPath);
-    if (session?.exited) {
-      killTerminalSession(repoPath);
-      session = undefined;
-    }
-    const fresh = !session;
-    if (!session) {
-      session = createXtermSession();
-      sessions.set(repoPath, session);
-    }
-    host.appendChild(session.container);
-    if (fresh) {
-      session.terminal.open(session.container);
-      session.fit.fit();
-      spawnShell(session, repoPath);
-    } else {
-      session.terminal.options.theme = terminalThemeFromTokens();
-      session.fit.fit();
-      session.terminal.focus();
-    }
-
-    const attached = session;
-    const observer = new ResizeObserver(() => attached.fit.fit());
-    observer.observe(host);
-
-    return () => {
-      observer.disconnect();
-      attached.container.remove();
-    };
+  const split = useCallback(() => {
+    if (!repoPath) return;
+    const id = `pane-${crypto.randomUUID().slice(0, 8)}`;
+    setPanes((current) => {
+      const next = [...current, id];
+      setPanesForRepo(repoPath, next);
+      return next;
+    });
+    setActivePane(id);
   }, [repoPath]);
 
+  const closeActivePane = useCallback(() => {
+    if (!repoPath) return;
+    setPanes((current) => {
+      if (current.length <= 1) return current;
+      const target = activePane;
+      killTerminalPane(repoPath, target);
+      const next = current.filter((p) => p !== target);
+      setPanesForRepo(repoPath, next);
+      setActivePane((active) => (active === target ? next[next.length - 1] : active));
+      return next;
+    });
+  }, [repoPath, activePane]);
+
+  useEffect(() => {
+    terminalSplitAction.current = split;
+    terminalClosePaneAction.current = closeActivePane;
+    return () => {
+      terminalSplitAction.current = null;
+      terminalClosePaneAction.current = null;
+    };
+  }, [split, closeActivePane]);
+
   function sessionForMenu() {
-    return repoPath ? (sessions.get(repoPath) ?? null) : null;
+    return repoPath ? (sessions.get(paneKeyFor(repoPath, menu?.paneId ?? '')) ?? null) : null;
   }
+
+  if (!repoPath) return null;
 
   return (
     <div className="glass-panel flex h-full flex-col">
       <div className="glass-bar flex h-7 shrink-0 items-center border-b border-border-subtle px-3">
         <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">Terminal</span>
         <span className="ml-2 min-w-0 flex-1 truncate font-mono text-[10px] text-faint">{repoPath}</span>
+        {panes.length > 1 && (
+          <span className="mr-1 shrink-0 font-mono text-[10px] text-faint">
+            {panes.indexOf(activePane) + 1}/{panes.length}
+          </span>
+        )}
+        <Hint
+          label={
+            <span className="flex items-center gap-1">
+              Split terminal <Kbd>{modKey()}</Kbd>
+              <Kbd>⇧</Kbd>
+              <Kbd>D</Kbd>
+            </span>
+          }
+        >
+          <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Split terminal" onClick={split}>
+            <Columns2 className="size-3" />
+          </Button>
+        </Hint>
+        {panes.length > 1 && (
+          <Hint label="Close active pane">
+            <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Close active pane" onClick={closeActivePane}>
+              <PanelRightClose className="size-3" />
+            </Button>
+          </Hint>
+        )}
         <Hint label="Close terminal">
-          <Button variant="ghost" size="icon-sm" className="ml-auto shrink-0" aria-label="Close terminal" onClick={toggleTerminal}>
+          <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Close terminal" onClick={toggleTerminal}>
             <X className="size-3" />
           </Button>
         </Hint>
       </div>
-      <div
-        ref={hostRef}
-        className="terminal-host min-h-0 flex-1"
-        onContextMenu={(e) => {
-          e.preventDefault();
-          const session = sessionForMenu();
-          if (!session) return;
-          setMenu({ x: e.clientX, y: e.clientY, hasSelection: session.terminal.hasSelection() });
-        }}
-      />
+      <div className="flex min-h-0 flex-1 flex-row divide-x divide-border-subtle">
+        {panes.map((paneId) => (
+          <TerminalPane
+            key={paneId}
+            repoPath={repoPath}
+            paneId={paneId}
+            active={paneId === activePane}
+            onActivate={() => setActivePane(paneId)}
+            onContextMenu={(e, id) => {
+              e.preventDefault();
+              const session = sessions.get(paneKeyFor(repoPath, id));
+              if (!session) return;
+              setActivePane(id);
+              setMenu({ x: e.clientX, y: e.clientY, paneId: id, hasSelection: session.terminal.hasSelection() });
+            }}
+          />
+        ))}
+      </div>
       {menu && (
         <DropdownMenu open onOpenChange={(o) => !o && setMenu(null)}>
           <DropdownMenuTrigger asChild>

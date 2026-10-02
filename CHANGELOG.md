@@ -14,6 +14,11 @@ All notable changes to gitmoire are documented here. The format follows
   resets. Right-clicking a local branch pill on the commit graph also offers
   Rename, opening the same dialog the sidebar uses.
 
+- **Split the terminal.** The embedded terminal now holds side-by-side panes
+  per repository: `Ctrl+Shift+D` splits, `Ctrl+Shift+W` closes the active
+  pane, and the active pane wears a primary-colored edge so you always know
+  where you are typing.
+
 ### 🐛 Fixes
 
 - **Staging a folder just works.** Checking the box on a folder stages

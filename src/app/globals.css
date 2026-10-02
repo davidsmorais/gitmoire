@@ -90,6 +90,10 @@ body {
   padding: 8px;
 }
 
+.terminal-host-active {
+  box-shadow: inset 2px 0 0 hsl(var(--primary) / 0.5);
+}
+
 [cmdk-overlay] {
   position: fixed;
   inset: 0;

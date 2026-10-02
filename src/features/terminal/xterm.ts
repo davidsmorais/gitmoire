@@ -19,12 +19,23 @@ export interface XtermSession {
   unlisteners: Array<() => void>;
   killed: boolean;
   exited: boolean;
+  send: ((data: string) => void) | null;
 }
 
 export function createXtermSession(): XtermSession {
   const container = document.createElement('div');
   container.style.width = '100%';
   container.style.height = '100%';
+  const session: XtermSession = {
+    terminal: null as unknown as Terminal,
+    fit: null as unknown as FitAddon,
+    container,
+    termId: null,
+    unlisteners: [],
+    killed: false,
+    exited: false,
+    send: null,
+  };
   const terminal = new Terminal({
     fontFamily: useSettings.getState().terminalFont || "'JetBrains Mono', monospace",
     fontSize: 12,
@@ -32,7 +43,9 @@ export function createXtermSession(): XtermSession {
     scrollback: 5000,
     theme: terminalThemeFromTokens(),
   });
+  session.terminal = terminal;
   const fit = new FitAddon();
+  session.fit = fit;
   terminal.loadAddon(fit);
   terminal.onSelectionChange(() => {
     if (!useSettings.getState().terminalCopyOnSelect) return;
@@ -43,10 +56,18 @@ export function createXtermSession(): XtermSession {
   });
   terminal.attachCustomKeyEventHandler((event) => {
     if (event.type !== 'keydown') return true;
+    if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      if (session.send) session.send('\n');
+      else terminal.write('\r\n');
+      return false;
+    }
     const altArrow = ALT_ARROW_FINAL[event.key];
     if (altArrow && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       event.preventDefault();
-      terminal.input(`\x1b[1;3${altArrow}`);
+      const sequence = `\x1b[1;3${altArrow}`;
+      if (session.send) session.send(sequence);
+      else terminal.paste(sequence);
       return false;
     }
     if (!event.ctrlKey || !event.shiftKey) return true;
@@ -70,15 +91,7 @@ export function createXtermSession(): XtermSession {
     }
     return true;
   });
-  return {
-    terminal,
-    fit,
-    container,
-    termId: null,
-    unlisteners: [],
-    killed: false,
-    exited: false,
-  };
+  return session;
 }
 
 export function copyTerminalSelection(session: XtermSession): void {

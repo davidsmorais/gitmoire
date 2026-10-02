@@ -29,6 +29,7 @@ const AgentTerminal = lazy(() =>
 );
 import { AddAgentDialog } from '@/features/agents/AddAgentDialog';
 import { useAgents } from '@/features/agents/store';
+import { terminalClosePaneAction, terminalSplitAction } from '@/features/terminal/sessions';
 import { CommandPalette } from '@/components/CommandPalette';
 const ConflictResolver = lazy(() =>
   import('@/features/conflicts/ConflictResolver').then((m) => ({ default: m.ConflictResolver })),
@@ -259,6 +260,19 @@ export function RepositoryPage() {
       { id: 'repo.openFile', handler: () => openPalette('openFile') },
       { id: 'repo.themeSwitcher', handler: () => openPalette('theme') },
       { id: 'repo.toggleTerminal', handler: () => toggleTerminal() },
+      {
+        id: 'terminal.split',
+        allowInInput: true,
+        handler: () => {
+          if (!useUi.getState().terminalOpen) toggleTerminal();
+          else terminalSplitAction.current?.();
+        },
+      },
+      {
+        id: 'terminal.closePane',
+        allowInInput: true,
+        handler: () => terminalClosePaneAction.current?.(),
+      },
       { id: 'repo.toggleSidebar', handler: () => toggleSidebar() },
       { id: 'repo.toggleInspector', handler: () => useUi.getState().toggleInspector() },
       { id: 'repo.toggleExplorer', handler: () => useUi.getState().toggleFileExplorer() },

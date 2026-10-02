@@ -89,6 +89,8 @@ export const KEYMAP = [
   { id: 'repo.nextTab', keys: ['ctrl+tab', 'mod+tab'], label: 'Next tab', scope: 'repo', group: 'Panels' },
   { id: 'terminal.copy', keys: ['ctrl+shift+c'], label: 'Copy terminal selection', scope: 'repo', group: 'Panels', reference: true },
   { id: 'terminal.paste', keys: ['ctrl+shift+v'], label: 'Paste into terminal', scope: 'repo', group: 'Panels', reference: true },
+  { id: 'terminal.split', keys: ['ctrl+shift+d'], label: 'Split terminal', scope: 'repo', group: 'Panels' },
+  { id: 'terminal.closePane', keys: ['ctrl+shift+w'], label: 'Close active terminal pane', scope: 'repo', group: 'Panels' },
 
   { id: 'git.fetch', keys: ['f'], label: 'Fetch all remotes', scope: 'repo', group: 'Git' },
   { id: 'git.pull', keys: ['l'], label: 'Pull from upstream', scope: 'repo', group: 'Git' },
