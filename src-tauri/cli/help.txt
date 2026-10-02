@@ -4,7 +4,10 @@ Usage:
   gitmoire clone [-b branch] <url>    Clone the repository by url or owner/repo
                                        (ex torvalds/linux), optionally checking out
                                        the branch
-  gitmoire commit [path]              Stage chosen files and create a commit
+  gitmoire commit [options] [path]  Stage chosen files and create a commit
+                                    --prefix <value>  Apply a prefix verbatim, skipping the picker
+                                    --no-prefix       Skip the prefix picker
+                                    --dry-run         Show what would happen without changing anything
   gitmoire yolo [path]                Amend staged changes into HEAD, skipping hooks
   gitmoire discard [path]             Discard all working copy changes after confirm
   gitmoire cleanup [path]             Delete merged branches via a terminal picker

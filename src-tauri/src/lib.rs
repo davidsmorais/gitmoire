@@ -13,6 +13,7 @@ mod proc;
 mod state;
 mod terminal;
 mod watcher;
+mod wizard;
 
 pub mod test_api {
     pub use crate::core::atomic::{
@@ -66,10 +67,8 @@ pub mod test_api {
 
 pub fn run() {
     let wizard_argv: Vec<String> = std::env::args().collect();
-    if let Some(request) = cli::parse_args(&wizard_argv, None) {
-        if let Some((verb, path)) = cli::wizard_verb_and_path(&request) {
-            std::process::exit(cli::run_wizard(verb, &path));
-        }
+    if let Some(code) = cli::dispatch_headless(&wizard_argv) {
+        std::process::exit(code);
     }
     #[cfg(target_os = "linux")]
     proc::prepare_linux_appimage_webview_env();

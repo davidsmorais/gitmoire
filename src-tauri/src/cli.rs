@@ -22,6 +22,18 @@ pub struct CliToolStatus {
     pub alias_path: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitOptions {
+    #[serde(skip_serializing)]
+    pub prefix: Option<String>,
+    #[serde(skip_serializing)]
+    pub no_prefix: bool,
+    #[serde(skip_serializing)]
+    pub dry_run: bool,
+    #[serde(skip_serializing)]
+    pub gui: bool,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CliRequest {
@@ -36,6 +48,8 @@ pub enum CliRequest {
     },
     Commit {
         path: String,
+        #[serde(skip_serializing)]
+        options: CommitOptions,
     },
     Yolo {
         path: String,
@@ -89,7 +103,7 @@ pub fn parse_args(args: &[String], cwd: Option<&str>) -> Option<CliRequest> {
         }
         "clone" => parse_clone_flags(&rest[1..], cwd),
         "_wizard" => parse_wizard_inner(&rest[1..], cwd),
-        "commit" => parse_simple_wizard(&rest[1..], cwd, WizardKind::Commit),
+        "commit" => parse_commit_flags(&rest[1..], cwd),
         "yolo" => parse_simple_wizard(&rest[1..], cwd, WizardKind::Yolo),
         "discard" => parse_simple_wizard(&rest[1..], cwd, WizardKind::Discard),
         "cleanup" => parse_simple_wizard(&rest[1..], cwd, WizardKind::Cleanup),
@@ -130,7 +144,6 @@ fn parse_clone_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
 }
 
 enum WizardKind {
-    Commit,
     Yolo,
     Discard,
     Cleanup,
@@ -152,13 +165,68 @@ fn parse_wizard_path(args: &[&str], cwd: Option<&str>) -> String {
     resolve_path(target, cwd)
 }
 
+fn parse_commit_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
+    let mut options = CommitOptions::default();
+    let mut path: Option<&str> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index] {
+            "-h" | "--help" => return None,
+            "--gui" => {
+                options.gui = true;
+                index += 1;
+            }
+            "--prefix" => {
+                let value = args.get(index + 1)?;
+                options.prefix = Some((*value).to_string());
+                index += 2;
+            }
+            "--no-prefix" => {
+                options.no_prefix = true;
+                index += 1;
+            }
+            "--dry-run" => {
+                options.dry_run = true;
+                index += 1;
+            }
+            flag if flag.starts_with('-') => return None,
+            value => {
+                if path.is_some() {
+                    return None;
+                }
+                path = Some(value);
+                index += 1;
+            }
+        }
+    }
+    if options.prefix.is_some() && options.no_prefix {
+        return None;
+    }
+    Some(CliRequest::Commit {
+        path: resolve_path(path.unwrap_or("."), cwd),
+        options,
+    })
+}
+
 fn parse_simple_wizard(args: &[&str], cwd: Option<&str>, kind: WizardKind) -> Option<CliRequest> {
     if args.iter().any(|a| is_help_flag(a)) {
         return None;
     }
-    let path = parse_wizard_path(args, cwd);
+    let mut path: Option<&str> = None;
+    for arg in args {
+        if *arg == "--gui" {
+            continue;
+        }
+        if arg.starts_with('-') {
+            return None;
+        }
+        if path.is_some() {
+            return None;
+        }
+        path = Some(arg);
+    }
+    let path = resolve_path(path.unwrap_or("."), cwd);
     match kind {
-        WizardKind::Commit => Some(CliRequest::Commit { path }),
         WizardKind::Yolo => Some(CliRequest::Yolo { path }),
         WizardKind::Discard => Some(CliRequest::Discard { path }),
         WizardKind::Cleanup => Some(CliRequest::Cleanup { path }),
@@ -168,7 +236,7 @@ fn parse_simple_wizard(args: &[&str], cwd: Option<&str>, kind: WizardKind) -> Op
 fn parse_wizard_inner(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
     match args.first().copied()? {
         "-h" | "--help" => None,
-        "commit" => parse_simple_wizard(&args[1..], cwd, WizardKind::Commit),
+        "commit" => parse_commit_flags(&args[1..], cwd),
         "yolo" => parse_simple_wizard(&args[1..], cwd, WizardKind::Yolo),
         "discard" => parse_simple_wizard(&args[1..], cwd, WizardKind::Discard),
         "cleanup" => parse_simple_wizard(&args[1..], cwd, WizardKind::Cleanup),
@@ -218,7 +286,7 @@ fn parse_worktree_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> 
 
 pub fn wizard_verb_and_path(request: &CliRequest) -> Option<(&'static str, String)> {
     match request {
-        CliRequest::Commit { path } => Some(("commit", path.clone())),
+        CliRequest::Commit { path, .. } => Some(("commit", path.clone())),
         CliRequest::Yolo { path } => Some(("yolo", path.clone())),
         CliRequest::Discard { path } => Some(("discard", path.clone())),
         CliRequest::Cleanup { path } => Some(("cleanup", path.clone())),
@@ -236,8 +304,59 @@ pub fn is_wizard(request: &CliRequest) -> bool {
 }
 
 pub fn run_wizard(verb: &str, path: &str) -> i32 {
+    if verb == "commit" {
+        return crate::wizard::run_commit(path, &CommitOptions::default());
+    }
     eprintln!("gitmoire: '{verb}' wizard is not yet implemented (phase 0 stub): {path}");
     1
+}
+
+pub fn run_wizard_request(request: &CliRequest) -> i32 {
+    match request {
+        CliRequest::Commit { path, options } => crate::wizard::run_commit(path, options),
+        other => match wizard_verb_and_path(other) {
+            Some((verb, path)) => run_wizard(verb, &path),
+            None => {
+                eprintln!("gitmoire: not a wizard request");
+                2
+            }
+        },
+    }
+}
+
+pub fn is_wizard_invocation(argv: &[String]) -> bool {
+    matches!(
+        argv.get(1).map(String::as_str),
+        Some("commit" | "yolo" | "discard" | "cleanup" | "worktree" | "_wizard")
+    )
+}
+
+pub fn dispatch_headless(argv: &[String]) -> Option<i32> {
+    match parse_args(argv, None) {
+        Some(CliRequest::Commit { path, options }) if options.gui => {
+            queue(CliRequest::Open { path });
+            None
+        }
+        Some(request) => {
+            if is_wizard(&request) {
+                Some(run_wizard_request(&request))
+            } else {
+                None
+            }
+        }
+        None => {
+            if !is_wizard_invocation(argv) {
+                return None;
+            }
+            if argv.iter().skip(1).any(|arg| is_help_flag(arg)) {
+                println!("{HELP}");
+                Some(0)
+            } else {
+                eprintln!("gitmoire: invalid wizard invocation\n{HELP}");
+                Some(2)
+            }
+        }
+    }
 }
 
 pub fn resolve_clone_url(input: &str) -> String {
@@ -380,6 +499,10 @@ mod user_path {
 
 pub fn on_second_instance(app: &AppHandle, argv: Vec<String>, cwd: String) {
     if let Some(request) = parse_args(&argv, Some(&cwd)) {
+        let request = match request {
+            CliRequest::Commit { path, options } if options.gui => CliRequest::Open { path },
+            other => other,
+        };
         if is_wizard(&request) {
             focus_main(app);
         } else {
@@ -630,7 +753,8 @@ mod tests {
         assert_eq!(
             parse_args(&args(&["commit"]), Some("/cwd")),
             Some(CliRequest::Commit {
-                path: "/cwd".into()
+                path: "/cwd".into(),
+                options: CommitOptions::default(),
             })
         );
         assert_eq!(
@@ -658,7 +782,8 @@ mod tests {
         assert_eq!(
             parse_args(&args(&["commit", "/tmp/repo"]), Some("/cwd")),
             Some(CliRequest::Commit {
-                path: "/tmp/repo".into()
+                path: "/tmp/repo".into(),
+                options: CommitOptions::default(),
             })
         );
         assert_eq!(
@@ -682,13 +807,21 @@ mod tests {
         assert_eq!(
             parse_args(&args(&["commit", "--gui", "/tmp/repo"]), Some("/cwd")),
             Some(CliRequest::Commit {
-                path: "/tmp/repo".into()
+                path: "/tmp/repo".into(),
+                options: CommitOptions {
+                    gui: true,
+                    ..CommitOptions::default()
+                },
             })
         );
         assert_eq!(
             parse_args(&args(&["commit", "--gui"]), Some("/cwd")),
             Some(CliRequest::Commit {
-                path: "/cwd".into()
+                path: "/cwd".into(),
+                options: CommitOptions {
+                    gui: true,
+                    ..CommitOptions::default()
+                },
             })
         );
     }
@@ -698,7 +831,8 @@ mod tests {
         assert_eq!(
             parse_args(&args(&["_wizard", "commit", "/tmp/repo"]), Some("/cwd")),
             Some(CliRequest::Commit {
-                path: "/tmp/repo".into()
+                path: "/tmp/repo".into(),
+                options: CommitOptions::default(),
             })
         );
         assert_eq!(
@@ -877,7 +1011,10 @@ mod tests {
     #[test]
     fn wizard_verb_and_path_round_trips() {
         assert_eq!(
-            wizard_verb_and_path(&CliRequest::Commit { path: "/r".into() }),
+            wizard_verb_and_path(&CliRequest::Commit {
+                path: "/r".into(),
+                options: CommitOptions::default(),
+            }),
             Some(("commit", "/r".to_string()))
         );
         assert_eq!(
@@ -917,7 +1054,10 @@ mod tests {
     #[test]
     fn only_wizards_dispatch_headless() {
         for request in [
-            CliRequest::Commit { path: "/x".into() },
+            CliRequest::Commit {
+                path: "/x".into(),
+                options: CommitOptions::default(),
+            },
             CliRequest::Yolo { path: "/x".into() },
             CliRequest::Discard { path: "/x".into() },
             CliRequest::Cleanup { path: "/x".into() },
@@ -949,9 +1089,112 @@ mod tests {
     }
 
     #[test]
+    fn commit_flag_parsing() {
+        assert_eq!(
+            parse_args(&args(&["commit", "--prefix", "✨ feat"]), Some("/cwd")),
+            Some(CliRequest::Commit {
+                path: "/cwd".into(),
+                options: CommitOptions {
+                    prefix: Some("✨ feat".into()),
+                    ..CommitOptions::default()
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["commit", "--no-prefix", "--dry-run", "/tmp/repo"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::Commit {
+                path: "/tmp/repo".into(),
+                options: CommitOptions {
+                    no_prefix: true,
+                    dry_run: true,
+                    ..CommitOptions::default()
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["_wizard", "commit", "--dry-run"]), Some("/cwd")),
+            Some(CliRequest::Commit {
+                path: "/cwd".into(),
+                options: CommitOptions {
+                    dry_run: true,
+                    ..CommitOptions::default()
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn commit_flag_parsing_is_strict() {
+        assert_eq!(
+            parse_args(&args(&["commit", "--bogus"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["commit", "--prefix"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["commit", "--prefix", "a", "--no-prefix"]),
+                Some("/cwd")
+            ),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["commit", "/a", "/b"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["yolo", "--dry-run"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["discard", "--force"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["cleanup", "--prefix", "x"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["_wizard", "commit", "--bogus"]), Some("/cwd")),
+            None
+        );
+    }
+
+    #[test]
+    fn dispatch_headless_gates_bad_wizard_invocations() {
+        assert_eq!(dispatch_headless(&args(&["commit", "--bogus"])), Some(2));
+        assert_eq!(dispatch_headless(&args(&["commit", "--help"])), Some(0));
+        assert_eq!(dispatch_headless(&args(&["_wizard", "bogus"])), Some(2));
+        assert_eq!(dispatch_headless(&args(&[])), None);
+        assert_eq!(dispatch_headless(&args(&["--bogus"])), None);
+        assert_eq!(dispatch_headless(&args(&["some-dir"])), None);
+    }
+
+    #[test]
+    fn commit_gui_flag_queues_an_open_request() {
+        queue(CliRequest::Open {
+            path: "/stale".into(),
+        });
+        assert_eq!(
+            dispatch_headless(&args(&["commit", "--gui", "/tmp/repo"])),
+            None
+        );
+        assert_eq!(
+            take_pending(),
+            Some(CliRequest::Open {
+                path: "/tmp/repo".into()
+            })
+        );
+    }
+
+    #[test]
     fn run_wizard_stub_exits_non_zero() {
         for verb in [
-            "commit",
             "yolo",
             "discard",
             "cleanup",
@@ -963,6 +1206,16 @@ mod tests {
         ] {
             assert_ne!(run_wizard(verb, "/tmp/repo"), 0);
         }
+    }
+
+    #[test]
+    fn run_wizard_request_routes_commit_to_the_wizard() {
+        let request = CliRequest::Commit {
+            path: "/tmp/does-not-exist-gizmo".into(),
+            options: CommitOptions::default(),
+        };
+        assert_ne!(run_wizard_request(&request), 0);
+        assert!(!is_wizard(&CliRequest::Open { path: "/x".into() }));
     }
 
     #[test]

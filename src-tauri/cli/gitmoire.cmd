@@ -76,6 +76,10 @@ set "VERB=%~1"
 shift
 set "WPATH="
 set "WGUI="
+set "WPREFIX="
+set "WHAS_PREFIX="
+set "WNO_PREFIX="
+set "WDRY="
 :wizard_loop
 if "%~1"=="" goto wizard_run
 if /I "%~1"=="-h" goto help
@@ -85,11 +89,47 @@ if /I "%~1"=="--gui" (
   shift
   goto wizard_loop
 )
+if /I "%~1"=="--prefix" goto wizard_prefix
+if /I "%~1"=="--no-prefix" goto wizard_flag
+if /I "%~1"=="--dry-run" goto wizard_flag
+set "WARG=%~1"
+if "%WARG:~0,1%"=="-" (
+  echo gitmoire: %VERB%: unknown option: %~1 1>&2
+  exit /b 1
+)
 if defined WPATH (
   echo gitmoire: %VERB%: too many arguments 1>&2
   exit /b 1
 )
 set "WPATH=%~1"
+shift
+goto wizard_loop
+
+:wizard_prefix
+if /I not "%VERB%"=="commit" (
+  echo gitmoire: %VERB%: unknown option: --prefix 1>&2
+  exit /b 1
+)
+if "%~2"=="" (
+  echo gitmoire: %VERB%: missing value after --prefix 1>&2
+  exit /b 1
+)
+set "WPREFIX=%~2"
+set "WHAS_PREFIX=1"
+shift
+shift
+goto wizard_loop
+
+:wizard_flag
+if /I not "%VERB%"=="commit" (
+  echo gitmoire: %VERB%: unknown option: %~1 1>&2
+  exit /b 1
+)
+if /I "%~1"=="--no-prefix" (
+  set "WNO_PREFIX=--no-prefix"
+) else (
+  set "WDRY=--dry-run"
+)
 shift
 goto wizard_loop
 
@@ -111,9 +151,14 @@ if defined WPATH (
     echo gitmoire: %WPATH%: no such file or directory 1>&2
     exit /b 1
   )
-  "%EXE%" _wizard "%VERB%" "%WPATH%"
+  set "WABS=%WPATH%"
 ) else (
-  "%EXE%" _wizard "%VERB%" "%CD%"
+  set "WABS=%CD%"
+)
+if defined WHAS_PREFIX (
+  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WNO_PREFIX% --prefix "%WPREFIX%"
+) else (
+  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WNO_PREFIX%
 )
 exit /b %ERRORLEVEL%
 
@@ -143,7 +188,10 @@ echo   gitmoire open [path]                Open the provided path
 echo   gitmoire clone [-b branch] ^<url^>    Clone the repository by url or owner/repo
 echo                                        ^(ex torvalds/linux^), optionally checking out
 echo                                        the branch
-echo   gitmoire commit [path]              Stage chosen files and create a commit
+echo   gitmoire commit [options] [path]  Stage chosen files and create a commit
+echo                                     --prefix ^<value^>  Apply a prefix verbatim, skipping the picker
+echo                                     --no-prefix       Skip the prefix picker
+echo                                     --dry-run         Show what would happen without changing anything
 echo   gitmoire yolo [path]                Amend staged changes into HEAD, skipping hooks
 echo   gitmoire discard [path]             Discard all working copy changes after confirm
 echo   gitmoire cleanup [path]             Delete merged branches via a terminal picker
@@ -159,7 +207,10 @@ echo   gitmoire open [path]                Open the provided path
 echo   gitmoire clone [-b branch] ^<url^>    Clone the repository by url or owner/repo
 echo                                        ^(ex torvalds/linux^), optionally checking out
 echo                                        the branch
-echo   gitmoire commit [path]              Stage chosen files and create a commit
+echo   gitmoire commit [options] [path]  Stage chosen files and create a commit
+echo                                     --prefix ^<value^>  Apply a prefix verbatim, skipping the picker
+echo                                     --no-prefix       Skip the prefix picker
+echo                                     --dry-run         Show what would happen without changing anything
 echo   gitmoire yolo [path]                Amend staged changes into HEAD, skipping hooks
 echo   gitmoire discard [path]             Discard all working copy changes after confirm
 echo   gitmoire cleanup [path]             Delete merged branches via a terminal picker

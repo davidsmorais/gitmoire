@@ -72,6 +72,10 @@ wizard_simple() {
   gui=
   path=
   help=
+  has_prefix=
+  prefix=
+  no_prefix=
+  dry_run=
   while [ $# -gt 0 ]; do
     case "$1" in
       -h|--help)
@@ -80,6 +84,34 @@ wizard_simple() {
         ;;
       --gui)
         gui=1
+        shift
+        ;;
+      --prefix)
+        if [ "$verb" != "commit" ]; then
+          echo "gitmoire: $verb: unknown option: $1" >&2
+          usage >&2
+          exit 1
+        fi
+        if [ -z "$2" ]; then
+          echo "gitmoire: $verb: missing value after --prefix" >&2
+          usage >&2
+          exit 1
+        fi
+        has_prefix=1
+        prefix=$2
+        shift 2
+        ;;
+      --no-prefix|--dry-run)
+        if [ "$verb" != "commit" ]; then
+          echo "gitmoire: $verb: unknown option: $1" >&2
+          usage >&2
+          exit 1
+        fi
+        if [ "$1" = "--no-prefix" ]; then
+          no_prefix=1
+        else
+          dry_run=1
+        fi
         shift
         ;;
       -*)
@@ -116,7 +148,13 @@ wizard_simple() {
   else
     abs=$(pwd)
   fi
-  run_headless "$verb" "$abs"
+  set -- "$verb" "$abs"
+  [ -n "$dry_run" ] && set -- "$@" --dry-run
+  [ -n "$no_prefix" ] && set -- "$@" --no-prefix
+  [ "$has_prefix" = 1 ] && set -- "$@" --prefix "$prefix"
+  verb=$1
+  shift
+  run_headless "$verb" "$@"
 }
 
 if [ $# -eq 0 ]; then
