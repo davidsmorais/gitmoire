@@ -76,6 +76,7 @@ wizard_simple() {
   prefix=
   no_prefix=
   dry_run=
+  force=
   while [ $# -gt 0 ]; do
     case "$1" in
       -h|--help)
@@ -101,19 +102,25 @@ wizard_simple() {
         prefix=$2
         shift 2
         ;;
-      --no-prefix|--dry-run)
-        if [ "$verb" != "commit" ]; then
+      --force)
+        if [ "$verb" != "yolo" ]; then
           echo "gitmoire: $verb: unknown option: $1" >&2
           usage >&2
           exit 1
         fi
-        if [ "$1" = "--no-prefix" ]; then
-          no_prefix=1
-        else
-          dry_run=1
-        fi
+        force=1
         shift
         ;;
+      --dry-run)
+        if [ "$verb" != "commit" ] && [ "$verb" != "yolo" ]; then
+          echo "gitmoire: $verb: unknown option: $1" >&2
+          usage >&2
+          exit 1
+        fi
+        dry_run=1
+        shift
+        ;;
+      --no-prefix)
       -*)
         echo "gitmoire: $verb: unknown option: $1" >&2
         usage >&2
@@ -150,6 +157,7 @@ wizard_simple() {
   fi
   set -- "$verb" "$abs"
   [ -n "$dry_run" ] && set -- "$@" --dry-run
+  [ -n "$force" ] && set -- "$@" --force
   [ -n "$no_prefix" ] && set -- "$@" --no-prefix
   [ "$has_prefix" = 1 ] && set -- "$@" --prefix "$prefix"
   verb=$1

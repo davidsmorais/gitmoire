@@ -80,6 +80,7 @@ set "WPREFIX="
 set "WHAS_PREFIX="
 set "WNO_PREFIX="
 set "WDRY="
+set "WFORCE="
 :wizard_loop
 if "%~1"=="" goto wizard_run
 if /I "%~1"=="-h" goto help
@@ -90,8 +91,9 @@ if /I "%~1"=="--gui" (
   goto wizard_loop
 )
 if /I "%~1"=="--prefix" goto wizard_prefix
-if /I "%~1"=="--no-prefix" goto wizard_flag
-if /I "%~1"=="--dry-run" goto wizard_flag
+if /I "%~1"=="--no-prefix" goto wizard_noprefix
+if /I "%~1"=="--dry-run" goto wizard_dry
+if /I "%~1"=="--force" goto wizard_force
 set "WARG=%~1"
 if "%WARG:~0,1%"=="-" (
   echo gitmoire: %VERB%: unknown option: %~1 1>&2
@@ -120,16 +122,32 @@ shift
 shift
 goto wizard_loop
 
-:wizard_flag
+:wizard_noprefix
 if /I not "%VERB%"=="commit" (
-  echo gitmoire: %VERB%: unknown option: %~1 1>&2
+  echo gitmoire: %VERB%: unknown option: --no-prefix 1>&2
   exit /b 1
 )
-if /I "%~1"=="--no-prefix" (
-  set "WNO_PREFIX=--no-prefix"
-) else (
-  set "WDRY=--dry-run"
+set "WNO_PREFIX=--no-prefix"
+shift
+goto wizard_loop
+
+:wizard_dry
+if /I "%VERB%"=="commit" goto wizard_dry_ok
+if /I not "%VERB%"=="yolo" (
+  echo gitmoire: %VERB%: unknown option: --dry-run 1>&2
+  exit /b 1
 )
+:wizard_dry_ok
+set "WDRY=--dry-run"
+shift
+goto wizard_loop
+
+:wizard_force
+if /I not "%VERB%"=="yolo" (
+  echo gitmoire: %VERB%: unknown option: --force 1>&2
+  exit /b 1
+)
+set "WFORCE=--force"
 shift
 goto wizard_loop
 
@@ -156,9 +174,9 @@ if defined WPATH (
   set "WABS=%CD%"
 )
 if defined WHAS_PREFIX (
-  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WNO_PREFIX% --prefix "%WPREFIX%"
+  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WFORCE% %WNO_PREFIX% --prefix "%WPREFIX%"
 ) else (
-  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WNO_PREFIX%
+  "%EXE%" _wizard "%VERB%" "%WABS%" %WDRY% %WFORCE% %WNO_PREFIX%
 )
 exit /b %ERRORLEVEL%
 
@@ -192,7 +210,9 @@ echo   gitmoire commit [options] [path]  Stage chosen files and create a commit
 echo                                     --prefix ^<value^>  Apply a prefix verbatim, skipping the picker
 echo                                     --no-prefix       Skip the prefix picker
 echo                                     --dry-run         Show what would happen without changing anything
-echo   gitmoire yolo [path]                Amend staged changes into HEAD, skipping hooks
+echo   gitmoire yolo [options] [path]      Amend staged changes into HEAD, skipping hooks
+echo                                     --force           Bypass upstream-ahead block after confirm
+echo                                     --dry-run         Show what would happen without changing anything
 echo   gitmoire discard [path]             Discard all working copy changes after confirm
 echo   gitmoire cleanup [path]             Delete merged branches via a terminal picker
 echo   gitmoire worktree ^<command^> [args]  Manage linked worktrees ^(list, add, remove, prune, enter^)
@@ -211,7 +231,9 @@ echo   gitmoire commit [options] [path]  Stage chosen files and create a commit
 echo                                     --prefix ^<value^>  Apply a prefix verbatim, skipping the picker
 echo                                     --no-prefix       Skip the prefix picker
 echo                                     --dry-run         Show what would happen without changing anything
-echo   gitmoire yolo [path]                Amend staged changes into HEAD, skipping hooks
+echo   gitmoire yolo [options] [path]      Amend staged changes into HEAD, skipping hooks
+echo                                     --force           Bypass upstream-ahead block after confirm
+echo                                     --dry-run         Show what would happen without changing anything
 echo   gitmoire discard [path]             Discard all working copy changes after confirm
 echo   gitmoire cleanup [path]             Delete merged branches via a terminal picker
 echo   gitmoire worktree ^<command^> [args]  Manage linked worktrees ^(list, add, remove, prune, enter^)

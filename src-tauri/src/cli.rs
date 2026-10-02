@@ -34,6 +34,16 @@ pub struct CommitOptions {
     #[serde(skip_serializing)]
     pub gui: bool,
 }
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YoloOptions {
+    #[serde(skip_serializing)]
+    pub force: bool,
+    #[serde(skip_serializing)]
+    pub dry_run: bool,
+    #[serde(skip_serializing)]
+    pub gui: bool,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CliRequest {
@@ -53,6 +63,8 @@ pub enum CliRequest {
     },
     Yolo {
         path: String,
+        #[serde(skip_serializing)]
+        options: YoloOptions,
     },
     Discard {
         path: String,
@@ -104,7 +116,7 @@ pub fn parse_args(args: &[String], cwd: Option<&str>) -> Option<CliRequest> {
         "clone" => parse_clone_flags(&rest[1..], cwd),
         "_wizard" => parse_wizard_inner(&rest[1..], cwd),
         "commit" => parse_commit_flags(&rest[1..], cwd),
-        "yolo" => parse_simple_wizard(&rest[1..], cwd, WizardKind::Yolo),
+        "yolo" => parse_yolo_flags(&rest[1..], cwd),
         "discard" => parse_simple_wizard(&rest[1..], cwd, WizardKind::Discard),
         "cleanup" => parse_simple_wizard(&rest[1..], cwd, WizardKind::Cleanup),
         "worktree" => parse_worktree_flags(&rest[1..], cwd),
@@ -144,7 +156,6 @@ fn parse_clone_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
 }
 
 enum WizardKind {
-    Yolo,
     Discard,
     Cleanup,
 }
@@ -208,6 +219,30 @@ fn parse_commit_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
     })
 }
 
+fn parse_yolo_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
+    let mut options = YoloOptions::default();
+    let mut path: Option<&str> = None;
+    for arg in args {
+        match *arg {
+            "-h" | "--help" => return None,
+            "--gui" => options.gui = true,
+            "--force" => options.force = true,
+            "--dry-run" => options.dry_run = true,
+            flag if flag.starts_with('-') => return None,
+            value => {
+                if path.is_some() {
+                    return None;
+                }
+                path = Some(value);
+            }
+        }
+    }
+    Some(CliRequest::Yolo {
+        path: resolve_path(path.unwrap_or("."), cwd),
+        options,
+    })
+}
+
 fn parse_simple_wizard(args: &[&str], cwd: Option<&str>, kind: WizardKind) -> Option<CliRequest> {
     if args.iter().any(|a| is_help_flag(a)) {
         return None;
@@ -227,7 +262,6 @@ fn parse_simple_wizard(args: &[&str], cwd: Option<&str>, kind: WizardKind) -> Op
     }
     let path = resolve_path(path.unwrap_or("."), cwd);
     match kind {
-        WizardKind::Yolo => Some(CliRequest::Yolo { path }),
         WizardKind::Discard => Some(CliRequest::Discard { path }),
         WizardKind::Cleanup => Some(CliRequest::Cleanup { path }),
     }
@@ -237,7 +271,7 @@ fn parse_wizard_inner(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
     match args.first().copied()? {
         "-h" | "--help" => None,
         "commit" => parse_commit_flags(&args[1..], cwd),
-        "yolo" => parse_simple_wizard(&args[1..], cwd, WizardKind::Yolo),
+        "yolo" => parse_yolo_flags(&args[1..], cwd),
         "discard" => parse_simple_wizard(&args[1..], cwd, WizardKind::Discard),
         "cleanup" => parse_simple_wizard(&args[1..], cwd, WizardKind::Cleanup),
         "worktree" => parse_worktree_flags(&args[1..], cwd),
@@ -287,7 +321,7 @@ fn parse_worktree_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> 
 pub fn wizard_verb_and_path(request: &CliRequest) -> Option<(&'static str, String)> {
     match request {
         CliRequest::Commit { path, .. } => Some(("commit", path.clone())),
-        CliRequest::Yolo { path } => Some(("yolo", path.clone())),
+        CliRequest::Yolo { path, .. } => Some(("yolo", path.clone())),
         CliRequest::Discard { path } => Some(("discard", path.clone())),
         CliRequest::Cleanup { path } => Some(("cleanup", path.clone())),
         CliRequest::WorktreeList { path } => Some(("worktree-list", path.clone())),
@@ -307,6 +341,9 @@ pub fn run_wizard(verb: &str, path: &str) -> i32 {
     if verb == "commit" {
         return crate::wizard::run_commit(path, &CommitOptions::default());
     }
+    if verb == "yolo" {
+        return crate::wizard::run_yolo(path, &YoloOptions::default());
+    }
     eprintln!("gitmoire: '{verb}' wizard is not yet implemented (phase 0 stub): {path}");
     1
 }
@@ -314,6 +351,7 @@ pub fn run_wizard(verb: &str, path: &str) -> i32 {
 pub fn run_wizard_request(request: &CliRequest) -> i32 {
     match request {
         CliRequest::Commit { path, options } => crate::wizard::run_commit(path, options),
+        CliRequest::Yolo { path, options } => crate::wizard::run_yolo(path, options),
         other => match wizard_verb_and_path(other) {
             Some((verb, path)) => run_wizard(verb, &path),
             None => {
@@ -334,6 +372,10 @@ pub fn is_wizard_invocation(argv: &[String]) -> bool {
 pub fn dispatch_headless(argv: &[String]) -> Option<i32> {
     match parse_args(argv, None) {
         Some(CliRequest::Commit { path, options }) if options.gui => {
+            queue(CliRequest::Open { path });
+            None
+        }
+        Some(CliRequest::Yolo { path, options }) if options.gui => {
             queue(CliRequest::Open { path });
             None
         }
@@ -501,6 +543,7 @@ pub fn on_second_instance(app: &AppHandle, argv: Vec<String>, cwd: String) {
     if let Some(request) = parse_args(&argv, Some(&cwd)) {
         let request = match request {
             CliRequest::Commit { path, options } if options.gui => CliRequest::Open { path },
+            CliRequest::Yolo { path, options } if options.gui => CliRequest::Open { path },
             other => other,
         };
         if is_wizard(&request) {
@@ -760,7 +803,8 @@ mod tests {
         assert_eq!(
             parse_args(&args(&["yolo"]), Some("/cwd")),
             Some(CliRequest::Yolo {
-                path: "/cwd".into()
+                path: "/cwd".into(),
+                options: YoloOptions::default(),
             })
         );
         assert_eq!(
@@ -789,7 +833,8 @@ mod tests {
         assert_eq!(
             parse_args(&args(&["yolo", "/tmp/repo"]), Some("/cwd")),
             Some(CliRequest::Yolo {
-                path: "/tmp/repo".into()
+                path: "/tmp/repo".into(),
+                options: YoloOptions::default(),
             })
         );
         assert_eq!(
@@ -838,7 +883,8 @@ mod tests {
         assert_eq!(
             parse_args(&args(&["_wizard", "yolo"]), Some("/cwd")),
             Some(CliRequest::Yolo {
-                path: "/cwd".into()
+                path: "/cwd".into(),
+                options: YoloOptions::default(),
             })
         );
         assert_eq!(
@@ -1018,7 +1064,10 @@ mod tests {
             Some(("commit", "/r".to_string()))
         );
         assert_eq!(
-            wizard_verb_and_path(&CliRequest::Yolo { path: "/r".into() }),
+            wizard_verb_and_path(&CliRequest::Yolo {
+                path: "/r".into(),
+                options: YoloOptions::default(),
+            }),
             Some(("yolo", "/r".to_string()))
         );
         assert_eq!(
@@ -1058,7 +1107,10 @@ mod tests {
                 path: "/x".into(),
                 options: CommitOptions::default(),
             },
-            CliRequest::Yolo { path: "/x".into() },
+            CliRequest::Yolo {
+                path: "/x".into(),
+                options: YoloOptions::default(),
+            },
             CliRequest::Discard { path: "/x".into() },
             CliRequest::Cleanup { path: "/x".into() },
             CliRequest::WorktreeList { path: "/x".into() },
@@ -1148,7 +1200,7 @@ mod tests {
             None
         );
         assert_eq!(
-            parse_args(&args(&["yolo", "--dry-run"]), Some("/cwd")),
+            parse_args(&args(&["commit", "--force"]), Some("/cwd")),
             None
         );
         assert_eq!(
@@ -1156,12 +1208,95 @@ mod tests {
             None
         );
         assert_eq!(
+            parse_args(&args(&["discard", "--dry-run"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
             parse_args(&args(&["cleanup", "--prefix", "x"]), Some("/cwd")),
             None
         );
         assert_eq!(
+            parse_args(&args(&["cleanup", "--force"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(parse_args(&args(&["yolo", "--bogus"]), Some("/cwd")), None);
+        assert_eq!(
+            parse_args(&args(&["yolo", "--prefix", "x"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["yolo", "--no-prefix"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(parse_args(&args(&["yolo", "/a", "/b"]), Some("/cwd")), None);
+        assert_eq!(
             parse_args(&args(&["_wizard", "commit", "--bogus"]), Some("/cwd")),
             None
+        );
+        assert_eq!(
+            parse_args(&args(&["_wizard", "yolo", "--bogus"]), Some("/cwd")),
+            None
+        );
+    }
+
+    #[test]
+    fn yolo_flag_parsing() {
+        assert_eq!(
+            parse_args(&args(&["yolo", "--force"]), Some("/cwd")),
+            Some(CliRequest::Yolo {
+                path: "/cwd".into(),
+                options: YoloOptions {
+                    force: true,
+                    ..YoloOptions::default()
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["yolo", "--dry-run", "/tmp/repo"]), Some("/cwd")),
+            Some(CliRequest::Yolo {
+                path: "/tmp/repo".into(),
+                options: YoloOptions {
+                    dry_run: true,
+                    ..YoloOptions::default()
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["yolo", "--force", "--dry-run", "--gui"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::Yolo {
+                path: "/cwd".into(),
+                options: YoloOptions {
+                    force: true,
+                    dry_run: true,
+                    gui: true,
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["_wizard", "yolo", "--dry-run"]), Some("/cwd")),
+            Some(CliRequest::Yolo {
+                path: "/cwd".into(),
+                options: YoloOptions {
+                    dry_run: true,
+                    ..YoloOptions::default()
+                },
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["_wizard", "yolo", "--force", "/tmp/repo"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::Yolo {
+                path: "/tmp/repo".into(),
+                options: YoloOptions {
+                    force: true,
+                    ..YoloOptions::default()
+                },
+            })
         );
     }
 
@@ -1193,9 +1328,25 @@ mod tests {
     }
 
     #[test]
+    fn yolo_gui_flag_queues_an_open_request() {
+        queue(CliRequest::Open {
+            path: "/stale".into(),
+        });
+        assert_eq!(
+            dispatch_headless(&args(&["yolo", "--gui", "/tmp/repo"])),
+            None
+        );
+        assert_eq!(
+            take_pending(),
+            Some(CliRequest::Open {
+                path: "/tmp/repo".into()
+            })
+        );
+    }
+
+    #[test]
     fn run_wizard_stub_exits_non_zero() {
         for verb in [
-            "yolo",
             "discard",
             "cleanup",
             "worktree-list",
@@ -1206,6 +1357,13 @@ mod tests {
         ] {
             assert_ne!(run_wizard(verb, "/tmp/repo"), 0);
         }
+    }
+
+    #[test]
+    fn run_yolo_wizard_routes_with_default_options() {
+        assert_ne!(run_wizard("yolo", "/tmp/does-not-exist-gizmo"), 0);
+        assert_eq!(dispatch_headless(&args(&["yolo", "--bogus"])), Some(2));
+        assert_eq!(dispatch_headless(&args(&["yolo", "--help"])), Some(0));
     }
 
     #[test]

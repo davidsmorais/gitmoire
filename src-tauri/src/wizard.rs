@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use crate::cli::CommitOptions;
-use crate::core::types::FileStatus;
+use crate::cli::{CommitOptions, YoloOptions};
+use crate::core::types::{BranchInfo, FileStatus};
 use crate::error::{AppError, AppResult};
 
 pub const GITMOJI_PREFIXES: &[(&str, &str)] = &[
@@ -546,6 +546,113 @@ pub fn run_commit(path: &str, options: &CommitOptions) -> i32 {
     }
 }
 
+pub fn yolo_block_reason(branches: &[BranchInfo]) -> Option<String> {
+    let head = branches
+        .iter()
+        .find(|branch| branch.is_head && !branch.is_remote)?;
+    let upstream = head.upstream.as_ref()?;
+    if head.ahead == 0 {
+        return None;
+    }
+    let noun = if head.ahead == 1 { "commit" } else { "commits" };
+    Some(format!(
+        "Yolo blocked — {} is {} {noun} ahead of {upstream}; amending would rewrite published commits",
+        head.name, head.ahead
+    ))
+}
+
+pub fn perform_yolo(path: &str) -> AppResult<(String, String)> {
+    let pre_oid = crate::core::repo::info(path)?
+        .head_oid
+        .ok_or_else(|| AppError::other("nothing to amend: repository has no commits"))?;
+    let new_oid = crate::core::commit::amend(path, None, true)?;
+    Ok((new_oid, pre_oid))
+}
+
+fn print_yolo_dry_run(root: &str, pre_oid: &str, branches: &[BranchInfo]) {
+    println!("Dry run: no changes made.");
+    println!("Repository: {root}");
+    println!("HEAD: {pre_oid}");
+    println!("would amend HEAD keeping its message (hooks skipped).");
+    match yolo_block_reason(branches) {
+        Some(reason) => println!("warning: {reason}"),
+        None => println!("upstream check: clean (no published commits would be rewritten)."),
+    }
+}
+
+pub fn run_yolo(path: &str, options: &YoloOptions) -> i32 {
+    ensure_config_dir();
+    let root = match crate::core::repo::discover(path) {
+        Ok(root) => root,
+        Err(error) => {
+            eprintln!("gitmoire: yolo: {error}");
+            return 1;
+        }
+    };
+    let pre_oid = match crate::core::repo::info(&root) {
+        Ok(info) => info.head_oid,
+        Err(error) => {
+            eprintln!("gitmoire: yolo: {error}");
+            return 1;
+        }
+    };
+    let pre_oid = match pre_oid {
+        Some(oid) => oid,
+        None => {
+            eprintln!("gitmoire: yolo: nothing to amend: repository has no commits");
+            return 1;
+        }
+    };
+    let branches = match crate::core::branch::list(&root) {
+        Ok(branches) => branches,
+        Err(error) => {
+            eprintln!("gitmoire: yolo: {error}");
+            return 1;
+        }
+    };
+    if options.dry_run {
+        print_yolo_dry_run(&root, &pre_oid, &branches);
+        return 0;
+    }
+    if let Some(reason) = yolo_block_reason(&branches) {
+        if !options.force {
+            eprintln!("gitmoire: yolo: {reason} — use --force to override with confirm");
+            return 1;
+        }
+        if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+            eprintln!("gitmoire: yolo: needs an interactive terminal; refusing to prompt on piped stdin. Use --dry-run for non-interactive runs.");
+            return 2;
+        }
+        let confirmed = inquire::Confirm::new(
+            "Branch is ahead of upstream; amending would rewrite published commits. Continue?",
+        )
+        .with_default(false)
+        .prompt();
+        match confirmed {
+            Ok(true) => {}
+            Ok(false) => {
+                eprintln!("gitmoire: yolo: {reason}");
+                return 1;
+            }
+            Err(error) => {
+                eprintln!("gitmoire: yolo: confirm prompt failed: {error}");
+                return 1;
+            }
+        }
+    }
+    match perform_yolo(&root) {
+        Ok((new_oid, pre)) => {
+            println!("Amended HEAD (hooks skipped) {new_oid}");
+            println!("Undo: git reset --soft {pre}");
+            0
+        }
+        Err(error) => {
+            eprintln!("gitmoire: yolo: {error}");
+            1
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -845,6 +952,141 @@ mod tests {
         assert_eq!(run_commit(&path, &options), 0);
         let files = crate::test_api::status(&path).unwrap().files;
         assert_eq!(files.len(), 1);
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    fn yolo_branch(
+        name: &str,
+        head: bool,
+        remote: bool,
+        upstream: Option<&str>,
+        ahead: usize,
+    ) -> BranchInfo {
+        BranchInfo {
+            name: name.to_string(),
+            is_head: head,
+            is_remote: remote,
+            upstream: upstream.map(str::to_string),
+            ahead,
+            behind: 0,
+            target_oid: "abc".to_string(),
+        }
+    }
+
+    #[test]
+    fn yolo_block_needs_upstream_and_ahead() {
+        assert_eq!(yolo_block_reason(&[]), None);
+        assert_eq!(
+            yolo_block_reason(&[yolo_branch("main", true, false, None, 3)]),
+            None
+        );
+        assert_eq!(
+            yolo_block_reason(&[yolo_branch("main", true, false, Some("origin/main"), 0)]),
+            None
+        );
+        assert_eq!(
+            yolo_block_reason(&[yolo_branch("main", false, false, Some("origin/main"), 2)]),
+            None
+        );
+        assert_eq!(
+            yolo_block_reason(&[yolo_branch("origin/main", true, true, Some("x"), 5)]),
+            None
+        );
+    }
+
+    #[test]
+    fn yolo_block_warns_about_rewriting_published_commits() {
+        let reason = yolo_block_reason(&[yolo_branch(
+            "feature",
+            true,
+            false,
+            Some("origin/feature"),
+            2,
+        )])
+        .unwrap();
+        assert!(reason.contains("would rewrite published commits"));
+        assert!(reason.contains("feature"));
+        assert!(reason.contains("origin/feature"));
+        let singular =
+            yolo_block_reason(&[yolo_branch("main", true, false, Some("origin/main"), 1)]).unwrap();
+        assert!(singular.contains("1 commit ahead"));
+    }
+
+    #[test]
+    fn yolo_block_reflects_live_branch_list_without_upstream() {
+        let repo = temp_repo();
+        let path = repo.to_string_lossy().into_owned();
+        write(&repo, "a.txt", "one\n");
+        crate::test_api::stage_all(&path).unwrap();
+        crate::test_api::commit(&path, "first").unwrap();
+        let branches = crate::core::branch::list(&path).unwrap();
+        assert_eq!(yolo_block_reason(&branches), None);
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn perform_yolo_keeps_the_message_and_moves_head() {
+        let repo = temp_repo();
+        let path = repo.to_string_lossy().into_owned();
+        write(&repo, "a.txt", "one\n");
+        crate::test_api::stage_all(&path).unwrap();
+        crate::test_api::commit(&path, "first").unwrap();
+        write(&repo, "a.txt", "two\n");
+        crate::test_api::stage_all(&path).unwrap();
+        let (new_oid, pre_oid) = perform_yolo(&path).unwrap();
+        assert_ne!(new_oid, pre_oid);
+        let commit = crate::test_api::history_commit(&path, &new_oid).unwrap();
+        assert_eq!(commit.summary, "first");
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn run_yolo_needs_a_commit_to_amend() {
+        let repo = temp_repo();
+        let path = repo.to_string_lossy().into_owned();
+        assert_ne!(run_yolo(&path, &YoloOptions::default()), 0);
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn run_yolo_dry_run_is_piped_safe_and_leaves_head_alone() {
+        let repo = temp_repo();
+        let path = repo.to_string_lossy().into_owned();
+        write(&repo, "a.txt", "one\n");
+        crate::test_api::stage_all(&path).unwrap();
+        crate::test_api::commit(&path, "first").unwrap();
+        let before = crate::test_api::repo_info(&path).unwrap().head_oid.unwrap();
+        let options = YoloOptions {
+            dry_run: true,
+            ..YoloOptions::default()
+        };
+        assert_eq!(run_yolo(&path, &options), 0);
+        let after = crate::test_api::repo_info(&path).unwrap().head_oid.unwrap();
+        assert_eq!(before, after);
+        let forced = YoloOptions {
+            force: true,
+            dry_run: true,
+            ..YoloOptions::default()
+        };
+        assert_eq!(run_yolo(&path, &forced), 0);
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn run_yolo_amends_without_upstream() {
+        let repo = temp_repo();
+        let path = repo.to_string_lossy().into_owned();
+        write(&repo, "a.txt", "one\n");
+        crate::test_api::stage_all(&path).unwrap();
+        crate::test_api::commit(&path, "first").unwrap();
+        let before = crate::test_api::repo_info(&path).unwrap().head_oid.unwrap();
+        write(&repo, "a.txt", "two\n");
+        crate::test_api::stage_all(&path).unwrap();
+        assert_eq!(run_yolo(&path, &YoloOptions::default()), 0);
+        let after = crate::test_api::repo_info(&path).unwrap().head_oid.unwrap();
+        assert_ne!(before, after);
+        let commit = crate::test_api::history_commit(&path, &after).unwrap();
+        assert_eq!(commit.summary, "first");
         let _ = std::fs::remove_dir_all(&repo);
     }
 }
