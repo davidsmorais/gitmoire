@@ -34,6 +34,38 @@ pub enum CliRequest {
         #[serde(skip_serializing_if = "Option::is_none")]
         branch: Option<String>,
     },
+    Commit {
+        path: String,
+    },
+    Yolo {
+        path: String,
+    },
+    Discard {
+        path: String,
+    },
+    Cleanup {
+        path: String,
+    },
+    WorktreeList {
+        path: String,
+    },
+    WorktreeAdd {
+        path: String,
+        branch: String,
+    },
+    WorktreeRemove {
+        path: String,
+        name: String,
+        force: bool,
+    },
+    WorktreePrune {
+        path: String,
+    },
+    WorktreeEnter {
+        path: String,
+        target: String,
+        print: bool,
+    },
 }
 
 pub fn parse_args(args: &[String], cwd: Option<&str>) -> Option<CliRequest> {
@@ -56,6 +88,12 @@ pub fn parse_args(args: &[String], cwd: Option<&str>) -> Option<CliRequest> {
             })
         }
         "clone" => parse_clone_flags(&rest[1..], cwd),
+        "_wizard" => parse_wizard_inner(&rest[1..], cwd),
+        "commit" => parse_simple_wizard(&rest[1..], cwd, WizardKind::Commit),
+        "yolo" => parse_simple_wizard(&rest[1..], cwd, WizardKind::Yolo),
+        "discard" => parse_simple_wizard(&rest[1..], cwd, WizardKind::Discard),
+        "cleanup" => parse_simple_wizard(&rest[1..], cwd, WizardKind::Cleanup),
+        "worktree" => parse_worktree_flags(&rest[1..], cwd),
         flag if flag.starts_with('-') => None,
         path => Some(CliRequest::Open {
             path: resolve_path(path, cwd),
@@ -89,6 +127,117 @@ fn parse_clone_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
     let url = resolve_clone_url(&url?);
     let into = resolve_path(into.as_deref().unwrap_or("."), cwd);
     Some(CliRequest::Clone { url, into, branch })
+}
+
+enum WizardKind {
+    Commit,
+    Yolo,
+    Discard,
+    Cleanup,
+}
+
+fn is_help_flag(arg: &str) -> bool {
+    arg == "-h" || arg == "--help"
+}
+
+fn visible_positionals<'a>(args: &'a [&'a str]) -> Vec<&'a str> {
+    args.iter()
+        .copied()
+        .filter(|a| *a != "--gui" && !a.starts_with('-'))
+        .collect()
+}
+
+fn parse_wizard_path(args: &[&str], cwd: Option<&str>) -> String {
+    let target = visible_positionals(args).first().copied().unwrap_or(".");
+    resolve_path(target, cwd)
+}
+
+fn parse_simple_wizard(args: &[&str], cwd: Option<&str>, kind: WizardKind) -> Option<CliRequest> {
+    if args.iter().any(|a| is_help_flag(a)) {
+        return None;
+    }
+    let path = parse_wizard_path(args, cwd);
+    match kind {
+        WizardKind::Commit => Some(CliRequest::Commit { path }),
+        WizardKind::Yolo => Some(CliRequest::Yolo { path }),
+        WizardKind::Discard => Some(CliRequest::Discard { path }),
+        WizardKind::Cleanup => Some(CliRequest::Cleanup { path }),
+    }
+}
+
+fn parse_wizard_inner(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
+    match args.first().copied()? {
+        "-h" | "--help" => None,
+        "commit" => parse_simple_wizard(&args[1..], cwd, WizardKind::Commit),
+        "yolo" => parse_simple_wizard(&args[1..], cwd, WizardKind::Yolo),
+        "discard" => parse_simple_wizard(&args[1..], cwd, WizardKind::Discard),
+        "cleanup" => parse_simple_wizard(&args[1..], cwd, WizardKind::Cleanup),
+        "worktree" => parse_worktree_flags(&args[1..], cwd),
+        _ => None,
+    }
+}
+
+fn parse_worktree_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
+    if args.iter().any(|a| is_help_flag(a)) {
+        return None;
+    }
+    let (sub, tail) = (args.first().copied()?, &args[1..]);
+    match sub {
+        "list" => Some(CliRequest::WorktreeList {
+            path: parse_wizard_path(tail, cwd),
+        }),
+        "add" => {
+            let positionals = visible_positionals(tail);
+            Some(CliRequest::WorktreeAdd {
+                path: resolve_path(positionals.get(1).copied().unwrap_or("."), cwd),
+                branch: (*positionals.first()?).to_string(),
+            })
+        }
+        "remove" => {
+            let positionals = visible_positionals(tail);
+            Some(CliRequest::WorktreeRemove {
+                path: resolve_path(positionals.get(1).copied().unwrap_or("."), cwd),
+                name: (*positionals.first()?).to_string(),
+                force: tail.contains(&"--force"),
+            })
+        }
+        "prune" => Some(CliRequest::WorktreePrune {
+            path: parse_wizard_path(tail, cwd),
+        }),
+        "enter" => {
+            let positionals = visible_positionals(tail);
+            Some(CliRequest::WorktreeEnter {
+                path: resolve_path(positionals.get(1).copied().unwrap_or("."), cwd),
+                target: (*positionals.first()?).to_string(),
+                print: tail.contains(&"--print"),
+            })
+        }
+        _ => None,
+    }
+}
+
+pub fn wizard_verb_and_path(request: &CliRequest) -> Option<(&'static str, String)> {
+    match request {
+        CliRequest::Commit { path } => Some(("commit", path.clone())),
+        CliRequest::Yolo { path } => Some(("yolo", path.clone())),
+        CliRequest::Discard { path } => Some(("discard", path.clone())),
+        CliRequest::Cleanup { path } => Some(("cleanup", path.clone())),
+        CliRequest::WorktreeList { path } => Some(("worktree-list", path.clone())),
+        CliRequest::WorktreeAdd { path, .. } => Some(("worktree-add", path.clone())),
+        CliRequest::WorktreeRemove { path, .. } => Some(("worktree-remove", path.clone())),
+        CliRequest::WorktreePrune { path } => Some(("worktree-prune", path.clone())),
+        CliRequest::WorktreeEnter { path, .. } => Some(("worktree-enter", path.clone())),
+        CliRequest::Open { .. } | CliRequest::Clone { .. } => None,
+    }
+}
+
+pub fn is_wizard(request: &CliRequest) -> bool {
+    wizard_verb_and_path(request).is_some()
+}
+
+pub fn run_wizard(verb: &str, path: &str) -> i32 {
+    eprintln!("gitmoire: '{verb}' wizard is not yet implemented (phase 0 stub): {path}");
+    1
 }
 
 pub fn resolve_clone_url(input: &str) -> String {
@@ -231,7 +380,11 @@ mod user_path {
 
 pub fn on_second_instance(app: &AppHandle, argv: Vec<String>, cwd: String) {
     if let Some(request) = parse_args(&argv, Some(&cwd)) {
-        self::request(app, request);
+        if is_wizard(&request) {
+            focus_main(app);
+        } else {
+            self::request(app, request);
+        }
     } else {
         focus_main(app);
     }
@@ -470,6 +623,346 @@ mod tests {
             })
         );
         assert_eq!(parse_args(&args(&["clone"]), Some("/src")), None);
+    }
+
+    #[test]
+    fn parse_wizard_verbs_default_to_cwd() {
+        assert_eq!(
+            parse_args(&args(&["commit"]), Some("/cwd")),
+            Some(CliRequest::Commit {
+                path: "/cwd".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["yolo"]), Some("/cwd")),
+            Some(CliRequest::Yolo {
+                path: "/cwd".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["discard"]), Some("/cwd")),
+            Some(CliRequest::Discard {
+                path: "/cwd".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["cleanup"]), Some("/cwd")),
+            Some(CliRequest::Cleanup {
+                path: "/cwd".into()
+            })
+        );
+    }
+
+    #[test]
+    fn parse_wizard_verbs_take_optional_path_and_skip_gui_flag() {
+        assert_eq!(
+            parse_args(&args(&["commit", "/tmp/repo"]), Some("/cwd")),
+            Some(CliRequest::Commit {
+                path: "/tmp/repo".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["yolo", "/tmp/repo"]), Some("/cwd")),
+            Some(CliRequest::Yolo {
+                path: "/tmp/repo".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["discard", "/tmp/repo"]), Some("/cwd")),
+            Some(CliRequest::Discard {
+                path: "/tmp/repo".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["cleanup", "/tmp/repo"]), Some("/cwd")),
+            Some(CliRequest::Cleanup {
+                path: "/tmp/repo".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["commit", "--gui", "/tmp/repo"]), Some("/cwd")),
+            Some(CliRequest::Commit {
+                path: "/tmp/repo".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["commit", "--gui"]), Some("/cwd")),
+            Some(CliRequest::Commit {
+                path: "/cwd".into()
+            })
+        );
+    }
+
+    #[test]
+    fn parse_hidden_wizard_prefix_matches_bare_verbs() {
+        assert_eq!(
+            parse_args(&args(&["_wizard", "commit", "/tmp/repo"]), Some("/cwd")),
+            Some(CliRequest::Commit {
+                path: "/tmp/repo".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["_wizard", "yolo"]), Some("/cwd")),
+            Some(CliRequest::Yolo {
+                path: "/cwd".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["_wizard", "discard", "/tmp/repo"]), Some("/cwd")),
+            Some(CliRequest::Discard {
+                path: "/tmp/repo".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["_wizard", "cleanup"]), Some("/cwd")),
+            Some(CliRequest::Cleanup {
+                path: "/cwd".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["_wizard", "worktree", "list"]), Some("/cwd")),
+            Some(CliRequest::WorktreeList {
+                path: "/cwd".into()
+            })
+        );
+        assert_eq!(parse_args(&args(&["_wizard", "bogus"]), Some("/cwd")), None);
+        assert_eq!(parse_args(&args(&["_wizard"]), Some("/cwd")), None);
+    }
+
+    #[test]
+    fn parse_worktree_subcommands() {
+        assert_eq!(
+            parse_args(&args(&["worktree", "list"]), Some("/cwd")),
+            Some(CliRequest::WorktreeList {
+                path: "/cwd".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["worktree", "list", "/tmp/repo"]), Some("/cwd")),
+            Some(CliRequest::WorktreeList {
+                path: "/tmp/repo".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["worktree", "add", "feature"]), Some("/cwd")),
+            Some(CliRequest::WorktreeAdd {
+                path: "/cwd".into(),
+                branch: "feature".into(),
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["worktree", "add", "feature", "/tmp/repo"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::WorktreeAdd {
+                path: "/tmp/repo".into(),
+                branch: "feature".into(),
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["worktree", "remove", "feature"]), Some("/cwd")),
+            Some(CliRequest::WorktreeRemove {
+                path: "/cwd".into(),
+                name: "feature".into(),
+                force: false,
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["worktree", "remove", "feature", "--force"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::WorktreeRemove {
+                path: "/cwd".into(),
+                name: "feature".into(),
+                force: true,
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["worktree", "prune"]), Some("/cwd")),
+            Some(CliRequest::WorktreePrune {
+                path: "/cwd".into()
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["worktree", "enter", "feature"]), Some("/cwd")),
+            Some(CliRequest::WorktreeEnter {
+                path: "/cwd".into(),
+                target: "feature".into(),
+                print: false,
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["worktree", "enter", "feature", "--print"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::WorktreeEnter {
+                path: "/cwd".into(),
+                target: "feature".into(),
+                print: true,
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["worktree", "bogus"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(parse_args(&args(&["worktree", "add"]), Some("/cwd")), None);
+        assert_eq!(
+            parse_args(&args(&["worktree", "remove"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["worktree", "enter"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(parse_args(&args(&["worktree"]), Some("/cwd")), None);
+    }
+
+    #[test]
+    fn wizard_help_returns_none() {
+        for verb in ["commit", "yolo", "discard", "cleanup"] {
+            assert_eq!(parse_args(&args(&[verb, "--help"]), Some("/cwd")), None);
+            assert_eq!(parse_args(&args(&[verb, "-h"]), Some("/cwd")), None);
+            assert_eq!(
+                parse_args(&args(&["_wizard", verb, "--help"]), Some("/cwd")),
+                None
+            );
+        }
+        assert_eq!(
+            parse_args(&args(&["worktree", "--help"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["worktree", "list", "--help"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["worktree", "add", "x", "--help"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["_wizard", "--help"]), Some("/cwd")),
+            None
+        );
+    }
+
+    #[test]
+    fn unknown_options_and_subverbs_resolve_to_none_while_paths_still_open() {
+        assert_eq!(parse_args(&args(&["--bogus"]), Some("/cwd")), None);
+        assert_eq!(
+            parse_args(&args(&["worktree", "bogus"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["clone", "bogus", "--unknown", "x"]), Some("/cwd")),
+            Some(CliRequest::Clone {
+                url: "x".into(),
+                into: "/cwd".into(),
+                branch: None,
+            })
+        );
+        assert_eq!(
+            parse_args(&args(&["some-dir"]), Some("/cwd")),
+            Some(CliRequest::Open {
+                path: Path::new("/cwd")
+                    .join("some-dir")
+                    .to_string_lossy()
+                    .into_owned(),
+            })
+        );
+    }
+
+    #[test]
+    fn wizard_verb_and_path_round_trips() {
+        assert_eq!(
+            wizard_verb_and_path(&CliRequest::Commit { path: "/r".into() }),
+            Some(("commit", "/r".to_string()))
+        );
+        assert_eq!(
+            wizard_verb_and_path(&CliRequest::Yolo { path: "/r".into() }),
+            Some(("yolo", "/r".to_string()))
+        );
+        assert_eq!(
+            wizard_verb_and_path(&CliRequest::Discard { path: "/r".into() }),
+            Some(("discard", "/r".to_string()))
+        );
+        assert_eq!(
+            wizard_verb_and_path(&CliRequest::Cleanup { path: "/r".into() }),
+            Some(("cleanup", "/r".to_string()))
+        );
+        assert_eq!(
+            wizard_verb_and_path(&CliRequest::WorktreeList { path: "/r".into() }),
+            Some(("worktree-list", "/r".to_string()))
+        );
+        assert_eq!(
+            wizard_verb_and_path(&CliRequest::WorktreePrune { path: "/r".into() }),
+            Some(("worktree-prune", "/r".to_string()))
+        );
+        assert_eq!(
+            wizard_verb_and_path(&CliRequest::Open { path: "/r".into() }),
+            None
+        );
+        assert_eq!(
+            wizard_verb_and_path(&CliRequest::Clone {
+                url: "u".into(),
+                into: "i".into(),
+                branch: None,
+            }),
+            None
+        );
+    }
+
+    #[test]
+    fn only_wizards_dispatch_headless() {
+        for request in [
+            CliRequest::Commit { path: "/x".into() },
+            CliRequest::Yolo { path: "/x".into() },
+            CliRequest::Discard { path: "/x".into() },
+            CliRequest::Cleanup { path: "/x".into() },
+            CliRequest::WorktreeList { path: "/x".into() },
+            CliRequest::WorktreeAdd {
+                path: "/x".into(),
+                branch: "b".into(),
+            },
+            CliRequest::WorktreeRemove {
+                path: "/x".into(),
+                name: "b".into(),
+                force: false,
+            },
+            CliRequest::WorktreePrune { path: "/x".into() },
+            CliRequest::WorktreeEnter {
+                path: "/x".into(),
+                target: "b".into(),
+                print: false,
+            },
+        ] {
+            assert!(is_wizard(&request));
+        }
+        assert!(!is_wizard(&CliRequest::Open { path: "/x".into() }));
+        assert!(!is_wizard(&CliRequest::Clone {
+            url: "u".into(),
+            into: "i".into(),
+            branch: None,
+        }));
+    }
+
+    #[test]
+    fn run_wizard_stub_exits_non_zero() {
+        for verb in [
+            "commit",
+            "yolo",
+            "discard",
+            "cleanup",
+            "worktree-list",
+            "worktree-add",
+            "worktree-remove",
+            "worktree-prune",
+            "worktree-enter",
+        ] {
+            assert_ne!(run_wizard(verb, "/tmp/repo"), 0);
+        }
     }
 
     #[test]

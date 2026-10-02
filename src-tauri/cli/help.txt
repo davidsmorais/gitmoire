@@ -4,5 +4,10 @@ Usage:
   gitmoire clone [-b branch] <url>    Clone the repository by url or owner/repo
                                        (ex torvalds/linux), optionally checking out
                                        the branch
+  gitmoire commit [path]              Stage chosen files and create a commit
+  gitmoire yolo [path]                Amend staged changes into HEAD, skipping hooks
+  gitmoire discard [path]             Discard all working copy changes after confirm
+  gitmoire cleanup [path]             Delete merged branches via a terminal picker
+  gitmoire worktree <command> [args]  Manage linked worktrees (list, add, remove, prune, enter)
 
 gitmo is a short alias for gitmoire

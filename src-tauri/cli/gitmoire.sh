@@ -51,6 +51,74 @@ launch_clone() {
   fi
 }
 
+wizard_bin() {
+  if [ "$KIND" = "app" ]; then
+    printf '%s' "$APP/Contents/MacOS/gitmoire"
+  else
+    printf '%s' "$APP"
+  fi
+}
+
+run_headless() {
+  verb=$1
+  shift
+  bin=$(wizard_bin)
+  exec "$bin" _wizard "$verb" "$@"
+}
+
+wizard_simple() {
+  verb=$1
+  shift
+  gui=
+  path=
+  help=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -h|--help)
+        help=1
+        shift
+        ;;
+      --gui)
+        gui=1
+        shift
+        ;;
+      -*)
+        echo "gitmoire: $verb: unknown option: $1" >&2
+        usage >&2
+        exit 1
+        ;;
+      *)
+        if [ -n "$path" ]; then
+          echo "gitmoire: $verb: too many arguments" >&2
+          usage >&2
+          exit 1
+        fi
+        path=$1
+        shift
+        ;;
+    esac
+  done
+  if [ -n "$help" ]; then
+    usage
+    exit 0
+  fi
+  if [ -n "$gui" ]; then
+    if [ -n "$path" ]; then
+      abs=$(resolve "$path") || exit 1
+      launch_open "$abs"
+    else
+      launch_open "$(pwd)"
+    fi
+    exit 0
+  fi
+  if [ -n "$path" ]; then
+    abs=$(resolve "$path") || exit 1
+  else
+    abs=$(pwd)
+  fi
+  run_headless "$verb" "$abs"
+}
+
 if [ $# -eq 0 ]; then
   launch_open "$(pwd)"
   exit 0
@@ -112,6 +180,29 @@ case "$1" in
     fi
     launch_clone "$url" "$branch"
     exit 0
+    ;;
+  commit|yolo|discard|cleanup)
+    verb=$1
+    shift
+    wizard_simple "$verb" "$@"
+    ;;
+  worktree)
+    shift
+    for wt in "$@"; do
+      case "$wt" in
+        -h|--help)
+          usage
+          exit 0
+          ;;
+      esac
+    done
+    for wt in "$@"; do
+      if [ "$wt" = "--gui" ]; then
+        launch_open "$(pwd)"
+        exit 0
+      fi
+    done
+    run_headless worktree "$@"
     ;;
   -*)
     echo "gitmoire: unknown option: $1" >&2
