@@ -25,6 +25,11 @@ All notable changes to gitmoire are documented here. The format follows
   that launches them without opening duplicates, and agent tabs switch with
   `Alt+←/→`, `Ctrl+PageUp/PageDown`, or `Alt+1…9`.
 
+- **Push before you open the pull request.** The Create dialog now offers a
+  Push branch button when the current branch is unpushed or ahead of its
+  upstream — it pushes with tracking and reloads the pull request list, so you
+  can create without leaving the dialog.
+
 ### 🐛 Fixes
 
 - **Staging a folder just works.** Checking the box on a folder stages

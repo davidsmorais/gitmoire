@@ -616,6 +616,18 @@ test('sidebar lists demo pull requests and opens the create dialog', async ({ pa
   await expect(page.getByRole('menuitemcheckbox', { name: /Dara Kim/ })).toBeVisible();
 });
 
+test('the create dialog pushes a branch with unpushed commits', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Create pull request', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Create pull request' })).toBeVisible();
+
+  await expect(page.getByText(/2 commits on this branch are not pushed/)).toBeVisible();
+  await page.getByRole('button', { name: 'Push branch' }).click();
+  await expect(page.getByText('Pushed main to origin')).toBeVisible();
+});
+
 test('searching a commit hash jumps to it in the full graph', async ({ page }) => {
   await page.goto('/');
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();

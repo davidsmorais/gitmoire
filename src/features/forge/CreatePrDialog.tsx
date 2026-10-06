@@ -32,6 +32,8 @@ import { RunesLoader } from '@/components/RunesLoader';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
 import { aiConfigured, getAiProvider } from '@/features/ai/client';
+import { errorMessage } from '@/shared/copy';
+import { ensureRepoProfile } from '@/features/settings/profiles';
 import { forgeProviderFor, useForge } from './store';
 
 function titleFromBranch(branch: string): string {
@@ -67,6 +69,7 @@ export function CreatePrDialog() {
   const [accountUsername, setAccountUsername] = useState<string | null>(null);
   const [accountLookupFailed, setAccountLookupFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [pushing, setPushing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const aiRun = useRef(0);
@@ -100,6 +103,7 @@ export function CreatePrDialog() {
     setDraft(false);
     setError(null);
     setSubmitting(false);
+    setPushing(false);
     setGenerating(false);
     aiRun.current += 1;
     baseTouched.current = false;
@@ -240,6 +244,28 @@ export function CreatePrDialog() {
     } catch (err) {
       setError((err as { message?: string }).message ?? String(err));
       setSubmitting(false);
+    }
+  };
+
+  const pushBranch = async () => {
+    if (!path || !source || pushing) return;
+    setPushing(true);
+    setError(null);
+    try {
+      await ensureRepoProfile(path);
+      const target = remoteName ?? 'origin';
+      const outcome = await ipc.push(path, target, false, false, true, source);
+      if (outcome.status !== 'ok') {
+        setError(outcome.message);
+        return;
+      }
+      await useRepo.getState().refresh();
+      void useForge.getState().load(true);
+      toast.success(`Pushed ${source} to ${target}`);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setPushing(false);
     }
   };
 
@@ -388,16 +414,24 @@ export function CreatePrDialog() {
               No remote branches found — fetch first so the target branch list can fill in.
             </p>
           )}
-          {notPushed && (
-            <p className="text-xs text-info">
-              This branch has not been pushed yet — push it first so {provider.label} can see it.
-            </p>
-          )}
-          {!notPushed && unpushed > 0 && (
-            <p className="text-xs text-info">
-              {unpushed} commit{unpushed === 1 ? '' : 's'} on this branch {unpushed === 1 ? 'is' : 'are'} not
-              pushed yet and will not be part of the {noun}.
-            </p>
+          {(notPushed || unpushed > 0) && (
+            <div className="flex items-center justify-between gap-2 rounded-md border border-border-subtle bg-surface/60 px-2.5 py-1.5">
+              <span className="min-w-0 text-xs text-info [overflow-wrap:anywhere]">
+                {notPushed
+                  ? `This branch is not on ${provider.label} yet — push it so it can be part of the ${noun}.`
+                  : `${unpushed} commit${unpushed === 1 ? '' : 's'} on this branch ${unpushed === 1 ? 'is' : 'are'} not pushed and will not be part of the ${noun}.`}
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="shrink-0"
+                disabled={pushing}
+                onClick={() => void pushBranch()}
+              >
+                {pushing && <Spinner className="size-3.5" />}
+                Push branch
+              </Button>
+            </div>
           )}
           {error && <p className="text-xs text-danger [overflow-wrap:anywhere]">{error}</p>}
         </div>
