@@ -45,6 +45,26 @@ export interface PullRequestDetail {
   reviewState: PullRequestReviewState;
 }
 
+export type IssueState = 'open' | 'closed';
+
+export interface IssueInfo {
+  number: number;
+  title: string;
+  author: string;
+  authorAvatarUrl: string | null;
+  url: string;
+  state: IssueState;
+  labels: string[];
+  commentCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface IssueDetail {
+  issue: IssueInfo;
+  body: string;
+}
+
 export interface ForgeUser {
   id: string;
   username: string;

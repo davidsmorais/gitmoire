@@ -3,6 +3,8 @@ import type { ForgeRemote } from './remote';
 import type {
   CreatePullRequestInput,
   ForgeUser,
+  IssueDetail,
+  IssueInfo,
   PullRequestChecks,
   PullRequestCheckoutSpec,
   PullRequestCommit,
@@ -22,6 +24,10 @@ export interface ForgeProvider {
   getPullRequest(number: number): Promise<PullRequestDetail>;
   listPullRequestCommits(number: number): Promise<PullRequestCommit[]>;
   listPullRequestChecks(number: number): Promise<PullRequestChecks | null>;
+  /** False when the adapter has no issue tracker integration (Bitbucket Server, Azure DevOps). */
+  readonly supportsIssues: boolean;
+  listOpenIssues(): Promise<IssueInfo[]>;
+  getIssue(number: number): Promise<IssueDetail>;
   defaultBranch(): Promise<string>;
   listReviewerCandidates(): Promise<ForgeUser[]>;
   createPullRequest(input: CreatePullRequestInput): Promise<PullRequestInfo>;

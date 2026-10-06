@@ -1,7 +1,7 @@
 import type { HttpClient } from '../../ai/types';
 import type { ForgeRemote } from '../remote';
 import type { ForgeProvider } from '../provider';
-import { createForgeJsonRequest, overallCheckStatus, pullRequestCheckoutSpec, toUnix } from '../shared';
+import { createForgeJsonRequest, overallCheckStatus, pullRequestCheckoutSpec, toUnix, unsupportedIssues } from '../shared';
 import {
   ForgeError,
   type CreatePullRequestInput,
@@ -184,6 +184,13 @@ export function azureForgeProvider(remote: ForgeRemote, http: HttpClient): Forge
       } catch {
         return null;
       }
+    },
+    supportsIssues: false,
+    async listOpenIssues(): Promise<never> {
+      return unsupportedIssues('azure', 'Azure DevOps');
+    },
+    async getIssue(): Promise<never> {
+      return unsupportedIssues('azure', 'Azure DevOps');
     },
     async defaultBranch(): Promise<string> {
       const data = (await request('GET', `${repoPath}?api-version=7.0`)) as {

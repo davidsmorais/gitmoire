@@ -6,6 +6,8 @@ import {
   ForgeError,
   type CreatePullRequestInput,
   type ForgeUser,
+  type IssueDetail,
+  type IssueInfo,
   type PullRequestCheckEntry,
   type PullRequestChecks,
   type PullRequestCheckState,
@@ -40,6 +42,17 @@ interface BitbucketPull {
   source?: BitbucketEndpoint;
   destination?: BitbucketEndpoint;
   participants?: BitbucketParticipant[];
+  links?: { html?: { href?: string } };
+}
+
+interface BitbucketIssue {
+  id: number;
+  title?: string;
+  state?: string;
+  content?: { raw?: string } | null;
+  created_on?: string;
+  updated_on?: string;
+  reporter?: { display_name?: string; nickname?: string; links?: { avatar?: { href?: string } } } | null;
   links?: { html?: { href?: string } };
 }
 
@@ -97,6 +110,19 @@ export function bitbucketForgeProvider(remote: ForgeRemote, http: HttpClient): F
       updatedAt: toUnix(pull.updated_on),
     };
   };
+
+  const mapIssue = (issue: BitbucketIssue): IssueInfo => ({
+    number: issue.id,
+    title: issue.title ?? `#${issue.id}`,
+    author: issue.reporter?.nickname ?? issue.reporter?.display_name ?? 'unknown',
+    authorAvatarUrl: issue.reporter?.links?.avatar?.href ?? null,
+    url: issue.links?.html?.href ?? `${remote.webUrl}/issues/${issue.id}`,
+    state: issue.state === 'new' || issue.state === 'open' ? 'open' : 'closed',
+    labels: [],
+    commentCount: 0,
+    createdAt: toUnix(issue.created_on),
+    updatedAt: toUnix(issue.updated_on),
+  });
 
   const mapCommit = (entry: BitbucketCommit): PullRequestCommit => ({
     sha: entry.hash ?? '',
@@ -180,6 +206,22 @@ export function bitbucketForgeProvider(remote: ForgeRemote, http: HttpClient): F
       } catch {
         return null;
       }
+    },
+    supportsIssues: true,
+    async listOpenIssues(): Promise<IssueInfo[]> {
+      const query = encodeURIComponent('state="new" OR state="open"');
+      const data = (await request(
+        'GET',
+        `/repositories/${repoPath}/issues?q=${query}&sort=-updated_on&pagelen=50`,
+      )) as { values?: BitbucketIssue[] };
+      if (!Array.isArray(data.values)) {
+        throw new ForgeError('Bitbucket returned an unexpected response', 'bitbucket');
+      }
+      return data.values.map(mapIssue);
+    },
+    async getIssue(number: number): Promise<IssueDetail> {
+      const data = (await request('GET', `/repositories/${repoPath}/issues/${number}`)) as BitbucketIssue;
+      return { issue: mapIssue(data), body: data.content?.raw ?? '' };
     },
     async defaultBranch(): Promise<string> {
       const data = (await request('GET', `/repositories/${repoPath}`)) as {

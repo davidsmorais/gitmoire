@@ -47,6 +47,13 @@ starts talking like Dark Magic Studios.
   authenticated through connected accounts like everything else. Checks that
   cannot be resolved render "unavailable" instead of hiding the PR.
 
+- **A read-only issue browser.** GitHub, GitLab and Bitbucket Cloud repos get an
+  **Issues** section in the sidebar (collapsed by default, filtered by the same
+  search box) with a detail dialog for the description, labels and comment
+  count. Like pull requests it is display-only — Open in browser handles
+  everything else — and a repo with its tracker disabled just shows "Issues
+  unavailable" without touching the pull request list.
+
 ### ✨ Enhancements
 
 - **The commit prefix picker searches as you type.** Focusing a prefix in the

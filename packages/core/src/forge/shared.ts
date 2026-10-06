@@ -88,3 +88,7 @@ export function pullRequestCheckoutSpec(
       };
   }
 }
+
+export function unsupportedIssues(forge: string, label: string): never {
+  throw new ForgeError(`${label} issues are not available in gitmoire yet`, forge);
+}

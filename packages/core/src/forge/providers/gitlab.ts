@@ -6,6 +6,8 @@ import {
   ForgeError,
   type CreatePullRequestInput,
   type ForgeUser,
+  type IssueDetail,
+  type IssueInfo,
   type PullRequestCheckEntry,
   type PullRequestChecks,
   type PullRequestCheckState,
@@ -33,6 +35,19 @@ interface GitlabMergeRequest {
   target_branch?: string;
   source_project_id?: number;
   target_project_id?: number;
+}
+
+interface GitlabIssue {
+  iid: number;
+  title?: string;
+  web_url?: string;
+  state?: string;
+  description?: string | null;
+  user_notes_count?: number;
+  created_at?: string;
+  updated_at?: string;
+  author?: { username?: string; avatar_url?: string } | null;
+  labels?: string[];
 }
 
 interface GitlabCommit {
@@ -101,6 +116,19 @@ export function gitlabForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
     headSha: mr.sha ?? '',
     createdAt: toUnix(mr.created_at),
     updatedAt: toUnix(mr.updated_at),
+  });
+
+  const mapIssue = (issue: GitlabIssue): IssueInfo => ({
+    number: issue.iid,
+    title: issue.title ?? `#${issue.iid}`,
+    author: issue.author?.username ?? 'unknown',
+    authorAvatarUrl: issue.author?.avatar_url ?? null,
+    url: issue.web_url ?? remote.webUrl,
+    state: issue.state === 'closed' ? 'closed' : 'open',
+    labels: issue.labels ?? [],
+    commentCount: issue.user_notes_count ?? 0,
+    createdAt: toUnix(issue.created_at),
+    updatedAt: toUnix(issue.updated_at),
   });
 
   const mapCommit = (entry: GitlabCommit): PullRequestCommit => ({
@@ -173,6 +201,19 @@ export function gitlabForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
       } catch {
         return null;
       }
+    },
+    supportsIssues: true,
+    async listOpenIssues(): Promise<IssueInfo[]> {
+      const data = (await request(
+        'GET',
+        `/projects/${projectId}/issues?state=opened&order_by=updated_at&sort=desc&per_page=50`,
+      )) as GitlabIssue[];
+      if (!Array.isArray(data)) throw new ForgeError('GitLab returned an unexpected response', 'gitlab');
+      return data.map(mapIssue);
+    },
+    async getIssue(number: number): Promise<IssueDetail> {
+      const data = (await request('GET', `/projects/${projectId}/issues/${number}`)) as GitlabIssue;
+      return { issue: mapIssue(data), body: data.description ?? '' };
     },
     async authorAvatar({ email }): Promise<string | null> {
       const data = (await request('GET', `/avatar?email=${encodeURIComponent(email)}&size=64`)) as {

@@ -5,6 +5,7 @@ import {
   pickForgeRemote,
   type ForgeProvider,
   type ForgeRemote,
+  type IssueInfo,
   type PullRequestInfo,
 } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
@@ -18,6 +19,8 @@ interface ForgeSnapshot {
   remote: ForgeRemote | null;
   hasAccount: boolean;
   prs: PullRequestInfo[];
+  issues: IssueInfo[];
+  issuesError: string | null;
   error: string | null;
   errorDetail: string | null;
   loadedAt: number | null;
@@ -30,15 +33,20 @@ interface ForgeState {
   remote: ForgeRemote | null;
   hasAccount: boolean;
   prs: PullRequestInfo[];
+  issues: IssueInfo[];
+  issuesError: string | null;
   loading: boolean;
   error: string | null;
   errorDetail: string | null;
   loadedAt: number | null;
   detailPr: PullRequestInfo | null;
+  detailIssue: IssueInfo | null;
 
   load: (force?: boolean) => Promise<void>;
   openDetail: (pr: PullRequestInfo) => void;
   closeDetail: () => void;
+  openIssue: (issue: IssueInfo) => void;
+  closeIssue: () => void;
   reset: () => void;
 }
 
@@ -52,6 +60,8 @@ const emptySnapshot = (remoteName: string, remoteUrl: string, remote: ForgeRemot
   remote,
   hasAccount: false,
   prs: [],
+  issues: [],
+  issuesError: null,
   error: null,
   errorDetail: null,
   loadedAt: null,
@@ -80,11 +90,14 @@ export const useForge = create<ForgeState>((set, get) => ({
   remote: null,
   hasAccount: false,
   prs: [],
+  issues: [],
+  issuesError: null,
   loading: false,
   error: null,
   errorDetail: null,
   loadedAt: null,
   detailPr: null,
+  detailIssue: null,
 
   reset: () =>
     set({
@@ -94,15 +107,20 @@ export const useForge = create<ForgeState>((set, get) => ({
       remote: null,
       hasAccount: false,
       prs: [],
+      issues: [],
+      issuesError: null,
       loading: false,
       error: null,
       errorDetail: null,
       loadedAt: null,
       detailPr: null,
+      detailIssue: null,
     }),
 
   openDetail: (pr) => set({ detailPr: pr }),
   closeDetail: () => set({ detailPr: null }),
+  openIssue: (issue) => set({ detailIssue: issue }),
+  closeIssue: () => set({ detailIssue: null }),
 
   load: async (force = false) => {
     const { repo, remotes, branches } = useRepo.getState();
@@ -131,6 +149,7 @@ export const useForge = create<ForgeState>((set, get) => ({
         repoPath: path,
         loading: inFlight.has(key) && !cached,
         detailPr: null,
+        detailIssue: null,
         ...(cached ?? emptySnapshot(origin.name, origin.url, remote)),
       });
     }
@@ -150,7 +169,7 @@ export const useForge = create<ForgeState>((set, get) => ({
       remoteUrl: origin.url,
       remote,
       loading: true,
-      ...(cached ? {} : { prs: [], hasAccount: false, error: null, errorDetail: null, loadedAt: null }),
+      ...(cached ? {} : { prs: [], issues: [], issuesError: null, hasAccount: false, error: null, errorDetail: null, loadedAt: null }),
     });
 
     const stillCurrent = () =>
@@ -160,7 +179,7 @@ export const useForge = create<ForgeState>((set, get) => ({
       get().remoteUrl === origin.url;
     const base = { remoteName: origin.name, remoteUrl: origin.url, remote };
     try {
-      const [accounts, outcome] = await Promise.all([
+      const [accounts, outcome, issueOutcome] = await Promise.all([
         ipc.accountList(),
         provider.listOpenPullRequests().then(
           (prs) => ({ prs, raw: null as string | null }),
@@ -169,19 +188,34 @@ export const useForge = create<ForgeState>((set, get) => ({
             raw: (error as { message?: string }).message ?? String(error),
           }),
         ),
+        // Best-effort: a disabled tracker or missing scope must never hide the PR list.
+        provider.supportsIssues
+          ? provider.listOpenIssues().then(
+              (issues) => ({ issues, error: null as string | null }),
+              (error) => ({
+                issues: null,
+                error: (error as { message?: string }).message ?? String(error),
+              }),
+            )
+          : Promise.resolve({ issues: [] as IssueInfo[], error: null as string | null }),
       ]);
+      const issueFields = {
+        issues: issueOutcome.issues ?? cached?.issues ?? [],
+        issuesError: issueOutcome.error ? friendlyForgeError(issueOutcome.error, remote.host) : null,
+      };
       const hasAccount = accounts.some((account) => hostMatches(account.host, remote.host));
       let snapshot: ForgeSnapshot;
       if (!hasAccount) {
-        snapshot = { ...base, hasAccount: false, prs: [], error: null, errorDetail: null, loadedAt: Date.now() };
+        snapshot = { ...base, hasAccount: false, prs: [], issues: [], issuesError: null, error: null, errorDetail: null, loadedAt: Date.now() };
       } else if (outcome.prs) {
-        snapshot = { ...base, hasAccount: true, prs: outcome.prs, error: null, errorDetail: null, loadedAt: Date.now() };
+        snapshot = { ...base, hasAccount: true, prs: outcome.prs, ...issueFields, error: null, errorDetail: null, loadedAt: Date.now() };
       } else {
         const raw = outcome.raw ?? 'request failed';
         snapshot = {
           ...base,
           hasAccount: true,
           prs: cached?.prs ?? [],
+          ...issueFields,
           error: friendlyForgeError(raw, remote.host),
           errorDetail: raw,
           loadedAt: Date.now(),

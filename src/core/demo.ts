@@ -771,6 +771,25 @@ const demoPullCommits = () =>
     };
   });
 
+const DEMO_ISSUES: Array<[number, string, string, string[]]> = [
+  [31, 'Graph lanes overlap after a large octopus merge', 'dara', ['bug', 'graph']],
+  [28, 'Support jumping to a commit by SHA prefix', 'maly', ['enhancement']],
+];
+
+const demoIssues = () =>
+  DEMO_ISSUES.map(([number, title, author, labels]) => ({
+    number,
+    title,
+    html_url: `https://github.com/demo/gitmoire/issues/${number}`,
+    state: 'open',
+    body: 'A read-only preview of a demo issue.\n\nConnect a real account to see the live description.',
+    comments: number % 3,
+    created_at: '2026-08-10T09:00:00Z',
+    updated_at: '2026-08-20T14:00:00Z',
+    user: { login: author, avatar_url: null },
+    labels: labels.map((name) => ({ name })),
+  }));
+
 const demoCheckRuns = () => [
   { name: 'build', status: 'completed', conclusion: 'success', details_url: 'https://ci.demo/build' },
   { name: 'lint', status: 'completed', conclusion: 'success', details_url: null },
@@ -797,6 +816,16 @@ export function demoForgeResponse(request: HttpRequest): HttpResponse {
         { login: 'maly', name: 'Maly Sok', avatar_url: null },
       ]),
     };
+  }
+  if (/\/issues\/\d+(\?|$)/.test(url)) {
+    const number = Number(url.match(/\/issues\/(\d+)/)?.[1] ?? 0);
+    return {
+      status: 200,
+      body: JSON.stringify(demoIssues().find((issue) => issue.number === number) ?? demoIssues()[0]),
+    };
+  }
+  if (/\/issues(\?|$)/.test(url)) {
+    return { status: 200, body: JSON.stringify(demoIssues()) };
   }
   if (/\/pulls\/\d+\/commits/.test(url)) {
     return { status: 200, body: JSON.stringify(demoPullCommits()) };

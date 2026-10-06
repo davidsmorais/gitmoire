@@ -4,6 +4,7 @@ import type { ForgeProvider } from '../provider';
 import {
   createForgeJsonRequest,
   overallCheckStatus,
+  unsupportedIssues,
   pullRequestCheckoutSpec,
   toUnixMillis,
 } from '../shared';
@@ -218,6 +219,13 @@ export function bitbucketServerForgeProvider(
       } catch {
         return null;
       }
+    },
+    supportsIssues: false,
+    async listOpenIssues(): Promise<never> {
+      return unsupportedIssues('bitbucket-server', 'Bitbucket Server');
+    },
+    async getIssue(): Promise<never> {
+      return unsupportedIssues('bitbucket-server', 'Bitbucket Server');
     },
     async defaultBranch(): Promise<string> {
       const data = (await request('GET', `${repoPath}/default-branch`)) as {

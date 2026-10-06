@@ -6,6 +6,8 @@ import {
   ForgeError,
   type CreatePullRequestInput,
   type ForgeUser,
+  type IssueDetail,
+  type IssueInfo,
   type PullRequestCheckEntry,
   type PullRequestChecks,
   type PullRequestCheckState,
@@ -41,6 +43,20 @@ interface GithubPull {
   head?: GithubRef;
   base?: GithubRef;
   requested_reviewers?: GithubUser[] | null;
+}
+
+interface GithubIssue {
+  number: number;
+  title?: string;
+  html_url?: string;
+  state?: string;
+  body?: string | null;
+  comments?: number;
+  created_at?: string;
+  updated_at?: string;
+  user?: GithubUser | null;
+  labels?: Array<{ name?: string } | string>;
+  pull_request?: unknown;
 }
 
 interface GithubCommit {
@@ -121,6 +137,21 @@ export function githubForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
     };
   };
 
+  const mapIssue = (issue: GithubIssue): IssueInfo => ({
+    number: issue.number,
+    title: issue.title ?? `#${issue.number}`,
+    author: issue.user?.login ?? 'unknown',
+    authorAvatarUrl: issue.user?.avatar_url ?? null,
+    url: issue.html_url ?? remote.webUrl,
+    state: issue.state === 'closed' ? 'closed' : 'open',
+    labels: (issue.labels ?? [])
+      .map((label) => (typeof label === 'string' ? label : label.name ?? ''))
+      .filter(Boolean),
+    commentCount: issue.comments ?? 0,
+    createdAt: toUnix(issue.created_at),
+    updatedAt: toUnix(issue.updated_at),
+  });
+
   const mapCommit = (entry: GithubCommit): PullRequestCommit => ({
     sha: entry.sha ?? '',
     message: (entry.commit?.message ?? '').split('\n')[0],
@@ -195,6 +226,20 @@ export function githubForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
       } catch {
         return null;
       }
+    },
+    supportsIssues: true,
+    async listOpenIssues(): Promise<IssueInfo[]> {
+      const data = (await request(
+        'GET',
+        `/repos/${repoPath}/issues?state=open&sort=updated&direction=desc&per_page=50`,
+      )) as GithubIssue[];
+      if (!Array.isArray(data)) throw new ForgeError('GitHub returned an unexpected response', 'github');
+      // The issues endpoint also returns pull requests; drop them.
+      return data.filter((issue) => !issue.pull_request).map(mapIssue);
+    },
+    async getIssue(number: number): Promise<IssueDetail> {
+      const data = (await request('GET', `/repos/${repoPath}/issues/${number}`)) as GithubIssue;
+      return { issue: mapIssue(data), body: data.body ?? '' };
     },
     async defaultBranch(): Promise<string> {
       const data = (await request('GET', `/repos/${repoPath}`)) as { default_branch?: string };

@@ -25,6 +25,7 @@ import {
   GitMerge,
   Globe,
   GitPullRequest,
+  CircleDot,
   Home,
   MoveRight,
   ListRestart,
@@ -74,10 +75,11 @@ import { useAgents } from '@/features/agents/store';
 import { useUndo, type UndoKind } from '@/features/history/undoStore';
 import { useForge } from '@/features/forge/store';
 import { PullRequestDetailDialog } from '@/features/forge/PullRequestDetailDialog';
+import { IssueDetailDialog } from '@/features/forge/IssueDetailDialog';
 import { useSettings } from '@/features/settings/store';
 import { forgeNoun, pullRequestCheckoutSpec, remoteWebUrl } from '@darkmagicstudios/core';
 import { detectWorktreeCliAgents, openWorktreeCli } from '@/features/worktrees/openWorktreeAgent';
-import type { BranchInfo, PullRequestInfo, RemoteInfo, StashInfo, SubmoduleInfo, TagInfo, WorktreeInfo } from '@darkmagicstudios/core';
+import type { BranchInfo, IssueInfo, PullRequestInfo, RemoteInfo, StashInfo, SubmoduleInfo, TagInfo, WorktreeInfo } from '@darkmagicstudios/core';
 import { capCount, isMac } from '@/shared/utils';
 import { killTerminalSession } from '@/features/terminal/sessions';
 import { runMergeSequence } from '@/features/repository/mergeActions';
@@ -182,6 +184,7 @@ export const SIDEBAR_SECTIONS = [
   'agents',
   'worktrees',
   'pullRequests',
+  'issues',
   'remotes',
   'tags',
   'stashes',
@@ -256,6 +259,7 @@ export function Sidebar() {
     agents: true,
     worktrees: true,
     pullRequests: true,
+    issues: false,
     remotes: false,
     tags: false,
     stashes: stashes.length > 0,
@@ -299,6 +303,7 @@ export function Sidebar() {
   const [stashMenu, setStashMenu] = useState<{ x: number; y: number; stash: StashInfo } | null>(null);
   const [tagMenu, setTagMenu] = useState<{ x: number; y: number; tag: TagInfo } | null>(null);
   const [prMenu, setPrMenu] = useState<{ x: number; y: number; pr: PullRequestInfo } | null>(null);
+  const [issueMenu, setIssueMenu] = useState<{ x: number; y: number; issue: IssueInfo } | null>(null);
   const [remoteForm, setRemoteForm] = useState<{ original: string | null; name: string; url: string } | null>(null);
   const [savingRemote, setSavingRemote] = useState(false);
 
@@ -486,6 +491,8 @@ export function Sidebar() {
   const forgeRemoteName = useForge((s) => s.remoteName);
   const forgeAccount = useForge((s) => s.hasAccount);
   const forgePrs = useForge((s) => s.prs);
+  const forgeIssues = useForge((s) => s.issues);
+  const forgeIssuesError = useForge((s) => s.issuesError);
   const forgeLoading = useForge((s) => s.loading);
   const forgeError = useForge((s) => s.error);
   const forgeErrorDetail = useForge((s) => s.errorDetail);
@@ -535,6 +542,18 @@ export function Sidebar() {
           `#${pr.number}`.includes(q),
       ),
     [forgePrs, q],
+  );
+
+  const filteredIssues = useMemo(
+    () =>
+      forgeIssues.filter(
+        (issue) =>
+          !q ||
+          issue.title.toLowerCase().includes(q) ||
+          issue.labels.some((label) => label.toLowerCase().includes(q)) ||
+          `#${issue.number}`.includes(q),
+      ),
+    [forgeIssues, q],
   );
 
   const localTree = useMemo(() => buildBranchTree(locals), [locals]);
@@ -596,12 +615,15 @@ export function Sidebar() {
     if (collapseEpoch > 0) setExpandedFolders(new Set());
   }, [collapseEpoch]);
   const anySectionOpen = SIDEBAR_SECTIONS.some(sectionOpen);
+  const forgeIssueSupport = forgeRemote?.kind === 'github' || forgeRemote?.kind === 'gitlab' || forgeRemote?.kind === 'bitbucket';
   const showPullRequestSection = Boolean(forgeRemote && showPullRequests && forgeRepoPath === repo?.path);
+  const showIssueSection = showPullRequestSection && forgeIssueSupport;
   const visibleSections: (typeof SIDEBAR_SECTIONS)[number][] = [
     'branches',
     'agents',
     'worktrees',
     ...(showPullRequestSection ? (['pullRequests'] as const) : []),
+    ...(showIssueSection ? (['issues'] as const) : []),
     'remotes',
     'tags',
     'stashes',
@@ -1267,6 +1289,59 @@ export function Sidebar() {
           </Section>
           {spacerAfter('pullRequests')}
           <PullRequestDetailDialog />
+          {showIssueSection && (
+            <>
+              <Section
+                {...section('issues')}
+                icon={<CircleDot className="size-3.5" />}
+                title="Issues"
+                count={filteredIssues.length}
+              >
+                {forgeAccount && forgeIssuesError && (
+                  <div
+                    className="px-2 py-1 pl-7 text-xs text-muted [overflow-wrap:anywhere]"
+                    title={forgeIssuesError}
+                  >
+                    Issues unavailable for this repository.
+                  </div>
+                )}
+                {forgeAccount && !forgeIssuesError && filteredIssues.length === 0 && !forgeLoading && (
+                  <div className="px-2 py-1 pl-7 text-xs text-faint">No open issues</div>
+                )}
+                {filteredIssues.map((issue) => (
+                  <div
+                    key={issue.number}
+                    className="group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised"
+                    title={`#${issue.number} ${issue.title} — opened by ${issue.author}. Double-click for details, right-click for actions.`}
+                    onDoubleClick={() => useForge.getState().openIssue(issue)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setIssueMenu({ x: e.clientX, y: e.clientY, issue });
+                    }}
+                  >
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="text-faint">#{issue.number}</span> {issue.title}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                      aria-label={`Issue #${issue.number} actions`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setIssueMenu({ x: rect.left, y: rect.bottom + 4, issue });
+                      }}
+                    >
+                      <MoreHorizontal className="size-3.5" />
+                    </Button>
+                  </div>
+                ))}
+              </Section>
+              {spacerAfter('issues')}
+              <IssueDetailDialog />
+            </>
+          )}
           </>
         )}
 
@@ -1522,6 +1597,34 @@ export function Sidebar() {
             <DropdownMenuItem
               onClick={() => {
                 void navigator.clipboard.writeText(prMenu.pr.url);
+                toast.success('URL copied');
+              }}
+            >
+              <Copy /> <ShortcutLabel text="Copy URL" shortcutKey="u" />
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+
+      {issueMenu && (
+        <DropdownMenu open onOpenChange={(o) => !o && setIssueMenu(null)}>
+          <DropdownMenuTrigger asChild>
+            <span style={{ position: 'fixed', left: issueMenu.x, top: issueMenu.y }} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="bottom">
+            <DropdownMenuLabel className="max-w-64 truncate">
+              #{issueMenu.issue.number} {issueMenu.issue.title}
+            </DropdownMenuLabel>
+            <DropdownMenuItem onClick={() => useForge.getState().openIssue(issueMenu.issue)}>
+              <Eye /> <ShortcutLabel text="View details" shortcutKey="v" />
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => void openExternal(issueMenu.issue.url)}>
+              <Cloud /> <ShortcutLabel text="Open in browser" shortcutKey="o" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                void navigator.clipboard.writeText(issueMenu.issue.url);
                 toast.success('URL copied');
               }}
             >

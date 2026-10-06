@@ -632,6 +632,23 @@ test('a pull request row opens a read-only detail view', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /#12/ })).toBeHidden();
 });
 
+test('an issue row opens a read-only detail view', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+
+  await page.getByText('Issues', { exact: true }).click();
+  await expect(page.getByText(/Graph lanes overlap/)).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Issue #31 actions' }).click();
+  await page.getByRole('menuitem', { name: /View details/ }).click();
+  await expect(page.getByRole('heading', { name: /#31/ })).toBeVisible();
+  await expect(page.getByText('Description', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open in browser' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Close' }).first().click();
+  await expect(page.getByRole('heading', { name: /#31/ })).toBeHidden();
+});
+
 test('the create dialog pushes a branch with unpushed commits', async ({ page }) => {
   await page.goto('/');
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();

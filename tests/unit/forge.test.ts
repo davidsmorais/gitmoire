@@ -1498,3 +1498,109 @@ describe('azureForgeProvider', () => {
   });
 });
 
+
+describe('read-only issues', () => {
+  const remoteOf = (url: string) => {
+    const remote = parseForgeRemote(url);
+    if (!remote) throw new Error('expected a parsed remote');
+    return remote;
+  };
+
+  it('lists github issues and drops pull requests from the issues endpoint', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify([
+        {
+          number: 4,
+          title: 'Crash on open',
+          html_url: 'https://github.com/dark-magic-studios/gitmoire/issues/4',
+          state: 'open',
+          comments: 2,
+          created_at: '2026-08-20T10:00:00Z',
+          updated_at: '2026-08-21T11:30:00Z',
+          user: { login: 'dara', avatar_url: 'https://avatars.example/dara' },
+          labels: [{ name: 'bug' }, 'p1'],
+        },
+        { number: 5, title: 'A pull request', pull_request: {}, user: { login: 'maly' } },
+      ]),
+    }));
+    const issues = await githubForgeProvider(githubRemote(), http).listOpenIssues();
+    expect(calls[0].method).toBe('GET');
+    expect(calls[0].url).toContain('/repos/dark-magic-studios/gitmoire/issues?state=open');
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({
+      number: 4,
+      title: 'Crash on open',
+      author: 'dara',
+      state: 'open',
+      labels: ['bug', 'p1'],
+      commentCount: 2,
+    });
+  });
+
+  it('reads a github issue body', async () => {
+    const { http } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({ number: 4, title: 'Crash', state: 'closed', body: 'Steps to repro', user: { login: 'dara' } }),
+    }));
+    const detail = await githubForgeProvider(githubRemote(), http).getIssue(4);
+    expect(detail.body).toBe('Steps to repro');
+    expect(detail.issue.state).toBe('closed');
+  });
+
+  it('lists gitlab issues through the project path', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify([
+        {
+          iid: 8,
+          title: 'Slow graph',
+          web_url: 'https://gitlab.com/team/repo/-/issues/8',
+          state: 'opened',
+          user_notes_count: 3,
+          author: { username: 'sokha' },
+          labels: ['perf'],
+        },
+      ]),
+    }));
+    const issues = await gitlabForgeProvider(remoteOf('git@gitlab.com:team/repo.git'), http).listOpenIssues();
+    expect(calls[0].url).toContain('/projects/team%2Frepo/issues?state=opened');
+    expect(issues[0]).toMatchObject({ number: 8, author: 'sokha', labels: ['perf'], commentCount: 3, state: 'open' });
+  });
+
+  it('lists bitbucket cloud issues from the values envelope', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({
+        values: [
+          {
+            id: 2,
+            title: 'Typo',
+            state: 'new',
+            content: { raw: 'fix it' },
+            reporter: { nickname: 'maly' },
+            links: { html: { href: 'https://bitbucket.org/team/repo/issues/2' } },
+          },
+        ],
+      }),
+    }));
+    const issues = await bitbucketForgeProvider(remoteOf('git@bitbucket.org:team/repo.git'), http).listOpenIssues();
+    expect(calls[0].url).toContain('/repositories/team/repo/issues?q=');
+    expect(issues[0]).toMatchObject({ number: 2, author: 'maly', state: 'open' });
+  });
+
+  it('surfaces a disabled tracker as a forge error', async () => {
+    const { http } = fakeHttp(() => ({ status: 404, body: '{"error":{"message":"No issue tracker"}}' }));
+    await expect(
+      bitbucketForgeProvider(remoteOf('git@bitbucket.org:team/repo.git'), http).listOpenIssues(),
+    ).rejects.toBeInstanceOf(ForgeError);
+  });
+
+  it('flags issue support per adapter', () => {
+    const { http } = fakeHttp(() => ({ status: 200, body: '[]' }));
+    expect(githubForgeProvider(githubRemote(), http).supportsIssues).toBe(true);
+    const server = bitbucketServerForgeProvider(remoteOf('https://bitbucket.corp.example/scm/proj/repo.git'), http);
+    expect(server.supportsIssues).toBe(false);
+    return expect(server.listOpenIssues()).rejects.toBeInstanceOf(ForgeError);
+  });
+});
