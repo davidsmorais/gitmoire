@@ -43,7 +43,6 @@ export function CreateWorktreeDialog() {
   const closeDialog = useUi((s) => s.closeDialog);
   const worktreeRoot = useSettings((s) => s.worktreeRoot);
   const setWorktreeRoot = useSettings((s) => s.setWorktreeRoot);
-  const setupPreview = useSettings((s) => s.worktreeSetupScript.trim());
   const open = dialog === 'createWorktree';
   const preset: CreateWorktreePreset | null =
     open &&
@@ -61,6 +60,9 @@ export function CreateWorktreeDialog() {
   const path = repo?.path ?? '';
   const mainPath = repo?.mainPath ?? repo?.path ?? '';
   const repoName = basename(mainPath) || 'worktree';
+  const setupPreview = useSettings((s) =>
+    s.effectiveWorktreeSetupScript(repo?.mainPath ?? repo?.path ?? null).trim(),
+  );
   const defaultParent = worktreeRoot ?? parentDirectory(mainPath);
 
   const [mode, setMode] = useState<Mode>('new');
@@ -131,7 +133,7 @@ export function CreateWorktreeDialog() {
         base: mode === 'new' ? baseOid : null,
       });
       setWorktreeRoot(parentDirectory(created));
-      const setupScript = useSettings.getState().worktreeSetupScript.trim();
+      const setupScript = useSettings.getState().effectiveWorktreeSetupScript(mainPath).trim();
       if (setupScript) {
         toast.info(`Running setup in ${basename(created)}…`, {
           description: setupScript.length > 80 ? `${setupScript.slice(0, 80)}…` : setupScript,

@@ -27,6 +27,7 @@ pub struct WorktreeInfo {
     pub is_detached: bool,
     pub is_missing: bool,
     pub is_dirty: Option<bool>,
+    pub is_merged: bool,
 }
 
 #[derive(Deserialize)]

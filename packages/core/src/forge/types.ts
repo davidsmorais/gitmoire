@@ -16,6 +16,35 @@ export interface PullRequestInfo {
   updatedAt: number;
 }
 
+export interface PullRequestCommit {
+  sha: string;
+  message: string;
+  author: string;
+  authorAvatarUrl: string | null;
+  authoredAt: number;
+}
+
+export type PullRequestCheckState = 'passing' | 'failing' | 'pending';
+
+export interface PullRequestCheckEntry {
+  name: string;
+  state: PullRequestCheckState;
+  url: string | null;
+}
+
+export interface PullRequestChecks {
+  status: PullRequestCheckState;
+  entries: PullRequestCheckEntry[];
+}
+
+export type PullRequestReviewState = 'approved' | 'changes_requested' | 'pending' | 'none';
+
+export interface PullRequestDetail {
+  pullRequest: PullRequestInfo;
+  body: string;
+  reviewState: PullRequestReviewState;
+}
+
 export interface ForgeUser {
   id: string;
   username: string;

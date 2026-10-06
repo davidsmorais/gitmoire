@@ -683,6 +683,8 @@ test('sidebar lists the demo worktrees and the new worktree dialog opens', async
   await expect(page.getByText('Worktrees', { exact: true })).toBeVisible();
   await expect(page.getByText('gitmoire-feature-diff-viewer')).toBeVisible();
   await expect(page.getByText('folder missing')).toBeVisible();
+  await expect(page.getByText('gitmoire-widget-polish')).toBeVisible();
+  await expect(page.getByText('Merged', { exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'New worktree' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('New worktree')).toBeVisible();

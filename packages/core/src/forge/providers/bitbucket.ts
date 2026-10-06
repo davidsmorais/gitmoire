@@ -1,13 +1,19 @@
 import type { HttpClient } from '../../ai/types';
 import type { ForgeRemote } from '../remote';
 import type { ForgeProvider } from '../provider';
-import { createForgeJsonRequest, pullRequestCheckoutSpec, toUnix } from '../shared';
+import { createForgeJsonRequest, overallCheckStatus, pullRequestCheckoutSpec, toUnix } from '../shared';
 import {
   ForgeError,
   type CreatePullRequestInput,
   type ForgeUser,
+  type PullRequestCheckEntry,
+  type PullRequestChecks,
+  type PullRequestCheckState,
   type PullRequestCheckoutSpec,
+  type PullRequestCommit,
+  type PullRequestDetail,
   type PullRequestInfo,
+  type PullRequestReviewState,
 } from '../types';
 
 interface BitbucketEndpoint {
@@ -16,17 +22,42 @@ interface BitbucketEndpoint {
   repository?: { full_name?: string } | null;
 }
 
+interface BitbucketParticipant {
+  role?: string;
+  approved?: boolean;
+  state?: string | null;
+}
+
 interface BitbucketPull {
   id: number;
   title?: string;
   state?: string;
   draft?: boolean;
+  description?: string | null;
   created_on?: string;
   updated_on?: string;
   author?: { display_name?: string; nickname?: string; links?: { avatar?: { href?: string } } } | null;
   source?: BitbucketEndpoint;
   destination?: BitbucketEndpoint;
+  participants?: BitbucketParticipant[];
   links?: { html?: { href?: string } };
+}
+
+interface BitbucketCommit {
+  hash?: string;
+  message?: string;
+  date?: string;
+  author?: {
+    raw?: string;
+    user?: { display_name?: string; links?: { avatar?: { href?: string } } } | null;
+  } | null;
+}
+
+interface BitbucketStatus {
+  key?: string;
+  name?: string;
+  state?: string;
+  url?: string;
 }
 
 function bitbucketMessage(body: string): string | null {
@@ -67,6 +98,33 @@ export function bitbucketForgeProvider(remote: ForgeRemote, http: HttpClient): F
     };
   };
 
+  const mapCommit = (entry: BitbucketCommit): PullRequestCommit => ({
+    sha: entry.hash ?? '',
+    message: (entry.message ?? '').split('\n')[0],
+    author: entry.author?.user?.display_name ?? entry.author?.raw ?? 'unknown',
+    authorAvatarUrl: entry.author?.user?.links?.avatar?.href ?? null,
+    authoredAt: toUnix(entry.date),
+  });
+
+  const mapStatusState = (state: string | undefined): PullRequestCheckState => {
+    switch (state) {
+      case 'SUCCESSFUL':
+        return 'passing';
+      case 'FAILED':
+      case 'STOPPED':
+        return 'failing';
+      default:
+        return 'pending';
+    }
+  };
+
+  const mapReviewState = (pull: BitbucketPull): PullRequestReviewState => {
+    const reviewers = (pull.participants ?? []).filter((entry) => entry.role === 'REVIEWER');
+    if (reviewers.some((entry) => entry.state === 'changes_requested')) return 'changes_requested';
+    if (reviewers.some((entry) => entry.approved === true)) return 'approved';
+    return reviewers.length > 0 ? 'pending' : 'none';
+  };
+
   return {
     kind: 'bitbucket',
     label: 'Bitbucket',
@@ -79,6 +137,49 @@ export function bitbucketForgeProvider(remote: ForgeRemote, http: HttpClient): F
         throw new ForgeError('Bitbucket returned an unexpected response', 'bitbucket');
       }
       return data.values.map(mapPull);
+    },
+    async getPullRequest(number: number): Promise<PullRequestDetail> {
+      const data = (await request(
+        'GET',
+        `/repositories/${repoPath}/pullrequests/${number}`,
+      )) as BitbucketPull;
+      return {
+        pullRequest: mapPull(data),
+        body: data.description ?? '',
+        reviewState: mapReviewState(data),
+      };
+    },
+    async listPullRequestCommits(number: number): Promise<PullRequestCommit[]> {
+      const data = (await request(
+        'GET',
+        `/repositories/${repoPath}/pullrequests/${number}/commits?pagelen=100`,
+      )) as { values?: BitbucketCommit[] };
+      if (!Array.isArray(data.values)) {
+        throw new ForgeError('Bitbucket returned an unexpected response', 'bitbucket');
+      }
+      return data.values.map(mapCommit);
+    },
+    async listPullRequestChecks(number: number): Promise<PullRequestChecks | null> {
+      try {
+        const pull = (await request(
+          'GET',
+          `/repositories/${repoPath}/pullrequests/${number}`,
+        )) as BitbucketPull;
+        const sha = pull.source?.commit?.hash;
+        if (!sha) return null;
+        const data = (await request('GET', `/repositories/${repoPath}/commit/${sha}/statuses`)) as {
+          values?: BitbucketStatus[];
+        };
+        const entries: PullRequestCheckEntry[] = (data.values ?? []).map((status) => ({
+          name: status.name ?? status.key ?? 'status',
+          state: mapStatusState(status.state),
+          url: status.url ?? null,
+        }));
+        if (entries.length === 0) return null;
+        return { status: overallCheckStatus(entries), entries };
+      } catch {
+        return null;
+      }
     },
     async defaultBranch(): Promise<string> {
       const data = (await request('GET', `/repositories/${repoPath}`)) as {

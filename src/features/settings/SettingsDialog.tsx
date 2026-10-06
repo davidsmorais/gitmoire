@@ -1806,6 +1806,65 @@ function WorktreeSetupScriptCard() {
   );
 }
 
+function WorktreeSetupScriptOverrideCard() {
+  const repo = useRepo((s) => s.repo);
+  const mainPath = repo?.mainPath ?? repo?.path ?? null;
+  const globalScript = useSettings((s) => s.worktreeSetupScript);
+  const override = useSettings((s) =>
+    mainPath ? (s.worktreeSetupScripts[mainPath] ?? null) : null,
+  );
+  const setOverride = useSettings((s) => s.setWorktreeSetupScriptForRepo);
+  const [draft, setDraft] = useState(override ?? '');
+  useEffect(() => setDraft(override ?? ''), [override, mainPath]);
+  if (!repo || !mainPath) {
+    return (
+      <SettingCard
+        title="This repository's script"
+        description="Open a repository to set a setup script just for it. Linked worktrees inherit the owning repository's hook."
+      />
+    );
+  }
+  const dirty = draft !== (override ?? '');
+  const save = () => {
+    const value = draft.trim();
+    setOverride(mainPath, value ? draft : null);
+  };
+  return (
+    <SettingCard
+      title="This repository's script"
+      description={`Overrides the global install script for ${repo.name}. Linked worktrees inherit this hook by the owning repository's path.`}
+      action={
+        <span className="flex gap-2">
+          {override !== null && (
+            <Button variant="secondary" size="sm" onClick={() => setOverride(mainPath, null)}>
+              Use global
+            </Button>
+          )}
+          <Button size="sm" disabled={!dirty} onClick={save}>
+            Save
+          </Button>
+        </span>
+      }
+    >
+      <Textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        placeholder={
+          globalScript.trim()
+            ? `Global script runs:\n${globalScript.trim().slice(0, 160)}`
+            : 'e.g. pnpm install\nEmpty means the global script runs.'
+        }
+        rows={3}
+        className="font-mono text-xs"
+      />
+      <p className="text-[11px] leading-relaxed text-faint">
+        Keyed by the owning repository path, so deleting a worktree never orphans it. Scripts
+        reference the environment and never embed secrets.
+      </p>
+    </SettingCard>
+  );
+}
+
 function WorktreeManageCard() {
   const repo = useRepo((s) => s.repo);
   const worktrees = useRepo((s) => s.worktrees);
@@ -2548,6 +2607,7 @@ export function SettingsDialog() {
                 <div className="flex flex-col gap-4">
                   <WorktreeLocationCard />
                   <WorktreeSetupScriptCard />
+                  <WorktreeSetupScriptOverrideCard />
                   <WorktreeManageCard />
                 </div>
               )}

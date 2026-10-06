@@ -3,17 +3,24 @@ import type { ForgeRemote } from './remote';
 import type {
   CreatePullRequestInput,
   ForgeUser,
+  PullRequestChecks,
   PullRequestCheckoutSpec,
+  PullRequestCommit,
+  PullRequestDetail,
   PullRequestInfo,
 } from './types';
 import { githubForgeProvider } from './providers/github';
 import { gitlabForgeProvider } from './providers/gitlab';
 import { bitbucketForgeProvider } from './providers/bitbucket';
+import { bitbucketServerForgeProvider } from './providers/bitbucketServer';
 
 export interface ForgeProvider {
   readonly kind: ForgeRemote['kind'];
   readonly label: string;
   listOpenPullRequests(): Promise<PullRequestInfo[]>;
+  getPullRequest(number: number): Promise<PullRequestDetail>;
+  listPullRequestCommits(number: number): Promise<PullRequestCommit[]>;
+  listPullRequestChecks(number: number): Promise<PullRequestChecks | null>;
   defaultBranch(): Promise<string>;
   listReviewerCandidates(): Promise<ForgeUser[]>;
   createPullRequest(input: CreatePullRequestInput): Promise<PullRequestInfo>;
@@ -30,6 +37,6 @@ export function createForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
     case 'bitbucket':
       return bitbucketForgeProvider(remote, http);
     case 'bitbucket-server':
-      return null;
+      return bitbucketServerForgeProvider(remote, http);
   }
 }

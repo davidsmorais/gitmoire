@@ -363,6 +363,27 @@ export function effectivePrefixRulesFor(
   return globalRules;
 }
 
+export function sanitizeWorktreeSetupScripts(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const overrides: Record<string, string> = {};
+  for (const [repoPath, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof entry === 'string' && entry.trim()) overrides[repoPath] = entry;
+  }
+  return overrides;
+}
+
+export function effectiveWorktreeSetupScriptFor(
+  overrides: Record<string, string>,
+  globalScript: string,
+  repoPath: string | null,
+): string {
+  if (repoPath && Object.prototype.hasOwnProperty.call(overrides, repoPath)) {
+    const scoped = overrides[repoPath];
+    if (scoped.trim()) return scoped;
+  }
+  return globalScript;
+}
+
 export interface AccentResolutionInput {
   accent: string;
   repoLogoAccent: string | null;
@@ -531,6 +552,7 @@ interface SettingsState {
   cherryPickRecordOrigin: boolean;
   worktreeRoot: string | null;
   worktreeSetupScript: string;
+  worktreeSetupScripts: Record<string, string>;
   editorId: string | null;
   profiles: IdentityProfile[];
   agentCommands: AgentCommand[];
@@ -574,6 +596,8 @@ interface SettingsState {
   setCherryPickRecordOrigin: (value: boolean) => void;
   setWorktreeRoot: (value: string | null) => void;
   setWorktreeSetupScript: (value: string) => void;
+  setWorktreeSetupScriptForRepo: (repoPath: string, value: string | null) => void;
+  effectiveWorktreeSetupScript: (repoPath: string | null) => string;
   setEditorId: (value: string | null) => void;
   addAgentCommand: (
     command: Omit<AgentCommand, 'id' | 'color' | 'icon' | 'shortcut'> &
@@ -677,6 +701,7 @@ export const useSettings = create<SettingsState>()(
       cherryPickRecordOrigin: true,
       worktreeRoot: null,
       worktreeSetupScript: '',
+      worktreeSetupScripts: {},
       editorId: null,
       reduceMotion:
         typeof window !== 'undefined' &&
@@ -806,6 +831,20 @@ export const useSettings = create<SettingsState>()(
       setCherryPickRecordOrigin: (cherryPickRecordOrigin) => set({ cherryPickRecordOrigin }),
       setWorktreeRoot: (worktreeRoot) => set({ worktreeRoot }),
       setWorktreeSetupScript: (worktreeSetupScript) => set({ worktreeSetupScript }),
+      setWorktreeSetupScriptForRepo: (repoPath, value) => {
+        const worktreeSetupScripts = { ...get().worktreeSetupScripts };
+        if (value === null) delete worktreeSetupScripts[repoPath];
+        else worktreeSetupScripts[repoPath] = value;
+        set({ worktreeSetupScripts });
+      },
+      effectiveWorktreeSetupScript: (repoPath) => {
+        const s = get();
+        return effectiveWorktreeSetupScriptFor(
+          s.worktreeSetupScripts,
+          s.worktreeSetupScript,
+          repoPath,
+        );
+      },
       setEditorId: (editorId) => set({ editorId }),
       addAgentCommand: (command) =>
         set((s) => ({
@@ -989,6 +1028,7 @@ export const useSettings = create<SettingsState>()(
             stored.commitPrefixTemplateOverrides,
           ),
           prefixRulesOverrides: sanitizePrefixRulesOverrides(stored.prefixRulesOverrides),
+          worktreeSetupScripts: sanitizeWorktreeSetupScripts(stored.worktreeSetupScripts),
           startupTarget: stored.startupTarget === 'home' ? 'home' : 'last',
         };
       },

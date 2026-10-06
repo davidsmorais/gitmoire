@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ForgeError,
   bitbucketForgeProvider,
+  bitbucketServerForgeProvider,
   createForgeProvider,
   githubApiBase,
   githubForgeProvider,
@@ -95,10 +96,10 @@ describe('createForgeProvider', () => {
     expect(cloud && createForgeProvider(cloud, http)?.kind).toBe('bitbucket');
   });
 
-  it('has no api provider for bitbucket server', () => {
+  it('creates a provider for bitbucket server', () => {
     const { http } = fakeHttp(() => ({ status: 200, body: '[]' }));
     const server = parseForgeRemote('https://bitbucket.corp.dev/scm/PROJ/repo.git');
-    expect(server && createForgeProvider(server, http)).toBeNull();
+    expect(server && createForgeProvider(server, http)?.kind).toBe('bitbucket-server');
   });
 });
 
@@ -718,3 +719,516 @@ describe('authorAvatar', () => {
     expect(calls[0].url).toBe('https://api.bitbucket.org/2.0/repositories/team/repo/commit/abc');
   });
 });
+
+describe('github pull request detail', () => {
+  it('maps a pull request detail with body and review state', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify(
+        samplePull({ body: 'Adds worktrees.\n\nMore.', requested_reviewers: [{ login: 'maly' }] }),
+      ),
+    }));
+    const detail = await githubForgeProvider(githubRemote(), http).getPullRequest(12);
+    expect(calls[0].url).toBe('https://api.github.com/repos/dark-magic-studios/gitmoire/pulls/12');
+    expect(detail.pullRequest.number).toBe(12);
+    expect(detail.body).toContain('Adds worktrees.');
+    expect(detail.reviewState).toBe('pending');
+  });
+
+  it('reports no review state when there are no requested reviewers', async () => {
+    const { http } = fakeHttp(() => ({ status: 200, body: JSON.stringify(samplePull()) }));
+    const detail = await githubForgeProvider(githubRemote(), http).getPullRequest(12);
+    expect(detail.reviewState).toBe('none');
+  });
+
+  it('maps commits to the headline and author', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify([
+        {
+          sha: 'abc123',
+          commit: {
+            message: 'Add worktrees\n\nbody text',
+            author: { name: 'Dara Kim', date: '2026-08-20T10:00:00Z' },
+          },
+          author: { login: 'dara', avatar_url: 'https://avatars.example/dara' },
+        },
+      ]),
+    }));
+    const commits = await githubForgeProvider(githubRemote(), http).listPullRequestCommits(12);
+    expect(calls[0].url).toBe(
+      'https://api.github.com/repos/dark-magic-studios/gitmoire/pulls/12/commits?per_page=100',
+    );
+    expect(commits[0]).toEqual({
+      sha: 'abc123',
+      message: 'Add worktrees',
+      author: 'Dara Kim',
+      authorAvatarUrl: 'https://avatars.example/dara',
+      authoredAt: Math.floor(Date.parse('2026-08-20T10:00:00Z') / 1000),
+    });
+  });
+
+  it('aggregates check-runs against the head sha into an overall state', async () => {
+    const { http, calls } = fakeHttp((request) => {
+      if (request.url.endsWith('/check-runs')) {
+        return {
+          status: 200,
+          body: JSON.stringify({
+            check_runs: [
+              { name: 'build', status: 'completed', conclusion: 'success', details_url: 'https://ci/1' },
+              { name: 'lint', status: 'in_progress', conclusion: null },
+            ],
+          }),
+        };
+      }
+      return { status: 200, body: JSON.stringify(samplePull()) };
+    });
+    const checks = await githubForgeProvider(githubRemote(), http).listPullRequestChecks(12);
+    expect(calls[0].url).toBe('https://api.github.com/repos/dark-magic-studios/gitmoire/pulls/12');
+    expect(calls[1].url).toBe(
+      'https://api.github.com/repos/dark-magic-studios/gitmoire/commits/abc123/check-runs',
+    );
+    expect(checks?.status).toBe('pending');
+    expect(checks?.entries).toEqual([
+      { name: 'build', state: 'passing', url: 'https://ci/1' },
+      { name: 'lint', state: 'pending', url: null },
+    ]);
+  });
+
+  it('returns null when the checks call fails or yields no runs', async () => {
+    const failing = fakeHttp(() => ({ status: 500, body: 'boom' }));
+    await expect(
+      githubForgeProvider(githubRemote(), failing.http).listPullRequestChecks(12),
+    ).resolves.toBeNull();
+
+    const empty = fakeHttp((request) =>
+      request.url.endsWith('/check-runs')
+        ? { status: 200, body: JSON.stringify({ check_runs: [] }) }
+        : { status: 200, body: JSON.stringify(samplePull()) },
+    );
+    await expect(
+      githubForgeProvider(githubRemote(), empty.http).listPullRequestChecks(12),
+    ).resolves.toBeNull();
+  });
+});
+
+describe('gitlab pull request detail', () => {
+  const gitlabRemote = () => {
+    const remote = parseForgeRemote('git@gitlab.detail.test:group/subgroup/project.git');
+    if (!remote) throw new Error('expected a parsed remote');
+    return remote;
+  };
+
+  const sampleMr = (overrides: Record<string, unknown> = {}) => ({
+    iid: 7,
+    title: 'Fix pipeline',
+    web_url: 'https://gitlab.detail.test/group/subgroup/project/-/merge_requests/7',
+    state: 'opened',
+    description: 'Fixes the pipeline.',
+    blocking_discussions_resolved: true,
+    sha: 'abc999',
+    author: { username: 'maly' },
+    source_branch: 'fix/pipeline',
+    target_branch: 'main',
+    source_project_id: 42,
+    target_project_id: 42,
+    ...overrides,
+  });
+
+  it('maps a merge request detail with body and review state', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify(sampleMr({ blocking_discussions_resolved: false })),
+    }));
+    const detail = await gitlabForgeProvider(gitlabRemote(), http).getPullRequest(7);
+    expect(calls[0].url).toBe(
+      'https://gitlab.detail.test/api/v4/projects/group%2Fsubgroup%2Fproject/merge_requests/7',
+    );
+    expect(detail.pullRequest.number).toBe(7);
+    expect(detail.body).toBe('Fixes the pipeline.');
+    expect(detail.reviewState).toBe('changes_requested');
+  });
+
+  it('maps merge request commits', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify([
+        { id: 'abc999', title: 'Fix pipeline', author_name: 'Maly Sok', authored_date: '2026-08-20T10:00:00Z' },
+      ]),
+    }));
+    const commits = await gitlabForgeProvider(gitlabRemote(), http).listPullRequestCommits(7);
+    expect(calls[0].url).toBe(
+      'https://gitlab.detail.test/api/v4/projects/group%2Fsubgroup%2Fproject/merge_requests/7/commits?per_page=100',
+    );
+    expect(commits[0]).toEqual({
+      sha: 'abc999',
+      message: 'Fix pipeline',
+      author: 'Maly Sok',
+      authorAvatarUrl: null,
+      authoredAt: Math.floor(Date.parse('2026-08-20T10:00:00Z') / 1000),
+    });
+  });
+
+  it('aggregates pipelines into an overall state', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify([
+        { id: 91, status: 'success', web_url: 'https://gitlab.detail.test/p/91' },
+        { id: 92, status: 'failed', web_url: 'https://gitlab.detail.test/p/92' },
+      ]),
+    }));
+    const checks = await gitlabForgeProvider(gitlabRemote(), http).listPullRequestChecks(7);
+    expect(calls[0].url).toBe(
+      'https://gitlab.detail.test/api/v4/projects/group%2Fsubgroup%2Fproject/merge_requests/7/pipelines',
+    );
+    expect(checks?.status).toBe('failing');
+    expect(checks?.entries).toEqual([
+      { name: 'Pipeline #91', state: 'passing', url: 'https://gitlab.detail.test/p/91' },
+      { name: 'Pipeline #92', state: 'failing', url: 'https://gitlab.detail.test/p/92' },
+    ]);
+  });
+
+  it('returns null when the pipelines call fails', async () => {
+    const { http } = fakeHttp(() => ({ status: 404, body: JSON.stringify({ message: '404 Not Found' }) }));
+    await expect(
+      gitlabForgeProvider(gitlabRemote(), http).listPullRequestChecks(7),
+    ).resolves.toBeNull();
+  });
+});
+
+describe('bitbucket cloud pull request detail', () => {
+  const bitbucketRemote = () => {
+    const remote = parseForgeRemote('git@bitbucket.org:team/repo.git');
+    if (!remote) throw new Error('expected a parsed remote');
+    return remote;
+  };
+
+  const samplePr = (overrides: Record<string, unknown> = {}) => ({
+    id: 3,
+    title: 'Update docs',
+    state: 'OPEN',
+    description: 'Docs refresh.',
+    created_on: '2026-08-20T10:00:00Z',
+    updated_on: '2026-08-21T11:30:00Z',
+    author: { display_name: 'Sokha Chan', nickname: 'sokha', links: { avatar: { href: 'https://bb/a.png' } } },
+    source: { branch: { name: 'docs/update' }, commit: { hash: 'ff00aa' }, repository: { full_name: 'team/repo' } },
+    destination: { branch: { name: 'main' } },
+    links: { html: { href: 'https://bitbucket.org/team/repo/pull-requests/3' } },
+    ...overrides,
+  });
+
+  it('maps a pull request detail with body and review state', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify(
+        samplePr({
+          participants: [
+            { role: 'REVIEWER', approved: true },
+            { role: 'PARTICIPANT', approved: false },
+          ],
+        }),
+      ),
+    }));
+    const detail = await bitbucketForgeProvider(bitbucketRemote(), http).getPullRequest(3);
+    expect(calls[0].url).toBe('https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests/3');
+    expect(detail.pullRequest.number).toBe(3);
+    expect(detail.body).toBe('Docs refresh.');
+    expect(detail.reviewState).toBe('approved');
+  });
+
+  it('maps pull request commits from the values envelope', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({
+        values: [
+          {
+            hash: 'ff00aa',
+            message: 'Update docs\n\nmore',
+            date: '2026-08-20T10:00:00Z',
+            author: { raw: 'Sokha Chan <s@bb>', user: { display_name: 'Sokha Chan', links: { avatar: { href: 'https://bb/a.png' } } } },
+          },
+        ],
+      }),
+    }));
+    const commits = await bitbucketForgeProvider(bitbucketRemote(), http).listPullRequestCommits(3);
+    expect(calls[0].url).toBe(
+      'https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests/3/commits?pagelen=100',
+    );
+    expect(commits[0]).toEqual({
+      sha: 'ff00aa',
+      message: 'Update docs',
+      author: 'Sokha Chan',
+      authorAvatarUrl: 'https://bb/a.png',
+      authoredAt: Math.floor(Date.parse('2026-08-20T10:00:00Z') / 1000),
+    });
+  });
+
+  it('reads commit statuses for the head sha and aggregates them', async () => {
+    const { http, calls } = fakeHttp((request) => {
+      if (request.url.includes('/statuses')) {
+        return {
+          status: 200,
+          body: JSON.stringify({
+            values: [
+              { key: 'ci', name: 'build', state: 'SUCCESSFUL', url: 'https://ci/1' },
+              { key: 'lint', name: 'lint', state: 'FAILED', url: 'https://ci/2' },
+            ],
+          }),
+        };
+      }
+      return { status: 200, body: JSON.stringify(samplePr()) };
+    });
+    const checks = await bitbucketForgeProvider(bitbucketRemote(), http).listPullRequestChecks(3);
+    expect(calls[0].url).toBe('https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests/3');
+    expect(calls[1].url).toBe('https://api.bitbucket.org/2.0/repositories/team/repo/commit/ff00aa/statuses');
+    expect(checks?.status).toBe('failing');
+    expect(checks?.entries).toEqual([
+      { name: 'build', state: 'passing', url: 'https://ci/1' },
+      { name: 'lint', state: 'failing', url: 'https://ci/2' },
+    ]);
+  });
+
+  it('returns null when the statuses call fails', async () => {
+    const { http } = fakeHttp((request) =>
+      request.url.includes('/statuses')
+        ? { status: 500, body: JSON.stringify({ error: { message: 'boom' } }) }
+        : { status: 200, body: JSON.stringify(samplePr()) },
+    );
+    await expect(
+      bitbucketForgeProvider(bitbucketRemote(), http).listPullRequestChecks(3),
+    ).resolves.toBeNull();
+  });
+});
+
+describe('bitbucketServerForgeProvider', () => {
+  const serverRemote = () => {
+    const remote = parseForgeRemote('https://bitbucket.corp.dev/scm/PROJ/repo.git');
+    if (!remote) throw new Error('expected a parsed remote');
+    return remote;
+  };
+
+  const samplePull = (overrides: Record<string, unknown> = {}) => ({
+    id: 5,
+    title: 'Ship adapter',
+    description: 'Adds the Bitbucket Server adapter.',
+    state: 'OPEN',
+    open: true,
+    draft: false,
+    createdDate: Date.parse('2026-08-20T10:00:00Z'),
+    updatedDate: Date.parse('2026-08-21T11:30:00Z'),
+    author: { user: { name: 'dara', displayName: 'Dara Kim' } },
+    fromRef: {
+      id: 'refs/heads/feature/server',
+      displayId: 'feature/server',
+      latestCommit: 'abc123',
+      repository: { slug: 'repo', project: { key: 'PROJ' } },
+    },
+    toRef: { id: 'refs/heads/main', displayId: 'main' },
+    reviewers: [{ user: { name: 'maly' }, approved: true }],
+    links: { self: [{ href: 'https://bitbucket.corp.dev/projects/PROJ/repos/repo/pull-requests/5' }] },
+    ...overrides,
+  });
+
+  it('lists open pull requests under rest/api/1.0 with the project key', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({ values: [samplePull()] }),
+    }));
+    const prs = await bitbucketServerForgeProvider(serverRemote(), http).listOpenPullRequests();
+    expect(calls[0].url).toBe(
+      'https://bitbucket.corp.dev/rest/api/1.0/projects/PROJ/repos/repo/pull-requests?state=OPEN&order=NEWEST&limit=50',
+    );
+    expect(prs[0]).toMatchObject({
+      number: 5,
+      title: 'Ship adapter',
+      author: 'Dara Kim',
+      sourceBranch: 'feature/server',
+      targetBranch: 'main',
+      state: 'open',
+      isFromFork: false,
+      headSha: 'abc123',
+    });
+    expect(prs[0].createdAt).toBe(Math.floor(Date.parse('2026-08-20T10:00:00Z') / 1000));
+  });
+
+  it('flags cross-project pull requests as forks', async () => {
+    const { http } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({
+        values: [
+          samplePull({
+            fromRef: { displayId: 'feature/server', latestCommit: 'abc123', repository: { slug: 'repo', project: { key: 'OTHER' } } },
+          }),
+        ],
+      }),
+    }));
+    const prs = await bitbucketServerForgeProvider(serverRemote(), http).listOpenPullRequests();
+    expect(prs[0].isFromFork).toBe(true);
+  });
+
+  it('maps a pull request detail with body and review state', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify(
+        samplePull({ reviewers: [{ user: { name: 'maly' }, approved: false }] }),
+      ),
+    }));
+    const detail = await bitbucketServerForgeProvider(serverRemote(), http).getPullRequest(5);
+    expect(calls[0].url).toBe(
+      'https://bitbucket.corp.dev/rest/api/1.0/projects/PROJ/repos/repo/pull-requests/5',
+    );
+    expect(detail.pullRequest.number).toBe(5);
+    expect(detail.body).toBe('Adds the Bitbucket Server adapter.');
+    expect(detail.reviewState).toBe('pending');
+  });
+
+  it('maps pull request commits', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({
+        values: [
+          {
+            id: 'abc123',
+            displayId: 'abc123',
+            message: 'Ship adapter\n\nbody',
+            authorTimestamp: Date.parse('2026-08-20T10:00:00Z'),
+            author: { name: 'dara', displayName: 'Dara Kim' },
+          },
+        ],
+      }),
+    }));
+    const commits = await bitbucketServerForgeProvider(serverRemote(), http).listPullRequestCommits(5);
+    expect(calls[0].url).toBe(
+      'https://bitbucket.corp.dev/rest/api/1.0/projects/PROJ/repos/repo/pull-requests/5/commits?limit=100',
+    );
+    expect(commits[0]).toEqual({
+      sha: 'abc123',
+      message: 'Ship adapter',
+      author: 'Dara Kim',
+      authorAvatarUrl: null,
+      authoredAt: Math.floor(Date.parse('2026-08-20T10:00:00Z') / 1000),
+    });
+  });
+
+  it('reads build-status for the head sha and aggregates it', async () => {
+    const { http, calls } = fakeHttp((request) => {
+      if (request.url.includes('/build-status/')) {
+        return {
+          status: 200,
+          body: JSON.stringify({
+            values: [
+              { key: 'ci', name: 'build', state: 'SUCCESSFUL', url: 'https://ci/1' },
+              { key: 'lint', name: 'lint', state: 'INPROGRESS', url: 'https://ci/2' },
+            ],
+          }),
+        };
+      }
+      return { status: 200, body: JSON.stringify(samplePull()) };
+    });
+    const checks = await bitbucketServerForgeProvider(serverRemote(), http).listPullRequestChecks(5);
+    expect(calls[1].url).toBe('https://bitbucket.corp.dev/rest/build-status/1.0/commits/abc123');
+    expect(checks?.status).toBe('pending');
+    expect(checks?.entries).toEqual([
+      { name: 'build', state: 'passing', url: 'https://ci/1' },
+      { name: 'lint', state: 'pending', url: 'https://ci/2' },
+    ]);
+  });
+
+  it('returns null when the build-status call fails', async () => {
+    const { http } = fakeHttp((request) =>
+      request.url.includes('/build-status/')
+        ? { status: 404, body: JSON.stringify({ errors: [{ message: 'Commit not found' }] }) }
+        : { status: 200, body: JSON.stringify(samplePull()) },
+    );
+    await expect(
+      bitbucketServerForgeProvider(serverRemote(), http).listPullRequestChecks(5),
+    ).resolves.toBeNull();
+  });
+
+  it('reads the default branch with a fallback', async () => {
+    const withDisplay = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({ id: 'refs/heads/develop', displayId: 'develop' }),
+    }));
+    await expect(
+      bitbucketServerForgeProvider(serverRemote(), withDisplay.http).defaultBranch(),
+    ).resolves.toBe('develop');
+
+    const idOnly = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({ id: 'refs/heads/main' }),
+    }));
+    await expect(
+      bitbucketServerForgeProvider(serverRemote(), idOnly.http).defaultBranch(),
+    ).resolves.toBe('main');
+  });
+
+  it('lists reviewers from repository permissions', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({
+        values: [
+          { user: { name: 'maly', displayName: 'Maly Sok', emailAddress: 'm@corp.dev' } },
+          { user: { name: '' } },
+        ],
+      }),
+    }));
+    const users = await bitbucketServerForgeProvider(serverRemote(), http).listReviewerCandidates();
+    expect(calls[0].url).toBe(
+      'https://bitbucket.corp.dev/rest/api/1.0/projects/PROJ/repos/repo/permissions/users?limit=100',
+    );
+    expect(users).toEqual([
+      { id: 'maly', username: 'maly', name: 'Maly Sok', avatarUrl: null },
+    ]);
+  });
+
+  it('creates a pull request with ref ids and reviewers', async () => {
+    const { http, calls } = fakeHttp(() => ({ status: 201, body: JSON.stringify(samplePull()) }));
+    await bitbucketServerForgeProvider(serverRemote(), http).createPullRequest({
+      title: 'Ship adapter',
+      body: 'Adds the adapter.',
+      sourceBranch: 'feature/server',
+      targetBranch: 'main',
+      draft: true,
+      reviewerIds: ['maly'],
+    });
+    expect(calls[0].method).toBe('POST');
+    expect(calls[0].url).toBe(
+      'https://bitbucket.corp.dev/rest/api/1.0/projects/PROJ/repos/repo/pull-requests',
+    );
+    expect(JSON.parse(calls[0].body ?? '{}')).toEqual({
+      title: 'Ship adapter',
+      description: 'Adds the adapter.',
+      fromRef: { id: 'refs/heads/feature/server' },
+      toRef: { id: 'refs/heads/main' },
+      draft: true,
+      reviewers: [{ name: 'maly' }],
+    });
+  });
+
+  it('tracks same-project branches and has no checkout for cross-project pull requests', () => {
+    const { http } = fakeHttp(() => ({ status: 200, body: '{}' }));
+    const provider = bitbucketServerForgeProvider(serverRemote(), http);
+    const base = {
+      number: 5,
+      title: 't',
+      author: 'a',
+      authorAvatarUrl: null,
+      sourceBranch: 'feature/server',
+      targetBranch: 'main',
+      url: '',
+      state: 'open' as const,
+      isDraft: false,
+      headSha: '',
+      createdAt: 0,
+      updatedAt: 0,
+    };
+    expect(provider.checkoutSpec({ ...base, isFromFork: false })).toEqual({
+      sourceRef: 'refs/heads/feature/server',
+      localBranch: 'feature/server',
+      track: true,
+    });
+    expect(provider.checkoutSpec({ ...base, isFromFork: true })).toBeNull();
+  });
+});
+

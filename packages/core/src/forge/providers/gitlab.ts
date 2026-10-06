@@ -1,13 +1,19 @@
 import type { HttpClient } from '../../ai/types';
 import type { ForgeRemote } from '../remote';
 import type { ForgeProvider } from '../provider';
-import { createForgeJsonRequest, pullRequestCheckoutSpec, toUnix } from '../shared';
+import { createForgeJsonRequest, overallCheckStatus, pullRequestCheckoutSpec, toUnix } from '../shared';
 import {
   ForgeError,
   type CreatePullRequestInput,
   type ForgeUser,
+  type PullRequestCheckEntry,
+  type PullRequestChecks,
+  type PullRequestCheckState,
   type PullRequestCheckoutSpec,
+  type PullRequestCommit,
+  type PullRequestDetail,
   type PullRequestInfo,
+  type PullRequestReviewState,
 } from '../types';
 
 interface GitlabMergeRequest {
@@ -20,11 +26,28 @@ interface GitlabMergeRequest {
   sha?: string;
   created_at?: string;
   updated_at?: string;
+  description?: string | null;
+  blocking_discussions_resolved?: boolean;
   author?: { username?: string; avatar_url?: string } | null;
   source_branch?: string;
   target_branch?: string;
   source_project_id?: number;
   target_project_id?: number;
+}
+
+interface GitlabCommit {
+  id?: string;
+  title?: string;
+  message?: string;
+  author_name?: string;
+  authored_date?: string;
+}
+
+interface GitlabPipeline {
+  id?: number;
+  status?: string;
+  ref?: string;
+  web_url?: string;
 }
 
 function gitlabMessage(body: string): string | null {
@@ -80,6 +103,29 @@ export function gitlabForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
     updatedAt: toUnix(mr.updated_at),
   });
 
+  const mapCommit = (entry: GitlabCommit): PullRequestCommit => ({
+    sha: entry.id ?? '',
+    message: entry.title ?? (entry.message ?? '').split('\n')[0],
+    author: entry.author_name ?? 'unknown',
+    authorAvatarUrl: null,
+    authoredAt: toUnix(entry.authored_date),
+  });
+
+  const mapPipelineState = (status: string | undefined): PullRequestCheckState => {
+    switch (status) {
+      case 'success':
+        return 'passing';
+      case 'failed':
+      case 'canceled':
+        return 'failing';
+      default:
+        return 'pending';
+    }
+  };
+
+  const mapReviewState = (mr: GitlabMergeRequest): PullRequestReviewState =>
+    mr.blocking_discussions_resolved === false ? 'changes_requested' : 'none';
+
   return {
     kind: 'gitlab',
     label: 'GitLab',
@@ -90,6 +136,43 @@ export function gitlabForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
       )) as GitlabMergeRequest[];
       if (!Array.isArray(data)) throw new ForgeError('GitLab returned an unexpected response', 'gitlab');
       return data.map(mapMergeRequest);
+    },
+    async getPullRequest(number: number): Promise<PullRequestDetail> {
+      const data = (await request(
+        'GET',
+        `/projects/${projectId}/merge_requests/${number}`,
+      )) as GitlabMergeRequest;
+      return {
+        pullRequest: mapMergeRequest(data),
+        body: data.description ?? '',
+        reviewState: mapReviewState(data),
+      };
+    },
+    async listPullRequestCommits(number: number): Promise<PullRequestCommit[]> {
+      const data = (await request(
+        'GET',
+        `/projects/${projectId}/merge_requests/${number}/commits?per_page=100`,
+      )) as GitlabCommit[];
+      if (!Array.isArray(data)) throw new ForgeError('GitLab returned an unexpected response', 'gitlab');
+      return data.map(mapCommit);
+    },
+    async listPullRequestChecks(number: number): Promise<PullRequestChecks | null> {
+      try {
+        const data = (await request(
+          'GET',
+          `/projects/${projectId}/merge_requests/${number}/pipelines`,
+        )) as GitlabPipeline[];
+        if (!Array.isArray(data)) return null;
+        const entries: PullRequestCheckEntry[] = data.map((pipeline) => ({
+          name: `Pipeline #${pipeline.id ?? '?'}`,
+          state: mapPipelineState(pipeline.status),
+          url: pipeline.web_url ?? null,
+        }));
+        if (entries.length === 0) return null;
+        return { status: overallCheckStatus(entries), entries };
+      } catch {
+        return null;
+      }
     },
     async authorAvatar({ email }): Promise<string | null> {
       const data = (await request('GET', `/avatar?email=${encodeURIComponent(email)}&size=64`)) as {

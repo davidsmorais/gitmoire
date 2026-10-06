@@ -22,6 +22,7 @@ export interface WorktreeInfo {
   isDetached: boolean;
   isMissing: boolean;
   isDirty: boolean | null;
+  isMerged: boolean;
 }
 
 export interface WorktreeAddRequest {

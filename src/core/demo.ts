@@ -402,6 +402,7 @@ export const demoWorktrees: WorktreeInfo[] = [
     isDetached: false,
     isMissing: false,
     isDirty: null,
+    isMerged: false,
   },
   {
     name: 'gitmoire-feature-diff-viewer',
@@ -414,6 +415,20 @@ export const demoWorktrees: WorktreeInfo[] = [
     isDetached: false,
     isMissing: false,
     isDirty: true,
+    isMerged: false,
+  },
+  {
+    name: 'gitmoire-widget-polish',
+    path: '/Users/demo/projects/gitmoire-widget-polish',
+    branch: 'feature/widget-polish',
+    headOid: ALL_COMMITS[30].oid,
+    isMain: false,
+    isCurrent: false,
+    isLocked: false,
+    isDetached: false,
+    isMissing: false,
+    isDirty: false,
+    isMerged: true,
   },
   {
     name: 'gitmoire-fix-stash-race',
@@ -426,6 +441,7 @@ export const demoWorktrees: WorktreeInfo[] = [
     isDetached: false,
     isMissing: true,
     isDirty: null,
+    isMerged: false,
   },
 ];
 

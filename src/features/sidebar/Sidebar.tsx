@@ -74,6 +74,7 @@ import { useUndo, type UndoKind } from '@/features/history/undoStore';
 import { useForge } from '@/features/forge/store';
 import { useSettings } from '@/features/settings/store';
 import { forgeNoun, pullRequestCheckoutSpec, remoteWebUrl } from '@darkmagicstudios/core';
+import { detectWorktreeCliAgents, openWorktreeCli } from '@/features/worktrees/openWorktreeAgent';
 import type { BranchInfo, PullRequestInfo, RemoteInfo, StashInfo, SubmoduleInfo, TagInfo, WorktreeInfo } from '@darkmagicstudios/core';
 import { capCount, isMac } from '@/shared/utils';
 import { killTerminalSession } from '@/features/terminal/sessions';
@@ -277,6 +278,22 @@ export function Sidebar() {
   const [subMenu, setSubMenu] = useState<{ x: number; y: number; sub: SubmoduleInfo } | null>(null);
   const [remoteMenu, setRemoteMenu] = useState<{ x: number; y: number; remote: RemoteInfo } | null>(null);
   const [worktreeMenu, setWorktreeMenu] = useState<{ x: number; y: number; worktree: WorktreeInfo } | null>(null);
+  const [worktreeCliCount, setWorktreeCliCount] = useState<number | null>(null);
+  const [worktreeCliName, setWorktreeCliName] = useState('');
+
+  useEffect(() => {
+    if (!worktreeMenu) return;
+    let live = true;
+    setWorktreeCliCount(null);
+    void detectWorktreeCliAgents().then((agents) => {
+      if (!live) return;
+      setWorktreeCliCount(agents.length);
+      setWorktreeCliName(agents[0]?.label ?? '');
+    });
+    return () => {
+      live = false;
+    };
+  }, [worktreeMenu]);
   const [stashMenu, setStashMenu] = useState<{ x: number; y: number; stash: StashInfo } | null>(null);
   const [tagMenu, setTagMenu] = useState<{ x: number; y: number; tag: TagInfo } | null>(null);
   const [prMenu, setPrMenu] = useState<{ x: number; y: number; pr: PullRequestInfo } | null>(null);
@@ -386,6 +403,57 @@ export function Sidebar() {
     } catch (error) {
       failToast('Remove worktree', error);
     }
+  };
+
+  const pruneMergedWorktree = async (wt: WorktreeInfo) => {
+    if (wt.isMain || wt.isMissing || wt.isDetached || !wt.branch || !wt.isMerged) return;
+    const dirty = worktreeDirty(wt);
+    const ok = await confirmDialog({
+      title: `Remove worktree "${wt.name}" and delete branch "${wt.branch}"?`,
+      description: dirty
+        ? 'This folder has uncommitted changes. Removing it deletes the folder and everything in it, and the branch is deleted too.'
+        : 'The folder is deleted and the branch is deleted too. Merged commits stay reachable from the branch it merged into.',
+      path: wt.path,
+      confirmLabel: dirty ? 'Delete changes and prune' : 'Remove worktree and delete branch',
+      destructive: true,
+    });
+    if (!ok) return;
+    if (!wt.isCurrent) {
+      await act(`Remove worktree ${wt.name}`, () => ipc.worktreeRemove(path, wt.name, dirty));
+    } else {
+      const main = worktrees.find((w) => w.isMain);
+      if (!main) return;
+      try {
+        await useRepo.getState().open(main.path);
+      } catch (error) {
+        toast.error(`Could not switch to ${main.name}: ${(error as { message?: string }).message ?? error}`);
+        return;
+      }
+      useUi.getState().closeRepoTab(wt.path);
+      killTerminalSession(wt.path);
+      useAgents.getState().closeAllForRepo(wt.path);
+      try {
+        await ipc.worktreeRemove(main.path, wt.name, dirty);
+      } catch (error) {
+        failToast('Remove worktree', error);
+        return;
+      }
+      try {
+        await ipc.deleteBranch(main.path, wt.branch, false);
+        toast.success(`Removed ${wt.name} and deleted ${wt.branch}`);
+      } catch (error) {
+        failToast(`Worktree removed, but deleting ${wt.branch}`, error);
+      }
+      await refreshAll();
+      return;
+    }
+    try {
+      await ipc.deleteBranch(path, wt.branch, false);
+      toast.success(`Removed ${wt.name} and deleted ${wt.branch}`);
+    } catch (error) {
+      failToast(`Worktree removed, but deleting ${wt.branch}`, error);
+    }
+    await refreshAll();
   };
 
   const dropMerge = async (source: string, target: string, noFf: boolean) => {
@@ -625,11 +693,16 @@ export function Sidebar() {
             title={`Project logo · hue +${Math.round(hue)}°`}
           />
         )}
-        <span className="flex min-w-0 flex-1 flex-col leading-tight">
+          <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="min-w-0 truncate">{wt.name}</span>
             {wt.isMain && <Home className="size-3 shrink-0 text-faint" aria-label="Main worktree" />}
             {wt.isLocked && <Lock className="size-3 shrink-0 text-faint" aria-label="Locked" />}
+            {wt.isMerged && (
+              <Badge tone="success" className="shrink-0 px-1.5 text-[10px]">
+                Merged
+              </Badge>
+            )}
             {wt.isMissing ? (
               <AlertTriangle className="size-3 shrink-0 text-danger" aria-label="Folder missing" />
             ) : dirty ? (
@@ -1562,9 +1635,37 @@ export function Sidebar() {
             >
               <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
             </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={worktreeMenu.worktree.isMissing || worktreeCliCount === 0}
+              onClick={() => void openWorktreeCli(worktreeMenu.worktree)}
+            >
+              <Bot />{' '}
+              {worktreeMenu.worktree.isMissing ? (
+                <ShortcutLabel text="Open in AI CLI" shortcutKey="a" />
+              ) : worktreeCliCount === 0 ? (
+                <ShortcutLabel text="Open in AI CLI (none detected)" shortcutKey="a" />
+              ) : (
+                <ShortcutLabel
+                  text={`Open in ${worktreeCliName || 'AI CLI'}`}
+                  shortcutKey="a"
+                />
+              )}
+            </DropdownMenuItem>
             {!worktreeMenu.worktree.isMain && (
               <>
                 <DropdownMenuSeparator />
+                {worktreeMenu.worktree.isMerged &&
+                  worktreeMenu.worktree.branch &&
+                  !worktreeMenu.worktree.isDetached &&
+                  !worktreeMenu.worktree.isMissing && (
+                    <DropdownMenuItem
+                      destructive
+                      onClick={() => void pruneMergedWorktree(worktreeMenu.worktree)}
+                    >
+                      <Trash2 />{' '}
+                      <ShortcutLabel text="Remove worktree and delete branch…" shortcutKey="p" />
+                    </DropdownMenuItem>
+                  )}
                 <DropdownMenuItem destructive onClick={() => void removeWorktree(worktreeMenu.worktree)}>
                   {worktreeMenu.worktree.isMissing ? (
                     <>

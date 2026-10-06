@@ -86,6 +86,7 @@ async fn probe(account: &AccountInfo, token: &str) -> Verdict {
             Some(email) => probe_bitbucket(email, token).await,
             None => Verdict::Unsupported,
         },
+        "bitbucket-server" => probe_bitbucket_server(&account.host, token).await,
         _ => Verdict::Unsupported,
     }
 }
@@ -195,4 +196,30 @@ async fn probe_bitbucket(email: &str, token: &str) -> Verdict {
         Ok(res) if res.status().as_u16() == 401 => Verdict::Unauthorized,
         _ => Verdict::Unreachable,
     }
+}
+
+async fn probe_bitbucket_server(host: &str, token: &str) -> Verdict {
+    let Ok(client) = crate::http::shared_client() else {
+        return Verdict::Unreachable;
+    };
+    for scheme in ["https", "http"] {
+        let url = format!("{scheme}://{host}/rest/api/1.0/projects?limit=1");
+        let Ok(res) = client
+            .get(&url)
+            .header("authorization", format!("Bearer {token}"))
+            .header("user-agent", "gitmoire")
+            .send()
+            .await
+        else {
+            continue;
+        };
+        let status = res.status().as_u16();
+        if status == 401 {
+            return Verdict::Unauthorized;
+        }
+        if res.status().is_success() {
+            return Verdict::Valid { expires_at: None };
+        }
+    }
+    Verdict::Unreachable
 }

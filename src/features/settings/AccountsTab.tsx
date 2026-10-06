@@ -38,7 +38,7 @@ import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { confirmDialog } from '@/components/confirm';
 import { Field, SettingCard } from './SettingCard';
 
-type ProviderKind = 'github' | 'gitlab' | 'gitlab-self' | 'bitbucket' | 'other';
+type ProviderKind = 'github' | 'gitlab' | 'gitlab-self' | 'bitbucket' | 'bitbucket-server' | 'other';
 
 interface ProviderPreset {
   label: string;
@@ -81,6 +81,14 @@ const PROVIDERS: Record<ProviderKind, ProviderPreset> = {
     tokenUrl: () => 'https://id.atlassian.com/manage-profile/security/api-tokens',
     tokenHint: 'API token with read:repository:bitbucket + write:repository:bitbucket scopes',
     usernameHint: 'Atlassian account email (your Bitbucket username is detected)',
+  },
+  'bitbucket-server': {
+    label: 'Bitbucket Server (self-hosted)',
+    defaultHost: '',
+    hostEditable: true,
+    tokenUrl: () => null,
+    tokenHint: 'HTTP access token with project + repository read and write permissions',
+    usernameHint: 'username (required for self-hosted Bitbucket)',
   },
   other: {
     label: 'Other host',
@@ -139,6 +147,23 @@ async function validateToken(
       }
       if (res.status !== 200) throw new Error(`Bitbucket rejected the token (${res.status})`);
       return { login: (JSON.parse(res.body) as { username: string }).username };
+    }
+    if (provider === 'bitbucket-server') {
+      if (!identity) throw new Error('enter your Bitbucket Server username so the token can be verified');
+      for (const scheme of ['https', 'http']) {
+        try {
+          const res = await ipc.httpRequest({
+            url: `${scheme}://${host}/rest/api/1.0/projects?limit=1`,
+            method: 'GET',
+            headers: { authorization: `Bearer ${token}`, 'user-agent': 'gitmoire' },
+          });
+          if (res.status === 200) return { login: identity };
+          if (res.status === 401) throw new Error('Bitbucket Server rejected the token (401)');
+        } catch (error) {
+          if ((error as Error).message?.includes('rejected')) throw error;
+        }
+      }
+      return 'unreachable';
     }
     if (provider === 'github') {
       const res = await ipc.httpRequest({
@@ -523,10 +548,18 @@ export function AccountsTab() {
               </Field>
               <Field
                 label={provider === 'bitbucket' ? 'Atlassian account email' : 'Username'}
-                hint={provider === 'bitbucket' ? 'Bitbucket username is detected' : provider === 'other' ? undefined : 'detected from the token'}
+                hint={
+                  provider === 'bitbucket'
+                    ? 'Bitbucket username is detected'
+                    : provider === 'bitbucket-server'
+                      ? 'required for self-hosted Bitbucket'
+                      : provider === 'other'
+                        ? undefined
+                        : 'detected from the token'
+                }
               >
                 <Input
-                  placeholder={provider === 'bitbucket' ? 'you@company.com' : 'optional'}
+                  placeholder={provider === 'bitbucket' ? 'you@company.com' : provider === 'bitbucket-server' ? 'your username' : 'optional'}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                 />

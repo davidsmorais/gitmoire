@@ -1,8 +1,9 @@
 import { failToast } from '@/shared/copy';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { FolderTree, Plus, Trash2 } from 'lucide-react';
+import { Bot, FolderTree, Plus, Trash2 } from 'lucide-react';
 import {
+  Badge,
   Button,
   Dialog,
   DialogContent,
@@ -10,6 +11,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Hint,
   Kbd,
 } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
@@ -19,6 +21,7 @@ import { useGraph } from '@/features/graph/store';
 import { useUi } from '@/features/ui/store';
 import { killTerminalSession } from '@/features/terminal/sessions';
 import { modKey } from '@/shared/utils';
+import { detectWorktreeCliAgents, openWorktreeCli } from './openWorktreeAgent';
 
 export function ManageWorktreesDialog() {
   const repo = useRepo((s) => s.repo);
@@ -32,12 +35,28 @@ export function ManageWorktreesDialog() {
   const path = repo?.path ?? '';
   const [selected, setSelected] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
+  const [cliCount, setCliCount] = useState<number | null>(null);
+  const [cliName, setCliName] = useState('');
 
   const rows = useMemo(() => worktrees.filter((w) => !w.isMain), [worktrees]);
 
   useEffect(() => {
     if (open) setSelected(0);
   }, [open ]);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    setCliCount(null);
+    void detectWorktreeCliAgents().then((agents) => {
+      if (!live) return;
+      setCliCount(agents.length);
+      setCliName(agents[0]?.label ?? '');
+    });
+    return () => {
+      live = false;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -58,6 +77,13 @@ export function ManageWorktreesDialog() {
     } catch (error) {
       toast.error(`Could not open ${wt.name}: ${(error as { message?: string }).message ?? error}`);
     }
+  };
+
+  const openCli = async (index: number) => {
+    const wt = rows[index];
+    if (!wt || wt.isMissing) return;
+    closeDialog();
+    await openWorktreeCli(wt);
   };
 
   const remove = async (index: number, deleteBranch: boolean) => {
@@ -200,9 +226,54 @@ export function ManageWorktreesDialog() {
                   <span className="block truncate">
                     {wt.name}
                     {wt.isCurrent && <span className="ml-2 text-[10px] text-primary">current</span>}
+                    {wt.isMerged && (
+                      <Badge tone="success" className="ml-2">
+                        Merged
+                      </Badge>
+                    )}
                   </span>
                   <span className="block truncate font-mono text-[10px] text-faint">{subtitle} · {wt.path}</span>
                 </span>
+                <Hint
+                  label={
+                    wt.isMissing
+                      ? 'Folder missing'
+                      : cliCount === null
+                        ? 'Checking for an installed AI CLI…'
+                        : cliCount === 0
+                          ? 'No AI CLI detected'
+                          : `Open ${cliName} here`
+                  }
+                >
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Open AI CLI in ${wt.name}`}
+                    disabled={busy === wt.name || wt.isMissing || !cliCount}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void openCli(index);
+                    }}
+                  >
+                    <Bot className="size-3.5" />
+                  </Button>
+                </Hint>
+                {wt.isMerged && wt.branch && !wt.isDetached && !wt.isMissing && (
+                  <Hint label={`Remove worktree and delete branch ${wt.branch}`}>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Remove ${wt.name} and delete branch ${wt.branch}`}
+                      disabled={busy === wt.name}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void remove(index, true);
+                      }}
+                    >
+                      <Trash2 className="size-3.5 text-success" />
+                    </Button>
+                  </Hint>
+                )}
                 <Button
                   variant="ghost"
                   size="icon-sm"

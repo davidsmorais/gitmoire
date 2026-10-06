@@ -1,13 +1,19 @@
 import type { HttpClient } from '../../ai/types';
 import type { ForgeRemote } from '../remote';
 import type { ForgeProvider } from '../provider';
-import { createForgeJsonRequest, pullRequestCheckoutSpec, toUnix } from '../shared';
+import { createForgeJsonRequest, overallCheckStatus, pullRequestCheckoutSpec, toUnix } from '../shared';
 import {
   ForgeError,
   type CreatePullRequestInput,
   type ForgeUser,
+  type PullRequestCheckEntry,
+  type PullRequestChecks,
+  type PullRequestCheckState,
   type PullRequestCheckoutSpec,
+  type PullRequestCommit,
+  type PullRequestDetail,
   type PullRequestInfo,
+  type PullRequestReviewState,
 } from '../types';
 
 interface GithubUser {
@@ -30,9 +36,25 @@ interface GithubPull {
   merged_at?: string | null;
   created_at?: string;
   updated_at?: string;
+  body?: string | null;
   user?: GithubUser | null;
   head?: GithubRef;
   base?: GithubRef;
+  requested_reviewers?: GithubUser[] | null;
+}
+
+interface GithubCommit {
+  sha?: string;
+  commit?: { message?: string; author?: { name?: string; date?: string } | null } | null;
+  author?: GithubUser | null;
+}
+
+interface GithubCheckRun {
+  name?: string;
+  status?: string;
+  conclusion?: string | null;
+  details_url?: string | null;
+  html_url?: string | null;
 }
 
 export function githubApiBase(host: string): string {
@@ -99,6 +121,35 @@ export function githubForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
     };
   };
 
+  const mapCommit = (entry: GithubCommit): PullRequestCommit => ({
+    sha: entry.sha ?? '',
+    message: (entry.commit?.message ?? '').split('\n')[0],
+    author: entry.commit?.author?.name ?? entry.author?.login ?? 'unknown',
+    authorAvatarUrl: entry.author?.avatar_url ?? null,
+    authoredAt: toUnix(entry.commit?.author?.date),
+  });
+
+  const mapCheckState = (run: GithubCheckRun): PullRequestCheckState => {
+    if (run.status !== 'completed') return 'pending';
+    switch (run.conclusion) {
+      case 'success':
+      case 'neutral':
+      case 'skipped':
+        return 'passing';
+      case 'failure':
+      case 'timed_out':
+      case 'cancelled':
+      case 'action_required':
+      case 'stale':
+        return 'failing';
+      default:
+        return 'pending';
+    }
+  };
+
+  const mapReviewState = (pull: GithubPull): PullRequestReviewState =>
+    pull.requested_reviewers && pull.requested_reviewers.length > 0 ? 'pending' : 'none';
+
   return {
     kind: 'github',
     label: 'GitHub',
@@ -109,6 +160,41 @@ export function githubForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
       )) as GithubPull[];
       if (!Array.isArray(data)) throw new ForgeError('GitHub returned an unexpected response', 'github');
       return data.map(mapPull);
+    },
+    async getPullRequest(number: number): Promise<PullRequestDetail> {
+      const data = (await request('GET', `/repos/${repoPath}/pulls/${number}`)) as GithubPull;
+      return {
+        pullRequest: mapPull(data),
+        body: data.body ?? '',
+        reviewState: mapReviewState(data),
+      };
+    },
+    async listPullRequestCommits(number: number): Promise<PullRequestCommit[]> {
+      const data = (await request(
+        'GET',
+        `/repos/${repoPath}/pulls/${number}/commits?per_page=100`,
+      )) as GithubCommit[];
+      if (!Array.isArray(data)) throw new ForgeError('GitHub returned an unexpected response', 'github');
+      return data.map(mapCommit);
+    },
+    async listPullRequestChecks(number: number): Promise<PullRequestChecks | null> {
+      try {
+        const pull = (await request('GET', `/repos/${repoPath}/pulls/${number}`)) as GithubPull;
+        const sha = pull.head?.sha;
+        if (!sha) return null;
+        const data = (await request('GET', `/repos/${repoPath}/commits/${sha}/check-runs`)) as {
+          check_runs?: GithubCheckRun[];
+        };
+        const entries: PullRequestCheckEntry[] = (data.check_runs ?? []).map((run) => ({
+          name: run.name ?? 'check',
+          state: mapCheckState(run),
+          url: run.details_url ?? run.html_url ?? null,
+        }));
+        if (entries.length === 0) return null;
+        return { status: overallCheckStatus(entries), entries };
+      } catch {
+        return null;
+      }
     },
     async defaultBranch(): Promise<string> {
       const data = (await request('GET', `/repos/${repoPath}`)) as { default_branch?: string };

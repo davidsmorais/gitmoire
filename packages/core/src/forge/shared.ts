@@ -1,6 +1,6 @@
 import type { HttpClient } from '../ai/types';
 import type { ForgeKind } from './remote';
-import { ForgeError, type PullRequestCheckoutSpec, type PullRequestInfo } from './types';
+import { ForgeError, type PullRequestCheckEntry, type PullRequestCheckState, type PullRequestCheckoutSpec, type PullRequestInfo } from './types';
 
 export type ForgeJsonRequest = (
   url: string,
@@ -40,6 +40,16 @@ export function createForgeJsonRequest(
 export function toUnix(iso: string | undefined): number {
   const ms = iso ? Date.parse(iso) : NaN;
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
+}
+
+export function toUnixMillis(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.floor(value / 1000) : 0;
+}
+
+export function overallCheckStatus(entries: PullRequestCheckEntry[]): PullRequestCheckState {
+  if (entries.some((entry) => entry.state === 'failing')) return 'failing';
+  if (entries.some((entry) => entry.state === 'pending')) return 'pending';
+  return 'passing';
 }
 
 export function forgeNoun(

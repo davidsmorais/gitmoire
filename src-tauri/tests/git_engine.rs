@@ -2748,6 +2748,75 @@ fn worktree_prune_drops_folders_deleted_outside_the_app() {
 }
 
 #[test]
+fn worktree_list_reports_merged_once_the_branch_tip_is_contained() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, false).unwrap();
+    core::branch_create(repo.path(), "wip", None, false).unwrap();
+    let (feature_dir, _feature_cleanup) = worktree_target(&repo, "merged");
+    let (wip_dir, _wip_cleanup) = worktree_target(&repo, "wip");
+    add_worktree(&repo, &feature_dir, "feature", false);
+    add_worktree(&repo, &wip_dir, "wip", false);
+
+    let merged = |branch: &str| {
+        core::worktree_list(repo.path())
+            .unwrap()
+            .into_iter()
+            .find(|wt| wt.branch.as_deref() == Some(branch))
+            .unwrap()
+            .is_merged
+    };
+    assert!(merged("feature"));
+    assert!(merged("wip"));
+
+    for (dir, file) in [(&feature_dir, "feature.txt"), (&wip_dir, "wip.txt")] {
+        let dir = dir.to_str().unwrap();
+        std::fs::write(std::path::Path::new(dir).join(file), "work\n").unwrap();
+        core::stage_all(dir).unwrap();
+        core::commit(dir, "unique work").unwrap();
+    }
+    assert!(!merged("feature"));
+    assert!(!merged("wip"));
+
+    core::merge(repo.path(), "feature", false).unwrap();
+    assert!(merged("feature"));
+    assert!(!merged("wip"));
+
+    let main = &core::worktree_list(repo.path()).unwrap()[0];
+    assert!(main.is_main);
+    assert!(!main.is_merged);
+}
+
+#[test]
+fn worktree_list_never_reports_detached_or_missing_trees_as_merged() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, false).unwrap();
+    let (dir, _cleanup) = worktree_target(&repo, "detached");
+    let created = add_worktree(&repo, &dir, "feature", false);
+
+    let status = Command::new("git")
+        .args(["checkout", "--detach", "HEAD", "-q"])
+        .current_dir(&created)
+        .status()
+        .expect("git CLI available");
+    assert!(status.success());
+
+    let list = core::worktree_list(repo.path()).unwrap();
+    let linked = list.iter().find(|wt| !wt.is_main).unwrap();
+    assert!(linked.is_detached);
+    assert!(!linked.is_merged);
+
+    std::fs::remove_dir_all(&dir).unwrap();
+    let gone = core::worktree_list(repo.path()).unwrap();
+    let missing = gone.iter().find(|wt| !wt.is_main).unwrap();
+    assert!(missing.is_missing);
+    assert!(!missing.is_merged);
+}
+
+#[test]
 fn ref_fingerprint_changes_when_a_worktree_is_added() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");

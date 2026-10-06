@@ -92,6 +92,38 @@ fn linked_names(main: &Repository) -> AppResult<Vec<String>> {
         .collect())
 }
 
+fn is_merged(
+    main: &Repository,
+    branch: Option<&str>,
+    tip: Option<&str>,
+    is_detached: bool,
+    is_missing: bool,
+) -> bool {
+    if is_detached || is_missing {
+        return false;
+    }
+    let (Some(branch), Some(tip)) = (branch, tip) else {
+        return false;
+    };
+    let Ok(tip) = tip.parse::<git2::Oid>() else {
+        return false;
+    };
+    let mut targets = Vec::new();
+    if let Ok(head) = main.head().and_then(|head| head.peel_to_commit()) {
+        targets.push(head.id());
+    }
+    if let Ok(local) = main.find_branch(branch, BranchType::Local) {
+        if let Ok(upstream) = local.upstream() {
+            if let Ok(target) = upstream.get().peel_to_commit() {
+                targets.push(target.id());
+            }
+        }
+    }
+    targets
+        .iter()
+        .any(|target| *target == tip || main.graph_descendant_of(*target, tip).unwrap_or(false))
+}
+
 pub fn list(path: &str) -> AppResult<Vec<WorktreeInfo>> {
     let current = normalize(Path::new(path));
     let main = open_main(path)?;
@@ -118,6 +150,7 @@ pub fn list(path: &str) -> AppResult<Vec<WorktreeInfo>> {
         } else {
             Some(is_dirty(&main))
         },
+        is_merged: false,
     });
 
     for name in linked_names(&main)? {
@@ -141,6 +174,13 @@ pub fn list(path: &str) -> AppResult<Vec<WorktreeInfo>> {
             (Some(repo), false) => Some(is_dirty(repo)),
             _ => None,
         };
+        let merged = is_merged(
+            &main,
+            branch.as_deref(),
+            head_oid.as_deref(),
+            is_detached,
+            is_missing,
+        );
         result.push(WorktreeInfo {
             name,
             path: clean_string(&wt_path),
@@ -152,6 +192,7 @@ pub fn list(path: &str) -> AppResult<Vec<WorktreeInfo>> {
             is_detached,
             is_missing,
             is_dirty,
+            is_merged: merged,
         });
     }
     Ok(result)
