@@ -118,6 +118,10 @@ starts talking like Dark Magic Studios.
   shows a single parent instead of leaking the internal index and untracked
   parents, so the inspector stays readable.
 
+- **Dropping a stash asks first.** The sidebar Delete action now confirms
+  and names the stashed changes before deleting, so a stray click no
+  longer destroys work you cannot recover.
+
 ## [0.7.0] — 2026-10-02
 
 ### ✨ Enhancements

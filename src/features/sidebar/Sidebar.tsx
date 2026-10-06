@@ -1699,7 +1699,15 @@ export function Sidebar() {
               destructive
               onClick={() => {
                 const stash = stashMenu.stash;
-                void act('Drop stash', () => ipc.stashDrop(path, stash.index));
+                void confirmDialog({
+                  title: 'Drop this stash?',
+                  description: 'The stashed changes are deleted and cannot be recovered.',
+                  path: stash.message,
+                  confirmLabel: 'Drop stash',
+                  destructive: true,
+                }).then((ok) => {
+                  if (ok) void act('Drop stash', () => ipc.stashDrop(path, stash.index));
+                });
               }}
             >
               <Trash2 /> <ShortcutLabel text="Delete" shortcutKey="d" />
