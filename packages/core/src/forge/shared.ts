@@ -80,5 +80,11 @@ export function pullRequestCheckoutSpec(
     case 'bitbucket':
     case 'bitbucket-server':
       return null;
+    case 'azure':
+      return {
+        sourceRef: `refs/pull/${pr.number}/merge`,
+        localBranch: `pr/${pr.number}`,
+        track: false,
+      };
   }
 }

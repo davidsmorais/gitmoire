@@ -46,6 +46,10 @@ fn auth_headers(
         "bitbucket-server" => {
             headers.push(("authorization".to_string(), format!("Bearer {token}")));
         }
+        "azure" => {
+            let basic = base64::engine::general_purpose::STANDARD.encode(format!(":{token}"));
+            headers.push(("authorization".to_string(), format!("Basic {basic}")));
+        }
         other => {
             return Err(AppError::other(format!(
                 "unsupported hosting provider '{other}'"
@@ -163,6 +167,14 @@ mod tests {
     fn bitbucket_server_auth_uses_a_bearer_token() {
         let headers = auth_headers("bitbucket-server", "pat", None).unwrap();
         assert!(headers.contains(&("authorization".to_string(), "Bearer pat".to_string())));
+        assert!(headers.contains(&("user-agent".to_string(), "gitmoire".to_string())));
+    }
+
+    #[test]
+    fn azure_auth_uses_basic_with_an_empty_username() {
+        let headers = auth_headers("azure", "pat", None).unwrap();
+        let basic = base64::engine::general_purpose::STANDARD.encode(":pat");
+        assert!(headers.contains(&("authorization".to_string(), format!("Basic {basic}"))));
         assert!(headers.contains(&("user-agent".to_string(), "gitmoire".to_string())));
     }
 

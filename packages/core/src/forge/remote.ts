@@ -30,7 +30,7 @@ export function pickForgeRemote(
   return remotes.find((remote) => remote.name === 'origin') ?? remotes[0];
 }
 
-export type ForgeKind = 'github' | 'gitlab' | 'bitbucket' | 'bitbucket-server';
+export type ForgeKind = 'github' | 'gitlab' | 'bitbucket' | 'bitbucket-server' | 'azure';
 
 export interface ForgeRemote {
   kind: ForgeKind;
@@ -39,6 +39,7 @@ export interface ForgeRemote {
   owner: string;
   repo: string;
   webUrl: string;
+  project?: string;
 }
 
 export function parseForgeRemote(url: string): ForgeRemote | null {
@@ -49,6 +50,26 @@ export function parseForgeRemote(url: string): ForgeRemote | null {
   const webUrl = `${remote.scheme}://${remote.host}/${remote.path}`;
   const base = { scheme: remote.scheme, host: remote.host, webUrl };
 
+  if (hostname === 'dev.azure.com') {
+    if (segments.length < 4 || segments[2] !== '_git') return null;
+    return {
+      kind: 'azure',
+      owner: segments[0],
+      project: segments[1],
+      repo: segments.slice(3).join('/'),
+      ...base,
+    };
+  }
+  if (hostname.endsWith('.visualstudio.com')) {
+    if (segments.length < 3 || segments[1] !== '_git') return null;
+    return {
+      kind: 'azure',
+      owner: hostname.slice(0, -'.visualstudio.com'.length),
+      project: segments[0],
+      repo: segments.slice(2).join('/'),
+      ...base,
+    };
+  }
   if (hostname.includes('github')) {
     if (segments.length !== 2) return null;
     return { kind: 'github', owner: segments[0], repo: segments[1], ...base };

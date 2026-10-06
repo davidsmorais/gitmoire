@@ -13,6 +13,7 @@ import { githubForgeProvider } from './providers/github';
 import { gitlabForgeProvider } from './providers/gitlab';
 import { bitbucketForgeProvider } from './providers/bitbucket';
 import { bitbucketServerForgeProvider } from './providers/bitbucketServer';
+import { azureForgeProvider } from './providers/azure';
 
 export interface ForgeProvider {
   readonly kind: ForgeRemote['kind'];
@@ -38,5 +39,7 @@ export function createForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
       return bitbucketForgeProvider(remote, http);
     case 'bitbucket-server':
       return bitbucketServerForgeProvider(remote, http);
+    case 'azure':
+      return azureForgeProvider(remote, http);
   }
 }

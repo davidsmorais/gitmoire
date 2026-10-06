@@ -7,6 +7,9 @@ export function pullRequestUrl(remoteUrl: string, branch: string): string | null
   const hostname = remote.host.split(':')[0];
   const base = `${remote.scheme}://${remote.host}/${remote.path}`;
   const encoded = encodeURIComponent(branch);
+  if (hostname === 'dev.azure.com' || hostname.endsWith('.visualstudio.com')) {
+    return `${base}/pullrequestcreate?sourceRef=${encoded}`;
+  }
   if (hostname === 'bitbucket.org') {
     return `${base}/pull-requests/new?source=${encoded}`;
   }

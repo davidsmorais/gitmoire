@@ -34,8 +34,11 @@ interface ForgeState {
   error: string | null;
   errorDetail: string | null;
   loadedAt: number | null;
+  detailPr: PullRequestInfo | null;
 
   load: (force?: boolean) => Promise<void>;
+  openDetail: (pr: PullRequestInfo) => void;
+  closeDetail: () => void;
   reset: () => void;
 }
 
@@ -81,6 +84,7 @@ export const useForge = create<ForgeState>((set, get) => ({
   error: null,
   errorDetail: null,
   loadedAt: null,
+  detailPr: null,
 
   reset: () =>
     set({
@@ -94,7 +98,11 @@ export const useForge = create<ForgeState>((set, get) => ({
       error: null,
       errorDetail: null,
       loadedAt: null,
+      detailPr: null,
     }),
+
+  openDetail: (pr) => set({ detailPr: pr }),
+  closeDetail: () => set({ detailPr: null }),
 
   load: async (force = false) => {
     const { repo, remotes, branches } = useRepo.getState();
@@ -122,6 +130,7 @@ export const useForge = create<ForgeState>((set, get) => ({
       set({
         repoPath: path,
         loading: inFlight.has(key) && !cached,
+        detailPr: null,
         ...(cached ?? emptySnapshot(origin.name, origin.url, remote)),
       });
     }

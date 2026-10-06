@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ForgeError,
+  azureForgeProvider,
   bitbucketForgeProvider,
   bitbucketServerForgeProvider,
   createForgeProvider,
@@ -80,6 +81,24 @@ describe('parseForgeRemote', () => {
     expect(server?.repo).toBe('repo');
   });
 
+  it('parses azure devops and legacy visualstudio remotes', () => {
+    const dev = parseForgeRemote('https://dev.azure.com/contoso/Portal/_git/portal');
+    expect(dev?.kind).toBe('azure');
+    expect(dev?.owner).toBe('contoso');
+    expect(dev?.project).toBe('Portal');
+    expect(dev?.repo).toBe('portal');
+
+    const legacy = parseForgeRemote('https://contoso.visualstudio.com/Portal/_git/portal');
+    expect(legacy?.kind).toBe('azure');
+    expect(legacy?.owner).toBe('contoso');
+    expect(legacy?.project).toBe('Portal');
+    expect(legacy?.repo).toBe('portal');
+
+    expect(parseForgeRemote('https://dev.azure.com/contoso/_git/portal')).toBeNull();
+    expect(parseForgeRemote('https://dev.azure.com/contoso/Portal/portal')).toBeNull();
+    expect(parseForgeRemote('https://contoso.visualstudio.com/Portal/portal')).toBeNull();
+  });
+
   it('returns null for unknown forges and non-remote strings', () => {
     expect(parseForgeRemote('git@git.sr.ht:~user/repo')).toBeNull();
     expect(parseForgeRemote('not a url')).toBeNull();
@@ -100,6 +119,12 @@ describe('createForgeProvider', () => {
     const { http } = fakeHttp(() => ({ status: 200, body: '[]' }));
     const server = parseForgeRemote('https://bitbucket.corp.dev/scm/PROJ/repo.git');
     expect(server && createForgeProvider(server, http)?.kind).toBe('bitbucket-server');
+  });
+
+  it('creates a provider for azure devops', () => {
+    const { http } = fakeHttp(() => ({ status: 200, body: '{}' }));
+    const azure = parseForgeRemote('https://dev.azure.com/contoso/Portal/_git/portal');
+    expect(azure && createForgeProvider(azure, http)?.kind).toBe('azure');
   });
 });
 
@@ -1229,6 +1254,247 @@ describe('bitbucketServerForgeProvider', () => {
       track: true,
     });
     expect(provider.checkoutSpec({ ...base, isFromFork: true })).toBeNull();
+  });
+});
+
+describe('azureForgeProvider', () => {
+  const azureRemote = () => {
+    const remote = parseForgeRemote('https://dev.azure.com/contoso/Portal/_git/portal');
+    if (!remote) throw new Error('expected a parsed remote');
+    return remote;
+  };
+
+  const samplePull = (overrides: Record<string, unknown> = {}) => ({
+    pullRequestId: 42,
+    title: 'Ship the adapter',
+    description: 'Adds Azure DevOps support.',
+    status: 'active',
+    isDraft: false,
+    creationDate: '2026-08-20T10:00:00Z',
+    createdBy: { displayName: 'Dara Kim', uniqueName: 'dara@contoso.com', imageUrl: 'https://a/dara' },
+    sourceRefName: 'refs/heads/feature/azure',
+    targetRefName: 'refs/heads/main',
+    lastMergeSourceCommit: { commitId: 'abc123' },
+    reviewers: [
+      { vote: 10 },
+      { vote: 10 },
+    ],
+    forkSource: null,
+    ...overrides,
+  });
+
+  it('lists active pull requests under the project git repositories path', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({ value: [samplePull()] }),
+    }));
+    const prs = await azureForgeProvider(azureRemote(), http).listOpenPullRequests();
+    expect(calls[0].url).toBe(
+      'https://dev.azure.com/contoso/Portal/_apis/git/repositories/portal/pullrequests?searchCriteria.status=active&api-version=7.0',
+    );
+    expect(prs[0]).toMatchObject({
+      number: 42,
+      title: 'Ship the adapter',
+      author: 'Dara Kim',
+      sourceBranch: 'feature/azure',
+      targetBranch: 'main',
+      state: 'open',
+      isDraft: false,
+      isFromFork: false,
+      headSha: 'abc123',
+    });
+    expect(prs[0].createdAt).toBe(Math.floor(Date.parse('2026-08-20T10:00:00Z') / 1000));
+  });
+
+  it('maps completed and abandoned statuses and fork sources', async () => {
+    const completed = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({ value: [samplePull({ status: 'completed' })] }),
+    }));
+    expect((await azureForgeProvider(azureRemote(), completed.http).listOpenPullRequests())[0].state).toBe(
+      'merged',
+    );
+
+    const abandoned = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({
+        value: [samplePull({ status: 'abandoned', forkSource: { repository: { name: 'portal' } } })],
+      }),
+    }));
+    const pr = (await azureForgeProvider(azureRemote(), abandoned.http).listOpenPullRequests())[0];
+    expect(pr.state).toBe('closed');
+    expect(pr.isFromFork).toBe(true);
+  });
+
+  it('maps a pull request detail with body and review state', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify(samplePull({ reviewers: [{ vote: -10 }, { vote: 10 }] })),
+    }));
+    const detail = await azureForgeProvider(azureRemote(), http).getPullRequest(42);
+    expect(calls[0].url).toBe(
+      'https://dev.azure.com/contoso/Portal/_apis/git/repositories/portal/pullrequests/42?api-version=7.0',
+    );
+    expect(detail.pullRequest.number).toBe(42);
+    expect(detail.body).toBe('Adds Azure DevOps support.');
+    expect(detail.reviewState).toBe('changes_requested');
+  });
+
+  it('reports approved and no-reviewer states', async () => {
+    const approved = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify(samplePull({ reviewers: [{ vote: 10 }] })),
+    }));
+    await expect(azureForgeProvider(azureRemote(), approved.http).getPullRequest(42)).resolves.toMatchObject({
+      reviewState: 'approved',
+    });
+
+    const none = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify(samplePull({ reviewers: [] })),
+    }));
+    await expect(azureForgeProvider(azureRemote(), none.http).getPullRequest(42)).resolves.toMatchObject({
+      reviewState: 'none',
+    });
+  });
+
+  it('maps pull request commits', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({
+        value: [
+          {
+            commitId: 'abc123',
+            comment: 'Ship it\n\nbody',
+            author: { name: 'Dara Kim', date: '2026-08-20T10:00:00Z' },
+          },
+        ],
+      }),
+    }));
+    const commits = await azureForgeProvider(azureRemote(), http).listPullRequestCommits(42);
+    expect(calls[0].url).toBe(
+      'https://dev.azure.com/contoso/Portal/_apis/git/repositories/portal/pullrequests/42/commits?api-version=7.0',
+    );
+    expect(commits[0]).toEqual({
+      sha: 'abc123',
+      message: 'Ship it',
+      author: 'Dara Kim',
+      authorAvatarUrl: null,
+      authoredAt: Math.floor(Date.parse('2026-08-20T10:00:00Z') / 1000),
+    });
+  });
+
+  it('reads pull request statuses and aggregates them', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({
+        value: [
+          {
+            state: 'succeeded',
+            context: { name: 'build', genre: 'continuous-integration' },
+            targetUrl: 'https://ci/1',
+          },
+          { state: 'failed', context: { name: 'lint' }, targetUrl: 'https://ci/2' },
+        ],
+      }),
+    }));
+    const checks = await azureForgeProvider(azureRemote(), http).listPullRequestChecks(42);
+    expect(calls[0].url).toBe(
+      'https://dev.azure.com/contoso/Portal/_apis/git/repositories/portal/pullrequests/42/statuses?api-version=7.1-preview.1',
+    );
+    expect(checks?.status).toBe('failing');
+    expect(checks?.entries).toEqual([
+      { name: 'build', state: 'passing', url: 'https://ci/1' },
+      { name: 'lint', state: 'failing', url: 'https://ci/2' },
+    ]);
+  });
+
+  it('returns null when the statuses call fails or is empty', async () => {
+    const failing = fakeHttp(() => ({ status: 404, body: JSON.stringify({ message: 'Not found' }) }));
+    await expect(
+      azureForgeProvider(azureRemote(), failing.http).listPullRequestChecks(42),
+    ).resolves.toBeNull();
+
+    const empty = fakeHttp(() => ({ status: 200, body: JSON.stringify({ value: [] }) }));
+    await expect(
+      azureForgeProvider(azureRemote(), empty.http).listPullRequestChecks(42),
+    ).resolves.toBeNull();
+  });
+
+  it('reads the default branch from the repository', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({ defaultBranch: 'refs/heads/main' }),
+    }));
+    await expect(azureForgeProvider(azureRemote(), http).defaultBranch()).resolves.toBe('main');
+    expect(calls[0].url).toBe(
+      'https://dev.azure.com/contoso/Portal/_apis/git/repositories/portal?api-version=7.0',
+    );
+  });
+
+  it('creates a pull request with ref names and reviewers', async () => {
+    const { http, calls } = fakeHttp(() => ({ status: 201, body: JSON.stringify(samplePull()) }));
+    await azureForgeProvider(azureRemote(), http).createPullRequest({
+      title: 'Ship the adapter',
+      body: 'Adds Azure DevOps support.',
+      sourceBranch: 'feature/azure',
+      targetBranch: 'main',
+      draft: true,
+      reviewerIds: ['user-1'],
+    });
+    expect(calls[0].method).toBe('POST');
+    expect(calls[0].url).toBe(
+      'https://dev.azure.com/contoso/Portal/_apis/git/repositories/portal/pullrequests?api-version=7.0',
+    );
+    expect(JSON.parse(calls[0].body ?? '{}')).toEqual({
+      sourceRefName: 'refs/heads/feature/azure',
+      targetRefName: 'refs/heads/main',
+      title: 'Ship the adapter',
+      description: 'Adds Azure DevOps support.',
+      isDraft: true,
+      reviewers: [{ id: 'user-1' }],
+    });
+  });
+
+  it('surfaces azure error messages with the status', async () => {
+    const { http } = fakeHttp(() => ({
+      status: 400,
+      body: JSON.stringify({ message: 'TF401179: The target branch was not found.' }),
+    }));
+    await expect(azureForgeProvider(azureRemote(), http).listOpenPullRequests()).rejects.toMatchObject({
+      name: 'ForgeError',
+      status: 400,
+      message: expect.stringContaining('The target branch was not found'),
+    } satisfies Partial<ForgeError> & { message: unknown });
+  });
+
+  it('checks out same-repo branches and fork pull requests via refs/pull', () => {
+    const { http } = fakeHttp(() => ({ status: 200, body: '{}' }));
+    const provider = azureForgeProvider(azureRemote(), http);
+    const base = {
+      number: 42,
+      title: 't',
+      author: 'a',
+      authorAvatarUrl: null,
+      sourceBranch: 'feature/azure',
+      targetBranch: 'main',
+      url: '',
+      state: 'open' as const,
+      isDraft: false,
+      headSha: '',
+      createdAt: 0,
+      updatedAt: 0,
+    };
+    expect(provider.checkoutSpec({ ...base, isFromFork: false })).toEqual({
+      sourceRef: 'refs/heads/feature/azure',
+      localBranch: 'feature/azure',
+      track: true,
+    });
+    expect(provider.checkoutSpec({ ...base, isFromFork: true })).toEqual({
+      sourceRef: 'refs/pull/42/merge',
+      localBranch: 'pr/42',
+      track: false,
+    });
   });
 });
 

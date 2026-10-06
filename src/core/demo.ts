@@ -741,6 +741,42 @@ const demoPull = (
   base: { ref: 'main' },
 });
 
+const DEMO_PULLS: Array<[number, string, string, string, boolean, boolean]> = [
+  [12, 'feat(diff): side-by-side word diff polish', 'feature/diff-viewer', 'dara', false, false],
+  [11, 'fix(stash): apply race on fast repos', 'fix/stash-race', 'maly', true, false],
+  [9, 'docs: translate first-launch guide', 'docs/khmer-guide', 'sokha', false, true],
+];
+
+const demoPulls = () =>
+  DEMO_PULLS.map(([number, title, branch, author, draft, fork]) =>
+    demoPull(number, title, branch, author, draft, fork),
+  );
+
+const demoPullBody =
+  'A read-only preview of the demo pull request.\n\nConnect a real account to see the live description, checks and commits.';
+
+const demoPullCommits = () =>
+  [7, 5, 3].map((index) => {
+    const commit = ALL_COMMITS[index];
+    return {
+      sha: commit.oid,
+      commit: {
+        message: `${commit.summary}\n\n${commit.body}`.trim(),
+        author: {
+          name: commit.author.name,
+          date: new Date(commit.author.time * 1000).toISOString(),
+        },
+      },
+      author: { login: 'demo-user', avatar_url: null },
+    };
+  });
+
+const demoCheckRuns = () => [
+  { name: 'build', status: 'completed', conclusion: 'success', details_url: 'https://ci.demo/build' },
+  { name: 'lint', status: 'completed', conclusion: 'success', details_url: null },
+  { name: 'test', status: 'in_progress', conclusion: null, details_url: null },
+];
+
 export function demoForgeResponse(request: HttpRequest): HttpResponse {
   const url = request.url;
   if (request.method === 'POST' && url.includes('/pulls')) {
@@ -762,15 +798,22 @@ export function demoForgeResponse(request: HttpRequest): HttpResponse {
       ]),
     };
   }
-  if (url.includes('/pulls')) {
+  if (/\/pulls\/\d+\/commits/.test(url)) {
+    return { status: 200, body: JSON.stringify(demoPullCommits()) };
+  }
+  if (/\/pulls\/\d+(\?|$)/.test(url)) {
+    const number = Number(url.match(/\/pulls\/(\d+)/)?.[1] ?? 0);
+    const pull = demoPulls().find((candidate) => candidate.number === number) ?? demoPulls()[0];
     return {
       status: 200,
-      body: JSON.stringify([
-        demoPull(12, 'feat(diff): side-by-side word diff polish', 'feature/diff-viewer', 'dara', false, false),
-        demoPull(11, 'fix(stash): apply race on fast repos', 'fix/stash-race', 'maly', true, false),
-        demoPull(9, 'docs: translate first-launch guide', 'docs/khmer-guide', 'sokha', false, true),
-      ]),
+      body: JSON.stringify({ ...pull, body: demoPullBody, requested_reviewers: [{ login: 'maly' }] }),
     };
+  }
+  if (url.includes('/check-runs')) {
+    return { status: 200, body: JSON.stringify({ check_runs: demoCheckRuns() }) };
+  }
+  if (url.includes('/pulls')) {
+    return { status: 200, body: JSON.stringify(demoPulls()) };
   }
   return { status: 200, body: JSON.stringify({ default_branch: 'main' }) };
 }

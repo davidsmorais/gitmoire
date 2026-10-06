@@ -87,6 +87,7 @@ async fn probe(account: &AccountInfo, token: &str) -> Verdict {
             None => Verdict::Unsupported,
         },
         "bitbucket-server" => probe_bitbucket_server(&account.host, token).await,
+        "azure" => probe_azure(token).await,
         _ => Verdict::Unsupported,
     }
 }
@@ -187,6 +188,24 @@ async fn probe_bitbucket(email: &str, token: &str) -> Verdict {
     let basic = base64::engine::general_purpose::STANDARD.encode(format!("{email}:{token}"));
     match client
         .get("https://api.bitbucket.org/2.0/user")
+        .header("authorization", format!("Basic {basic}"))
+        .header("user-agent", "gitmoire")
+        .send()
+        .await
+    {
+        Ok(res) if res.status().is_success() => Verdict::Valid { expires_at: None },
+        Ok(res) if res.status().as_u16() == 401 => Verdict::Unauthorized,
+        _ => Verdict::Unreachable,
+    }
+}
+
+async fn probe_azure(token: &str) -> Verdict {
+    let Ok(client) = crate::http::shared_client() else {
+        return Verdict::Unreachable;
+    };
+    let basic = base64::engine::general_purpose::STANDARD.encode(format!(":{token}"));
+    match client
+        .get("https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.0")
         .header("authorization", format!("Basic {basic}"))
         .header("user-agent", "gitmoire")
         .send()

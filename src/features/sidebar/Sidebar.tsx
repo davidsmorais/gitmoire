@@ -15,6 +15,7 @@ import {
   Cloud,
   Copy,
   Eraser,
+  Eye,
   Folder,
   FolderGit2,
   FolderOpen,
@@ -72,6 +73,7 @@ import { useUi } from '@/features/ui/store';
 import { useAgents } from '@/features/agents/store';
 import { useUndo, type UndoKind } from '@/features/history/undoStore';
 import { useForge } from '@/features/forge/store';
+import { PullRequestDetailDialog } from '@/features/forge/PullRequestDetailDialog';
 import { useSettings } from '@/features/settings/store';
 import { forgeNoun, pullRequestCheckoutSpec, remoteWebUrl } from '@darkmagicstudios/core';
 import { detectWorktreeCliAgents, openWorktreeCli } from '@/features/worktrees/openWorktreeAgent';
@@ -1264,6 +1266,7 @@ export function Sidebar() {
             ))}
           </Section>
           {spacerAfter('pullRequests')}
+          <PullRequestDetailDialog />
           </>
         )}
 
@@ -1506,6 +1509,10 @@ export function Sidebar() {
             <DropdownMenuLabel className="max-w-64 truncate">
               #{prMenu.pr.number} {prMenu.pr.title}
             </DropdownMenuLabel>
+            <DropdownMenuItem onClick={() => useForge.getState().openDetail(prMenu.pr)}>
+              <Eye /> <ShortcutLabel text="View details" shortcutKey="v" />
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => checkoutPullRequest(prMenu.pr)}>
               <Check /> <ShortcutLabel text="Checkout" shortcutKey="c" />
             </DropdownMenuItem>

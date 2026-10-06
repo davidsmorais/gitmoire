@@ -616,6 +616,22 @@ test('sidebar lists demo pull requests and opens the create dialog', async ({ pa
   await expect(page.getByRole('menuitemcheckbox', { name: /Dara Kim/ })).toBeVisible();
 });
 
+test('a pull request row opens a read-only detail view', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+
+  await page.getByRole('button', { name: 'Pull request #12 actions' }).click();
+  await page.getByRole('menuitem', { name: /View details/ }).click();
+  await expect(page.getByRole('heading', { name: /#12/ })).toBeVisible();
+  await expect(page.getByText('Checks', { exact: true })).toBeVisible();
+  await expect(page.getByText('Commits', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open in browser' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Close' }).first().click();
+  await expect(page.getByRole('heading', { name: /#12/ })).toBeHidden();
+});
+
 test('the create dialog pushes a branch with unpushed commits', async ({ page }) => {
   await page.goto('/');
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
