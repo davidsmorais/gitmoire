@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.8.0] — 2026-10-06
+
 The release that leaves the window. `gitmo` becomes a terminal-first command
 line that commits, amends, discards and cleans up branches without ever opening
 a window, pull requests grow a read-only detail view with two new forge
@@ -145,7 +148,6 @@ starts talking like Dark Magic Studios.
 - **Pure black stays pure black.** The OLED theme pulls raised surfaces and
   overlays closer to true black, so dialogs and menus stop glowing grey
   against the background.
-
 ## [0.7.0] — 2026-10-02
 
 ### ✨ Enhancements
