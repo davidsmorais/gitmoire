@@ -674,7 +674,7 @@ function CommitPrefixCard() {
   return (
     <SettingCard
       title="Commit prefix lists"
-      description={`Up to ${COMMIT_PREFIX_MAX} lists you pick from the commit box. Focusing the commit box opens the first dropdown; choosing a value advances to the next, then to the summary. A template shapes how the picked values are combined.`}
+      description={`Up to ${COMMIT_PREFIX_MAX} lists you pick from the commit box. Focusing the commit box opens the first list — type to search it, Esc skips to the next list, and typing a value that doesn't exist offers to add it. Choosing a value advances to the next list, then to the summary. A template shapes how the picked values are combined.`}
       action={
         <Button
           variant="secondary"

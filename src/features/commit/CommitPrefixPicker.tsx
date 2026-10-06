@@ -1,16 +1,12 @@
-import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { Check, ChevronDown, Plus } from 'lucide-react';
 import type { CommitPrefixList } from '@darkmagicstudios/core';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  cn,
-} from '@darkmagicstudios/design-system';
+import { cn } from '@darkmagicstudios/design-system';
 
-const NONE = '__none__';
+type PrefixOption =
+  | { kind: 'none' }
+  | { kind: 'value'; value: string }
+  | { kind: 'create'; value: string };
 
 export interface CommitPrefixPickerHandle {
   focusFirst: () => void;
@@ -20,18 +16,61 @@ interface CommitPrefixPickerProps {
   lists: CommitPrefixList[];
   selections: string[];
   onChange: (listIndex: number, value: string) => void;
+  onCreateValue: (listIndex: number, value: string) => void;
   onDone: () => void;
 }
 
 export const CommitPrefixPicker = forwardRef<CommitPrefixPickerHandle, CommitPrefixPickerProps>(
-  function CommitPrefixPicker({ lists, selections, onChange, onDone }, ref) {
+  function CommitPrefixPicker({ lists, selections, onChange, onCreateValue, onDone }, ref) {
     const [openIndex, setOpenIndex] = useState<number | null>(null);
-    const triggers = useRef<Array<HTMLButtonElement | null>>([]);
+    const [query, setQuery] = useState('');
+    const [highlight, setHighlight] = useState(0);
+    const inputs = useRef<Array<HTMLInputElement | null>>([]);
+    const listbox = useRef<HTMLUListElement | null>(null);
 
-    const focusAndOpen = useCallback((index: number) => {
-      setOpenIndex(index);
-      requestAnimationFrame(() => triggers.current[index]?.focus());
-    }, []);
+    useEffect(() => {
+      if (openIndex === null || !listbox.current) return;
+      const options = listbox.current.children;
+      const option = options[Math.min(highlight, options.length - 1)] as HTMLElement | undefined;
+      option?.scrollIntoView({ block: 'nearest' });
+    }, [openIndex, highlight]);
+
+    const listValues = useCallback(
+      (index: number) => (lists[index]?.values ?? []).filter((entry) => entry.trim().length > 0),
+      [lists],
+    );
+
+    const openList = useCallback(
+      (index: number) => {
+        setOpenIndex(index);
+        setQuery('');
+        const selected = selections[index] ?? '';
+        const at = listValues(index).indexOf(selected);
+        setHighlight(selected && at >= 0 ? at + 1 : 0);
+      },
+      [selections, listValues],
+    );
+
+    const focusAndOpen = useCallback(
+      (index: number) => {
+        openList(index);
+        requestAnimationFrame(() => inputs.current[index]?.focus());
+      },
+      [openList],
+    );
+
+    const closeAndContinue = useCallback(
+      (index: number) => {
+        const next = index + 1;
+        if (next < lists.length) {
+          focusAndOpen(next);
+          return;
+        }
+        setOpenIndex(null);
+        requestAnimationFrame(() => onDone());
+      },
+      [lists.length, focusAndOpen, onDone],
+    );
 
     useImperativeHandle(
       ref,
@@ -44,16 +83,27 @@ export const CommitPrefixPicker = forwardRef<CommitPrefixPickerHandle, CommitPre
       [lists.length, focusAndOpen, onDone],
     );
 
-    const handleSelect = (index: number, value: string) => {
-      const isNone = value === NONE;
-      onChange(index, isNone ? '' : value);
-      const next = index + 1;
-      if (next < lists.length) {
-        focusAndOpen(next);
-        return;
+    const buildOptions = (index: number): PrefixOption[] => {
+      const trimmed = query.trim();
+      const needle = trimmed.toLowerCase();
+      const values = listValues(index);
+      const filtered = needle ? values.filter((entry) => entry.toLowerCase().includes(needle)) : values;
+      const exact = needle.length > 0 && values.some((entry) => entry.toLowerCase() === needle);
+      const options: PrefixOption[] = [];
+      if (!needle) options.push({ kind: 'none' });
+      for (const value of filtered) options.push({ kind: 'value', value });
+      if (needle && !exact) options.push({ kind: 'create', value: trimmed });
+      return options;
+    };
+
+    const activate = (index: number, option: PrefixOption) => {
+      if (option.kind === 'none') onChange(index, '');
+      else if (option.kind === 'value') onChange(index, option.value);
+      else {
+        onChange(index, option.value);
+        onCreateValue(index, option.value);
       }
-      setOpenIndex(null);
-      requestAnimationFrame(() => onDone());
+      closeAndContinue(index);
     };
 
     return (
@@ -61,70 +111,130 @@ export const CommitPrefixPicker = forwardRef<CommitPrefixPickerHandle, CommitPre
         {lists.map((list, index) => {
           const value = selections[index] ?? '';
           const label = list.name.trim() || `List ${index + 1}`;
-          const values = list.values.filter((entry) => entry.trim().length > 0);
+          const open = openIndex === index;
+          const options = open ? buildOptions(index) : [];
+          const active = Math.min(highlight, Math.max(options.length - 1, 0));
+          const listId = `commit-prefix-${list.id}`;
+          const displayed = open ? query : value;
+          const chars = Math.min(Math.max((displayed || label).length, 4), 22);
           return (
-            <DropdownMenu
-              key={list.id}
-              open={openIndex === index}
-              onOpenChange={(open) => {
-                if (open) focusAndOpen(index);
-                else setOpenIndex((prev) => (prev === index ? null : prev));
-              }}
-            >
-              <DropdownMenuTrigger asChild>
-                <button
-                  ref={(el) => {
-                    triggers.current[index] = el;
-                  }}
-                  type="button"
+            <div key={list.id} className="relative flex">
+              <input
+                ref={(el) => {
+                  inputs.current[index] = el;
+                }}
+                role="combobox"
+                aria-label={label}
+                aria-expanded={open}
+                aria-controls={open ? listId : undefined}
+                aria-activedescendant={open ? `${listId}-${active}` : undefined}
+                aria-autocomplete="list"
+                spellCheck={false}
+                autoComplete="off"
+                value={displayed}
+                placeholder={label}
+                style={{ width: `calc(${chars}ch + 1.5rem)` }}
+                onChange={(e) => {
+                  if (!open) openList(index);
+                  setQuery(e.target.value);
+                  setHighlight(0);
+                }}
+                onFocus={() => {
+                  if (!open) openList(index);
+                }}
+                onBlur={() => setOpenIndex((prev) => (prev === index ? null : prev))}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setHighlight((current) => Math.min(current + 1, options.length - 1));
+                    return;
+                  }
+                  if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setHighlight((current) => Math.max(current - 1, 0));
+                    return;
+                  }
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const option = options[active];
+                    if (option) activate(index, option);
+                    else if (query.trim()) {
+                      onChange(index, query.trim());
+                      onCreateValue(index, query.trim());
+                      closeAndContinue(index);
+                    } else closeAndContinue(index);
+                    return;
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    closeAndContinue(index);
+                    return;
+                  }
+                  if (e.key === 'Tab') setOpenIndex(null);
+                }}
+                className={cn(
+                  'h-6 rounded-md border bg-transparent pl-2 pr-6 font-mono text-xs outline-none transition-colors',
+                  'placeholder:text-muted focus-visible:ring-2 focus-visible:ring-primary/60',
+                  value
+                    ? 'border-primary/50 bg-primary/15 text-foreground'
+                    : 'border-dashed border-border text-muted hover:border-primary/40 hover:text-foreground',
+                )}
+              />
+              <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 size-3 -translate-y-1/2 text-muted opacity-60" />
+              {open && (
+                <ul
+                  id={listId}
+                  ref={listbox}
+                  role="listbox"
                   aria-label={label}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setOpenIndex(null);
-                      onDone();
-                    }
-                  }}
-                  className={cn(
-                    'flex h-6 items-center gap-1 rounded-md border px-2 font-mono text-xs transition-colors',
-                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
-                    value
-                      ? 'border-primary/50 bg-primary/15 text-foreground'
-                      : 'border-dashed border-border text-muted hover:border-primary/40 hover:bg-surface-raised hover:text-foreground',
-                  )}
+                  onMouseDown={(e) => e.preventDefault()}
+                  className="absolute bottom-full left-0 z-50 mb-1 max-h-64 w-64 overflow-y-auto rounded-lg border border-border bg-surface-overlay p-1 font-mono shadow-soft animate-slide-up"
                 >
-                  <span className="max-w-40 truncate">{value || label}</span>
-                  <ChevronDown className="size-3 shrink-0 opacity-60" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                className="max-h-72 overflow-y-auto font-mono"
-                onCloseAutoFocus={(e) => e.preventDefault()}
-                onEscapeKeyDown={() => requestAnimationFrame(() => triggers.current[index]?.focus())}
-              >
-                <DropdownMenuItem onSelect={() => handleSelect(index, NONE)}>
-                  <span className="flex size-3.5 items-center justify-center">
-                    {!value && <Check className="size-3.5" />}
-                  </span>
-                  No {label.toLowerCase()}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                {values.map((entry) => (
-                  <DropdownMenuItem
-                    key={entry}
-                    className={value === entry ? '[&_svg]:text-primary' : undefined}
-                    onSelect={() => handleSelect(index, entry)}
-                  >
-                    <span className="flex size-3.5 items-center justify-center">
-                      {value === entry && <Check className="size-3.5" />}
-                    </span>
-                    <span className="max-w-56 truncate">{entry}</span>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  {options.map((option, optionIndex) => (
+                    <li
+                      key={option.kind === 'none' ? 'none' : `${option.kind}:${option.value}`}
+                      id={`${listId}-${optionIndex}`}
+                      role="option"
+                      aria-selected={
+                        option.kind === 'none'
+                          ? !value
+                          : option.kind === 'value' && value === option.value
+                      }
+                      onMouseEnter={() => setHighlight(optionIndex)}
+                      onClick={() => activate(index, option)}
+                      className={cn(
+                        'flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground',
+                        optionIndex === active && 'bg-surface-raised',
+                      )}
+                    >
+                      {option.kind === 'none' ? (
+                        <>
+                          <span className="flex size-3.5 items-center justify-center">
+                            {!value && <Check className="size-3.5" />}
+                          </span>
+                          <span className="truncate">No {label.toLowerCase()}</span>
+                        </>
+                      ) : option.kind === 'value' ? (
+                        <>
+                          <span className="flex size-3.5 items-center justify-center">
+                            {value === option.value && <Check className="size-3.5 text-primary" />}
+                          </span>
+                          <span className="max-w-56 truncate">{option.value}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="flex size-3.5 items-center justify-center">
+                            <Plus className="size-3.5 text-primary" />
+                          </span>
+                          <span className="max-w-56 truncate">Add “{option.value}”</span>
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           );
         })}
       </div>

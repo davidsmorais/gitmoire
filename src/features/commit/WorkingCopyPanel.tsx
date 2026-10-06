@@ -242,10 +242,11 @@ export function WorkingCopyPanel() {
   const globalTemplate = useSettings((s) => s.commitPrefixTemplate);
   const templateOverrides = useSettings((s) => s.commitPrefixTemplateOverrides);
   const repoKey = repo?.path ?? null;
-  const commitPrefixes =
-    repoKey && Object.prototype.hasOwnProperty.call(prefixesOverrides, repoKey)
-      ? (prefixesOverrides[repoKey] ?? [])
-      : globalPrefixes;
+  const prefixOverridden =
+    repoKey !== null && Object.prototype.hasOwnProperty.call(prefixesOverrides, repoKey);
+  const commitPrefixes = prefixOverridden && repoKey ? (prefixesOverrides[repoKey] ?? []) : globalPrefixes;
+  const setGlobalPrefixes = useSettings((s) => s.setCommitPrefixes);
+  const setRepoPrefixes = useSettings((s) => s.setRepoCommitPrefixes);
   const commitPrefixTemplate =
     repoKey && Object.prototype.hasOwnProperty.call(templateOverrides, repoKey)
       ? (templateOverrides[repoKey] ?? '')
@@ -265,6 +266,16 @@ export function WorkingCopyPanel() {
       renderCommitPrefix(commitPrefixes, activePrefixes, commitPrefixTemplate),
       text,
     );
+  const createPrefixValue = (index: number, raw: string) => {
+    const value = raw.trim();
+    const list = commitPrefixes[index];
+    if (!value || !list || list.values.includes(value)) return;
+    const next = commitPrefixes.map((entry, i) =>
+      i === index ? { ...entry, values: [...entry.values, value] } : entry,
+    );
+    if (prefixOverridden && repoKey) setRepoPrefixes(repoKey, next);
+    else setGlobalPrefixes(next);
+  };
   const effectiveSummary = buildMessage(summary);
   const summaryRef = useRef<HTMLInputElement>(null);
   const [unstagedFold, setUnstagedFold] = useState<FileTreeFold>(INITIAL_FOLD);
@@ -1486,6 +1497,7 @@ export function WorkingCopyPanel() {
                 onChange={(index, value) =>
                   useCommitDraft.getState().setPrefixSelection(path, index, value)
                 }
+                onCreateValue={createPrefixValue}
                 onDone={() => summaryRef.current?.focus()}
               />
             )}

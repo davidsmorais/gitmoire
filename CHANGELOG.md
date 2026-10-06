@@ -49,6 +49,12 @@ starts talking like Dark Magic Studios.
 
 ### ✨ Enhancements
 
+- **The commit prefix picker searches as you type.** Focusing a prefix in the
+  commit box now opens a searchable list — type to filter its values, type one
+  that does not exist yet to add it to the list, and press `Esc` to skip to the
+  next prefix (or straight to the summary when it is the last one). Arrow keys
+  walk the list and keep the highlighted value in view.
+
 - **Every menu shows its keys.** Context menus across the app now underline
   the quick-select letter for each action and print the keyboard shortcut
   beside it wherever one exists, so it is obvious that `M` merges or `R`

@@ -1320,18 +1320,52 @@ test('the prefix picker hands focus to the summary after the last pick', async (
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press('Escape');
   await page.keyboard.press('c');
-  const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem', { name: 'add', exact: true })).toBeVisible();
-  await menu.getByRole('menuitem', { name: 'add', exact: true }).click();
-  await expect(menu.getByRole('menuitem', { name: 'graph', exact: true })).toBeVisible();
-  await menu.getByRole('menuitem', { name: 'graph', exact: true }).click();
+  const type = page.getByRole('listbox', { name: 'type' });
+  await expect(type.getByRole('option', { name: 'add', exact: true })).toBeVisible();
+  await type.getByRole('option', { name: 'add', exact: true }).click();
+  const scope = page.getByRole('listbox', { name: 'scope' });
+  await expect(scope.getByRole('option', { name: 'graph', exact: true })).toBeVisible();
+  await scope.getByRole('option', { name: 'graph', exact: true }).click();
   const summary = page.getByLabel('Commit summary');
   await expect(summary).toBeFocused();
   await page.waitForTimeout(300);
   await expect(summary).toBeFocused();
 });
 
-test('escape on a prefix chip returns focus to the summary', async ({ page }) => {
+test('a prefix value can be searched and a new one added', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      'gitmoire-settings',
+      JSON.stringify({
+        state: {
+          commitPrefixes: [
+            { id: 'type', name: 'type', values: ['add', 'fix'] },
+            { id: 'scope', name: 'scope', values: ['graph', 'ui'] },
+          ],
+        },
+        version: 0,
+      }),
+    );
+  });
+  await page.goto('/');
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('c');
+  const typeList = page.getByRole('listbox', { name: 'type' });
+  await page.getByRole('combobox', { name: 'type' }).fill('fi');
+  await expect(typeList.getByRole('option', { name: 'fix', exact: true })).toBeVisible();
+  await expect(typeList.getByRole('option', { name: 'add', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  const scopeList = page.getByRole('listbox', { name: 'scope' });
+  await page.getByRole('combobox', { name: 'scope' }).fill('docs');
+  await expect(scopeList.getByRole('option', { name: /docs/ })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Commit summary')).toBeFocused();
+  await expect(page.getByRole('combobox', { name: 'scope' })).toHaveValue('docs');
+});
+
+test('escape skips a prefix list and lands on the summary when it is the last', async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem(
       'gitmoire-settings',
@@ -1348,10 +1382,8 @@ test('escape on a prefix chip returns focus to the summary', async ({ page }) =>
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press('Escape');
   await page.keyboard.press('c');
-  const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem', { name: 'add', exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
+  const type = page.getByRole('listbox', { name: 'type' });
+  await expect(type.getByRole('option', { name: 'add', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByLabel('Commit summary')).toBeFocused();
 });
