@@ -551,6 +551,7 @@ pub async fn stash_create(
     message: Option<String>,
     includeUntracked: bool,
     paths: Option<Vec<String>>,
+    keepIndex: Option<bool>,
 ) -> AppResult<()> {
     blocking(move || {
         misc::stash_create(
@@ -558,6 +559,7 @@ pub async fn stash_create(
             message.as_deref(),
             includeUntracked,
             &paths.unwrap_or_default(),
+            keepIndex.unwrap_or(false),
         )
     })
     .await
@@ -576,6 +578,11 @@ pub async fn stash_pop(path: String, index: usize) -> AppResult<()> {
 #[tauri::command]
 pub async fn stash_drop(path: String, index: usize) -> AppResult<()> {
     blocking(move || misc::stash_drop(&path, index)).await
+}
+
+#[tauri::command]
+pub async fn stash_rename(path: String, index: usize, message: String) -> AppResult<()> {
+    blocking(move || misc::stash_rename(&path, index, &message)).await
 }
 
 #[tauri::command]

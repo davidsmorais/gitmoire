@@ -426,6 +426,7 @@ export function CommitDetails({
           </span>
           {diff.additions > 0 && <span className="shrink-0 font-mono text-[11px] text-success">+{diff.additions}</span>}
           {diff.deletions > 0 && <span className="shrink-0 font-mono text-[11px] text-danger">−{diff.deletions}</span>}
+          {stash && diff.sourceOid && <Badge tone="neutral" className="shrink-0">untracked</Badge>}
           <ChevronRight className={cn('size-3.5 shrink-0 text-faint transition-transform', active && 'rotate-90')} />
         </button>
         {stash && (

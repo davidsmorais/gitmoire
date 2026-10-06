@@ -19,7 +19,13 @@ import { ipc, type OpOutcome } from '@/core/ipc';
 import { toastOutcome } from '@/shared/toastOutcome';
 import { useRepo } from './store';
 import { OpenRepoDialog } from './OpenRepoDialog';
-import { useUi, type MergePickerDirection, type ResetPending } from '@/features/ui/store';
+import {
+  useUi,
+  type MergePickerDirection,
+  type ResetPending,
+  type StashBranchPreset,
+  type StashRenamePreset,
+} from '@/features/ui/store';
 import { mergeDirtyAbort, runMergeSequence } from './mergeActions';
 import { useUndo } from '@/features/history/undoStore';
 import { useGraph } from '@/features/graph/store';
@@ -66,11 +72,26 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
         : [],
     [dialog, rawContext],
   );
+  const stashBranchPreset = useMemo<StashBranchPreset | null>(
+    () =>
+      dialog === 'stashBranch' && rawContext && typeof rawContext !== 'string' && 'oid' in rawContext
+        ? (rawContext as StashBranchPreset)
+        : null,
+    [dialog, rawContext],
+  );
+  const stashRenamePreset = useMemo<StashRenamePreset | null>(
+    () =>
+      dialog === 'stashRename' && rawContext && typeof rawContext !== 'string' && 'index' in rawContext
+        ? (rawContext as StashRenamePreset)
+        : null,
+    [dialog, rawContext],
+  );
 
   const [name, setName] = useState('');
   const [message, setMessage] = useState('');
   const [checkout, setCheckout] = useState(true);
   const [includeUntracked, setIncludeUntracked] = useState(true);
+  const [keepIndex, setKeepIndex] = useState(false);
   const [resetMode, setResetMode] = useState<ResetPending['mode']>('mixed');
   const [mergeBranch, setMergeBranch] = useState('');
   const [mergeFilter, setMergeFilter] = useState('');
@@ -82,12 +103,17 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
     setMessage('');
     setCheckout(true);
     setIncludeUntracked(true);
+    setKeepIndex(false);
     setResetMode('mixed');
     setMergeBranch('');
     setMergeFilter('');
     setAlwaysMerge(true);
     setBusy(false);
   }, [dialog, dialogContext]);
+
+  useEffect(() => {
+    if (stashRenamePreset) setMessage(stashRenamePreset.message);
+  }, [stashRenamePreset]);
 
   const submit = async (label: string, op: () => Promise<unknown>) => {
     if (busy) return;
@@ -126,8 +152,31 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
 
   const submitStash = () => {
     void submit('Stash', () =>
-      ipc.stashCreate(path, message.trim() || null, stashPaths.length > 0 || includeUntracked, stashPaths),
+      ipc.stashCreate(
+        path,
+        message.trim() || null,
+        stashPaths.length > 0 || includeUntracked,
+        stashPaths,
+        keepIndex,
+      ),
     );
+  };
+
+  const submitStashBranch = () => {
+    const preset = stashBranchPreset;
+    if (!preset || !name.trim()) return;
+    void submit('Create branch from stash', () =>
+      (async () => {
+        await ipc.createBranch(path, name.trim(), preset.oid, true);
+        await ipc.stashApply(path, preset.index);
+      })(),
+    );
+  };
+
+  const submitStashRename = () => {
+    const preset = stashRenamePreset;
+    if (!preset || !message.trim()) return;
+    void submit('Rename stash', () => ipc.stashRename(path, preset.index, message.trim()));
   };
 
   const submitCherryPick = () => {
@@ -334,6 +383,12 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
                 Include untracked files
               </label>
             )}
+            {stashPaths.length === 0 && (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
+                <Checkbox checked={keepIndex} onCheckedChange={(v) => setKeepIndex(v === true)} />
+                Keep staged changes in the index
+              </label>
+            )}
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={closeDialog}>
@@ -341,6 +396,65 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
             </Button>
             <Button disabled={busy} onClick={submitStash}>
               Stash
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dialog === 'stashBranch'} onOpenChange={(o) => !o && closeDialog()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create branch from stash</DialogTitle>
+            <DialogDescription>
+              Branch from the stash&rsquo;s base commit, then apply the stashed changes.
+            </DialogDescription>
+          </DialogHeader>
+          {stashBranchPreset && (
+            <p className="truncate font-mono text-xs text-muted" title={stashBranchPreset.message}>
+              {stashBranchPreset.message}
+            </p>
+          )}
+          <Input
+            autoFocus
+            placeholder="Branch name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') submitStashBranch();
+            }}
+          />
+          <DialogFooter>
+            <Button variant="ghost" onClick={closeDialog}>
+              Cancel
+            </Button>
+            <Button disabled={busy || !name.trim()} onClick={submitStashBranch}>
+              Create branch
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dialog === 'stashRename'} onOpenChange={(o) => !o && closeDialog()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rename stash</DialogTitle>
+            <DialogDescription>Give this stash entry a clearer message.</DialogDescription>
+          </DialogHeader>
+          <Input
+            autoFocus
+            placeholder="Stash message"
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') submitStashRename();
+            }}
+          />
+          <DialogFooter>
+            <Button variant="ghost" onClick={closeDialog}>
+              Cancel
+            </Button>
+            <Button disabled={busy || !message.trim()} onClick={submitStashRename}>
+              Rename
             </Button>
           </DialogFooter>
         </DialogContent>

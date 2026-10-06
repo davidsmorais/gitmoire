@@ -51,6 +51,8 @@ export function CreateWorktreeDialog() {
     !('oids' in rawContext) &&
     !('baseOid' in rawContext) &&
     !('paths' in rawContext) &&
+    !('index' in rawContext) &&
+    !('message' in rawContext) &&
     !('section' in rawContext) &&
     !('direction' in rawContext) &&
     !('url' in rawContext)

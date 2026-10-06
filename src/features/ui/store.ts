@@ -25,6 +25,8 @@ export type DialogKind =
   | 'createBranch'
   | 'createTag'
   | 'createStash'
+  | 'stashBranch'
+  | 'stashRename'
   | 'settings'
   | 'rename'
   | 'interactiveRebase'
@@ -96,6 +98,17 @@ export interface StashPreset {
   paths: string[];
 }
 
+export interface StashBranchPreset {
+  index: number;
+  oid: string;
+  message: string;
+}
+
+export interface StashRenamePreset {
+  index: number;
+  message: string;
+}
+
 export interface FileHistoryPreset {
   pane: 'blame';
   rev: string | null;
@@ -119,6 +132,8 @@ export type DialogContext =
   | CherryPickPreset
   | CreateWorktreePreset
   | StashPreset
+  | StashBranchPreset
+  | StashRenamePreset
   | ClonePreset
   | MergePickerPreset
   | null;

@@ -812,6 +812,30 @@ export function CommitGraph() {
                 >
                   <Trash2 /> <ShortcutLabel text="Drop stash…" shortcutKey="d" />
                 </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => {
+                    const ref = refMenu.ref;
+                    const base = refMenu.commit.parents[0];
+                    if (!base) return;
+                    openDialog('stashBranch', {
+                      index: stashIndexOf(ref),
+                      oid: base,
+                      message: ref.shorthand,
+                    });
+                  }}
+                >
+                  <GitBranchPlus /> <ShortcutLabel text="Create branch from stash…" shortcutKey="b" />
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() =>
+                    openDialog('stashRename', {
+                      index: stashIndexOf(refMenu.ref),
+                      message: refMenu.ref.shorthand,
+                    })
+                  }
+                >
+                  <Pencil /> <ShortcutLabel text="Rename stash…" shortcutKey="n" />
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
               </>
             )}

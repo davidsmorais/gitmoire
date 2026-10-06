@@ -495,9 +495,18 @@ export const ipc = {
     message: string | null,
     includeUntracked: boolean,
     paths: string[] = [],
+    keepIndex = false,
   ): Promise<void> {
     if (!isTauri()) return;
-    return invoke('stash_create', { path, message, includeUntracked, paths });
+    return invoke('stash_create', { path, message, includeUntracked, paths, keepIndex });
+  },
+  async stashRename(path: string, index: number, message: string): Promise<void> {
+    if (!isTauri()) {
+      const stash = demo.demoStashes[index];
+      if (stash) stash.message = message;
+      return;
+    }
+    return invoke('stash_rename', { path, index, message });
   },
   async stashApply(path: string, index: number): Promise<void> {
     if (!isTauri()) return;

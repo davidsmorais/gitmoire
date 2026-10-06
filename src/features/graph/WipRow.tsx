@@ -1,12 +1,19 @@
 import { STATUS } from '@/shared/copy';
 import { useMemo } from 'react';
-import { Pencil } from 'lucide-react';
+import { Archive, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
-import { Badge, cn } from '@darkmagicstudios/design-system';
+import { Badge, HoverCard, HoverCardContent, HoverCardTrigger, cn } from '@darkmagicstudios/design-system';
 import { useRepo } from '@/features/repository/store';
+import { toggleCommitFocus } from '@/features/commit/workingCopyActions';
 import { GUTTER_GAP, laneX, REF_COL_WIDTH } from './GraphRow';
 import { useGraph } from './store';
 import { useUi } from '@/features/ui/store';
+
+function fileState(file: { staged: unknown; unstaged: unknown }): string {
+  if (file.unstaged === 'untracked') return 'untracked';
+  if (file.staged) return 'staged';
+  return 'modified';
+}
 
 export function WipRow({
   gutterWidth,
@@ -20,15 +27,14 @@ export function WipRow({
   const select = useGraph((s) => s.select);
   const selectedOid = useGraph((s) => s.selectedOid);
   const closeCenterDiff = useUi((s) => s.closeCenterDiff);
+  const openDialog = useUi((s) => s.openDialog);
 
   const counts = useMemo(() => {
     const files = status?.files ?? [];
-    return {
-      total: files.length,
-      staged: files.filter((f) => f.staged).length,
-      unstaged: files.filter((f) => f.unstaged).length,
-      conflicted: conflicts.length,
-    };
+    const untracked = files.filter((f) => f.unstaged === 'untracked').length;
+    const staged = files.filter((f) => f.staged).length;
+    const modified = files.filter((f) => f.unstaged && f.unstaged !== 'untracked').length;
+    return { total: files.length, staged, modified, untracked, conflicted: conflicts.length };
   }, [status, conflicts]);
 
   if (counts.total === 0) return null;
@@ -42,6 +48,18 @@ export function WipRow({
     closeCenterDiff();
   };
 
+  const focusWorkingCopyAndCommit = () => {
+    focusWorkingCopy();
+    toggleCommitFocus();
+  };
+
+  const stashAll = (event: { stopPropagation: () => void }) => {
+    event.stopPropagation();
+    openDialog('createStash');
+  };
+
+  const files = status?.files ?? [];
+
   return (
     <div
       role="button"
@@ -49,7 +67,8 @@ export function WipRow({
       aria-label={`${counts.total} uncommitted file change${counts.total === 1 ? '' : 's'} — view working copy`}
       onClick={focusWorkingCopy}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') focusWorkingCopy();
+        if (e.key === 'Enter') focusWorkingCopyAndCommit();
+        else if (e.key === ' ') focusWorkingCopy();
       }}
       className={cn(
         'glass-bar sticky top-0 z-10 flex h-9 cursor-pointer select-none items-center gap-2 border-b border-dashed border-primary/40 pr-4 text-sm',
@@ -73,16 +92,51 @@ export function WipRow({
       </svg>
       <Pencil className="size-3.5 shrink-0 text-primary" />
       <span className="font-mono text-xs text-primary">{STATUS.wip}</span>
-      <span className="min-w-0 truncate text-muted">
-        {counts.total} uncommitted change{counts.total === 1 ? '' : 's'}
-      </span>
+      <HoverCard openDelay={200} closeDelay={120}>
+        <HoverCardTrigger asChild>
+          <span className="min-w-0 truncate text-muted">
+            {counts.total} uncommitted change{counts.total === 1 ? '' : 's'}
+          </span>
+        </HoverCardTrigger>
+        <HoverCardContent align="start" className="w-80">
+          <p className="mb-2 text-xs font-medium text-foreground">
+            {counts.total} uncommitted change{counts.total === 1 ? '' : 's'}
+          </p>
+          <ul className="flex flex-col gap-1 font-mono text-xs">
+            {files.slice(0, 8).map((file) => (
+              <li key={file.path} className="flex min-w-0 items-baseline justify-between gap-2">
+                <span className="min-w-0 flex-1 truncate text-muted" title={file.path}>
+                  {file.path}
+                </span>
+                <Badge tone="neutral">{fileState(file)}</Badge>
+              </li>
+            ))}
+            {files.length > 8 && <li className="text-muted">+{files.length - 8} more</li>}
+          </ul>
+        </HoverCardContent>
+      </HoverCard>
       <span className="ml-auto flex shrink-0 items-center gap-1">
         {counts.conflicted > 0 && <Badge tone="danger">{counts.conflicted} conflicted</Badge>}
         {counts.staged > 0 && <Badge tone="success">{counts.staged} staged</Badge>}
-        {counts.unstaged > 0 && <Badge tone="info">{counts.unstaged} modified</Badge>}
-        <span className="rounded-md border border-primary/40 px-2 py-0.5 text-[11px] font-medium text-primary">
+        {counts.modified > 0 && <Badge tone="info">{counts.modified} modified</Badge>}
+        {counts.untracked > 0 && <Badge tone="neutral">{counts.untracked} untracked</Badge>}
+        <button
+          type="button"
+          onClick={stashAll}
+          className="flex items-center gap-1 rounded-md border border-primary/40 px-2 py-0.5 text-[11px] font-medium text-primary transition-colors hover:bg-primary/10"
+        >
+          <Archive className="size-3" /> Stash
+        </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            focusWorkingCopy();
+          }}
+          className="rounded-md border border-primary/40 px-2 py-0.5 text-[11px] font-medium text-primary transition-colors hover:bg-primary/10"
+        >
           View changes
-        </span>
+        </button>
       </span>
     </div>
   );

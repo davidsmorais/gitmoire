@@ -38,6 +38,7 @@ import { jumpToChange, registerChangeJump } from './changeJump';
 export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   const repo = useRepo((s) => s.repo);
   const status = useRepo((s) => s.status);
+  const stashes = useRepo((s) => s.stashes);
   const statusVersion = useRepo((s) => s.statusVersion);
   const refreshStatus = useRepo((s) => s.refreshStatus);
   const closeCenterDiff = useUi((s) => s.closeCenterDiff);
@@ -121,8 +122,8 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
       return;
     }
     let cancelled = false;
-    void ipc
-      .commitFiles(path, target.oid)
+    const stash = stashes.find((s) => s.oid === target.oid);
+    void (stash ? ipc.stashFiles(path, stash.index) : ipc.commitFiles(path, target.oid))
       .then((files) => {
         if (!cancelled) setCommitFileList(files);
       })
@@ -130,7 +131,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
     return () => {
       cancelled = true;
     };
-  }, [path, target.oid]);
+  }, [path, target.oid, stashes]);
 
   const workingSiblings = useMemo(
     () =>
@@ -149,10 +150,11 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
     const next = siblings[fileIndex + direction];
     if (!next) return;
     if (target.oid) {
+      const entry = commitFileList.find((f) => f.path === next);
       openCenterDiff({
         path: next,
-        oid: target.oid,
-        oldPath: commitFileList.find((f) => f.path === next)?.oldPath ?? null,
+        oid: entry?.sourceOid ?? target.oid,
+        oldPath: entry?.oldPath ?? null,
       });
     } else {
       const staged = target.staged ?? false;

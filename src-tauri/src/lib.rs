@@ -194,6 +194,7 @@ pub fn run() {
             commands::stash_apply,
             commands::stash_pop,
             commands::stash_drop,
+            commands::stash_rename,
             commands::stash_files,
             commands::stash_restore_files,
             commands::tag_list,

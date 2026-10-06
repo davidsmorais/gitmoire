@@ -25,6 +25,7 @@ pub fn stash_create(
     message: Option<&str>,
     include_untracked: bool,
     paths: &[String],
+    keep_index: bool,
 ) -> AppResult<()> {
     if !paths.is_empty() {
         return stash_paths(path, message, include_untracked, paths);
@@ -34,6 +35,9 @@ pub fn stash_create(
     let mut flags = StashFlags::DEFAULT;
     if include_untracked {
         flags |= StashFlags::INCLUDE_UNTRACKED;
+    }
+    if keep_index {
+        flags |= StashFlags::KEEP_INDEX;
     }
     repo.stash_save2(&sig, message, Some(flags))?;
     Ok(())
@@ -400,6 +404,64 @@ fn set_executable(_target: &Path, _executable: bool) {}
 pub fn stash_drop(path: &str, index: usize) -> AppResult<()> {
     let mut repo = super::repo::open(path)?;
     repo.stash_drop(index)?;
+    Ok(())
+}
+
+pub fn stash_rename(path: &str, index: usize, message: &str) -> AppResult<()> {
+    let message = message.trim();
+    if message.is_empty() {
+        return Err(AppError::other("stash message cannot be empty"));
+    }
+    let mut repo = super::repo::open(path)?;
+    let target = stash_oid(&mut repo, index)?;
+    let sig = repo.signature()?;
+    let commit = repo.find_commit(target)?;
+    let tree = commit.tree()?;
+    let parents: Vec<git2::Commit> = commit.parents().collect();
+    let parent_refs: Vec<&git2::Commit> = parents.iter().collect();
+    let new_oid =
+        super::sign::create_commit(&repo, None, &sig, &sig, message, &tree, &parent_refs)?;
+
+    let entries: Vec<(Oid, String)> = repo
+        .reflog("refs/stash")?
+        .iter()
+        .map(|entry| (entry.id_new(), entry.message().unwrap_or("").to_string()))
+        .collect();
+    if entries.is_empty() {
+        return Err(AppError::other("this stash has no reflog entry to rename"));
+    }
+    let rebuilt: Vec<(Oid, String)> = entries
+        .into_iter()
+        .map(|(oid, msg)| {
+            if oid == target {
+                (new_oid, message.to_string())
+            } else {
+                (oid, msg)
+            }
+        })
+        .collect();
+
+    if let Ok(mut reference) = repo.find_reference("refs/stash") {
+        reference.delete()?;
+    }
+    for (position, (oid, msg)) in rebuilt.iter().rev().enumerate() {
+        if position == 0 {
+            repo.reference("refs/stash", *oid, true, msg)?;
+            let mut reflog = repo.reflog("refs/stash")?;
+            if !reflog
+                .get(0)
+                .map(|entry| entry.id_new() == *oid)
+                .unwrap_or(false)
+            {
+                reflog.append(*oid, &sig, Some(msg))?;
+                reflog.write()?;
+            }
+        } else {
+            let mut reflog = repo.reflog("refs/stash")?;
+            reflog.append(*oid, &sig, Some(msg))?;
+            reflog.write()?;
+        }
+    }
     Ok(())
 }
 
