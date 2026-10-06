@@ -56,6 +56,26 @@ starts talking like Dark Magic Studios.
 
 ### ✨ Enhancements
 
+- **Stashes and the WIP row are first-class on the graph.** The working-copy
+  row now splits staged, modified and untracked counts, stashes everything in
+  one click, opens the staging view, focuses the commit box on `Enter`, and
+  previews the changed files on hover. Right-clicking a stash offers Create
+  branch from stash and Rename stash, stashing can keep the index, and the
+  inspector marks files that came from the untracked tree.
+
+- **Git hooks are visible, and committing can run them.** Settings gains a
+  Hooks section that lists the repository's hooks (honouring `core.hooksPath`),
+  toggles them without deleting anything, and shows their contents. An opt-in
+  per-repository switch runs `pre-commit` and `commit-msg` on commit; when a
+  hook fails the commit stops and a dialog shows its output with Retry and
+  "Skip hooks and retry".
+
+- **Bring your own commands to the palette.** Register named commands globally
+  or per repository and run them in a terminal tab or in the background with
+  captured output, optionally behind a confirmation. Arguments expand `{repo}`,
+  `{branch}`, `{sha}` and `{file}` as separate values — never through a shell —
+  and an action can be summoned with `Ctrl+Shift+1…9`.
+
 - **The commit prefix picker searches as you type.** Focusing a prefix in the
   commit box now opens a searchable list — type to filter its values, type one
   that does not exist yet to add it to the list, and press `Esc` to skip to the

@@ -556,3 +556,28 @@
   the AppImage behave exactly as outside it. Don't whitelist var names — the
   generic "value contains APPDIR" scan is what catches new linuxdeploy hooks. `cli.rs`
   `launch_target` still reads the app's own `$APPIMAGE` and is unaffected.
+- **G47 — no git operation runs hooks except an opt-in commit**: libgit2 never
+  executes hooks, so gitmoire's commits, fetches, pulls and pushes have always been
+  hook-free even though the Toolbar's yolo-amend says "hooks skipped" (it was a
+  narrative, not a behaviour). DMS-018 adds a per-repo `Run hooks on commit` toggle
+  (`runHooksOverrides`, default off); when on, the final commit step shells
+  `git commit --file -` through `proc::hidden` so `pre-commit`, `prepare-commit-msg`
+  and `commit-msg` run, and a non-zero exit is returned as `AppError::HookFailed`
+  (code `hook_failed`, message = combined stdout/stderr) for `HookFailedDialog`
+  (retry, or skip with `--no-verify`). Push and fetch stay on libgit2 because account
+  auth is injected through libgit2 callbacks — shelling `git push` would bypass the
+  connected accounts. Regression tests: `commit_reports_hook_failure_output`,
+  `commit_runs_successful_hooks_when_enabled`, `amend_runs_hooks_only_when_enabled`,
+  `hooks_list_honours_core_hookspath`.
+- **G48 — custom actions are user-authored argv, never shell, never imported from
+  the repo**: `CustomAction` (global `customActions` plus per-repo
+  `repoCustomActions`, per-repo overriding by id) runs a program with an argument
+  vector — `{repo}`/`{branch}`/`{sha}`/`{file}` are substituted per argv element in
+  TypeScript and passed straight to `term_create` or `action_run_background`, so a
+  hostile branch name stays a single argument and can never be word-split or
+  interpreted by a shell. `confirm: true` routes through `confirmDialog`. Importing
+  actions from a repository file (`.gitmoire/actions.json`) is explicitly out of
+  scope for v1 — repo-supplied code execution needs a trust prompt first. This shape
+  is the intended seed of the DMS-007 plugin-host command contract. Regression tests:
+  `tests/unit/actionExpand.test.ts` (hostile names), `tests/unit/actionSettings.test.ts`
+  (override precedence), `action_run_background_captures_output`.
