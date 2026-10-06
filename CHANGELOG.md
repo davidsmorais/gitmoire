@@ -6,6 +6,47 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+The release that leaves the window. `gitmo` becomes a terminal-first command
+line that commits, amends, discards and cleans up branches without ever opening
+a window, pull requests grow a read-only detail view with two new forge
+adapters behind it, worktrees learn to prune themselves, and the whole app
+starts talking like Dark Magic Studios.
+
+### 🚀 Major Features
+
+- **The command line gets the full ritual.** `gitmo` is no longer just a
+  launcher — it runs four headless wizards that never boot a window, so they
+  work over SSH and on a machine with no display.
+  - `gitmo commit` lists the changed files and takes `1,2`, `a` (all) or `e`
+    (amend) exactly like the working copy, offers the same configured prefix
+    lists (gitmoji by default), holds the 50/72 message line, and prints the
+    new and pre-commit oids so `git reset --soft` is always your undo.
+  - `gitmo yolo` amends HEAD keeping its message with hooks skipped, and
+    refuses when the branch is ahead of its upstream — rewriting published
+    commits wants a `--force` and a confirm.
+  - `gitmo discard` shows what it will destroy, makes you confirm (default No),
+    and re-reports any leftovers. `--staged-only`, `--unstaged-only` and
+    `--dry-run` are there, and `--force` still confirms — nothing is ever
+    discarded silently.
+  - `gitmo cleanup` fetches and prunes first, then shows local and remote
+    branches in a picker with merged branches pre-checked and your current,
+    default and worktree-held branches excluded. Unmerged and remote deletes
+    confirm per branch, and `--dry-run` is pipe-safe.
+
+  Every wizard routes through the same engine as the GUI, so signing, discard
+  verification and worktree guards stay identical in both worlds.
+
+- **Pull requests open in place.** Clicking a pull request now opens a
+  read-only detail dialog — title, author, branches, state and draft flag,
+  description, the commits on the branch, the check/CI rollup and a
+  best-effort review state — with Open in browser as the only route to
+  anything interactive. It stays read-only by design: no comment box, no merge
+  button. Two adapters join GitHub, GitLab and Bitbucket Cloud to power it —
+  **Bitbucket Server** (self-hosted `/rest/api/1.0`, Bearer PAT) and **Azure
+  DevOps** (`dev.azure.com` and legacy `visualstudio.com`, Basic `:PAT`) — both
+  authenticated through connected accounts like everything else. Checks that
+  cannot be resolved render "unavailable" instead of hiding the PR.
+
 ### ✨ Enhancements
 
 - **Every menu shows its keys.** Context menus across the app now underline
@@ -30,11 +71,35 @@ All notable changes to gitmoire are documented here. The format follows
   upstream — it pushes with tracking and reloads the pull request list, so you
   can create without leaving the dialog.
 
+- **Worktrees that tidy up after themselves.** Launch the AI CLI you already
+  have directly inside a linked worktree's folder, and give each repository its
+  own setup script (Settings → Worktrees) so a fresh checkout runs the right
+  install instead of the global default. A worktree whose branch has landed in
+  the default branch now wears a Merged badge, and one click removes both the
+  folder and its branch — refusing a dirty worktree unless you force it.
+
+- **A title bar that belongs on your OS.** macOS gets round traffic lights in
+  the top-left corner, Windows keeps its minimize, maximize and
+  minimize-to-tray buttons, and Linux draws no window controls at all.
+
+- **The app speaks Dark Magic.** The tagline, the splash motto ("Summoning your
+  repositories…"), the empty, busy and done messages, and the failure toast
+  ("the spell fizzled") all move into one voice file; the settings tabs are
+  renamed Glamour, Wards and Incantations, and the accent presets become Hex,
+  Absinthe, Moonstone, Nightshade and Bloodmoon. Git terms and every shortcut
+  stay literal. Two easter eggs ride along: a thirteenth commit and the
+  witching hour.
+
 ### 🐛 Fixes
 
 - **Staging a folder just works.** Checking the box on a folder stages
   everything inside in one go instead of failing with an index-locked
   error, and a stale lock now tells you to remove `.git/index.lock`.
+
+- **Switching repositories no longer collapses the next repo's tree.** The
+  working copy's folder tree now resets its fold state on a repo switch, so a
+  folder you collapsed in one repository no longer arrives collapsed in another
+  that happens to share its name.
 
 ## [0.7.0] — 2026-10-02
 
