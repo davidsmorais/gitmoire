@@ -142,6 +142,10 @@ starts talking like Dark Magic Studios.
   and names the stashed changes before deleting, so a stray click no
   longer destroys work you cannot recover.
 
+- **Pure black stays pure black.** The OLED theme pulls raised surfaces and
+  overlays closer to true black, so dialogs and menus stop glowing grey
+  against the background.
+
 ## [0.7.0] — 2026-10-02
 
 ### ✨ Enhancements
