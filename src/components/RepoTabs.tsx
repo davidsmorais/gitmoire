@@ -84,6 +84,7 @@ export function RepoTabs() {
       data-tauri-drag-region
       className="glass-chrome flex h-9 shrink-0 items-end gap-0.5 border-b border-border-subtle px-2"
     >
+      {isMac && <WindowControls className="mr-1.5 shrink-0 self-center" />}
       <div
         ref={stripRef}
         data-tauri-drag-region
@@ -209,7 +210,7 @@ export function RepoTabs() {
           <Plus className="size-4" />
         </Button>
       </Hint>
-      <WindowControls size="icon-sm" className="mb-0.5 shrink-0" />
+      {!isMac && <WindowControls size="icon-sm" className="mb-0.5 shrink-0" />}
     </div>
   );
 }

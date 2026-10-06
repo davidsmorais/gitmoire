@@ -39,6 +39,10 @@ export function initials(name: string): string {
 
 export const isMac = typeof navigator !== 'undefined' && navigator.platform.toUpperCase().includes('MAC');
 
+export const isWindows = typeof navigator !== 'undefined' && /win/i.test(navigator.platform);
+
+export const isLinux = !isMac && !isWindows;
+
 export function modKey(): string {
   return isMac ? '⌘' : 'Ctrl';
 }

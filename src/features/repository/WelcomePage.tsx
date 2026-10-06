@@ -268,6 +268,7 @@ export function WelcomePage() {
       transition={{ duration: 0.3 }}
     >
       <TemplePattern className="[mask-image:radial-gradient(ellipse_at_center,transparent_30%,black_75%)]" />
+      {isMac && <WindowControls className="absolute left-4 top-3 z-10" />}
       <div className="relative m-auto w-full max-w-3xl">
         <div data-tauri-drag-region className="mb-10 flex items-center gap-4">
           <div className="text-foreground">
@@ -283,7 +284,7 @@ export function WelcomePage() {
                 <Settings />
               </Button>
             </Hint>
-            <WindowControls />
+            {!isMac && <WindowControls />}
           </div>
         </div>
 
