@@ -449,5 +449,9 @@ pub fn single(path: &str, oid: &str) -> AppResult<CommitInfo> {
     let decorations = ref_decorations(&repo);
     let head_oid = repo.head().ok().and_then(|h| h.target());
     let on_remote = on_remote_oids(&repo, &[commit.id()]);
-    Ok(commit_info(&commit, &decorations, head_oid, &on_remote))
+    let mut info = commit_info(&commit, &decorations, head_oid, &on_remote);
+    if info.refs.iter().any(|r| r.kind == "stash") {
+        info.parents.truncate(1);
+    }
+    Ok(info)
 }

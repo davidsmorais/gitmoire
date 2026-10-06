@@ -114,6 +114,10 @@ starts talking like Dark Magic Studios.
   folder you collapsed in one repository no longer arrives collapsed in another
   that happens to share its name.
 
+- **Stash details stop showing extra parents.** Opening a stash commit now
+  shows a single parent instead of leaking the internal index and untracked
+  parents, so the inspector stays readable.
+
 ## [0.7.0] — 2026-10-02
 
 ### ✨ Enhancements
