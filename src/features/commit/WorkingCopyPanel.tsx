@@ -406,6 +406,10 @@ export function WorkingCopyPanel() {
   useEffect(() => {
     setMulti(null);
     setFileQuery('');
+    setUnstagedFold(INITIAL_FOLD);
+    setUnstagedFoldState(null);
+    setStagedFold(INITIAL_FOLD);
+    setStagedFoldState(null);
   }, [path]);
 
   useEffect(() => {
