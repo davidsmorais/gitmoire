@@ -10,7 +10,64 @@ pub(crate) fn default_signature(repo: &Repository) -> AppResult<git2::Signature<
     })
 }
 
-pub fn commit(path: &str, message: &str) -> AppResult<String> {
+fn git_commit_via_cli(path: &str, amend: bool, message: Option<&str>) -> AppResult<String> {
+    let workdir = {
+        let repo = super::repo::open(path)?;
+        repo.workdir()
+            .ok_or_else(|| AppError::other("cannot commit in a bare repository"))?
+            .to_path_buf()
+    };
+    let mut command = crate::proc::hidden("git");
+    command
+        .current_dir(&workdir)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("NO_COLOR", "1")
+        .env("CLICOLOR", "0")
+        .env("TERM", "dumb")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .arg("commit");
+    if amend {
+        command.arg("--amend");
+    }
+    match message {
+        Some(_) => {
+            command.args(["--file", "-"]);
+        }
+        None => {
+            command.arg("--no-edit");
+        }
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|e| AppError::other(format!("could not run git commit: {e}")))?;
+    if let Some(text) = message {
+        if let Some(mut stdin) = child.stdin.take() {
+            use std::io::Write;
+            let _ = stdin.write_all(text.as_bytes());
+        }
+    }
+    let output = child.wait_with_output()?;
+    if !output.status.success() {
+        let mut combined = String::from_utf8_lossy(&output.stdout).to_string();
+        combined.push_str(&String::from_utf8_lossy(&output.stderr));
+        let trimmed = combined.trim().to_string();
+        return Err(AppError::HookFailed(if trimmed.is_empty() {
+            "A git hook rejected the commit.".to_string()
+        } else {
+            trimmed
+        }));
+    }
+    let repo = super::repo::open(path)?;
+    let oid = repo.head()?.peel_to_commit()?.id().to_string();
+    Ok(oid)
+}
+
+pub fn commit(path: &str, message: &str, run_hooks: bool) -> AppResult<String> {
+    if run_hooks {
+        return git_commit_via_cli(path, false, Some(message));
+    }
     let mut repo = super::repo::open(path)?;
     let sig = default_signature(&repo)?;
 
@@ -114,7 +171,15 @@ pub fn revert(path: &str, oid: &str) -> AppResult<OpOutcome> {
     })
 }
 
-pub fn amend(path: &str, message: Option<&str>, no_verify: bool) -> AppResult<String> {
+pub fn amend(
+    path: &str,
+    message: Option<&str>,
+    no_verify: bool,
+    run_hooks: bool,
+) -> AppResult<String> {
+    if run_hooks && !no_verify {
+        return git_commit_via_cli(path, true, message);
+    }
     let _ = no_verify;
     let repo = super::repo::open(path)?;
     let head = repo

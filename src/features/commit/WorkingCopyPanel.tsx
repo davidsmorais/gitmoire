@@ -1,5 +1,5 @@
 import { celebrateCommit } from '@/shared/easterEggs';
-import { failToast, EMPTY, DONE } from '@/shared/copy';
+import { failToast, errorMessage, EMPTY, DONE } from '@/shared/copy';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
@@ -38,6 +38,7 @@ import { abortMergeFlow } from '@/features/repository/merge';
 import { useCommitDraft } from './draftStore';
 import { CommitPrefixPicker, type CommitPrefixPickerHandle } from './CommitPrefixPicker';
 import { AtomicCommitsDialog } from './AtomicCommitsDialog';
+import { HookFailedDialog } from '@/components/HookFailedDialog';
 import { populateAmendMessage, requestDiscardAllUnstaged, stageAllChanges } from './workingCopyActions';
 import { confirmDialog } from '@/components/confirm';
 import { MenuShortcut } from '@/components/MenuShortcut';
@@ -309,6 +310,7 @@ export function WorkingCopyPanel() {
     if (value) void populateAmendMessage(path);
   };
   const [committing, setCommitting] = useState(false);
+  const [hookFailure, setHookFailure] = useState<{ output: string } | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const aiRunRef = useRef(0);
   const [reviewExpanded, setReviewExpanded] = useState(false);
@@ -751,16 +753,17 @@ export function WorkingCopyPanel() {
 
   const committingRef = useRef(false);
 
-  const commit = async () => {
+  const commit = async (options?: { skipHooks?: boolean }) => {
     if (!summary.trim() && !amend) return;
     if (committingRef.current) return;
     const out = buildMessage(message).trim();
+    const runHooks = !options?.skipHooks && useSettings.getState().effectiveRunHooks(path);
     committingRef.current = true;
     setCommitting(true);
     try {
       await ensureRepoProfile(path);
       if (amend) {
-        await ipc.amend(path, out ? out : null, false);
+        await ipc.amend(path, out ? out : null, false, runHooks);
         toast.success(DONE.amended);
       } else {
         const firstLine = out.split('\n')[0].slice(0, 50);
@@ -768,7 +771,7 @@ export function WorkingCopyPanel() {
           path,
           kind: 'commit',
           label: `commit "${firstLine}"`,
-          action: () => ipc.commit(path, out),
+          action: () => ipc.commit(path, out, runHooks),
         });
         toast.success(DONE.committed);
         celebrateCommit();
@@ -780,7 +783,11 @@ export function WorkingCopyPanel() {
       await refreshStatus();
       await reloadGraph(path);
     } catch (error) {
-      failToast('Commit', error);
+      if ((error as { code?: string } | null)?.code === 'hook_failed') {
+        setHookFailure({ output: errorMessage(error) });
+      } else {
+        failToast('Commit', error);
+      }
     } finally {
       committingRef.current = false;
       setCommitting(false);
@@ -1660,6 +1667,20 @@ export function WorkingCopyPanel() {
         onApprove={(commits) => void approveAtomicPlan(commits)}
         onRetry={(note) => void generateAtomicPlan(note)}
         onCancel={cancelAtomic}
+      />
+
+      <HookFailedDialog
+        open={hookFailure !== null}
+        output={hookFailure?.output ?? ''}
+        onRetry={() => {
+          setHookFailure(null);
+          void commit();
+        }}
+        onSkip={() => {
+          setHookFailure(null);
+          void commit({ skipHooks: true });
+        }}
+        onClose={() => setHookFailure(null)}
       />
     </div>
   );

@@ -121,7 +121,7 @@ export interface ClonePreset {
 }
 
 export interface SettingsPreset {
-  section: 'appearance' | 'git' | 'worktrees' | 'accounts' | 'ai' | 'shortcuts';
+  section: 'appearance' | 'git' | 'worktrees' | 'accounts' | 'ai' | 'shortcuts' | 'hooks' | 'actions';
 }
 
 export type DialogContext =

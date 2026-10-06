@@ -23,6 +23,7 @@ import type {
   RepoLogoSource,
   RemoteInfo,
   RepositoryInfo,
+  HookInfo,
   StashInfo,
   StatusSummary,
   TagInfo,
@@ -474,6 +475,40 @@ export const demoWorktreeFiles: string[] = [
 export const demoStashes: StashInfo[] = [
   { index: 0, message: 'WIP on main: experiment with lane colors', oid: ALL_COMMITS[5].oid },
 ];
+
+export const demoHooks: HookInfo[] = [
+  {
+    name: 'pre-commit',
+    path: '/repo/.husky/pre-commit',
+    exists: true,
+    enabled: true,
+    executable: true,
+    source: 'hooksPath',
+    size: 128,
+  },
+  {
+    name: 'commit-msg',
+    path: '/repo/.husky/commit-msg',
+    exists: true,
+    enabled: true,
+    executable: true,
+    source: 'hooksPath',
+    size: 96,
+  },
+  {
+    name: 'pre-push',
+    path: '/repo/.git/hooks/pre-push',
+    exists: true,
+    enabled: false,
+    executable: false,
+    source: 'gitdir',
+    size: 64,
+  },
+];
+
+export function demoHookSource(name: string): string {
+  return `#!/bin/sh\n\necho "running ${name} in demo mode"\nexit 0\n`;
+}
 
 export const demoFileDiff: FileDiff = {
   path: 'src/features/graph/CommitGraph.tsx',

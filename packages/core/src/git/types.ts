@@ -96,6 +96,16 @@ export interface StashInfo {
   oid: string;
 }
 
+export interface HookInfo {
+  name: string;
+  path: string;
+  exists: boolean;
+  enabled: boolean;
+  executable: boolean;
+  source: 'gitdir' | 'hooksPath';
+  size: number;
+}
+
 export interface RemoteInfo {
   name: string;
   url: string;

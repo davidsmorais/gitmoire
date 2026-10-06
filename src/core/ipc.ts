@@ -23,6 +23,7 @@ import type {
   RemoteInfo,
   RepoLogoSource,
   RepositoryInfo,
+  HookInfo,
   StashInfo,
   StatusSummary,
   SubmoduleInfo,
@@ -265,16 +266,16 @@ export const ipc = {
     if (!isTauri()) return;
     return invoke('delete_file', { path, file });
   },
-  async commit(path: string, message: string): Promise<string> {
+  async commit(path: string, message: string, runHooks = false): Promise<string> {
     if (!isTauri()) {
       await delay(200);
       return 'demo-commit-oid';
     }
-    return invoke('commit_create', { path, message });
+    return invoke('commit_create', { path, message, runHooks });
   },
-  async amend(path: string, message: string | null, noVerify: boolean): Promise<string> {
+  async amend(path: string, message: string | null, noVerify: boolean, runHooks = false): Promise<string> {
     if (!isTauri()) return 'demo-amend-oid';
-    return invoke('commit_amend', { path, message, noVerify });
+    return invoke('commit_amend', { path, message, noVerify, runHooks });
   },
   async amendMessage(path: string, message: string): Promise<string> {
     if (!isTauri()) {
@@ -527,6 +528,19 @@ export const ipc = {
   async stashRestoreFiles(path: string, index: number, paths: string[]): Promise<string[]> {
     if (!isTauri()) return paths;
     return invoke('stash_restore_files', { path, index, paths });
+  },
+
+  async hooksList(path: string): Promise<HookInfo[]> {
+    if (!isTauri()) return demo.demoHooks;
+    return invoke('hooks_list', { path });
+  },
+  async hookRead(path: string, name: string): Promise<string> {
+    if (!isTauri()) return demo.demoHookSource(name);
+    return invoke('hook_read', { path, name });
+  },
+  async hookSetEnabled(path: string, name: string, enabled: boolean): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('hook_set_enabled', { path, name, enabled });
   },
 
   async tags(path: string): Promise<TagInfo[]> {

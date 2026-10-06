@@ -36,9 +36,10 @@ pub mod test_api {
         file_history, list as history, position as history_position, search as history_search,
         single as history_commit,
     };
+    pub use crate::core::hooks::{hook_read, hook_set_enabled, hooks_list};
     pub use crate::core::misc::{
-        stash_create, stash_files, stash_list, stash_pop, stash_restore_files, tag_create,
-        tag_delete, tag_list,
+        stash_create, stash_files, stash_list, stash_pop, stash_rename, stash_restore_files,
+        tag_create, tag_delete, tag_list,
     };
     pub use crate::core::projects::{
         add_directory as projects_add_directory, clear_logo as projects_clear_logo, find_git_repos,
@@ -242,6 +243,9 @@ pub fn run() {
             commands::pr_checkout,
             commands::ai_cli_detect,
             commands::ai_cli_run,
+            commands::hooks_list,
+            commands::hook_read,
+            commands::hook_set_enabled,
             commands::cli_pending_open,
             commands::cli_status,
             commands::cli_install,

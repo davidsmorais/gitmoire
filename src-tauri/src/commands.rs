@@ -4,7 +4,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::core::types::*;
 use crate::core::{
-    atomic, branch, commit, conflict, diff, history, misc, projects, remote, repo, stage, worktree,
+    atomic, branch, commit, conflict, diff, history, hooks, misc, projects, remote, repo, stage,
+    worktree,
 };
 use crate::error::{AppError, AppResult};
 use crate::terminal::TerminalState;
@@ -297,8 +298,12 @@ pub async fn unstage_hunk(path: String, file: String, hunkIndex: usize) -> AppRe
 }
 
 #[tauri::command]
-pub async fn commit_create(path: String, message: String) -> AppResult<String> {
-    blocking(move || commit::commit(&path, &message)).await
+pub async fn commit_create(
+    path: String,
+    message: String,
+    runHooks: Option<bool>,
+) -> AppResult<String> {
+    blocking(move || commit::commit(&path, &message, runHooks.unwrap_or(false))).await
 }
 
 #[tauri::command]
@@ -306,8 +311,17 @@ pub async fn commit_amend(
     path: String,
     message: Option<String>,
     noVerify: bool,
+    runHooks: Option<bool>,
 ) -> AppResult<String> {
-    blocking(move || commit::amend(&path, message.as_deref(), noVerify)).await
+    blocking(move || {
+        commit::amend(
+            &path,
+            message.as_deref(),
+            noVerify,
+            runHooks.unwrap_or(false),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
@@ -597,6 +611,21 @@ pub async fn stash_restore_files(
     paths: Vec<String>,
 ) -> AppResult<Vec<String>> {
     blocking(move || misc::stash_restore_files(&path, index, &paths)).await
+}
+
+#[tauri::command]
+pub async fn hooks_list(path: String) -> AppResult<Vec<hooks::HookInfo>> {
+    blocking(move || hooks::hooks_list(&path)).await
+}
+
+#[tauri::command]
+pub async fn hook_read(path: String, name: String) -> AppResult<String> {
+    blocking(move || hooks::hook_read(&path, &name)).await
+}
+
+#[tauri::command]
+pub async fn hook_set_enabled(path: String, name: String, enabled: bool) -> AppResult<()> {
+    blocking(move || hooks::hook_set_enabled(&path, &name, enabled)).await
 }
 
 #[tauri::command]

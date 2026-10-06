@@ -53,7 +53,7 @@ impl Drop for TempRepo {
 
 fn commit_all(repo: &TempRepo, message: &str) -> String {
     core::stage_all(repo.path()).unwrap();
-    core::commit(repo.path(), message).unwrap()
+    core::commit(repo.path(), message, false).unwrap()
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn stage_commit_and_history() {
     assert_eq!(status.files.len(), 1);
     assert_eq!(status.files[0].staged.as_deref(), Some("new"));
 
-    let oid = core::commit(repo.path(), "feat: initial commit").unwrap();
+    let oid = core::commit(repo.path(), "feat: initial commit", false).unwrap();
     assert_eq!(oid.len(), 40);
 
     let page = core::history(
@@ -113,7 +113,7 @@ fn unstage_and_amend() {
     assert_eq!(status.files[0].unstaged.as_deref(), Some("modified"));
 
     core::stage_file(repo.path(), "a.txt").unwrap();
-    core::amend(repo.path(), Some("first (amended)"), false).unwrap();
+    core::amend(repo.path(), Some("first (amended)"), false, false).unwrap();
     let page = core::history(
         repo.path(),
         core::HistoryQuery {
@@ -178,7 +178,7 @@ fn merge_conflict_detect_and_resolve() {
 
     core::conflict_resolve(repo.path(), "a.txt", "resolved content\n").unwrap();
     assert_eq!(core::conflict_list(repo.path()).unwrap().len(), 0);
-    core::commit(repo.path(), "merge other").unwrap();
+    core::commit(repo.path(), "merge other", false).unwrap();
     assert_eq!(repo.read("a.txt"), "resolved content\n");
 }
 
@@ -240,13 +240,205 @@ fn stash_roundtrip() {
     commit_all(&repo, "base");
 
     repo.write("a.txt", "dirty\n");
-    core::stash_create(repo.path(), Some("wip"), true, &[]).unwrap();
+    core::stash_create(repo.path(), Some("wip"), true, &[], false).unwrap();
     assert_eq!(repo.read("a.txt"), "committed\n");
     assert_eq!(core::stash_list(repo.path()).unwrap().len(), 1);
 
     core::stash_pop(repo.path(), 0).unwrap();
     assert_eq!(repo.read("a.txt"), "dirty\n");
     assert_eq!(core::stash_list(repo.path()).unwrap().len(), 0);
+}
+
+#[test]
+fn stash_keep_index_leaves_staged_changes_behind() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "a\n");
+    repo.write("b.txt", "b\n");
+    commit_all(&repo, "base");
+
+    repo.write("a.txt", "A\n");
+    core::stage_file(repo.path(), "a.txt").unwrap();
+    repo.write("b.txt", "B\n");
+
+    core::stash_create(repo.path(), Some("keep index"), true, &[], true).unwrap();
+
+    assert_eq!(repo.read("a.txt"), "A\n");
+    assert_eq!(repo.read("b.txt"), "b\n");
+    let status = core::status(repo.path()).unwrap();
+    let a = status
+        .files
+        .iter()
+        .find(|f| f.path == "a.txt")
+        .expect("a.txt staged");
+    assert!(a.staged.is_some(), "staged change must stay in the index");
+    assert_eq!(core::stash_list(repo.path()).unwrap().len(), 1);
+}
+
+#[test]
+fn stash_rename_preserves_other_entries_and_updates_message() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "a\n");
+    commit_all(&repo, "base");
+
+    repo.write("a.txt", "first\n");
+    core::stash_create(repo.path(), Some("first stash"), true, &[], false).unwrap();
+    repo.write("a.txt", "second\n");
+    core::stash_create(repo.path(), Some("second stash"), true, &[], false).unwrap();
+
+    core::stash_rename(repo.path(), 1, "renamed stash").unwrap();
+
+    let stashes = core::stash_list(repo.path()).unwrap();
+    assert_eq!(stashes.len(), 2);
+    assert!(stashes[0].message.contains("second stash"));
+    assert!(stashes[1].message.contains("renamed stash"));
+
+    let files = core::stash_files(repo.path(), 1).unwrap();
+    assert!(files.iter().any(|f| f.path == "a.txt"));
+
+    let listed = Command::new("git")
+        .args(["stash", "list"])
+        .current_dir(&repo.dir)
+        .output()
+        .expect("git CLI available");
+    assert!(String::from_utf8_lossy(&listed.stdout).contains("renamed stash"));
+
+    core::stash_pop(repo.path(), 1).unwrap();
+    assert_eq!(repo.read("a.txt"), "first\n");
+}
+
+#[test]
+fn history_single_truncates_stash_parents() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "a\n");
+    commit_all(&repo, "base");
+    repo.write("a.txt", "dirty\n");
+    repo.write("new.txt", "untracked\n");
+    core::stash_create(repo.path(), Some("wip single"), true, &[], false).unwrap();
+    let stash_oid = core::stash_list(repo.path()).unwrap()[0].oid.clone();
+
+    let info = core::history_commit(repo.path(), &stash_oid).unwrap();
+    assert_eq!(
+        info.parents.len(),
+        1,
+        "stash must expose only its base parent"
+    );
+}
+
+fn write_hook(repo: &TempRepo, name: &str, body: &str) {
+    install_hook(repo, name, body);
+}
+
+#[test]
+fn hooks_list_reports_present_and_disabled_hooks() {
+    let repo = TempRepo::new();
+    write_hook(&repo, "pre-commit", "exit 0");
+
+    let hooks = core::hooks_list(repo.path()).unwrap();
+    let pre = hooks.iter().find(|h| h.name == "pre-commit").unwrap();
+    assert!(pre.exists && pre.enabled);
+    assert_eq!(pre.source, "gitdir");
+    let commit_msg = hooks.iter().find(|h| h.name == "commit-msg").unwrap();
+    assert!(!commit_msg.exists);
+
+    core::hook_set_enabled(repo.path(), "pre-commit", false).unwrap();
+    let pre = core::hooks_list(repo.path())
+        .unwrap()
+        .into_iter()
+        .find(|h| h.name == "pre-commit")
+        .unwrap();
+    assert!(pre.exists && !pre.enabled);
+    assert!(pre.path.ends_with("pre-commit.disabled"));
+
+    core::hook_set_enabled(repo.path(), "pre-commit", true).unwrap();
+    let pre = core::hooks_list(repo.path())
+        .unwrap()
+        .into_iter()
+        .find(|h| h.name == "pre-commit")
+        .unwrap();
+    assert!(pre.enabled);
+    assert!(core::hook_read(repo.path(), "pre-commit")
+        .unwrap()
+        .contains("exit 0"));
+}
+
+#[test]
+fn hooks_list_honours_core_hookspath() {
+    let repo = TempRepo::new();
+    let custom = repo.dir.join("githooks");
+    std::fs::create_dir_all(&custom).unwrap();
+    std::fs::write(custom.join("pre-commit"), "#!/bin/sh\nexit 0\n").unwrap();
+    core::set_config(Some(repo.path()), "core.hooksPath", "githooks", false).unwrap();
+
+    let hooks = core::hooks_list(repo.path()).unwrap();
+    let pre = hooks.iter().find(|h| h.name == "pre-commit").unwrap();
+    assert_eq!(pre.source, "hooksPath");
+    assert!(pre.path.contains("githooks"));
+    assert!(pre.exists);
+}
+
+#[test]
+fn commit_reports_hook_failure_output() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "base");
+    install_hook(&repo, "pre-commit", "echo 'nope from hook'\nexit 1");
+    repo.write("a.txt", "two\n");
+    core::stage_all(repo.path()).unwrap();
+    let head_before = core::repo_info(repo.path()).unwrap().head_oid.unwrap();
+
+    let err = core::commit(repo.path(), "should fail", true).unwrap_err();
+    assert!(err.to_string().contains("nope from hook"), "{err}");
+    assert_eq!(
+        core::repo_info(repo.path()).unwrap().head_oid.unwrap(),
+        head_before
+    );
+
+    core::commit(repo.path(), "ignores hooks", false).unwrap();
+    assert_ne!(
+        core::repo_info(repo.path()).unwrap().head_oid.unwrap(),
+        head_before
+    );
+}
+
+#[test]
+fn commit_runs_successful_hooks_when_enabled() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "base");
+    install_hook(&repo, "pre-commit", "echo ran > hook-ran.txt");
+    repo.write("a.txt", "two\n");
+    core::stage_all(repo.path()).unwrap();
+
+    core::commit(repo.path(), "with hooks", true).unwrap();
+    assert!(repo.dir.join("hook-ran.txt").exists());
+}
+
+#[test]
+fn action_run_background_captures_output() {
+    let repo = TempRepo::new();
+    let out = core::action_run_background(
+        repo.path().to_string(),
+        "git".to_string(),
+        vec!["--version".to_string()],
+        Some(10_000),
+    )
+    .unwrap();
+    assert_eq!(out.status, 0);
+    assert!(out.stdout.to_lowercase().contains("git"));
+}
+
+#[cfg(unix)]
+#[test]
+fn action_run_background_times_out() {
+    let repo = TempRepo::new();
+    let err = core::action_run_background(
+        repo.path().to_string(),
+        "sh".to_string(),
+        vec!["-c".to_string(), "sleep 5".to_string()],
+        Some(1_000),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("timed out"), "{err}");
 }
 
 #[test]
@@ -259,7 +451,7 @@ fn stash_selected_files_leaves_the_rest_in_place() {
     repo.write("a.txt", "a dirty\n");
     repo.write("b.txt", "b dirty\n");
     repo.write("new.txt", "untracked\n");
-    core::stash_create(repo.path(), Some("only a"), true, &["a.txt".into()]).unwrap();
+    core::stash_create(repo.path(), Some("only a"), true, &["a.txt".into()], false).unwrap();
 
     assert_eq!(repo.read("a.txt"), "a\n");
     assert_eq!(repo.read("b.txt"), "b dirty\n");
@@ -284,7 +476,7 @@ fn stash_selected_staged_file_leaves_other_staged_files_alone() {
     repo.write("b.txt", "B\n");
     repo.write("c.txt", "new staged\n");
     core::stage_all(repo.path()).unwrap();
-    core::stash_create(repo.path(), Some("only a"), true, &["a.txt".into()]).unwrap();
+    core::stash_create(repo.path(), Some("only a"), true, &["a.txt".into()], false).unwrap();
 
     let status = core::status(repo.path()).unwrap();
     let mut paths: Vec<_> = status.files.iter().map(|f| f.path.clone()).collect();
@@ -319,7 +511,7 @@ fn stash_selected_new_staged_file_is_removed_and_restored() {
     commit_all(&repo, "base");
     repo.write("fresh.txt", "fresh\n");
     core::stage_file(repo.path(), "fresh.txt").unwrap();
-    core::stash_create(repo.path(), None, true, &["fresh.txt".into()]).unwrap();
+    core::stash_create(repo.path(), None, true, &["fresh.txt".into()], false).unwrap();
     assert!(!repo.dir.join("fresh.txt").exists());
     assert_eq!(core::status(repo.path()).unwrap().files.len(), 0);
 
@@ -403,7 +595,7 @@ fn history_shows_stashes_as_single_parent_commits_and_hides_their_helpers() {
     let base = commit_all(&repo, "base");
     repo.write("a.txt", "dirty\n");
     repo.write("new.txt", "untracked\n");
-    core::stash_create(repo.path(), Some("wip graph"), true, &[]).unwrap();
+    core::stash_create(repo.path(), Some("wip graph"), true, &[], false).unwrap();
     let stash_oid = core::stash_list(repo.path()).unwrap()[0].oid.clone();
 
     let page = core::history(
@@ -464,7 +656,7 @@ fn stash_selected_untracked_file_only() {
 
     repo.write("a.txt", "a dirty\n");
     repo.write("new.txt", "untracked\n");
-    core::stash_create(repo.path(), None, true, &["new.txt".into()]).unwrap();
+    core::stash_create(repo.path(), None, true, &["new.txt".into()], false).unwrap();
 
     assert!(!repo.dir.join("new.txt").exists());
     assert_eq!(repo.read("a.txt"), "a dirty\n");
@@ -481,7 +673,7 @@ fn stash_files_lists_tracked_and_untracked_entries() {
     commit_all(&repo, "base");
     repo.write("a.txt", "a dirty\n");
     repo.write("new/fresh.txt", "one\ntwo\n");
-    core::stash_create(repo.path(), Some("wip"), true, &[]).unwrap();
+    core::stash_create(repo.path(), Some("wip"), true, &[], false).unwrap();
 
     let mut files = core::stash_files(repo.path(), 0).unwrap();
     files.sort_by(|x, y| x.path.cmp(&y.path));
@@ -506,7 +698,7 @@ fn stash_restore_files_brings_back_only_the_chosen_files_and_keeps_the_stash() {
     repo.write("b.txt", "b dirty\n");
     repo.write("new/fresh.txt", "fresh\n");
     std::fs::remove_file(repo.dir.join("gone.txt")).unwrap();
-    core::stash_create(repo.path(), None, true, &[]).unwrap();
+    core::stash_create(repo.path(), None, true, &[], false).unwrap();
     assert_eq!(repo.read("a.txt"), "a\n");
     assert!(!repo.dir.join("new/fresh.txt").exists());
 
@@ -1282,7 +1474,7 @@ fn cleanup_state_clears_a_stale_rebase_without_touching_files() {
     assert_eq!(core::repo_info(repo.path()).unwrap().state, "rebase");
 
     core::conflict_resolve(repo.path(), "f.txt", "resolved\n").unwrap();
-    core::commit(repo.path(), "resolved by hand").unwrap();
+    core::commit(repo.path(), "resolved by hand", false).unwrap();
     assert_eq!(core::repo_info(repo.path()).unwrap().state, "rebase");
 
     core::cleanup_state(repo.path()).unwrap();
@@ -1571,7 +1763,7 @@ fn merge_message_available_during_conflicted_merge_only() {
     assert!(!message.contains('#'));
 
     core::conflict_resolve(repo.path(), "a.txt", "resolved\n").unwrap();
-    core::commit(repo.path(), &message).unwrap();
+    core::commit(repo.path(), &message, false).unwrap();
     assert_eq!(core::merge_message(repo.path()).unwrap(), None);
 }
 
@@ -1704,7 +1896,7 @@ fn amend_re_signs_the_commit() {
     commit_all(&repo, "feat: original");
     repo.write("a.txt", "two\n");
     core::stage_all(repo.path()).unwrap();
-    core::amend(repo.path(), Some("feat: amended"), false).unwrap();
+    core::amend(repo.path(), Some("feat: amended"), false, false).unwrap();
 
     let header = commit_header(&repo, "HEAD");
     assert!(header.contains("SSH SIGNATURE"));
@@ -1743,14 +1935,14 @@ fn amend_without_message_keeps_the_message_byte_identical() {
 
     repo.write("a.txt", "two\n");
     core::stage_all(repo.path()).unwrap();
-    core::amend(repo.path(), None, true).unwrap();
+    core::amend(repo.path(), None, true, false).unwrap();
 
     assert_eq!(message_body(&repo), before);
     assert_eq!(repo.read("a.txt"), "two\n");
 }
 
 #[test]
-fn amend_never_runs_hooks_with_either_flag_value() {
+fn amend_runs_hooks_only_when_enabled() {
     let repo = TempRepo::new();
     repo.write("a.txt", "one\n");
     commit_all(&repo, "hooked");
@@ -1770,15 +1962,25 @@ fn amend_never_runs_hooks_with_either_flag_value() {
 
     repo.write("a.txt", "two\n");
     core::stage_all(repo.path()).unwrap();
-    core::amend(repo.path(), None, false).unwrap();
+    core::amend(repo.path(), None, false, false).unwrap();
     assert_eq!(repo.read("a.txt"), "two\n");
 
     repo.write("a.txt", "three\n");
     core::stage_all(repo.path()).unwrap();
-    core::amend(repo.path(), None, true).unwrap();
+    core::amend(repo.path(), None, true, false).unwrap();
     assert_eq!(repo.read("a.txt"), "three\n");
-
     assert!(!repo.dir.join("post-commit-ran").exists());
+
+    repo.write("a.txt", "four\n");
+    core::stage_all(repo.path()).unwrap();
+    assert!(core::amend(repo.path(), None, false, true).is_err());
+    assert!(!repo.dir.join("post-commit-ran").exists());
+
+    std::fs::remove_file(repo.dir.join(".git/hooks/pre-commit")).unwrap();
+    repo.write("a.txt", "five\n");
+    core::stage_all(repo.path()).unwrap();
+    core::amend(repo.path(), None, false, true).unwrap();
+    assert!(repo.dir.join("post-commit-ran").exists());
 }
 
 fn rev_parse(repo: &TempRepo, rev: &str) -> String {
@@ -1921,7 +2123,7 @@ fn amend_signing_failure_with_no_verify_leaves_index_and_head_untouched() {
 
     repo.write("a.txt", "two\n");
     core::stage_all(repo.path()).unwrap();
-    let err = core::amend(repo.path(), None, true).unwrap_err();
+    let err = core::amend(repo.path(), None, true, false).unwrap_err();
     assert!(err.to_string().contains("user.signingKey"));
 
     let head = Command::new("git")
@@ -1976,7 +2178,7 @@ fn signing_failure_blocks_the_commit_and_leaves_the_repo_untouched() {
 
     repo.write("a.txt", "two\n");
     core::stage_all(repo.path()).unwrap();
-    let err = core::commit(repo.path(), "second").unwrap_err();
+    let err = core::commit(repo.path(), "second", false).unwrap_err();
     assert!(err.to_string().contains("user.signingKey"));
 
     let head = Command::new("git")
@@ -2774,7 +2976,7 @@ fn worktree_list_reports_merged_once_the_branch_tip_is_contained() {
         let dir = dir.to_str().unwrap();
         std::fs::write(std::path::Path::new(dir).join(file), "work\n").unwrap();
         core::stage_all(dir).unwrap();
-        core::commit(dir, "unique work").unwrap();
+        core::commit(dir, "unique work", false).unwrap();
     }
     assert!(!merged("feature"));
     assert!(!merged("wip"));

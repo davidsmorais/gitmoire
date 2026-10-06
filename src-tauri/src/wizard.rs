@@ -322,12 +322,12 @@ pub fn perform_commit(
     let full = apply_commit_prefix(prefix, message);
     let new_oid = if amend {
         let keep = message.trim().is_empty();
-        crate::core::commit::amend(path, if keep { None } else { Some(&full) }, false)?
+        crate::core::commit::amend(path, if keep { None } else { Some(&full) }, false, false)?
     } else {
         if message.trim().is_empty() {
             return Err(AppError::other("commit message is required"));
         }
-        crate::core::commit::commit(path, &full)?
+        crate::core::commit::commit(path, &full, false)?
     };
     let committed = crate::core::diff::commit_files(path, &new_oid)?;
     let mut additions: u64 = 0;
@@ -565,7 +565,7 @@ pub fn perform_yolo(path: &str) -> AppResult<(String, String)> {
     let pre_oid = crate::core::repo::info(path)?
         .head_oid
         .ok_or_else(|| AppError::other("nothing to amend: repository has no commits"))?;
-    let new_oid = crate::core::commit::amend(path, None, true)?;
+    let new_oid = crate::core::commit::amend(path, None, true, false)?;
     Ok((new_oid, pre_oid))
 }
 
@@ -1659,7 +1659,7 @@ mod tests {
         let path = repo.to_string_lossy().into_owned();
         write(&repo, "a.txt", "one\n");
         crate::test_api::stage_all(&path).unwrap();
-        crate::test_api::commit(&path, "first").unwrap();
+        crate::test_api::commit(&path, "first", false).unwrap();
         let branches = crate::core::branch::list(&path).unwrap();
         assert_eq!(yolo_block_reason(&branches), None);
         let _ = std::fs::remove_dir_all(&repo);
@@ -1671,7 +1671,7 @@ mod tests {
         let path = repo.to_string_lossy().into_owned();
         write(&repo, "a.txt", "one\n");
         crate::test_api::stage_all(&path).unwrap();
-        crate::test_api::commit(&path, "first").unwrap();
+        crate::test_api::commit(&path, "first", false).unwrap();
         write(&repo, "a.txt", "two\n");
         crate::test_api::stage_all(&path).unwrap();
         let (new_oid, pre_oid) = perform_yolo(&path).unwrap();
@@ -1695,7 +1695,7 @@ mod tests {
         let path = repo.to_string_lossy().into_owned();
         write(&repo, "a.txt", "one\n");
         crate::test_api::stage_all(&path).unwrap();
-        crate::test_api::commit(&path, "first").unwrap();
+        crate::test_api::commit(&path, "first", false).unwrap();
         let before = crate::test_api::repo_info(&path).unwrap().head_oid.unwrap();
         let options = YoloOptions {
             dry_run: true,
@@ -1719,7 +1719,7 @@ mod tests {
         let path = repo.to_string_lossy().into_owned();
         write(&repo, "a.txt", "one\n");
         crate::test_api::stage_all(&path).unwrap();
-        crate::test_api::commit(&path, "first").unwrap();
+        crate::test_api::commit(&path, "first", false).unwrap();
         let before = crate::test_api::repo_info(&path).unwrap().head_oid.unwrap();
         write(&repo, "a.txt", "two\n");
         crate::test_api::stage_all(&path).unwrap();
@@ -1812,7 +1812,7 @@ mod tests {
     fn commit_file(repo: &Path, path: &str, file: &str, content: &str, message: &str) {
         write(repo, file, content);
         crate::test_api::stage_all(path).unwrap();
-        crate::test_api::commit(path, message).unwrap();
+        crate::test_api::commit(path, message, false).unwrap();
     }
 
     #[test]
@@ -2109,12 +2109,12 @@ mod tests {
         crate::test_api::checkout_branch(&path, "wip-feature").unwrap();
         write(&repo, "a.txt", "wip\n");
         crate::test_api::stage_all(&path).unwrap();
-        crate::test_api::commit(&path, "wip work").unwrap();
+        crate::test_api::commit(&path, "wip work", false).unwrap();
         crate::test_api::checkout_branch(&path, &default).unwrap();
         crate::test_api::checkout_branch(&path, "merged-feature").unwrap();
         write(&repo, "a.txt", "two\n");
         crate::test_api::stage_all(&path).unwrap();
-        crate::test_api::commit(&path, "feature work").unwrap();
+        crate::test_api::commit(&path, "feature work", false).unwrap();
         crate::test_api::checkout_branch(&path, &default).unwrap();
         crate::test_api::merge(&path, "merged-feature", false).unwrap();
         (repo, default)
