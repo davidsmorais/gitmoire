@@ -26,3 +26,8 @@ graphify-out/
 
 # Local taste configs — machine-specific
 .commandcode/
+.cursor/
+.codex/
+.opencode/
+.idea/
+.claude/
