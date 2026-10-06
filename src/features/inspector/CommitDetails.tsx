@@ -1,3 +1,4 @@
+import { failToast } from '@/shared/copy';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
@@ -319,7 +320,7 @@ export function CommitDetails({
       );
       setPicked(new Set());
     } catch (error) {
-      toast.error(`Apply failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Apply', error);
     }
   };
 
@@ -332,7 +333,7 @@ export function CommitDetails({
         description: 'The file is now an uncommitted change.',
       });
     } catch (error) {
-      toast.error(`Reset failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Reset', error);
     }
   };
 
@@ -352,7 +353,7 @@ export function CommitDetails({
         description: 'The file is now an uncommitted change.',
       });
     } catch (error) {
-      toast.error(`Revert failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Revert', error);
     }
   };
 
@@ -365,7 +366,7 @@ export function CommitDetails({
         toast.info('No conflicts in this file');
       }
     } catch (error) {
-      toast.error(`Conflict check failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Conflict check', error);
     }
   };
 
@@ -462,7 +463,7 @@ export function CommitDetails({
       if (stillRunning()) useAiWork.getState().setExplain(key, text);
     } catch (error) {
       if (stillRunning()) {
-        toast.error(`AI request failed: ${(error as { message?: string } | null)?.message ?? String(error)}`);
+        failToast('AI request', error);
       }
     } finally {
       useAiWork.getState().endExplain(key, run);

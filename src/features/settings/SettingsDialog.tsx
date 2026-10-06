@@ -1,3 +1,4 @@
+import { failToast } from '@/shared/copy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -107,12 +108,12 @@ const SECTIONS: Array<{
   description: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'appearance', label: 'Appearance', description: 'Theme, accent color, graph colors, fonts, zoom, motion and startup', icon: Palette },
+  { id: 'appearance', label: 'Glamour', description: 'Theme, accent color, graph colors, fonts, zoom, motion and startup', icon: Palette },
   { id: 'git', label: 'Git', description: 'Auto fetch, pull requests, command line, commit prefixes, identity and profiles', icon: User },
   { id: 'worktrees', label: 'Worktrees', description: 'Default location, setup script, and cleanup for linked worktrees', icon: FolderOpen },
-  { id: 'accounts', label: 'Authentication', description: 'https:// remotes use accounts · git@ remotes use SSH keys', icon: Github },
+  { id: 'accounts', label: 'Wards', description: 'https:// remotes use accounts · git@ remotes use SSH keys', icon: Github },
   { id: 'ai', label: 'AI Assistant', description: 'Provider, connection and message style', icon: Sparkles },
-  { id: 'shortcuts', label: 'Shortcuts', description: 'Keyboard reference', icon: Keyboard },
+  { id: 'shortcuts', label: 'Incantations', description: 'Keyboard reference', icon: Keyboard },
 ];
 
 function SshCard() {
@@ -1771,7 +1772,7 @@ function WorktreeSetupScriptCard() {
       const output = await ipc.worktreeRunSetup(repo.path, value);
       toast.success('Setup script finished', { description: output.trim().slice(0, 300) || value });
     } catch (error) {
-      toast.error(`Setup failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Setup', error);
     } finally {
       setTesting(false);
     }
@@ -1820,7 +1821,7 @@ function WorktreeManageCard() {
         toast.success(`Forgot ${name}`);
         await refresh();
       } catch (error) {
-        toast.error(`Forget failed: ${(error as { message?: string }).message ?? error}`);
+        failToast('Forget', error);
       }
       return;
     }
@@ -1846,7 +1847,7 @@ function WorktreeManageCard() {
       toast.success(`Removed worktree ${name}`);
       await useRepo.getState().refresh();
     } catch (error) {
-      toast.error(`Remove failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Remove', error);
     }
   };
   const removeBranch = async (branch: string) => {
@@ -1862,7 +1863,7 @@ function WorktreeManageCard() {
       toast.success(`Deleted branch ${branch}`);
       await refresh();
     } catch (error) {
-      toast.error(`Delete failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Delete', error);
     }
   };
   if (!repo) {
@@ -2027,7 +2028,7 @@ export function SettingsDialog() {
       await ipc.configSet(repo?.path ?? null, 'user.email', gitEmail, !repo);
       toast.success('Git identity saved');
     } catch (error) {
-      toast.error(`Save failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Save', error);
     }
   };
 
@@ -2047,7 +2048,7 @@ export function SettingsDialog() {
           : `Global identity set to "${profile.label}"`,
       );
     } catch (error) {
-      toast.error(`Apply failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Apply', error);
     }
   };
 

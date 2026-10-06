@@ -1,3 +1,4 @@
+import { failToast, BUSY } from '@/shared/copy';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { FolderOpen } from 'lucide-react';
@@ -65,7 +66,7 @@ export function CloneDialog({ onCloned }: { onCloned: (path: string) => void }) 
       closeDialog();
       onCloned(path);
     } catch (error) {
-      toast.error(`Clone failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Clone', error);
       setProgress(null);
     }
   };
@@ -128,7 +129,7 @@ export function CloneDialog({ onCloned }: { onCloned: (path: string) => void }) 
                 />
               </div>
               <span className="text-xs text-muted">
-                {progress === 0 ? 'Connecting…' : `Cloning… ${Math.round(progress)}%`}
+                {progress === 0 ? BUSY.connecting : `Cloning… ${Math.round(progress)}%`}
               </span>
             </div>
           )}

@@ -1,3 +1,4 @@
+import { failToast } from '@/shared/copy';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
 import { ipc } from '@/core/ipc';
@@ -33,7 +34,7 @@ export async function runSyncOp(
     if (stillCurrent) await onRefresh();
   } catch (error) {
     if (!onError?.(error)) {
-      toast.error(`${label} failed: ${(error as { message?: string }).message ?? error}`);
+      failToast(`${label}`, error);
     }
   } finally {
     useRepo.getState().setBusy(null);

@@ -1,3 +1,5 @@
+import { celebrateCommit } from '@/shared/easterEggs';
+import { failToast, EMPTY, DONE } from '@/shared/copy';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
@@ -162,6 +164,7 @@ const REVIEW_WAIT_MESSAGES = [
 
 const UNSTAGED_ROW_HEIGHT = 36;
 const STAGED_ROW_HEIGHT = 30;
+const WORKING_COPY_TREE_LIMIT = 500;
 
 function VirtualFileList({
   files,
@@ -440,7 +443,7 @@ export function WorkingCopyPanel() {
           );
         }
       } catch (error) {
-        toast.error(`Discard failed: ${(error as { message?: string }).message ?? error}`);
+        failToast('Discard', error);
       }
     },
     [path, refreshStatus],
@@ -472,7 +475,7 @@ export function WorkingCopyPanel() {
         if (!clean) leftovers.push(file);
       }
     } catch (error) {
-      toast.error(`Discard failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Discard', error);
     }
     await refreshStatus();
     if (leftovers.length > 0) {
@@ -512,7 +515,7 @@ export function WorkingCopyPanel() {
         toast.success(`Discarded ${before} staged change${before === 1 ? '' : 's'}`);
       }
     } catch (error) {
-      toast.error(`Discard failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Discard', error);
     }
   };
 
@@ -584,7 +587,7 @@ export function WorkingCopyPanel() {
       setMessage(buildMessage(generated));
     } catch (error) {
       if (stillRunning()) {
-        toast.error(`AI request failed: ${(error as { message?: string } | null)?.message ?? String(error)}`);
+        failToast('AI request', error);
       }
     } finally {
       if (stillRunning()) setAiBusy(false);
@@ -641,7 +644,7 @@ export function WorkingCopyPanel() {
       setAtomicPlan(plan);
     } catch (error) {
       if (stillRunning()) {
-        toast.error(`AI request failed: ${(error as { message?: string } | null)?.message ?? String(error)}`);
+        failToast('AI request', error);
       }
     } finally {
       if (stillRunning()) setAtomicBusy(false);
@@ -661,7 +664,7 @@ export function WorkingCopyPanel() {
       await refreshStatus();
       if (useRepo.getState().repo?.path === target) await reloadGraph(target);
     } catch (error) {
-      toast.error(`Atomic commits failed: ${(error as { message?: string } | null)?.message ?? String(error)}`);
+      failToast('Atomic commits', error);
     } finally {
       setAtomicBusy(false);
     }
@@ -720,7 +723,7 @@ export function WorkingCopyPanel() {
         .setReview(target, { stagedSignature: signature, patchHash: hashText(patch), text });
     } catch (error) {
       if (stillRunning()) {
-        toast.error(`AI request failed: ${(error as { message?: string } | null)?.message ?? String(error)}`);
+        failToast('AI request', error);
       }
     } finally {
       useAiWork.getState().endReview(target, run);
@@ -743,7 +746,7 @@ export function WorkingCopyPanel() {
       await ensureRepoProfile(path);
       if (amend) {
         await ipc.amend(path, out ? out : null, false);
-        toast.success('Commit amended');
+        toast.success(DONE.amended);
       } else {
         const firstLine = out.split('\n')[0].slice(0, 50);
         await useUndo.getState().tracked({
@@ -752,7 +755,8 @@ export function WorkingCopyPanel() {
           label: `commit "${firstLine}"`,
           action: () => ipc.commit(path, out),
         });
-        toast.success('Committed');
+        toast.success(DONE.committed);
+        celebrateCommit();
       }
       setMessage('');
       useCommitDraft.getState().clearPrefixSelections(path);
@@ -761,7 +765,7 @@ export function WorkingCopyPanel() {
       await refreshStatus();
       await reloadGraph(path);
     } catch (error) {
-      toast.error(`Commit failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Commit', error);
     } finally {
       committingRef.current = false;
       setCommitting(false);
@@ -919,15 +923,19 @@ export function WorkingCopyPanel() {
     }
   };
 
+  const treePaused =
+    fileTree &&
+    (unstagedFiles.length > WORKING_COPY_TREE_LIMIT || stagedFiles.length > WORKING_COPY_TREE_LIMIT);
+  const showTree = fileTree && !treePaused;
   const treeIndent = (depth?: number) =>
-    fileTree && depth !== undefined ? sharedTreeIndent(depth) : undefined;
+    showTree && depth !== undefined ? sharedTreeIndent(depth) : undefined;
 
   const renderUnstaged = (file: FileStatus, depth?: number) => (
     <FileRow
       key={`u-${file.path}`}
       file={file}
       staged={false}
-      treeMode={fileTree}
+      treeMode={showTree}
       indent={treeIndent(depth)}
       selected={(selectedFile?.path === file.path && !selectedFile.staged) || inMulti(file, false)}
       onClick={onRowClick}
@@ -942,7 +950,7 @@ export function WorkingCopyPanel() {
       key={`s-${file.path}`}
       file={file}
       staged
-      treeMode={fileTree}
+      treeMode={showTree}
       indent={treeIndent(depth)}
       selected={(selectedFile?.path === file.path && selectedFile.staged) || inMulti(file, true)}
       onClick={onRowClick}
@@ -1087,13 +1095,18 @@ export function WorkingCopyPanel() {
             </div>
           </>
         )}
+        {treePaused && (
+          <p className="px-2 pb-1 text-[11px] text-faint">
+            Tree view paused past 500 files — flat list keeps scrolling smooth
+          </p>
+        )}
         <div className="mb-1 flex items-center justify-between px-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-muted">
             Changes {countLabel(unstagedFiles.length, allUnstaged.length)}
           </span>
           {allUnstaged.length > 0 && (
             <span className="flex items-center">
-              {fileTree && (
+              {showTree && (
                 <FileTreeFoldButton
                   state={unstagedFoldState}
                   onFold={(mode) => setUnstagedFold((f) => nextFold(f, mode))}
@@ -1118,11 +1131,12 @@ export function WorkingCopyPanel() {
         </div>
         {unstagedFiles.length === 0 && (
           <p className="px-2 pb-2 text-xs text-faint">
-            {filtering && allUnstaged.length > 0 ? 'No changes match the filter.' : 'Working tree clean.'}
+            {filtering && allUnstaged.length > 0 ? 'No changes match the filter.' : EMPTY.unstaged}
           </p>
         )}
-        {fileTree ? (
+        {showTree ? (
           <FileTree
+            key={`${path}:unstaged`}
             items={unstagedFiles}
             pathOf={fileStatusPath}
             renderFile={renderUnstaged}
@@ -1144,7 +1158,7 @@ export function WorkingCopyPanel() {
           </span>
           {allStaged.length > 0 && (
             <span className="flex items-center">
-              {fileTree && (
+              {showTree && (
                 <FileTreeFoldButton
                   state={stagedFoldState}
                   onFold={(mode) => setStagedFold((f) => nextFold(f, mode))}
@@ -1179,11 +1193,12 @@ export function WorkingCopyPanel() {
         </div>
         {stagedFiles.length === 0 && (
           <p className="px-2 pb-2 text-xs text-faint">
-            {filtering && allStaged.length > 0 ? 'No staged files match the filter.' : 'Nothing staged yet.'}
+            {filtering && allStaged.length > 0 ? 'No staged files match the filter.' : EMPTY.staged}
           </p>
         )}
-        {fileTree ? (
+        {showTree ? (
           <FileTree
+            key={`${path}:staged`}
             items={stagedFiles}
             pathOf={fileStatusPath}
             renderFile={renderStaged}

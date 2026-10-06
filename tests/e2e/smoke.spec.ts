@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('splash fades into the welcome screen', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByText('Strength. Simplicity. Craftsmanship.')).toBeVisible();
+  await expect(page.getByText('Summoning your repositories…')).toBeVisible();
   await expect(page.getByText('Recent repositories')).toBeVisible({ timeout: 10_000 });
 });
 
@@ -113,7 +113,7 @@ test('reconnecting an account opens the token form with the account prefilled', 
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Authentication', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Wards', exact: true }).click();
   await expect(dialog.getByText('demo-user', { exact: true })).toBeVisible();
   await expect(dialog.getByPlaceholder('Paste the token')).toBeHidden();
   await dialog.getByRole('button', { name: 'demo-user on github.com actions' }).click();

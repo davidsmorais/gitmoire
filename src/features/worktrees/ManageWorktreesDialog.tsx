@@ -1,3 +1,4 @@
+import { failToast } from '@/shared/copy';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { FolderTree, Plus, Trash2 } from 'lucide-react';
@@ -72,7 +73,7 @@ export function ManageWorktreesDialog() {
         toast.success(`Forgot ${wt.name}`);
         await refreshAll();
       } catch (error) {
-        toast.error(`Forget failed: ${(error as { message?: string }).message ?? error}`);
+        failToast('Forget', error);
       } finally {
         setBusy(null);
       }
@@ -109,7 +110,7 @@ export function ManageWorktreesDialog() {
           await ipc.deleteBranch(targetPath, wt.branch, false);
           toast.success(`Removed ${wt.name} and deleted ${wt.branch}`);
         } catch (error) {
-          toast.error(`Worktree removed, but deleting ${wt.branch} failed: ${(error as { message?: string }).message ?? error}`);
+          failToast(`Worktree removed, but deleting ${wt.branch}`, error);
         }
       } else {
         toast.success(`Removed worktree ${wt.name}`);
@@ -117,7 +118,7 @@ export function ManageWorktreesDialog() {
       await useRepo.getState().refresh();
       await useGraph.getState().reload(useRepo.getState().repo?.path ?? targetPath);
     } catch (error) {
-      toast.error(`Remove failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Remove', error);
     } finally {
       setBusy(null);
     }
@@ -139,7 +140,7 @@ export function ManageWorktreesDialog() {
       toast.success(`Deleted branch ${wt.branch}`);
       await refreshAll();
     } catch (error) {
-      toast.error(`Delete failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Delete', error);
     } finally {
       setBusy(null);
     }

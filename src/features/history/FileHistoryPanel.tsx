@@ -1,3 +1,4 @@
+import { failToast, DONE } from '@/shared/copy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { motion } from 'framer-motion';
@@ -198,7 +199,7 @@ export function FileHistoryPanel({ file }: { file: string }) {
       })
       .catch((error) => {
         if (seq !== historySeq.current) return;
-        toast.error(`File history failed: ${(error as { message?: string }).message ?? error}`);
+        failToast('File history', error);
       })
       .finally(() => {
         if (seq === historySeq.current) setLoadingMore(false);
@@ -578,7 +579,7 @@ export function FileHistoryPanel({ file }: { file: string }) {
               <DropdownMenuItem
                 onClick={() => {
                   void navigator.clipboard.writeText(lineMenu.selection);
-                  toast.success('Copied');
+                  toast.success(DONE.copied);
                 }}
               >
                 <Copy /> <ShortcutLabel text="Copy" shortcutKey="c" />

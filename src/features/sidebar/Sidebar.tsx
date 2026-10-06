@@ -1,3 +1,4 @@
+import { failToast, EMPTY } from '@/shared/copy';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
@@ -340,7 +341,7 @@ export function Sidebar() {
       toastOutcome(result as { status?: string; message?: string } | undefined, `${label} done`);
       await refreshAll();
     } catch (error) {
-      toast.error(`${label} failed: ${(error as { message?: string }).message ?? error}`);
+      failToast(`${label}`, error);
     }
   };
 
@@ -383,7 +384,7 @@ export function Sidebar() {
       await useRepo.getState().refresh();
       await graphReload(main.path);
     } catch (error) {
-      toast.error(`Remove worktree failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Remove worktree', error);
     }
   };
 
@@ -406,7 +407,7 @@ export function Sidebar() {
       }
       await act(`Rebase ${source} onto ${target}`, () => ipc.rebase(path, target), { kind: 'rebase' });
     } catch (error) {
-      toast.error(`Rebase failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Rebase', error);
     }
   };
 
@@ -487,7 +488,7 @@ export function Sidebar() {
       try {
         await ipc.remoteAdd(path, name, url);
       } catch (error) {
-        toast.error(`Add remote failed: ${(error as { message?: string }).message ?? error}`);
+        failToast('Add remote', error);
         setSavingRemote(false);
         return;
       }
@@ -495,12 +496,12 @@ export function Sidebar() {
         await ipc.fetch(path, name, true, true);
         toast.success(`Added remote ${name}`);
       } catch (error) {
-        toast.error(`Added remote ${name}, but fetching it failed: ${(error as { message?: string }).message ?? error}`);
+        failToast(`Added remote ${name}, but fetching it`, error);
       }
       try {
         await refreshAll();
       } catch (error) {
-        toast.error(`Added remote ${name}, but refreshing failed: ${(error as { message?: string }).message ?? error}`);
+        failToast(`Added remote ${name}, but refreshing`, error);
       }
     } else {
       const original = form.original;
@@ -1133,7 +1134,7 @@ export function Sidebar() {
                 className="w-full rounded-md px-2 py-1 pl-7 text-left text-xs text-muted [overflow-wrap:anywhere] hover:bg-surface-raised"
                 onClick={() => openDialog('settings')}
               >
-                Connect a {forgeRemote.host} account in Settings → Authentication to see{' '}
+                Connect a {forgeRemote.host} account in Settings → Wards to see{' '}
                 {forgeNoun(forgeRemote.kind, { plural: true })}.
               </button>
             )}
@@ -1214,7 +1215,7 @@ export function Sidebar() {
           {remotes.length === 0 && !hasRemoteBranches && !repoRefreshing && (
             <SidebarEmpty
               icon={<Cloud />}
-              title="No remotes"
+              title={EMPTY.remotes}
               description="This repository lives only on this machine. Add a remote to push, pull and open pull requests."
               action={
                 <Button
@@ -1316,7 +1317,7 @@ export function Sidebar() {
           {stashes.length === 0 && !repoRefreshing && (
             <SidebarEmpty
               icon={<Archive />}
-              title="Nothing stashed"
+              title={EMPTY.stashes}
               description="Set changes aside without committing, then pop them back later."
               action={
                 <Button variant="secondary" size="sm" className="w-full justify-center" onClick={() => openDialog('createStash')}>

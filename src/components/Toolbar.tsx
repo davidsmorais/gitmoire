@@ -1,3 +1,4 @@
+import { failToast, EMPTY } from '@/shared/copy';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
@@ -218,7 +219,7 @@ function StateActions({ onRefresh }: { onRefresh: () => Promise<void> }) {
         const outcome = await ipc.rebaseContinue(path);
         toastOutcome(outcome, 'Rebase continued');
       } catch (error) {
-        toast.error(`Continue failed: ${(error as { message?: string }).message ?? error}`);
+        failToast('Continue', error);
       }
       finish();
     })();
@@ -240,7 +241,7 @@ function StateActions({ onRefresh }: { onRefresh: () => Promise<void> }) {
         await ipc.stateCleanup(path);
         toast.success('State cleared');
       } catch (error) {
-        toast.error(`Clear failed: ${(error as { message?: string }).message ?? error}`);
+        failToast('Clear', error);
       }
       finish();
     })();
@@ -315,7 +316,7 @@ function UndoRedoButtons({ onRefresh }: { onRefresh: () => Promise<void> }) {
               <Kbd>Z</Kbd>
             </span>
           ) : (
-            'Nothing to undo'
+            EMPTY.undo
           )
         }
       >
@@ -338,7 +339,7 @@ function UndoRedoButtons({ onRefresh }: { onRefresh: () => Promise<void> }) {
               <Kbd>Z</Kbd>
             </span>
           ) : (
-            'Nothing to redo'
+            EMPTY.redo
           )
         }
       >

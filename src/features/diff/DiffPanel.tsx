@@ -1,3 +1,4 @@
+import { failToast, DONE } from '@/shared/copy';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
@@ -278,7 +279,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
       await op();
       await refreshStatus();
     } catch (error) {
-      toast.error(`${label} failed: ${(error as { message?: string }).message ?? error}`);
+      failToast(`${label}`, error);
     }
   };
 
@@ -326,7 +327,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
         revertCount === 1 ? 'Hunk reverted' : `${revertCount} hunks reverted`,
       );
     } catch (error) {
-      toast.error(`Revert hunks failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Revert hunks', error);
     } finally {
       setApplying(false);
     }
@@ -835,7 +836,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
               <DropdownMenuItem
                 onClick={() => {
                   void navigator.clipboard.writeText(lineMenu.selection);
-                  toast.success('Copied');
+                  toast.success(DONE.copied);
                 }}
               >
                 <Copy /> <ShortcutLabel text="Copy" shortcutKey="c" />

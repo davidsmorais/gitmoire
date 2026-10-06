@@ -5,7 +5,7 @@
 <h1 align="center">gitmoire</h1>
 
 <p align="center">
-  <b>Everyday Git, made delightful.</b> Your 1 GB Electron client called — it's embarrassed.
+  <b>Git, with a little dark magic.</b> Your 1 GB Electron client called — it's embarrassed.
 </p>
 
 <p align="center">

@@ -104,11 +104,11 @@ export function applyTheme(theme: Theme): void {
 export type AccentId = 'purple' | 'jade' | 'sapphire' | 'lotus' | 'crimson';
 
 export const ACCENTS: Array<{ id: AccentId; label: string; color: string }> = [
-  { id: 'purple', label: 'Purple', color: '#8C15F9' },
-  { id: 'jade', label: 'Jade', color: '#10B981' },
-  { id: 'sapphire', label: 'Sapphire', color: '#3B82F6' },
-  { id: 'lotus', label: 'Lotus', color: '#EC4899' },
-  { id: 'crimson', label: 'Crimson', color: '#EF4444' },
+  { id: 'purple', label: 'Hex', color: '#8C15F9' },
+  { id: 'jade', label: 'Absinthe', color: '#10B981' },
+  { id: 'sapphire', label: 'Moonstone', color: '#3B82F6' },
+  { id: 'lotus', label: 'Nightshade', color: '#EC4899' },
+  { id: 'crimson', label: 'Bloodmoon', color: '#EF4444' },
 ];
 
 const ACCENT_CLASSES = ACCENTS.filter((a) => a.id !== 'purple').map((a) => `accent-${a.id}`);

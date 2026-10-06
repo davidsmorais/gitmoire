@@ -1,3 +1,4 @@
+import { STATUS } from '@/shared/copy';
 import { useMemo } from 'react';
 import { Pencil } from 'lucide-react';
 import { toast } from 'sonner';
@@ -71,7 +72,7 @@ export function WipRow({
         />
       </svg>
       <Pencil className="size-3.5 shrink-0 text-primary" />
-      <span className="font-mono text-xs text-primary">// WIP</span>
+      <span className="font-mono text-xs text-primary">{STATUS.wip}</span>
       <span className="min-w-0 truncate text-muted">
         {counts.total} uncommitted change{counts.total === 1 ? '' : 's'}
       </span>

@@ -1,3 +1,4 @@
+import { failToast } from '@/shared/copy';
 import { create } from 'zustand';
 import { toast } from 'sonner';
 import { ipc } from '@/core/ipc';
@@ -186,7 +187,7 @@ export const useUndo = create<UndoState>((set, get) => ({
       toast.success(`Undid: ${entry.label}`);
       return true;
     } catch (error) {
-      toast.error(`Undo failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Undo', error);
       return false;
     }
   },
@@ -216,7 +217,7 @@ export const useUndo = create<UndoState>((set, get) => ({
       toast.success(`Redid: ${entry.label}`);
       return true;
     } catch (error) {
-      toast.error(`Redo failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Redo', error);
       return false;
     }
   },

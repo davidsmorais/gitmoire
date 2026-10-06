@@ -1,3 +1,4 @@
+import { failToast } from '@/shared/copy';
 import { toast } from 'sonner';
 import { isTauri } from '@/core/ipc';
 
@@ -39,7 +40,7 @@ export async function checkForUpdates(options: { silent: boolean }): Promise<voi
     });
   } catch (error) {
     if (!options.silent) {
-      toast.error(`Update check failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Update check', error);
     }
   } finally {
     checking = false;

@@ -1,3 +1,4 @@
+import { EMPTY, BUSY } from '@/shared/copy';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -123,12 +124,12 @@ export function OpenRepoDialog() {
           <div className="max-h-72 overflow-y-auto" role="listbox" aria-label="Repositories">
             {loadingProjects && entries.length === 0 ? (
               <p className="flex items-center justify-center gap-2 px-3 py-8 text-sm text-faint">
-                <Spinner className="size-3.5 text-primary" /> Loading repositories…
+                <Spinner className="size-3.5 text-primary" /> {BUSY.repositories}
               </p>
             ) : filtered.length === 0 ? (
               <p className="px-3 py-8 text-center text-sm text-faint">
                 {entries.length === 0
-                  ? 'No repositories yet.'
+                  ? EMPTY.repositories
                   : `No repositories match “${query.trim()}”.`}
               </p>
             ) : (

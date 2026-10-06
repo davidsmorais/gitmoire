@@ -65,7 +65,7 @@ gitmoire picks its credential from the **remote URL**, not from a setting:
 
 | Remote | Credential |
 | --- | --- |
-| `https://host/group/repo.git` | an account in **Settings → Authentication** (a token in your OS keychain) |
+| `https://host/group/repo.git` | an account in **Settings → Wards** (a token in your OS keychain) |
 | `git@host:group/repo.git` | an **SSH key** |
 
 Adding an account does nothing for an SSH remote, and an SSH key does nothing
@@ -74,7 +74,7 @@ to check — `git remote -v`.
 
 ### SSH keys
 
-Settings → Authentication → SSH → **Generate a key** creates an ed25519 keypair
+Settings → Wards → SSH → **Generate a key** creates an ed25519 keypair
 and shows the public key to copy into your host. Existing keys are never
 overwritten — generation always picks a free filename, so a second key becomes
 `gitmoire_ed25519_2` rather than replacing the first.

@@ -1,3 +1,4 @@
+import { failToast } from '@/shared/copy';
 import { toast } from 'sonner';
 import { ipc } from '@/core/ipc';
 import { confirmDialog } from '@/components/confirm';
@@ -16,7 +17,7 @@ export async function abortMergeFlow(path: string): Promise<void> {
   try {
     await ipc.mergeAbort(path);
   } catch (error) {
-    toast.error(`Abort failed: ${(error as { message?: string }).message ?? error}`);
+    failToast('Abort', error);
     return;
   }
   toast.success('Merge aborted');
@@ -25,7 +26,7 @@ export async function abortMergeFlow(path: string): Promise<void> {
     await useRepo.getState().refresh();
     await useGraph.getState().reload(path);
   } catch (error) {
-    toast.error(`Refresh failed: ${(error as { message?: string }).message ?? error}`);
+    failToast('Refresh', error);
   }
 }
 
@@ -41,7 +42,7 @@ export async function abortRebaseFlow(path: string): Promise<void> {
   try {
     await ipc.rebaseAbort(path);
   } catch (error) {
-    toast.error(`Abort failed: ${(error as { message?: string }).message ?? error}`);
+    failToast('Abort', error);
     return;
   }
   toast.success('Rebase aborted');
@@ -49,6 +50,6 @@ export async function abortRebaseFlow(path: string): Promise<void> {
     await useRepo.getState().refresh();
     await useGraph.getState().reload(path);
   } catch (error) {
-    toast.error(`Refresh failed: ${(error as { message?: string }).message ?? error}`);
+    failToast('Refresh', error);
   }
 }

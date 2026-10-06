@@ -1,3 +1,4 @@
+import { SPLASH_LINE } from '@/shared/copy';
 import { motion } from 'framer-motion';
 import { Logo, TemplePattern, Wordmark } from '@darkmagicstudios/design-system';
 import { useSettings } from '@/features/settings/store';
@@ -26,7 +27,7 @@ export function SplashScreen() {
         className="text-center"
       >
         <Wordmark size={24} />
-        <p className="mt-1 text-xs text-muted">Strength. Simplicity. Craftsmanship.</p>
+        <p className="mt-1 text-xs text-muted">{SPLASH_LINE}</p>
       </motion.div>
     </motion.div>
   );

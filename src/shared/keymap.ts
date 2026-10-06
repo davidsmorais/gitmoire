@@ -2,7 +2,7 @@ import { isMac, modKey } from './utils';
 
 /**
  * Every keyboard binding in the app, declared once. Components bind handlers by
- * id through `useShortcuts`; Settings → Shortcuts and the `?` overlay render
+ * id through `useShortcuts`; Settings → Incantations and the `?` overlay render
  * from this list, so a key can't exist without showing up in the reference.
  *
  * `scope` is where the binding is live: `app` everywhere, `home` on the welcome

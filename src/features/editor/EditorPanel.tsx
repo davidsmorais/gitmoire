@@ -1,3 +1,4 @@
+import { failToast } from '@/shared/copy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
@@ -82,7 +83,7 @@ export function EditorPanel({ file }: { file: string }) {
       toast.success(`${basename(file)} saved`);
       await refreshStatus();
     } catch (error) {
-      toast.error(`Save failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Save', error);
     } finally {
       setSaving(false);
     }

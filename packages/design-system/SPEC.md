@@ -59,7 +59,7 @@ arrows, `Enter`, `Space`). That's why there are no vim `h`/`l` and no `y` yank: 
 depending on which pane has focus.
 
 Every binding, global or pane, is declared once in a shortcut registry (new: `src/shared/keymap.ts`, replacing the
-inline `useShortcuts` arrays). The `?` overlay, the key bar, the palette and Settings → Shortcuts all render from it,
+inline `useShortcuts` arrays). The `?` overlay, the key bar, the palette and Settings → Incantations all render from it,
 and a unit test fails on duplicate combos within a scope.
 
 ### 1.3 Mouse parity rules

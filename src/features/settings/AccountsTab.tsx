@@ -1,3 +1,4 @@
+import { failToast } from '@/shared/copy';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -352,7 +353,7 @@ export function AccountsTab() {
       const added = updated.find((a) => a.host === cleanHost && a.username === finalUsername);
       if (added) void runChecks([added]);
     } catch (error) {
-      toast.error(`Connect failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Connect', error);
     } finally {
       setBusy(false);
     }
@@ -363,7 +364,7 @@ export function AccountsTab() {
       setAccounts(await ipc.accountRemove(account.host, account.username));
       toast.success(`Removed ${account.username} on ${account.host}`);
     } catch (error) {
-      toast.error(`Remove failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Remove', error);
     }
   };
 

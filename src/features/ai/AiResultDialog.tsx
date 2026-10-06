@@ -1,3 +1,4 @@
+import { DONE } from '@/shared/copy';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Copy } from 'lucide-react';
@@ -44,7 +45,7 @@ export function AiResultDialog({
             onClick={() => {
               navigator.clipboard
                 .writeText(text)
-                .then(() => toast.success('Copied'))
+                .then(() => toast.success(DONE.copied))
                 .catch(() => toast.error('Could not copy'));
             }}
           >

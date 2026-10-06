@@ -1,4 +1,4 @@
-import { toast } from 'sonner';
+import { failToast } from '@/shared/copy';
 import { toastOutcome } from '@/shared/toastOutcome';
 import { ipc, type OpOutcome } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
@@ -27,7 +27,7 @@ export async function runMergeSequence(source: string, target: string, noFf: boo
       });
     }
   } catch (error) {
-    toast.error(`Merge failed: ${(error as { message?: string }).message ?? error}`);
+    failToast('Merge', error);
     return false;
   }
   try {
@@ -40,7 +40,7 @@ export async function runMergeSequence(source: string, target: string, noFf: boo
     })) as OpOutcome | undefined;
     toastOutcome(result, `Merge ${source} into ${target} done`);
   } catch (error) {
-    toast.error(`Merge ${source} into ${target} failed: ${(error as { message?: string }).message ?? error}`);
+    failToast(`Merge ${source} into ${target}`, error);
     return false;
   }
   return true;

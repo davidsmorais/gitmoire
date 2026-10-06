@@ -1,3 +1,4 @@
+import { failToast } from '@/shared/copy';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { basename, dirname, modKey } from '@/shared/utils';
@@ -663,7 +664,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
       if (stillRunning()) setAiText(text);
     } catch (error) {
       if (stillRunning()) {
-        toast.error(`AI request failed: ${(error as { message?: string } | null)?.message ?? String(error)}`);
+        failToast('AI request', error);
       }
     } finally {
       if (stillRunning()) setAiBusy(false);
@@ -696,7 +697,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
       }
       await onResolved();
     } catch (error) {
-      toast.error(`Save failed: ${(error as { message?: string }).message ?? error}`);
+      failToast('Save', error);
     } finally {
       setSaving(false);
     }

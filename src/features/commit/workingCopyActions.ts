@@ -1,3 +1,4 @@
+import { failToast } from '@/shared/copy';
 import { toast } from 'sonner';
 import { ipc } from '@/core/ipc';
 import { confirmDialog } from '@/components/confirm';
@@ -15,7 +16,7 @@ export async function stageAllChanges(): Promise<void> {
     if (useRepo.getState().repo?.path !== path) return;
     await useRepo.getState().refreshStatus();
   } catch (error) {
-    toast.error(`Stage all failed: ${(error as { message?: string }).message ?? error}`);
+    failToast('Stage all', error);
   }
 }
 
@@ -45,7 +46,7 @@ async function discardAllUnstaged(path: string): Promise<void> {
       toast.success(`Discarded ${before} change${before === 1 ? '' : 's'}`);
     }
   } catch (error) {
-    toast.error(`Discard all failed: ${(error as { message?: string }).message ?? error}`);
+    failToast('Discard all', error);
   }
 }
 
@@ -118,6 +119,6 @@ export async function yoloAmend(onRefresh: () => Promise<void>): Promise<void> {
     toast.success('Amended HEAD (hooks skipped)');
     await onRefresh();
   } catch (error) {
-    toast.error(`Yolo amend failed: ${(error as { message?: string }).message ?? error}`);
+    failToast('Yolo amend', error);
   }
 }

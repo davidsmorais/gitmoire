@@ -1,3 +1,4 @@
+import { STATUS, BUSY } from '@/shared/copy';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ArrowDown, ArrowUp, Check, GitBranch, GitPullRequest, Pencil, RefreshCw, Sparkles, ZoomIn } from 'lucide-react';
@@ -117,7 +118,7 @@ export function StatusBar() {
       )}
       <span className={cn('flex items-center gap-1.5', changes > 0 && 'text-primary')}>
         {changes > 0 ? <Pencil className="size-3" /> : <Check className="size-3 text-success" />}
-        {changes > 0 ? `${changes} change${changes === 1 ? '' : 's'}` : 'Clean'}
+        {changes > 0 ? `${changes} change${changes === 1 ? '' : 's'}` : STATUS.clean}
       </span>
       {prUrl && (
         <Hint
@@ -189,7 +190,7 @@ export function StatusBar() {
           type="button"
           className="rounded px-1 hover:bg-surface-raised hover:text-foreground"
           onClick={() => {
-            toast.loading('Checking for updates…', { id: 'updater' });
+            toast.loading(BUSY.updates, { id: 'updater' });
             void import('@/features/updater/check')
               .then(({ checkForUpdates }) => checkForUpdates({ silent: false }))
               .finally(() => toast.dismiss('updater'));

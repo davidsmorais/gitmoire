@@ -184,6 +184,10 @@ lock** on, and a successful extraction. The logo accent is **per-repo**, **locke
 `--primary` writes route through the resolver (`applyEffectiveAccent()`), which re-applies on repo
 switch before the async decode so a previous repo's accent never bleeds.
 
+### Voice & Copy
+
+Dark Magic Studios voice lives in `src/shared/copy.ts` (taglines, empty states, busy and done messages, `failToast`). Flavour titles, empty states, loading and success toasts; keep git terms (Agents, Stashes, Tags, Remotes, Worktrees, Inspector) and any command with a shortcut literal. `src/shared/easterEggs.ts` holds the witching-hour and thirteenth-commit toasts. No Konami code.
+
 ### Demo Mode (why UI testable without Rust)
 
 `ipc.ts` detects Tauri (`__TAURI_INTERNALS__`). Outside it, every command answers from `demo.ts` — deterministic synthetic history, status, diffs, conflict sample. `pnpm dev` in browser and Playwright run entirely on this. **Never** import `@tauri-apps/*` outside `ipc.ts` (dynamic imports inside only).

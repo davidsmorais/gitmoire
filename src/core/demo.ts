@@ -570,7 +570,7 @@ function largeDiffRows(): FileDiff['hunks'][number]['lines'] {
     kind: 'addition',
     oldLineNo: null,
     newLineNo: newNo++,
-    content: `INSERT INTO palette (id, hex, label) VALUES (482, '${hex(482)}', 'moire dusk');`,
+    content: `INSERT INTO palette (id, hex, label) VALUES (482, '${hex(482)}', 'ember dusk');`,
   });
   rows.push({
     kind: 'addition',

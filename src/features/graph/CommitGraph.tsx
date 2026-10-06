@@ -1,3 +1,4 @@
+import { failToast, EMPTY } from '@/shared/copy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
@@ -242,7 +243,7 @@ export function CommitGraph() {
         await refresh();
         await reload(path);
       } catch (error) {
-        toast.error(`${label} failed: ${(error as { message?: string }).message ?? error}`);
+        failToast(`${label}`, error);
       }
     },
     [refresh, reload, path],
@@ -479,7 +480,7 @@ export function CommitGraph() {
               action: () => ipc.checkout(path, name),
             });
           } catch (error) {
-            toast.error(`Checkout ${name} failed: ${(error as { message?: string }).message ?? error}`);
+            failToast(`Checkout ${name}`, error);
             return;
           }
         }
@@ -705,7 +706,7 @@ export function CommitGraph() {
             </div>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-faint">
-              <span>{filtersActive ? 'No commits match these filters' : 'No commits yet'}</span>
+              <span>{filtersActive ? EMPTY.commitsFiltered : EMPTY.commits}</span>
               {filtersActive && (
                 <Button
                   variant="ghost"

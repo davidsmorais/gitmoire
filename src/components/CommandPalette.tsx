@@ -1,3 +1,4 @@
+import { failToast } from '@/shared/copy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Command } from 'cmdk';
@@ -212,7 +213,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
         setFiles([]);
         setFilesError(true);
         setFilesLoading(false);
-        toast.error(`Listing files failed: ${(error as { message?: string }).message ?? error}`);
+        failToast('Listing files', error);
       });
   };
 
@@ -325,7 +326,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
         toastOutcome(result, `${label} done`);
         await onRefresh();
       } catch (error) {
-        toast.error(`${label} failed: ${(error as { message?: string }).message ?? error}`);
+        failToast(`${label}`, error);
       }
     })();
   };
@@ -356,7 +357,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
         const outcome = await ipc.rebaseContinue(path);
         toastOutcome(outcome, 'Rebase continued');
       } catch (error) {
-        toast.error(`Continue failed: ${(error as { message?: string }).message ?? error}`);
+        failToast('Continue', error);
       }
       await onRefresh();
     })();
@@ -377,7 +378,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
         await ipc.rebaseAbort(path);
         toast.success('Rebase aborted');
       } catch (error) {
-        toast.error(`Abort failed: ${(error as { message?: string }).message ?? error}`);
+        failToast('Abort', error);
       }
       await onRefresh();
     })();
@@ -402,7 +403,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
         await ipc.stateCleanup(path);
         toast.success('State cleared');
       } catch (error) {
-        toast.error(`Clear failed: ${(error as { message?: string }).message ?? error}`);
+        failToast('Clear', error);
       }
       await onRefresh();
     })();

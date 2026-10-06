@@ -1,3 +1,4 @@
+import { failToast } from '@/shared/copy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -97,7 +98,7 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
       closeDialog();
       await onDone();
     } catch (error) {
-      toast.error(`${label} failed: ${(error as { message?: string }).message ?? error}`);
+      failToast(`${label}`, error);
     } finally {
       setBusy(false);
     }
@@ -152,7 +153,7 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
         closeDialog();
         await onDone();
       } catch (error) {
-        toast.error(`Cherry-pick failed: ${(error as { message?: string }).message ?? error}`);
+        failToast('Cherry-pick', error);
       } finally {
         setBusy(false);
       }

@@ -1,3 +1,4 @@
+import { TAGLINE, BUSY, EMPTY } from '@/shared/copy';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -274,7 +275,7 @@ export function WelcomePage() {
           </div>
           <div>
             <Wordmark size={24} />
-            <p className="text-sm text-muted">Everyday Git, made delightful.</p>
+            <p className="text-sm text-muted">{TAGLINE}</p>
           </div>
           <div className="ml-auto flex items-center gap-1">
             <Hint label="Settings">
@@ -338,7 +339,7 @@ export function WelcomePage() {
           <div className="max-h-72 overflow-y-auto p-2">
             {loadingProjects && directories.length === 0 ? (
               <p className="flex items-center justify-center gap-2 px-3 py-8 text-sm text-faint">
-                <Spinner className="size-3.5 text-primary" /> Loading projects…
+                <Spinner className="size-3.5 text-primary" /> {BUSY.projects}
               </p>
             ) : directories.length === 0 ? (
               <SettingEmpty
@@ -406,7 +407,7 @@ export function WelcomePage() {
                     </div>
                     {group.repos.length === 0 ? (
                       <p className="px-2.5 pb-1.5 pl-8 text-[11px] text-faint">
-                        {scanning ? 'Scanning…' : 'No repositories found'}
+                        {scanning ? BUSY.scanning : 'No repositories found'}
                       </p>
                     ) : (
                       group.repos.map((repo) => {
@@ -526,7 +527,7 @@ export function WelcomePage() {
             {recents.length === 0 ? (
               <SettingEmpty
                 icon={<FolderGit2 className="size-4" />}
-                title="No repositories yet"
+                title={EMPTY.repositories}
                 description="Open a folder that already has a .git directory, or clone one from a URL. Everything you open shows up here."
                 action={
                   <span className="flex gap-2">
