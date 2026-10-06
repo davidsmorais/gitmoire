@@ -915,6 +915,16 @@ pub async fn ai_cli_run(
 }
 
 #[tauri::command]
+pub async fn action_run_background(
+    cwd: String,
+    program: String,
+    args: Vec<String>,
+    timeoutMs: Option<u64>,
+) -> AppResult<crate::actions::ActionOutput> {
+    blocking(move || crate::actions::run_background(cwd, program, args, timeoutMs)).await
+}
+
+#[tauri::command]
 pub fn cli_pending_open() -> Option<crate::cli::CliRequest> {
     crate::cli::take_pending()
 }

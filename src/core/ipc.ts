@@ -774,6 +774,16 @@ export const ipc = {
     return invoke('ai_cli_run', { request });
   },
 
+  async actionRunBackground(
+    cwd: string,
+    program: string,
+    args: string[],
+    timeoutMs?: number,
+  ): Promise<{ status: number; stdout: string; stderr: string }> {
+    if (!isTauri()) return { status: 0, stdout: `${program} ${args.join(' ')}\n(demo)\n`, stderr: '' };
+    return invoke('action_run_background', { cwd, program, args, timeoutMs: timeoutMs ?? null });
+  },
+
   async forgeRequest(repoPath: string | null, host: string, request: HttpRequest): Promise<HttpResponse> {
     if (!isTauri()) {
       await delay(200);

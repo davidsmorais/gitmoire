@@ -64,7 +64,7 @@ import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { sidebarVisible, useUi } from '@/features/ui/store';
 import { SIDEBAR_SECTIONS } from '@/features/sidebar/Sidebar';
-import { applyTheme, THEMES, themeBase, useSettings, type Theme, type ThemeMeta } from '@/features/settings/store';
+import { applyTheme, effectiveActionsFor, THEMES, themeBase, useSettings, type Theme, type ThemeMeta } from '@/features/settings/store';
 import { installCliTool } from '@/features/settings/cliTool';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { useUndo } from '@/features/history/undoStore';
@@ -74,6 +74,7 @@ import type { CliAgentInfo } from '@darkmagicstudios/core';
 import { DEFAULT_AGENT_STYLE, styleForAgent } from '@/features/agents/agentStyle';
 import { useAgents } from '@/features/agents/store';
 import { formatCombo } from '@/shared/keymap';
+import { runCustomAction } from '@/features/actions/run';
 import { currentPullRequestUrl, basename, dirname, modKey } from '@/shared/utils';
 import type { PaletteMode } from '@/features/ui/store';
 
@@ -129,6 +130,12 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   const openFilesRequest = useRef(0);
   const paletteInitialMode = useUi((s) => s.paletteInitialMode);
   const agentCommands = useSettings((s) => s.agentCommands);
+  const globalActions = useSettings((s) => s.customActions);
+  const repoCustomActions = useSettings((s) => s.repoCustomActions);
+  const customActions = useMemo(
+    () => effectiveActionsFor(globalActions, repoCustomActions, path || null),
+    [globalActions, repoCustomActions, path],
+  );
   const [detectedAgents, setDetectedAgents] = useState<CliAgentInfo[]>([]);
 
   useEffect(() => {
@@ -415,7 +422,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
       onOpenChange={handleOpenChange}
       label="Command palette"
       shouldFilter={mode === 'commands'}
-      className="fixed left-1/2 top-24 z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-lg border border-primary/25 bg-surface-overlay shadow-soft animate-slide-up"
+      className="fixed left-1/2 top-24 z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-lg border border-primary/25 bg-surface-overlay/70 shadow-soft animate-slide-up"
     >
       <div aria-hidden="true" className="h-0.5 bg-gradient-to-r from-primary/70 via-primary/25 to-transparent" />
       <Command.Input
@@ -829,6 +836,23 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             );
           })}
         </Command.Group>
+
+        {customActions.length > 0 && (
+          <Command.Group heading="Actions">
+            {customActions.map((action) => (
+              <PaletteItem
+                key={`action:${action.id}`}
+                icon={<Zap />}
+                label={action.label}
+                keys={action.shortcut ? formatCombo(action.shortcut) : undefined}
+                onSelect={() => {
+                  close();
+                  void runCustomAction(action);
+                }}
+              />
+            ))}
+          </Command.Group>
+        )}
 
         {repoState !== 'clean' && (
           <Command.Group heading="Repository state">

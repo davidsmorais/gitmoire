@@ -445,6 +445,81 @@ export function sanitizeAgentCommands(value: unknown): AgentCommand[] {
     .slice(0, AGENT_COMMAND_MAX);
 }
 
+export const CUSTOM_ACTION_MAX = 32;
+
+export type ActionRunIn = 'terminal' | 'background';
+export type ActionCwdMode = 'repo' | 'worktree';
+
+export interface CustomAction {
+  id: string;
+  label: string;
+  command: string;
+  args: string[];
+  cwdMode: ActionCwdMode;
+  runIn: ActionRunIn;
+  confirm: boolean;
+  icon: string;
+  shortcut: string;
+}
+
+function sanitizeShortcut(value: unknown): string {
+  return typeof value === 'string' && /^ctrl\+shift\+[1-9]$/.test(value.trim().toLowerCase())
+    ? value.trim().toLowerCase()
+    : '';
+}
+
+export function sanitizeCustomActions(value: unknown): CustomAction[] {
+  if (!Array.isArray(value)) return [];
+  return (value as unknown[])
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+    .map((item): CustomAction => ({
+      id: typeof item.id === 'string' ? item.id : crypto.randomUUID(),
+      label: typeof item.label === 'string' ? item.label : '',
+      command: typeof item.command === 'string' ? item.command : '',
+      args: Array.isArray(item.args)
+        ? (item.args as unknown[]).filter((arg): arg is string => typeof arg === 'string')
+        : [],
+      cwdMode: item.cwdMode === 'worktree' ? 'worktree' : 'repo',
+      runIn: item.runIn === 'background' ? 'background' : 'terminal',
+      confirm: item.confirm === true,
+      icon: typeof item.icon === 'string' ? Array.from(item.icon.trim()).slice(0, 4).join('') : '',
+      shortcut: sanitizeShortcut(item.shortcut),
+    }))
+    .filter((action) => action.command.trim().length > 0 && action.label.trim().length > 0)
+    .slice(0, CUSTOM_ACTION_MAX);
+}
+
+export function sanitizeRepoCustomActions(value: unknown): Record<string, CustomAction[]> {
+  if (!value || typeof value !== 'object') return {};
+  const result: Record<string, CustomAction[]> = {};
+  for (const [repoPath, entry] of Object.entries(value as Record<string, unknown>)) {
+    const actions = sanitizeCustomActions(entry);
+    if (actions.length > 0) result[repoPath] = actions;
+  }
+  return result;
+}
+
+export function effectiveActionsFor(
+  global: CustomAction[],
+  perRepo: Record<string, CustomAction[]>,
+  repoPath: string | null,
+): CustomAction[] {
+  const overrides = repoPath ? perRepo[repoPath] ?? [] : [];
+  if (overrides.length === 0) return global;
+  const overrideIds = new Set(overrides.map((action) => action.id));
+  return [...global.filter((action) => !overrideIds.has(action.id)), ...overrides];
+}
+
+export function effectiveRunHooksFor(
+  overrides: Record<string, boolean>,
+  repoPath: string | null,
+): boolean {
+  if (repoPath && Object.prototype.hasOwnProperty.call(overrides, repoPath)) {
+    return overrides[repoPath];
+  }
+  return false;
+}
+
 export const ZOOM_MIN = 0.5;
 export const ZOOM_MAX = 2;
 export const ZOOM_STEP = 0.1;
@@ -556,6 +631,9 @@ interface SettingsState {
   editorId: string | null;
   profiles: IdentityProfile[];
   agentCommands: AgentCommand[];
+  customActions: CustomAction[];
+  repoCustomActions: Record<string, CustomAction[]>;
+  runHooksOverrides: Record<string, boolean>;
   ai: AiConfig;
   aiProfiles: Partial<Record<AiProviderKind, AiProfile>>;
   aiStatus: AiConnectionStatus;
@@ -606,6 +684,13 @@ interface SettingsState {
   updateAgentCommand: (id: string, patch: Partial<Omit<AgentCommand, 'id'>>) => void;
   removeAgentCommand: (id: string) => void;
   setAgentCommands: (commands: AgentCommand[]) => void;
+  addCustomAction: (action: Omit<CustomAction, 'id'> & Partial<Pick<CustomAction, 'id'>>) => void;
+  updateCustomAction: (id: string, patch: Partial<Omit<CustomAction, 'id'>>) => void;
+  removeCustomAction: (id: string) => void;
+  setRepoCustomActions: (repoPath: string, actions: CustomAction[] | null) => void;
+  effectiveActions: (repoPath: string | null) => CustomAction[];
+  setRepoRunHooks: (repoPath: string, value: boolean | null) => void;
+  effectiveRunHooks: (repoPath: string | null) => boolean;
   addProfile: (profile: Omit<IdentityProfile, 'id'>) => void;
   updateProfile: (id: string, patch: Partial<Omit<IdentityProfile, 'id'>>) => void;
   removeProfile: (id: string) => void;
@@ -709,6 +794,9 @@ export const useSettings = create<SettingsState>()(
       startupTarget: 'last',
       profiles: [],
       agentCommands: [],
+      customActions: [],
+      repoCustomActions: {},
+      runHooksOverrides: {},
       ai: { provider: 'ollama', apiKey: '', model: 'llama3.1', baseUrl: '' },
       aiProfiles: {},
       aiStatus: 'untested',
@@ -867,6 +955,43 @@ export const useSettings = create<SettingsState>()(
         })),
       setAgentCommands: (commands) =>
         set({ agentCommands: commands.slice(0, AGENT_COMMAND_MAX) }),
+      addCustomAction: (action) =>
+        set((s) => ({
+          customActions: [
+            ...s.customActions,
+            {
+              ...action,
+              id: action.id ?? crypto.randomUUID(),
+              icon: action.icon ?? '',
+              shortcut: action.shortcut ?? '',
+            },
+          ].slice(0, CUSTOM_ACTION_MAX),
+        })),
+      updateCustomAction: (id, patch) =>
+        set((s) => ({
+          customActions: s.customActions.map((action) =>
+            action.id === id ? { ...action, ...patch } : action,
+          ),
+        })),
+      removeCustomAction: (id) =>
+        set((s) => ({ customActions: s.customActions.filter((action) => action.id !== id) })),
+      setRepoCustomActions: (repoPath, actions) => {
+        const repoCustomActions = { ...get().repoCustomActions };
+        if (actions === null || actions.length === 0) delete repoCustomActions[repoPath];
+        else repoCustomActions[repoPath] = actions.slice(0, CUSTOM_ACTION_MAX);
+        set({ repoCustomActions });
+      },
+      effectiveActions: (repoPath) => {
+        const s = get();
+        return effectiveActionsFor(s.customActions, s.repoCustomActions, repoPath);
+      },
+      setRepoRunHooks: (repoPath, value) => {
+        const overrides = { ...get().runHooksOverrides };
+        if (value === null) delete overrides[repoPath];
+        else overrides[repoPath] = value;
+        set({ runHooksOverrides: overrides });
+      },
+      effectiveRunHooks: (repoPath) => effectiveRunHooksFor(get().runHooksOverrides, repoPath),
       setReduceMotion: (reduceMotion) => {
         applyReduceMotion(reduceMotion);
         set({ reduceMotion });
@@ -1021,6 +1146,9 @@ export const useSettings = create<SettingsState>()(
             atomic: { ...current.aiStyle.atomic, ...(stored.aiStyle?.atomic ?? {}) },
           },
           agentCommands: sanitizeAgentCommands(stored.agentCommands),
+          customActions: sanitizeCustomActions(stored.customActions),
+          repoCustomActions: sanitizeRepoCustomActions(stored.repoCustomActions),
+          runHooksOverrides: sanitizeLogoAccentOverrides(stored.runHooksOverrides),
           commitPrefixes: stored.commitPrefixes ?? [],
           commitPrefixTemplate: stored.commitPrefixTemplate ?? '',
           commitPrefixesOverrides: sanitizeCommitPrefixesOverrides(stored.commitPrefixesOverrides),

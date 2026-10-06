@@ -1,6 +1,7 @@
 #![allow(non_snake_case)] // command args mirror camelCase IPC payloads
 
 mod account_check;
+mod actions;
 mod ai_cli;
 mod cli;
 mod commands;
@@ -16,6 +17,7 @@ mod watcher;
 mod wizard;
 
 pub mod test_api {
+    pub use crate::actions::run_background as action_run_background;
     pub use crate::core::atomic::{
         commit_batch as atomic_commit_batch, workdir_units as atomic_workdir_units, BatchCommit,
         CreatedCommit, UnitRef, WorkUnit, WorkUnitFile,
@@ -254,6 +256,7 @@ pub fn run() {
             commands::projects_set_logo,
             commands::projects_clear_logo,
             commands::repo_images,
+            commands::action_run_background,
             commands::image_data_url,
             commands::omarchy_available,
             commands::omarchy_theme,

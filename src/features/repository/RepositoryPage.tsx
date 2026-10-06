@@ -30,6 +30,7 @@ const AgentTerminal = lazy(() =>
 import { AddAgentDialog } from '@/features/agents/AddAgentDialog';
 import { agentTabAction, useAgents } from '@/features/agents/store';
 import { useAgentSummonShortcuts } from '@/features/agents/useAgentSummon';
+import { useActionSummonShortcuts } from '@/features/actions/useActionSummon';
 import { terminalClosePaneAction, terminalSplitAction } from '@/features/terminal/sessions';
 import { CommandPalette } from '@/components/CommandPalette';
 const ConflictResolver = lazy(() =>
@@ -382,6 +383,7 @@ export function RepositoryPage() {
   );
   useShortcuts(shortcuts);
   useAgentSummonShortcuts();
+  useActionSummonShortcuts();
 
   const gitFlow = useMemo<Shortcut[]>(() => {
     const suspended = () => {
