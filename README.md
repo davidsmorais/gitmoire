@@ -72,20 +72,20 @@ Three layers, zero magic: a React frontend you'd actually enjoy, one typed IPC b
 
 ## Install
 
-From the [releases page](https://github.com/dark-magic-studios/gitmoire/releases), or copy-paste like an adult. Pinned to the current release — bump the version if a newer one is out.
+From the [releases page](https://github.com/dark-magic-studios/gitmoire-releases/releases), or copy-paste like an adult. Pinned to the current release — bump the version if a newer one is out.
 
 ```bash
 # macOS with Homebrew (handles the Gatekeeper flag for you)
 brew install --cask dark-magic-studios/tap/gitmoire
 
 # macOS, direct download
-curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.2.0/gitmoire_0.2.0_universal.dmg -o ~/Downloads/gitmoire.dmg && xattr -cr ~/Downloads/gitmoire.dmg && open ~/Downloads/gitmoire.dmg
+curl -L https://github.com/dark-magic-studios/gitmoire-releases/releases/download/v0.2.0/gitmoire_0.2.0_universal.dmg -o ~/Downloads/gitmoire.dmg && xattr -cr ~/Downloads/gitmoire.dmg && open ~/Downloads/gitmoire.dmg
 
 # Windows (PowerShell)
-curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.2.0/gitmoire_0.2.0_x64-setup.exe -o "$env:TEMP\gitmoire-setup.exe"; Start-Process "$env:TEMP\gitmoire-setup.exe"
+curl -L https://github.com/dark-magic-studios/gitmoire-releases/releases/download/v0.2.0/gitmoire_0.2.0_x64-setup.exe -o "$env:TEMP\gitmoire-setup.exe"; Start-Process "$env:TEMP\gitmoire-setup.exe"
 
 # Linux (AppImage)
-curl -L https://github.com/dark-magic-studios/gitmoire/releases/download/v0.2.0/gitmoire_0.2.0_amd64.AppImage -o ~/Downloads/gitmoire.AppImage && chmod +x ~/Downloads/gitmoire.AppImage && ~/Downloads/gitmoire.AppImage
+curl -L https://github.com/dark-magic-studios/gitmoire-releases/releases/download/v0.2.0/gitmoire_0.2.0_amd64.AppImage -o ~/Downloads/gitmoire.AppImage && chmod +x ~/Downloads/gitmoire.AppImage && ~/Downloads/gitmoire.AppImage
 # Optional permanent install so the bare name works: move it to
 # ~/.local/share/appimages/gitmoire.AppImage and symlink it into ~/.local/bin.
 # Run with an explicit path (./ or absolute) otherwise — a bare filename with

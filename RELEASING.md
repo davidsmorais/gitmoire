@@ -163,7 +163,7 @@ For when you build on your own machine instead of (or in addition to) CI:
 - Updates are pull-based from GitHub releases, verified against the project's
   own minisign key embedded at
   `tauri.conf.json → plugins.updater.pubkey`. Endpoint:
-  `https://github.com/dark-magic-studios/gitmoire/releases/latest/download/latest.json`.
+  `https://github.com/dark-magic-studios/gitmoire-releases/releases/latest/download/latest.json`.
 - Builds are **ad-hoc signed, not notarized**: `bundle.macOS.signingIdentity:
   "-"` in `src-tauri/tauri.conf.json`, no `APPLE_*` credentials needed. Consent
   (TCC folders, Keychain ACLs) persists per installed version and may re-ask
@@ -189,3 +189,11 @@ For when you build on your own machine instead of (or in addition to) CI:
 | CI green but updater sees nothing | the release is still a draft — run `pnpm release:publish` |
 | `tauri build` exits 1 with bundles present | updater signing key not exported; export `TAURI_SIGNING_PRIVATE_KEY` / empty password, or ignore if the bundle you need exists |
 | Homebrew users on the old version | cask bump only affects fresh installs; existing installs self-update, so tap `version`/`sha256` lag is expected until bumped |
+
+## Public releases repo
+
+Source is private. `release.yml` publishes installers and `latest.json` to the public
+`dark-magic-studios/gitmoire-releases` repo. One-time setup: create a fine-grained PAT with
+**Contents: read/write** on `gitmoire-releases` only, and add it to this repo as the
+`RELEASES_REPO_PAT` secret. Release notes and assets land there; the landing page and the
+Tauri updater both read from it.

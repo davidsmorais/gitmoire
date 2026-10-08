@@ -10,7 +10,13 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
+
+# Source is private; installers and updater feed are published to this public repo.
+# Needs secret RELEASES_REPO_PAT: fine-grained PAT, contents:write on this repo only.
+env:
+  RELEASES_OWNER: dark-magic-studios
+  RELEASES_REPO: gitmoire-releases
 
 jobs:
   create-release:
@@ -30,12 +36,13 @@ jobs:
           RELEASE_NAME: gitmoire ${{ github.ref_name }}
           NOTES_FILE: ${{ runner.temp }}/release-notes.md
         with:
+          github-token: ${{ secrets.RELEASES_REPO_PAT }}
           script: |
             const tag = process.env.TAG;
             const name = process.env.RELEASE_NAME;
             const body = require('node:fs').readFileSync(process.env.NOTES_FILE, 'utf8');
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
+            const owner = process.env.RELEASES_OWNER;
+            const repo = process.env.RELEASES_REPO;
             try {
               const { data } = await github.rest.repos.getReleaseByTag({
                 owner,
@@ -120,13 +127,15 @@ jobs:
           pnpm exec tauri icon src-tauri/icons/icon.png
       - uses: tauri-apps/tauri-action@v0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.RELEASES_REPO_PAT }}
           NO_STRIP: 1
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
           APPIMAGE_EXTRACT_AND_RUN: '1'
         with:
           projectPath: .
+          owner: ${{ env.RELEASES_OWNER }}
+          repo: ${{ env.RELEASES_REPO }}
           releaseId: ${{ needs.create-release.outputs.release_id }}
           args: ${{ matrix.args }}
       - name: Verify macOS code signature

@@ -32,7 +32,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYxRDg1MkY0NTAwOTE1OTIKUldTU0ZRbFE5RkxZOFF2KzZCVEZNcHZZM1R4cGErMk82cjR5RDBwRm9pWUYyYkpLNHpuUlowTXgK",
       "endpoints": [
-        "https://github.com/dark-magic-studios/gitmoire/releases/latest/download/latest.json"
+        "https://github.com/dark-magic-studios/gitmoire-releases/releases/latest/download/latest.json"
       ]
     }
   },
