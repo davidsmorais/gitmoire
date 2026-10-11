@@ -29,6 +29,12 @@ export type Theme =
   | 'dark-magic-tokyo'
   | 'dark-magic-midnight'
   | 'dark-magic-oled'
+  | 'dark-magic-grimoire'
+  | 'dark-magic-moonmilk'
+  | 'dark-magic-kraken'
+  | 'dark-magic-phosphor'
+  | 'dark-magic-magenta'
+  | 'dark-magic-synthwave'
   | 'omarchy';
 
 export interface ThemeMeta {
@@ -48,6 +54,12 @@ export const THEMES: ThemeMeta[] = [
   { id: 'dark-magic-tokyo', label: 'Dark Magic Tokyo', base: 'dark', swatch: { bg: '#16161e', fg: '#c0caf5', dots: ['#00bad9', '#bb9af7', '#f7768e'] } },
   { id: 'dark-magic-midnight', label: 'Dark Magic Midnight', base: 'dark', swatch: { bg: '#08080e', fg: '#a8b8d8', dots: ['#b08ad8', '#58aacf', '#bb5882'] } },
   { id: 'dark-magic-oled', label: 'Dark Magic OLED', base: 'dark', swatch: { bg: '#000000', fg: '#bbccee', dots: ['#cfa3f5', '#6bc7f5', '#db6797'] } },
+  { id: 'dark-magic-grimoire', label: 'Dark Magic Grimoire', base: 'light', swatch: { bg: '#f3ead7', fg: '#2c2416', dots: ['#c4a35a', '#8c3a4a', '#3d4a86'] } },
+  { id: 'dark-magic-moonmilk', label: 'Dark Magic Moonmilk', base: 'light', swatch: { bg: '#e7e8f1', fg: '#262833', dots: ['#8b7ec8', '#3d9a90', '#c48bb0'] } },
+  { id: 'dark-magic-kraken', label: 'Dark Magic Kraken', base: 'dark', swatch: { bg: '#0d1018', fg: '#d7dee6', dots: ['#8eae6a', '#7ec3e0', '#e0a070'] } },
+  { id: 'dark-magic-phosphor', label: 'Dark Magic Phosphor', base: 'dark', swatch: { bg: '#0c0a06', fg: '#f0c85a', dots: ['#ffcc33', '#e89830', '#d6e090'] } },
+  { id: 'dark-magic-magenta', label: 'Dark Magic Magenta', base: 'dark', swatch: { bg: '#07040a', fg: '#f8d6ee', dots: ['#ff3d9a', '#d070ff', '#ff8ad4'] } },
+  { id: 'dark-magic-synthwave', label: 'Dark Magic Synthwave', base: 'dark', swatch: { bg: '#140824', fg: '#f6e8ff', dots: ['#ff2bd6', '#2ef2f0', '#ffe66d'] } },
 ];
 
 export const OMARCHY_THEME_META: ThemeMeta = {
