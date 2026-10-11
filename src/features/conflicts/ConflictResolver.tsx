@@ -1311,7 +1311,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
             active ? 'border-x-primary/50 border-t-primary/50' : 'border-x-transparent border-t-border-subtle',
           )}
         >
-          <div className="flex items-center gap-2 bg-surface-raised/40 px-3 py-1 pr-8">
+          <div className="flex items-center gap-2 bg-surface-raised/40 px-3 py-1 pr-14">
             <span className="text-[10px] font-semibold uppercase tracking-wide text-faint">
               Conflict {conflictIndices.indexOf(row.block) + 1}
             </span>
