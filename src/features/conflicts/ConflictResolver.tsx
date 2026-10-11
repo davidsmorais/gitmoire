@@ -16,6 +16,7 @@ import {
   Plus,
   RotateCcw,
   Sparkles,
+  WandSparkles,
   X,
 } from 'lucide-react';
 import {
@@ -61,6 +62,8 @@ interface SideStart {
 type OutputRow =
   | { kind: 'text'; text: string; key: string; lineNo: number }
   | { kind: 'unresolved'; block: number; text: string; first: boolean; key: string; lineNo: number }
+  | { kind: 'suggested'; block: number; text: string; first: boolean; key: string; lineNo: number }
+  | { kind: 'suggest-note'; block: number; key: string }
   | { kind: 'pick'; side: Side; text: string; block: number; first: boolean; key: string; lineNo: number }
   | { kind: 'edited'; text: string; block: number; first: boolean; key: string; lineNo: number }
   | { kind: 'deleted'; block: number; side: Side | null; key: string }
@@ -69,6 +72,16 @@ type OutputRow =
 type BlockState = 'unresolved' | 'resolved' | 'edited';
 
 const MARKER_LINE = /^<{7}(?: |\r?$)/m;
+
+let suggestDisclosureShown = false;
+
+interface Suggestion {
+  lines: string[];
+  rationale: string;
+  confidence: aiCapabilities.ConflictConfidence;
+}
+
+const CONFIDENCE_TONE = { high: 'success', medium: 'primary', low: 'neutral' } as const;
 
 function unresolvedPreview(block: ConflictBlock): string[] {
   if (block.base && block.base.length > 0) return block.base;
@@ -200,6 +213,11 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
   const [aiText, setAiText] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const aiRunRef = useRef(0);
+  const [suggestions, setSuggestions] = useState<Map<number, Suggestion>>(new Map());
+  const [suggestBusy, setSuggestBusy] = useState(false);
+  const [suggestBlock, setSuggestBlock] = useState<number | null>(null);
+  const [suggestProgress, setSuggestProgress] = useState<{ done: number; total: number } | null>(null);
+  const suggestRunRef = useRef(0);
   const [blockEdits, setBlockEdits] = useState<Map<number, string>>(new Map());
   const [editingBlock, setEditingBlock] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState('');
@@ -230,6 +248,11 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
         setPicks(new Map());
         setManualText(null);
         setBlockEdits(new Map());
+        setSuggestions(new Map());
+        suggestRunRef.current += 1;
+        setSuggestBusy(false);
+        setSuggestBlock(null);
+        setSuggestProgress(null);
         editSessionRef.current = null;
         setEditingBlock(null);
       })
@@ -268,13 +291,13 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
       }
       const blockPicks = picks.get(index) ?? [];
       if (blockPicks.length === 0) {
-        n += unresolvedPreview(block).length;
+        n += (suggestions.get(index)?.lines ?? unresolvedPreview(block)).length;
         return;
       }
       n += blockPicks.filter((p) => p.line !== EMPTY_SIDE).length;
     });
     return starts;
-  }, [blocks, picks, blockEdits, editingBlock, editDraft]);
+  }, [blocks, picks, blockEdits, editingBlock, editDraft, suggestions]);
 
   const outputModel = useMemo<{ rows: OutputRow[]; blockRow: Map<number, number> }>(() => {
     const rows: OutputRow[] = [];
@@ -306,6 +329,14 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
       }
       const blockPicks = picks.get(index) ?? [];
       if (blockPicks.length === 0) {
+        const suggestion = suggestions.get(index);
+        if (suggestion) {
+          suggestion.lines.forEach((text, li) =>
+            rows.push({ kind: 'suggested', text, block: index, first: li === 0, key: `s${index}:${li}`, lineNo: start + li }),
+          );
+          rows.push({ kind: 'suggest-note', block: index, key: `sn${index}` });
+          return;
+        }
         unresolvedPreview(block).forEach((text, li) =>
           rows.push({ kind: 'unresolved', block: index, text, first: li === 0, key: `u${index}:${li}`, lineNo: start + li }),
         );
@@ -329,7 +360,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
       );
     });
     return { rows, blockRow };
-  }, [blocks, picks, blockEdits, editingBlock, outputStarts]);
+  }, [blocks, picks, blockEdits, editingBlock, outputStarts, suggestions]);
 
   const topMargin = useOffsetTop(topListRef);
   const outputMargin = useOffsetTop(outputListRef);
@@ -676,6 +707,162 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
     setAiBusy(false);
   };
 
+  const suggestSkip = useMemo(() => aiCapabilities.conflictSuggestSkip(file), [file]);
+
+  const ensureSuggestDisclosure = async (): Promise<boolean> => {
+    const provider = useSettings.getState().ai.provider;
+    if (provider === 'cli' || provider === 'ollama' || provider === 'lmstudio') return true;
+    if (suggestDisclosureShown) return true;
+    const ok = await confirmDialog({
+      title: 'Send this conflict to AI?',
+      description:
+        'Only the file name and this conflict hunk leave the machine. The suggestion is a preview: nothing is applied or staged until you accept it and mark the file resolved.',
+      confirmLabel: 'Continue',
+    });
+    if (ok) suggestDisclosureShown = true;
+    return ok;
+  };
+
+  const storeSuggestion = (index: number, resolved: string, rationale: string, confidence: aiCapabilities.ConflictConfidence) => {
+    setSuggestions((prev) =>
+      new Map(prev).set(index, { lines: resolved.split('\n'), rationale, confidence }),
+    );
+    touch(index);
+  };
+
+  const suggestOne = async (index: number): Promise<boolean> => {
+    if (!blocks) return false;
+    if (!aiConfigured()) {
+      toast.info('Configure an AI provider in Settings first');
+      return false;
+    }
+    if (suggestSkip) {
+      toast.info(suggestSkip);
+      return false;
+    }
+    if (!(await ensureSuggestDisclosure())) return false;
+    const run = ++suggestRunRef.current;
+    const stillRunning = () => suggestRunRef.current === run;
+    setSuggestBusy(true);
+    setSuggestBlock(index);
+    try {
+      const block = blocks[index] as ConflictBlock;
+      const suggestion = await aiCapabilities.resolveConflict(
+        getAiProvider(),
+        file,
+        block.base?.join('\n') ?? null,
+        block.current.join('\n'),
+        block.incoming.join('\n'),
+      );
+      if (!stillRunning()) return false;
+      storeSuggestion(index, suggestion.resolved, suggestion.rationale, suggestion.confidence);
+      return true;
+    } catch (error) {
+      if (stillRunning()) failToast('AI suggestion', error);
+      return false;
+    } finally {
+      if (stillRunning()) {
+        setSuggestBusy(false);
+        setSuggestBlock(null);
+      }
+    }
+  };
+
+  const suggestAll = async () => {
+    if (!blocks) return;
+    if (!aiConfigured()) {
+      toast.info('Configure an AI provider in Settings first');
+      return;
+    }
+    if (suggestSkip) {
+      toast.info(suggestSkip);
+      return;
+    }
+    if (!(await ensureSuggestDisclosure())) return;
+    const targets = conflictIndices.filter(
+      (i) => (picks.get(i)?.length ?? 0) === 0 && !blockEdits.has(i) && !suggestions.has(i),
+    );
+    if (targets.length === 0) {
+      toast.info('Every conflict already has a resolution or suggestion');
+      return;
+    }
+    const run = ++suggestRunRef.current;
+    const stillRunning = () => suggestRunRef.current === run;
+    setSuggestBusy(true);
+    setSuggestProgress({ done: 0, total: targets.length });
+    let failed = 0;
+    for (const [at, index] of targets.entries()) {
+      if (!stillRunning()) break;
+      setSuggestBlock(index);
+      const block = blocks[index] as ConflictBlock;
+      try {
+        const suggestion = await aiCapabilities.resolveConflict(
+          getAiProvider(),
+          file,
+          block.base?.join('\n') ?? null,
+          block.current.join('\n'),
+          block.incoming.join('\n'),
+        );
+        if (!stillRunning()) break;
+        storeSuggestion(index, suggestion.resolved, suggestion.rationale, suggestion.confidence);
+      } catch {
+        if (stillRunning()) failed += 1;
+      }
+      if (stillRunning()) setSuggestProgress({ done: at + 1, total: targets.length });
+    }
+    if (stillRunning()) {
+      setSuggestBusy(false);
+      setSuggestBlock(null);
+      setSuggestProgress(null);
+      if (failed > 0) toast.error(`${failed} suggestion${failed === 1 ? '' : 's'} failed`);
+    }
+  };
+
+  const stopSuggest = () => {
+    suggestRunRef.current += 1;
+    setSuggestBusy(false);
+    setSuggestBlock(null);
+    setSuggestProgress(null);
+  };
+
+  const acceptSuggestion = (index: number) => {
+    const suggestion = suggestions.get(index);
+    if (!suggestion) return;
+    setBlockEdits((prev) => new Map(prev).set(index, suggestion.lines.join('\n')));
+    setSuggestions((prev) => {
+      const next = new Map(prev);
+      next.delete(index);
+      return next;
+    });
+    touch(index);
+  };
+
+  const editSuggestion = (index: number) => {
+    const suggestion = suggestions.get(index);
+    if (!blocks || !suggestion) return;
+    const initial = suggestion.lines.join('\n');
+    editSessionRef.current = { block: index, before: blockEdits.get(index), focused: false, caretLine: 0 };
+    setEditDraft(initial);
+    setBlockEdits((prev) => new Map(prev).set(index, initial));
+    setSuggestions((prev) => {
+      const next = new Map(prev);
+      next.delete(index);
+      return next;
+    });
+    setEditingBlock(index);
+    const at = conflictIndices.indexOf(index);
+    if (at >= 0) setActiveConflict(at);
+    scrollTopToBlock(index);
+  };
+
+  const discardSuggestion = (index: number) => {
+    setSuggestions((prev) => {
+      const next = new Map(prev);
+      next.delete(index);
+      return next;
+    });
+  };
+
   const save = async () => {
     if (!canSave || saving) return;
     setSaving(true);
@@ -721,8 +908,9 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      if (aiText !== null || aiBusy) {
+      if (aiText !== null || aiBusy || suggestBusy) {
         if (aiBusy) stopExplain();
+        if (suggestBusy) stopSuggest();
         setAiText(null);
         return;
       }
@@ -871,6 +1059,61 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
     </div>
   );
 
+  const renderSuggestedLine = (index: number, text: string, lineNo: number, first: boolean) => (
+    <div className="flex items-start gap-2 border-l-2 border-dashed border-primary/60 bg-primary/5 px-2">
+      <LineNo n={lineNo} />
+      <span className="flex w-4 shrink-0 justify-center pt-1.5">
+        <span className="h-2.5 w-0.5 rounded-full bg-primary" />
+      </span>
+      <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-5">
+        {text || ' '}
+      </pre>
+      {first && (
+        <span className="flex shrink-0 items-center gap-1 py-0.5">
+          <Button size="sm" className="h-6 px-2 text-[11px]" onClick={() => acceptSuggestion(index)}>
+            Accept
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 px-2 text-[11px]"
+            onClick={() => editSuggestion(index)}
+          >
+            Edit
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 px-2 text-[11px]"
+            onClick={() => discardSuggestion(index)}
+          >
+            Discard
+          </Button>
+        </span>
+      )}
+    </div>
+  );
+
+  const renderSuggestNote = (index: number) => {
+    const suggestion = suggestions.get(index);
+    if (!suggestion) return null;
+    return (
+      <div className="flex items-start gap-2 border-l-2 border-dashed border-primary/60 bg-primary/5 px-2 pb-1.5">
+        <LineNo n={null} />
+        <span className="w-4 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
+            <Badge tone={CONFIDENCE_TONE[suggestion.confidence]}>{suggestion.confidence} confidence</Badge>
+            <span className="text-[10px] text-faint">AI suggestion — preview only, nothing staged</span>
+          </div>
+          {suggestion.rationale ? (
+            <AiText text={suggestion.rationale} className="text-[11px] leading-relaxed text-muted" />
+          ) : null}
+        </div>
+      </div>
+    );
+  };
+
   const renderOutputRow = (row: OutputRow) => {
     switch (row.kind) {
       case 'text':
@@ -887,6 +1130,10 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
         return renderBlockEditor(row.block);
       case 'unresolved':
         return renderUnresolvedLine(row.block, row.text, row.lineNo, row.first);
+      case 'suggested':
+        return renderSuggestedLine(row.block, row.text, row.lineNo, row.first);
+      case 'suggest-note':
+        return renderSuggestNote(row.block);
       case 'deleted':
         return renderDeletedRow(row.block, row.side);
       case 'edited':
@@ -1080,22 +1327,40 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
               </span>
             )}
           </div>
-          <Hint label="Explain this conflict with AI">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="absolute right-1 top-0.5 z-10 h-6 w-6"
-              disabled={aiBusy}
-              aria-label="Explain this conflict with AI"
-              onClick={() => void explain(block.current.join('\n'), block.incoming.join('\n'))}
-            >
-              {aiBusy ? (
-                <RunesLoader size={14} glyphs={1} />
-              ) : (
-                <Sparkles className="size-3 text-primary" />
-              )}
-            </Button>
-          </Hint>
+          <span className="absolute right-1 top-0.5 z-10 flex items-center">
+            <Hint label={suggestSkip ?? 'Suggest a resolution with AI'}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="h-6 w-6"
+                disabled={suggestBusy || aiBusy}
+                aria-label="Suggest a resolution with AI"
+                onClick={() => void suggestOne(row.block)}
+              >
+                {suggestBlock === row.block ? (
+                  <RunesLoader size={14} glyphs={1} />
+                ) : (
+                  <WandSparkles className="size-3 text-primary" />
+                )}
+              </Button>
+            </Hint>
+            <Hint label="Explain this conflict with AI">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="h-6 w-6"
+                disabled={aiBusy}
+                aria-label="Explain this conflict with AI"
+                onClick={() => void explain(block.current.join('\n'), block.incoming.join('\n'))}
+              >
+                {aiBusy ? (
+                  <RunesLoader size={14} glyphs={1} />
+                ) : (
+                  <Sparkles className="size-3 text-primary" />
+                )}
+              </Button>
+            </Hint>
+          </span>
         </div>
       );
     }
