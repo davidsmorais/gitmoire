@@ -32,6 +32,7 @@ import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { KeymapOverlay } from '@/components/KeymapOverlay';
 import { ipc, isTauri, listen, quitApp, type CliRequest } from '@/core/ipc';
 import { useOmarchySync } from '@/features/settings/useOmarchySync';
+import { UpdateDialog } from '@/features/updater/UpdateDialog';
 
 function Shell() {
   const [splash, setSplash] = useState(true);
@@ -133,17 +134,17 @@ function Shell() {
       if (cancelled) fn();
       else unlisten = fn;
     });
-    const updateTimer = setTimeout(() => {
-      void import('@/features/updater/check').then(({ checkForUpdates }) =>
-        checkForUpdates({ silent: true }),
-      );
-    }, 5000);
+    let stopUpdates: (() => void) | undefined;
+    void import('@/features/updater/check').then(({ startAutoUpdater }) => {
+      if (cancelled) return;
+      stopUpdates = startAutoUpdater();
+    });
     return () => {
       cancelled = true;
       unlisten?.();
       clearTimeout(splashFallback);
       if (readyTimer !== undefined) clearTimeout(readyTimer);
-      clearTimeout(updateTimer);
+      stopUpdates?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -327,6 +328,7 @@ export function App() {
       </MemoryRouter>
       <ConfirmHost />
       <ProfilePromptHost />
+      <UpdateDialog />
       <Toaster
         position="bottom-left"
         theme={themeBase(theme)}

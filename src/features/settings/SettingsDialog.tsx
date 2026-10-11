@@ -92,6 +92,7 @@ import { OmarchyAccentOption } from './OmarchyAccentOption';
 import { Field, SettingCard, SettingEmpty, SettingRow } from './SettingCard';
 import { HooksSettings } from './HooksSettings';
 import { ActionsSettings } from '@/features/actions/ActionsSettings';
+import { UpdatesSettings } from '@/features/updater/UpdatesSettings';
 import { getAiProvider } from '@/features/ai/client';
 import { modKey } from '@/shared/utils';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
@@ -104,7 +105,7 @@ import {
   DEFAULT_AGENT_STYLE,
 } from '@/features/agents/agentStyle';
 
-type SectionId = 'appearance' | 'git' | 'worktrees' | 'hooks' | 'actions' | 'accounts' | 'ai' | 'shortcuts';
+type SectionId = 'appearance' | 'git' | 'worktrees' | 'hooks' | 'actions' | 'accounts' | 'ai' | 'updates' | 'shortcuts';
 
 const SECTIONS: Array<{
   id: SectionId;
@@ -119,6 +120,7 @@ const SECTIONS: Array<{
   { id: 'actions', label: 'Actions', description: 'Custom commands that run in the terminal or background from the palette', icon: Zap },
   { id: 'accounts', label: 'Wards', description: 'https:// remotes use accounts · git@ remotes use SSH keys', icon: Github },
   { id: 'ai', label: 'AI Assistant', description: 'Provider, connection and message style', icon: Sparkles },
+  { id: 'updates', label: 'Updates', description: 'Automatic checks against the releases repo', icon: RefreshCw },
   { id: 'shortcuts', label: 'Incantations', description: 'Keyboard reference', icon: Keyboard },
 ];
 
@@ -2721,6 +2723,8 @@ export function SettingsDialog() {
                   <AtomicCommitsCard />
                 </div>
               )}
+
+              {section === 'updates' && <UpdatesSettings />}
 
               {section === 'shortcuts' && (
                 <SettingCard
