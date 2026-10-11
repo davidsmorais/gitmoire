@@ -168,9 +168,23 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
           kind: 'branchCreate',
           label: `restore ${short} as ${name}`,
           extra: { branch: name, oid: entry.newOid },
-          action: () => ipc.reflogRestore(path, entry.newOid, 'branch'),
+          action: () => ipc.reflogRestore(path, entry.newOid, 'branch', name),
         });
-        toast.success(`Restored as branch ${result.branch ?? name}`);
+        const actual = result.branch ?? name;
+        if (actual !== name) {
+          useUndo.setState((s) => {
+            const idx = s.undoStack.length - 1;
+            const last = s.undoStack[idx];
+            if (!last || last.repoPath !== path || last.extra.branch !== name) return s;
+            const patched = {
+              ...last,
+              label: `restore ${short} as ${actual}`,
+              extra: { ...last.extra, branch: actual },
+            };
+            return { undoStack: [...s.undoStack.slice(0, idx), patched] };
+          });
+        }
+        toast.success(`Restored as branch ${actual}`);
         await refreshAfter();
       } catch (e) {
         failToast('Restore as branch', e);
