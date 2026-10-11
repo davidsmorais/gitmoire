@@ -186,3 +186,135 @@
   --overlay: 0 0% 0%;
   color-scheme: dark;
 }
+
+.theme-dark-magic-grimoire {
+  --background: 40.7 53.8% 89.8%;
+  --surface: 40 54.5% 95.7%;
+  --surface-raised: 42.9 100% 98.6%;
+  --surface-overlay: 42.9 100% 98.6%;
+  --border: 38.2 41.5% 79.2%;
+  --border-subtle: 38.7 49.2% 87.6%;
+  --foreground: 38.2 33.3% 12.9%;
+  --muted-foreground: 35.7 20.4% 35.5%;
+  --faint-foreground: 36 18.7% 58%;
+  --syntax-keyword: 348.3 41.4% 38.8%;
+  --syntax-string: 145.4 38.6% 30%;
+  --syntax-number: 19.8 73.3% 32.4%;
+  --syntax-function: 229.3 37.4% 38.2%;
+  --syntax-variable: 38.2 33.3% 12.9%;
+  --syntax-type: 36 69.2% 25.5%;
+  --glass: 40 54.5% 95.7%;
+  --overlay: 38 25% 22%;
+  color-scheme: light;
+}
+
+.theme-dark-magic-moonmilk {
+  --background: 234 26.3% 92.5%;
+  --surface: 231.4 41.2% 96.7%;
+  --surface-raised: 0 0% 100%;
+  --surface-overlay: 0 0% 100%;
+  --border: 233.3 23.7% 85.1%;
+  --border-subtle: 231.4 29.2% 90.6%;
+  --foreground: 230.8 14.6% 17.5%;
+  --muted-foreground: 230 11.5% 40.8%;
+  --faint-foreground: 230.4 13.2% 62.9%;
+  --syntax-keyword: 253.8 28.4% 42.2%;
+  --syntax-string: 171.5 55.7% 27.5%;
+  --syntax-number: 333 33.3% 40.6%;
+  --syntax-function: 209.7 49.2% 36.3%;
+  --syntax-variable: 230.8 14.6% 17.5%;
+  --syntax-type: 39.5 50.6% 31.8%;
+  --glass: 231.4 41.2% 96.7%;
+  --overlay: 232 18% 28%;
+  color-scheme: light;
+}
+
+.theme-dark-magic-kraken {
+  --background: 223.6 29.7% 7.3%;
+  --surface: 220 25% 9.4%;
+  --surface-raised: 220 17.6% 13.3%;
+  --surface-overlay: 218.6 15.6% 17.6%;
+  --border: 220 13.4% 26.3%;
+  --border-subtle: 220 15% 15.7%;
+  --foreground: 212 23.1% 87.3%;
+  --muted-foreground: 213.3 13.2% 59.8%;
+  --faint-foreground: 212.5 11.5% 40.8%;
+  --syntax-keyword: 197.8 61.2% 68.6%;
+  --syntax-string: 88.2 29.6% 54.9%;
+  --syntax-number: 25.7 64.4% 65.9%;
+  --syntax-function: 202.5 72.7% 78.4%;
+  --syntax-variable: 197.8 61.2% 68.6%;
+  --syntax-type: 197.8 61.2% 68.6%;
+  --diff-add-bg: 116.1 85.3% 68%;
+  --diff-del-bg: 5.9 100% 63.9%;
+  --glass: 220 25% 9.4%;
+  --overlay: 224 30% 3%;
+  color-scheme: dark;
+}
+
+.theme-dark-magic-kraken .hljs-comment {
+  color: hsl(88.2 29.6% 54.9%);
+}
+
+.theme-dark-magic-phosphor {
+  --background: 40 33.3% 3.5%;
+  --surface: 42 33.3% 5.9%;
+  --surface-raised: 40 27.3% 8.6%;
+  --surface-overlay: 42.9 25.9% 10.6%;
+  --border: 41.4 31.2% 18.2%;
+  --border-subtle: 39 35.7% 11%;
+  --foreground: 44 83.3% 64.7%;
+  --muted-foreground: 40.2 47.3% 56.1%;
+  --faint-foreground: 40.6 39.2% 31%;
+  --syntax-keyword: 45 100% 60%;
+  --syntax-string: 43.2 100% 78.2%;
+  --syntax-number: 38.7 100% 56.3%;
+  --syntax-function: 33.9 80% 54.9%;
+  --syntax-variable: 44 83.3% 64.7%;
+  --syntax-type: 67.5 56.3% 72.2%;
+  --glass: 42 33.3% 5.9%;
+  --overlay: 40 33% 2%;
+  color-scheme: dark;
+}
+
+.theme-dark-magic-magenta {
+  --background: 270 42.9% 2.7%;
+  --surface: 294 38.5% 5.1%;
+  --surface-raised: 315 40% 7.8%;
+  --surface-overlay: 316.4 37.9% 11.4%;
+  --border: 312.9 43.8% 25.1%;
+  --border-subtle: 312.9 43.8% 12.5%;
+  --foreground: 317.6 70.8% 90.6%;
+  --muted-foreground: 320.7 33% 65.5%;
+  --faint-foreground: 322.5 24.5% 38.4%;
+  --syntax-keyword: 331.2 100% 62%;
+  --syntax-string: 326.6 100% 84.5%;
+  --syntax-number: 323.2 100% 71.6%;
+  --syntax-function: 280.3 100% 72%;
+  --syntax-variable: 317.6 70.8% 90.6%;
+  --syntax-type: 322.1 100% 77.1%;
+  --glass: 294 38.5% 5.1%;
+  --overlay: 270 43% 1%;
+  color-scheme: dark;
+}
+
+.theme-dark-magic-synthwave {
+  --background: 265.7 63.6% 8.6%;
+  --surface: 263.3 56.3% 12.5%;
+  --surface-raised: 263.3 55.1% 17.5%;
+  --surface-overlay: 264 53.6% 22%;
+  --border: 270.3 50.8% 35.9%;
+  --border-subtle: 268.8 53.2% 18.4%;
+  --foreground: 276.5 100% 95.5%;
+  --muted-foreground: 270 47.5% 76.9%;
+  --faint-foreground: 267.4 28% 49%;
+  --syntax-keyword: 311.6 100% 58.4%;
+  --syntax-string: 29.4 100% 63.1%;
+  --syntax-number: 49.7 100% 71.4%;
+  --syntax-function: 179.4 88.3% 56.5%;
+  --syntax-variable: 276.5 100% 95.5%;
+  --syntax-type: 270 95.2% 75.3%;
+  --glass: 263.3 56.3% 12.5%;
+  --overlay: 266 64% 4%;
+  color-scheme: dark;
+}
