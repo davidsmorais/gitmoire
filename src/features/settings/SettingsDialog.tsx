@@ -18,6 +18,7 @@ import {
   Palette,
   Plus,
   RefreshCw,
+  RotateCcw,
   Smile,
   Sparkles,
   SquareTerminal,
@@ -80,7 +81,7 @@ import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { LogoPickerDialog } from '@/features/home/LogoPickerDialog';
-import { useUi } from '@/features/ui/store';
+import { DEFAULT_SIDEBAR_ELEMENTS, SIDEBAR_ELEMENT_LABELS, useUi, type SidebarElementsVisibility } from '@/features/ui/store';
 import { ACCENTS, DEFAULT_INTERFACE_FONT, DEFAULT_TERMINAL_FONT, INTERFACE_FONT_SIZE_DEFAULT, INTERFACE_FONT_SIZE_MAX, INTERFACE_FONT_SIZE_MIN, STARTUP_TARGETS, THEMES, hexToHslTriplet, splitCommandLine, themeBase, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile, type StartupTarget } from './store';
 import { GRAPH_PRESETS, resolveGraphColors } from './graphColors';
 import { applyProfileToRepo } from './profiles';
@@ -2051,6 +2052,39 @@ function ProjectLogoCard({ onOpenPicker }: { onOpenPicker: () => void }) {
   );
 }
 
+function SidebarElementsCard() {
+  const sidebarElements = useUi((s) => s.sidebarElements);
+  const setSidebarElement = useUi((s) => s.setSidebarElement);
+  const resetSidebarElements = useUi((s) => s.resetSidebarElements);
+
+  return (
+    <SettingCard
+      title="Sidebar elements"
+      description="Choose which elements and sections are shown in the left sidebar."
+      action={
+        <Button variant="ghost" size="sm" onClick={resetSidebarElements}>
+          <RotateCcw className="size-3.5" /> Reset to defaults
+        </Button>
+      }
+    >
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {(Object.keys(DEFAULT_SIDEBAR_ELEMENTS) as (keyof SidebarElementsVisibility)[]).map((key) => (
+          <label
+            key={key}
+            className="flex cursor-pointer items-center justify-between rounded-lg border border-border bg-surface-raised/40 px-3 py-2 text-xs transition-colors hover:border-muted hover:bg-surface-raised"
+          >
+            <span className="font-medium text-foreground">{SIDEBAR_ELEMENT_LABELS[key]}</span>
+            <Switch
+              checked={sidebarElements[key]}
+              onCheckedChange={(checked) => setSidebarElement(key, checked)}
+            />
+          </label>
+        ))}
+      </div>
+    </SettingCard>
+  );
+}
+
 export function SettingsDialog() {
   const repo = useRepo((s) => s.repo);
   const { dialog, dialogContext, closeDialog } = useUi();
@@ -2341,6 +2375,8 @@ export function SettingsDialog() {
                   />
 
                   <StartupCard />
+
+                  <SidebarElementsCard />
 
                   <ProjectLogoCard onOpenPicker={() => setLogoPickerOpen(true)} />
                 </div>

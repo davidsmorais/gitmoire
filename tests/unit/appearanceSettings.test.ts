@@ -99,7 +99,7 @@ describe('Dark Magic themes', () => {
     mockStyle.clear();
   });
 
-  it('contains the 9 themes from dark-magic-themes', () => {
+  it('contains the 15 built-in themes', () => {
     const expectedIds = [
       'dark-magic',
       'dark-magic-light',
@@ -110,6 +110,12 @@ describe('Dark Magic themes', () => {
       'dark-magic-tokyo',
       'dark-magic-midnight',
       'dark-magic-oled',
+      'dark-magic-grimoire',
+      'dark-magic-moonmilk',
+      'dark-magic-kraken',
+      'dark-magic-phosphor',
+      'dark-magic-magenta',
+      'dark-magic-synthwave',
     ];
     expect(THEMES.map((t) => t.id)).toEqual(expectedIds);
   });
@@ -124,6 +130,12 @@ describe('Dark Magic themes', () => {
     expect(themeBase('dark-magic-tokyo')).toBe('dark');
     expect(themeBase('dark-magic-midnight')).toBe('dark');
     expect(themeBase('dark-magic-oled')).toBe('dark');
+    expect(themeBase('dark-magic-grimoire')).toBe('light');
+    expect(themeBase('dark-magic-moonmilk')).toBe('light');
+    expect(themeBase('dark-magic-kraken')).toBe('dark');
+    expect(themeBase('dark-magic-phosphor')).toBe('dark');
+    expect(themeBase('dark-magic-magenta')).toBe('dark');
+    expect(themeBase('dark-magic-synthwave')).toBe('dark');
   });
 
   it('applies theme classes to document element', () => {

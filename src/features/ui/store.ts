@@ -20,6 +20,45 @@ export const DEFAULT_GRAPH_COLUMNS: GraphColumns = {
   date: true,
 };
 
+export interface SidebarElementsVisibility {
+  branches: boolean;
+  agents: boolean;
+  worktrees: boolean;
+  pullRequests: boolean;
+  issues: boolean;
+  remotes: boolean;
+  tags: boolean;
+  stashes: boolean;
+  submodules: boolean;
+  filter: boolean;
+}
+
+export const DEFAULT_SIDEBAR_ELEMENTS: SidebarElementsVisibility = {
+  branches: true,
+  agents: true,
+  worktrees: true,
+  pullRequests: true,
+  issues: true,
+  remotes: true,
+  tags: true,
+  stashes: true,
+  submodules: true,
+  filter: true,
+};
+
+export const SIDEBAR_ELEMENT_LABELS: Record<keyof SidebarElementsVisibility, string> = {
+  branches: 'Branches',
+  agents: 'Agents',
+  worktrees: 'Worktrees',
+  pullRequests: 'Pull requests',
+  issues: 'Issues',
+  remotes: 'Remotes',
+  tags: 'Tags',
+  stashes: 'Stashes',
+  submodules: 'Submodules',
+  filter: 'Filter refs bar',
+};
+
 export type DialogKind =
   | 'clone'
   | 'createBranch'
@@ -169,6 +208,7 @@ interface UiState {
   commitFocusSeq: number;
   sidebarSections: Record<string, boolean>;
   sidebarCollapseEpoch: number;
+  sidebarElements: SidebarElementsVisibility;
   inspectorOpen: boolean;
   inspectorSections: Record<string, boolean>;
   fileExplorerFocusSeq: number;
@@ -213,6 +253,9 @@ interface UiState {
   markWorktreeTab: (path: string, isWorktree: boolean) => void;
   setSidebarSection: (id: string, open: boolean) => void;
   collapseSidebarSections: (ids: readonly string[]) => void;
+  setSidebarElement: (element: keyof SidebarElementsVisibility, on: boolean) => void;
+  toggleSidebarElement: (element: keyof SidebarElementsVisibility) => void;
+  resetSidebarElements: () => void;
   toggleInspector: () => void;
   setInspectorSection: (id: string, open: boolean) => void;
   toggleFileExplorer: () => void;
@@ -226,19 +269,6 @@ interface UiState {
   focusGraph: () => void;
   focusCommit: () => void;
 }
-
-export const DEFAULT_SIDEBAR_ELEMENTS: Record<string, boolean> = {
-  filter: false,
-  branches: true,
-  agents: true,
-  worktrees: true,
-  pullRequests: true,
-  issues: true,
-  remotes: true,
-  tags: true,
-  stashes: true,
-  submodules: true,
-};
 
 export const sidebarVisible = (s: UiState) => s.sidebarOpen && !s.sidebarHiddenForDiff;
 
