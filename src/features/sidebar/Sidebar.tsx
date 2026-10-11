@@ -16,6 +16,7 @@ import {
   Copy,
   Eraser,
   Eye,
+  EyeOff,
   Folder,
   FolderGit2,
   FolderOpen,
@@ -36,7 +37,9 @@ import {
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
+  SlidersHorizontal,
   Tag as TagIcon,
   Trash2,
   Undo2,
@@ -52,6 +55,7 @@ import {
   DialogHeader,
   DialogTitle,
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -70,7 +74,7 @@ import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
-import { useUi } from '@/features/ui/store';
+import { SIDEBAR_ELEMENT_LABELS, useUi } from '@/features/ui/store';
 import { useAgents } from '@/features/agents/store';
 import { useUndo, type UndoKind } from '@/features/history/undoStore';
 import { useForge } from '@/features/forge/store';
@@ -198,6 +202,7 @@ function Section({
   children,
   open,
   onToggle,
+  onContextMenu,
   action,
 }: {
   icon: React.ReactNode;
@@ -206,11 +211,15 @@ function Section({
   children: React.ReactNode;
   open: boolean;
   onToggle: () => void;
+  onContextMenu?: (e: React.MouseEvent) => void;
   action?: React.ReactNode;
 }) {
   return (
     <div className={cn('flex flex-col', open ? 'min-h-[5.5rem] shrink' : 'shrink-0')}>
-      <div className="group flex w-full shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted hover:bg-surface-raised">
+      <div
+        className="group flex w-full shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted hover:bg-surface-raised"
+        onContextMenu={onContextMenu}
+      >
         <button
           className="flex min-w-0 flex-1 items-center gap-1.5"
           aria-expanded={open}
@@ -254,6 +263,14 @@ export function Sidebar() {
   const sidebarSections = useUi((s) => s.sidebarSections);
   const setSidebarSection = useUi((s) => s.setSidebarSection);
   const collapseEpoch = useUi((s) => s.sidebarCollapseEpoch);
+  const sidebarElements = useUi((s) => s.sidebarElements);
+  const setSidebarElement = useUi((s) => s.setSidebarElement);
+  const resetSidebarElements = useUi((s) => s.resetSidebarElements);
+  const [sectionMenu, setSectionMenu] = useState<{
+    x: number;
+    y: number;
+    sectionId?: (typeof SIDEBAR_SECTIONS)[number] | null;
+  } | null>(null);
   const sectionDefaults: Record<(typeof SIDEBAR_SECTIONS)[number], boolean> = {
     branches: true,
     agents: true,
@@ -269,6 +286,11 @@ export function Sidebar() {
   const section = (id: (typeof SIDEBAR_SECTIONS)[number]) => ({
     open: sectionOpen(id),
     onToggle: () => setSidebarSection(id, !sectionOpen(id)),
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setSectionMenu({ x: e.clientX, y: e.clientY, sectionId: id });
+    },
   });
   const [query, setQuery] = useState('');
   const [filterQuery, setFilterQuery] = useState('');
@@ -515,7 +537,7 @@ export function Sidebar() {
     );
   };
 
-  const q = filterQuery.trim().toLowerCase();
+  const q = sidebarElements.filter ? filterQuery.trim().toLowerCase() : '';
   const locals = useMemo(
     () => branches.filter((b) => !b.isRemote && (!q || b.name.toLowerCase().includes(q))),
     [branches, q],
@@ -614,21 +636,23 @@ export function Sidebar() {
   useEffect(() => {
     if (collapseEpoch > 0) setExpandedFolders(new Set());
   }, [collapseEpoch]);
-  const anySectionOpen = SIDEBAR_SECTIONS.some(sectionOpen);
   const forgeIssueSupport = forgeRemote?.kind === 'github' || forgeRemote?.kind === 'gitlab' || forgeRemote?.kind === 'bitbucket';
   const showPullRequestSection = Boolean(forgeRemote && showPullRequests && forgeRepoPath === repo?.path);
   const showIssueSection = showPullRequestSection && forgeIssueSupport;
-  const visibleSections: (typeof SIDEBAR_SECTIONS)[number][] = [
-    'branches',
-    'agents',
-    'worktrees',
-    ...(showPullRequestSection ? (['pullRequests'] as const) : []),
-    ...(showIssueSection ? (['issues'] as const) : []),
-    'remotes',
-    'tags',
-    'stashes',
-    ...(submodules.length > 0 ? (['submodules'] as const) : []),
-  ];
+  const visibleSections: (typeof SIDEBAR_SECTIONS)[number][] = (
+    [
+      'branches',
+      'agents',
+      'worktrees',
+      ...(showPullRequestSection ? (['pullRequests'] as const) : []),
+      ...(showIssueSection ? (['issues'] as const) : []),
+      'remotes',
+      'tags',
+      'stashes',
+      ...(submodules.length > 0 ? (['submodules'] as const) : []),
+    ] as (typeof SIDEBAR_SECTIONS)[number][]
+  ).filter((id) => sidebarElements[id]);
+  const anySectionOpen = visibleSections.some(sectionOpen);
   const lastOpenSection = [...visibleSections].reverse().find(sectionOpen) ?? null;
   const spacerAfter = (id: (typeof SIDEBAR_SECTIONS)[number]) =>
     lastOpenSection === id ? <div key={`spacer:${id}`} className="min-h-0 flex-1" /> : null;
@@ -998,17 +1022,32 @@ export function Sidebar() {
   );
 
   return (
-    <aside className="glass-panel flex h-full flex-col" aria-label="Branches and refs">
+    <aside
+      className="glass-panel flex h-full flex-col"
+      aria-label="Branches and refs"
+      onContextMenu={(e) => {
+        if (!e.defaultPrevented) {
+          e.preventDefault();
+          setSectionMenu({ x: e.clientX, y: e.clientY, sectionId: null });
+        }
+      }}
+    >
       <div className="flex items-center gap-1 p-2">
-        <div className="relative min-w-0 flex-1">
-          <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter refs…"
-            className="h-7 border-transparent bg-surface-raised pl-8 text-xs"
-          />
-        </div>
+        {sidebarElements.filter ? (
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter refs…"
+              className="h-7 border-transparent bg-surface-raised pl-8 text-xs"
+            />
+          </div>
+        ) : (
+          <span className="min-w-0 flex-1 px-1 text-xs font-semibold uppercase tracking-wide text-muted">
+            Repository
+          </span>
+        )}
         <Hint label="Collapse all sections">
           <Button
             variant="ghost"
@@ -1021,526 +1060,613 @@ export function Sidebar() {
             <ChevronsDownUp className="size-3.5" />
           </Button>
         </Hint>
+        <DropdownMenu>
+          <Hint label="Sidebar elements">
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="shrink-0 text-faint hover:text-foreground"
+                aria-label="Sidebar elements"
+              >
+                <SlidersHorizontal className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+          </Hint>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel>Sidebar elements</DropdownMenuLabel>
+            {SIDEBAR_SECTIONS.map((key) => (
+              <DropdownMenuCheckboxItem
+                key={key}
+                checked={sidebarElements[key]}
+                onSelect={(e) => e.preventDefault()}
+                onCheckedChange={(checked) => setSidebarElement(key, checked === true)}
+              >
+                {SIDEBAR_ELEMENT_LABELS[key]}
+              </DropdownMenuCheckboxItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuCheckboxItem
+              checked={sidebarElements.filter}
+              onSelect={(e) => e.preventDefault()}
+              onCheckedChange={(checked) => setSidebarElement('filter', checked === true)}
+            >
+              {SIDEBAR_ELEMENT_LABELS.filter}
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={resetSidebarElements}>
+              <RotateCcw />
+              <span>Reset to defaults</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
-        <Section
-          {...section('branches')}
-          icon={<GitBranch className="size-3.5" />}
-          title="Branches"
-          count={locals.length}
-          action={
-            <Hint label="New branch">
-              <Button variant="ghost" size="icon-sm" aria-label="New branch" onClick={() => openDialog('createBranch')}>
-                <Plus className="size-3.5" />
-              </Button>
-            </Hint>
-          }
-        >
-          {repoRefreshing && locals.length === 0 && (
-            <div className="flex flex-col gap-1.5 py-1 pl-7 pr-3">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-4 animate-pulse rounded bg-surface-raised" />
-              ))}
-            </div>
-          )}
-          {q
-            ? locals.slice(0, FLAT_FILTER_CAP).map((branch) => renderLocalBranch(branch, branch.name, 0))
-            : renderTree(localTree, 0, 'local')}
-          {q && locals.length > FLAT_FILTER_CAP && (
-            <div className="px-2 py-1 pl-7 text-xs text-faint">+{locals.length - FLAT_FILTER_CAP} more…</div>
-          )}
-          {noFilterMatches && <div className="px-2 py-1 pl-7 text-xs text-faint">No refs match the filter.</div>}
-        </Section>
-        {spacerAfter('branches')}
-
-        <Section
-          {...section('agents')}
-          icon={<Bot className="size-3.5" />}
-          title="Agents"
-          count={agentTabs.length}
-          action={
-            <Hint label="Add agent">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Add agent"
-                onClick={() => openDialog('addAgent')}
-              >
-                <Plus className="size-3.5" />
-              </Button>
-            </Hint>
-          }
-        >
-          {agentTabs.length === 0 && (
-            <SidebarEmpty
-              icon={<Bot />}
-              title="Run an agent beside the graph"
-              description="Start an installed AI agent in a terminal split next to your commits."
-              action={
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="w-full justify-center"
-                  onClick={() => openDialog('addAgent')}
-                >
-                  <Plus className="size-3.5" /> Add agent
-                </Button>
-              }
-            />
-          )}
-          {agentTabs.map((tab) => (
-            <div
-              key={tab.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => setAgentActive(tab.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') setAgentActive(tab.id);
-              }}
-              className={cn(
-                'group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised',
-                agentActiveId === tab.id ? 'text-primary' : 'text-foreground',
-              )}
-              title={`${tab.name} — ${tab.program}`}
-            >
-              <HeadMark active={agentActiveId === tab.id} />
-              <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                <span className="min-w-0 truncate">{tab.name}</span>
-                <span className="truncate font-mono text-[10px] text-faint">{tab.program}</span>
-              </span>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-                aria-label={`Close ${tab.name}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  closeAgent(tab.id);
-                }}
-              >
-                <X className="size-3.5" />
-              </Button>
-            </div>
-          ))}
-        </Section>
-        {spacerAfter('agents')}
-
-        <Section
-          {...section('worktrees')}
-          icon={<FolderTree className="size-3.5" />}
-          title="Worktrees"
-          count={worktrees.length}
-          action={
-            <span className="flex items-center">
-              {worktrees.some((w) => w.isMissing) && (
-                <Hint label="Forget worktrees whose folder is gone">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Prune missing worktrees"
-                    onClick={() => void act('Prune worktrees', () => ipc.worktreePrune(path))}
-                  >
-                    <Eraser className="size-3.5" />
-                  </Button>
-                </Hint>
-              )}
-              <Hint label="Manage worktrees (Shift+W)">
-                <Button variant="ghost" size="icon-sm" aria-label="Manage worktrees" onClick={() => openDialog('manageWorktrees')}>
-                  <FolderTree className="size-3.5" />
-                </Button>
-              </Hint>
-              <Hint label="Worktree settings">
-                <Button variant="ghost" size="icon-sm" aria-label="Worktree settings" onClick={() => openDialog('settings', { section: 'worktrees' })}>
-                  <MoreHorizontal className="size-3.5" />
-                </Button>
-              </Hint>
-              <Hint label="New worktree (W)">
-                <Button variant="ghost" size="icon-sm" aria-label="New worktree" onClick={() => openDialog('createWorktree')}>
-                  <Plus className="size-3.5" />
-                </Button>
-              </Hint>
-            </span>
-          }
-        >
-          {repoRefreshing && worktrees.length === 0 && (
-            <div className="flex flex-col gap-1.5 py-1 pl-7 pr-3">
-              {[0, 1].map((i) => (
-                <div key={i} className="h-4 animate-pulse rounded bg-surface-raised" />
-              ))}
-            </div>
-          )}
-          {!repoRefreshing && worktrees.length <= 1 && (
-            <SidebarEmpty
-              icon={<FolderTree />}
-              title="Two branches, two folders"
-              description="Fix a bug or run an agent beside your work. No stashing."
-              action={
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="w-full justify-center"
-                  onClick={() => openDialog('createWorktree')}
-                >
-                  <Plus className="size-3.5" /> New worktree
-                </Button>
-              }
-            />
-          )}
-          {worktrees.length > 1 && filteredWorktrees.map(renderWorktree)}
-          {worktrees.length > 1 && q && filteredWorktrees.length === 0 && (
-            <div className="px-2 py-1 pl-7 text-xs text-faint">No worktrees match the filter.</div>
-          )}
-        </Section>
-        {spacerAfter('worktrees')}
-
-        {showPullRequestSection && forgeRemote && (
+        {sidebarElements.branches && (
           <>
-          <Section
-            {...section('pullRequests')}
-            icon={<GitPullRequest className="size-3.5" />}
-            title={forgeNoun(forgeRemote.kind, { plural: true, capitalize: true })}
-            count={filteredPrs.length}
-            action={
-              <span className="flex items-center">
-                <Hint label="Refresh pull requests">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Refresh pull requests"
-                    onClick={() => void useForge.getState().load(true)}
-                  >
-                    <RefreshCw className={cn('size-3.5', forgeLoading && 'animate-spin')} />
+            <Section
+              {...section('branches')}
+              icon={<GitBranch className="size-3.5" />}
+              title="Branches"
+              count={locals.length}
+              action={
+                <Hint label="New branch">
+                  <Button variant="ghost" size="icon-sm" aria-label="New branch" onClick={() => openDialog('createBranch')}>
+                    <Plus className="size-3.5" />
                   </Button>
                 </Hint>
-                <Hint label="Create pull request">
+              }
+            >
+              {repoRefreshing && locals.length === 0 && (
+                <div className="flex flex-col gap-1.5 py-1 pl-7 pr-3">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="h-4 animate-pulse rounded bg-surface-raised" />
+                  ))}
+                </div>
+              )}
+              {q
+                ? locals.slice(0, FLAT_FILTER_CAP).map((branch) => renderLocalBranch(branch, branch.name, 0))
+                : renderTree(localTree, 0, 'local')}
+              {q && locals.length > FLAT_FILTER_CAP && (
+                <div className="px-2 py-1 pl-7 text-xs text-faint">+{locals.length - FLAT_FILTER_CAP} more…</div>
+              )}
+              {noFilterMatches && <div className="px-2 py-1 pl-7 text-xs text-faint">No refs match the filter.</div>}
+            </Section>
+            {spacerAfter('branches')}
+          </>
+        )}
+
+        {sidebarElements.agents && (
+          <>
+            <Section
+              {...section('agents')}
+              icon={<Bot className="size-3.5" />}
+              title="Agents"
+              count={agentTabs.length}
+              action={
+                <Hint label="Add agent">
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label="Create pull request"
-                    onClick={() => openDialog('createPullRequest')}
+                    aria-label="Add agent"
+                    onClick={() => openDialog('addAgent')}
                   >
                     <Plus className="size-3.5" />
                   </Button>
                 </Hint>
-              </span>
-            }
-          >
-            {!forgeAccount && forgeLoadedAt !== null && (
-              <button
-                className="w-full rounded-md px-2 py-1 pl-7 text-left text-xs text-muted [overflow-wrap:anywhere] hover:bg-surface-raised"
-                onClick={() => openDialog('settings')}
-              >
-                Connect a {forgeRemote.host} account in Settings → Wards to see{' '}
-                {forgeNoun(forgeRemote.kind, { plural: true })}.
-              </button>
-            )}
-            {forgeAccount && forgeError && (
-              <button
-                className="w-full rounded-md px-2 py-1 pl-7 text-left text-xs text-muted [overflow-wrap:anywhere] hover:bg-surface-raised"
-                title={forgeErrorDetail ?? forgeError}
-                onClick={() => void useForge.getState().load(true)}
-              >
-                {forgeError}
-                <span className="mt-0.5 block text-primary">Click to retry</span>
-              </button>
-            )}
-            {forgeAccount && !forgeError && filteredPrs.length === 0 && !forgeLoading && (
-              <div className="px-2 py-1 pl-7 text-xs text-faint">
-                No open {forgeNoun(forgeRemote.kind, { plural: true })}
-              </div>
-            )}
-            {forgeLoading && filteredPrs.length === 0 && (
-              <div className="flex items-center gap-2 px-2 py-1 pl-7 text-xs text-faint">
-                <Logo size={14} animated="loop" className="logo-draw-loop shrink-0" />
-                Loading…
-              </div>
-            )}
-            {filteredPrs.map((pr) => (
-              <div
-                key={pr.number}
-                className="group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised"
-                title={`#${pr.number} ${pr.title} — ${pr.author} wants to merge ${pr.sourceBranch} into ${pr.targetBranch}. Double-click to check out, right-click for actions.`}
-                onDoubleClick={() => checkoutPullRequest(pr)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setPrMenu({ x: e.clientX, y: e.clientY, pr });
-                }}
-              >
-                <span className="min-w-0 flex-1 truncate">
-                  <span className="text-faint">#{pr.number}</span> {pr.title}
-                </span>
-                {pr.isDraft && <Badge>Draft</Badge>}
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-                  aria-label={`Pull request #${pr.number} actions`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setPrMenu({ x: rect.left, y: rect.bottom + 4, pr });
+              }
+            >
+              {agentTabs.length === 0 && (
+                <SidebarEmpty
+                  icon={<Bot />}
+                  title="Run an agent beside the graph"
+                  description="Start an installed AI agent in a terminal split next to your commits."
+                  action={
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="w-full justify-center"
+                      onClick={() => openDialog('addAgent')}
+                    >
+                      <Plus className="size-3.5" /> Add agent
+                    </Button>
+                  }
+                />
+              )}
+              {agentTabs.map((tab) => (
+                <div
+                  key={tab.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setAgentActive(tab.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') setAgentActive(tab.id);
                   }}
+                  className={cn(
+                    'group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised',
+                    agentActiveId === tab.id ? 'text-primary' : 'text-foreground',
+                  )}
+                  title={`${tab.name} — ${tab.program}`}
                 >
-                  <MoreHorizontal className="size-3.5" />
-                </Button>
-              </div>
-            ))}
-          </Section>
-          {spacerAfter('pullRequests')}
-          <PullRequestDetailDialog />
-          {showIssueSection && (
-            <>
-              <Section
-                {...section('issues')}
-                icon={<CircleDot className="size-3.5" />}
-                title="Issues"
-                count={filteredIssues.length}
-              >
-                {forgeAccount && forgeIssuesError && (
-                  <div
-                    className="px-2 py-1 pl-7 text-xs text-muted [overflow-wrap:anywhere]"
-                    title={forgeIssuesError}
-                  >
-                    Issues unavailable for this repository.
-                  </div>
-                )}
-                {forgeAccount && !forgeIssuesError && filteredIssues.length === 0 && !forgeLoading && (
-                  <div className="px-2 py-1 pl-7 text-xs text-faint">No open issues</div>
-                )}
-                {filteredIssues.map((issue) => (
-                  <div
-                    key={issue.number}
-                    className="group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised"
-                    title={`#${issue.number} ${issue.title} — opened by ${issue.author}. Double-click for details, right-click for actions.`}
-                    onDoubleClick={() => useForge.getState().openIssue(issue)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setIssueMenu({ x: e.clientX, y: e.clientY, issue });
+                  <HeadMark active={agentActiveId === tab.id} />
+                  <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                    <span className="min-w-0 truncate">{tab.name}</span>
+                    <span className="truncate font-mono text-[10px] text-faint">{tab.program}</span>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                    aria-label={`Close ${tab.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      closeAgent(tab.id);
                     }}
                   >
-                    <span className="min-w-0 flex-1 truncate">
-                      <span className="text-faint">#{issue.number}</span> {issue.title}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-                      aria-label={`Issue #${issue.number} actions`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        setIssueMenu({ x: rect.left, y: rect.bottom + 4, issue });
-                      }}
-                    >
-                      <MoreHorizontal className="size-3.5" />
-                    </Button>
-                  </div>
-                ))}
-              </Section>
-              {spacerAfter('issues')}
-              <IssueDetailDialog />
-            </>
-          )}
+                    <X className="size-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </Section>
+            {spacerAfter('agents')}
           </>
         )}
 
-        <Section
-          {...section('remotes')}
-          icon={<Cloud className="size-3.5" />}
-          title="Remotes"
-          count={remoteBranches.length}
-          action={
-            <Hint label="Add remote">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Add remote"
-                onClick={() => setRemoteForm({ original: null, name: '', url: '' })}
-              >
-                <Plus className="size-3.5" />
-              </Button>
-            </Hint>
-          }
-        >
-          {remotes.length === 0 && !hasRemoteBranches && !repoRefreshing && (
-            <SidebarEmpty
-              icon={<Cloud />}
-              title={EMPTY.remotes}
-              description="This repository lives only on this machine. Add a remote to push, pull and open pull requests."
-              action={
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="w-full justify-center"
-                  onClick={() => setRemoteForm({ original: null, name: '', url: '' })}
-                >
-                  <Plus className="size-3.5" /> Add remote
-                </Button>
-              }
-            />
-          )}
-          {q
-            ? remoteBranches.slice(0, FLAT_FILTER_CAP).map((branch) => renderRemoteBranch(branch, branch.name, 0))
-            : renderTree(remoteTree, 0, 'remote')}
-          {q && remoteBranches.length > FLAT_FILTER_CAP && (
-            <div className="px-2 py-1 pl-7 text-xs text-faint">+{remoteBranches.length - FLAT_FILTER_CAP} more…</div>
-          )}
-          {!q &&
-            remotes
-              .filter((r) => !remoteTree.some((node) => !node.branch && node.key === r.name))
-              .map(renderBranchlessRemote)}
-        </Section>
-        {spacerAfter('remotes')}
-
-        <Section
-          icon={<TagIcon className="size-3.5" />}
-          title="Tags"
-          count={filteredTags.length}
-          {...section('tags')}
-          action={
-            <Hint label="New tag">
-              <Button variant="ghost" size="icon-sm" aria-label="New tag" onClick={() => openDialog('createTag')}>
-                <Plus className="size-3.5" />
-              </Button>
-            </Hint>
-          }
-        >
-          {tags.length === 0 && !repoRefreshing && (
-            <SidebarEmpty
-              icon={<TagIcon />}
-              title="No tags yet"
-              description="Mark releases and milestones so they stand out in the graph."
-              action={
-                <Button variant="secondary" size="sm" className="w-full justify-center" onClick={() => openDialog('createTag')}>
-                  <Plus className="size-3.5" /> New tag
-                </Button>
-              }
-            />
-          )}
-          {filteredTags.map((tag) => (
-            <div
-              key={tag.name}
-              className="group flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised"
-              onClick={() => useGraph.getState().select(tag.targetOid)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setTagMenu({ x: e.clientX, y: e.clientY, tag });
-              }}
-            >
-              <span
-                className="min-w-0 flex-1 truncate"
-                title={`${tag.message ?? tag.name} — click to show the commit, right-click for actions`}
-              >
-                {tag.name}
-              </span>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-                aria-label={`${tag.name} actions`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setTagMenu({ x: rect.left, y: rect.bottom + 4, tag });
-                }}
-              >
-                <MoreHorizontal className="size-3.5" />
-              </Button>
-            </div>
-          ))}
-        </Section>
-        {spacerAfter('tags')}
-
-        <Section
-          icon={<Archive className="size-3.5" />}
-          title="Stashes"
-          count={stashes.length}
-          {...section('stashes')}
-          action={
-            <Hint label="New stash">
-              <Button variant="ghost" size="icon-sm" aria-label="New stash" onClick={() => openDialog('createStash')}>
-                <Plus className="size-3.5" />
-              </Button>
-            </Hint>
-          }
-        >
-          {stashes.length === 0 && !repoRefreshing && (
-            <SidebarEmpty
-              icon={<Archive />}
-              title={EMPTY.stashes}
-              description="Set changes aside without committing, then pop them back later."
-              action={
-                <Button variant="secondary" size="sm" className="w-full justify-center" onClick={() => openDialog('createStash')}>
-                  <Plus className="size-3.5" /> Stash changes
-                </Button>
-              }
-            />
-          )}
-          {stashes.map((stash) => (
-            <div
-              key={stash.oid}
-              className="group flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised"
-              onClick={() => useGraph.getState().select(stash.oid)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setStashMenu({ x: e.clientX, y: e.clientY, stash });
-              }}
-            >
-              <span className="min-w-0 flex-1 truncate" title={`${stash.message} — click to preview, right-click for actions`}>
-                {stash.message}
-              </span>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-                aria-label="Stash actions"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setStashMenu({ x: rect.left, y: rect.bottom + 4, stash });
-                }}
-              >
-                <MoreHorizontal className="size-3.5" />
-              </Button>
-            </div>
-          ))}
-        </Section>
-        {spacerAfter('stashes')}
-
-        {submodules.length > 0 && (
+        {sidebarElements.worktrees && (
           <>
-          <Section {...section('submodules')} icon={<Boxes className="size-3.5" />} title="Submodules" count={submodules.length}>
-            {submodules.map((sub) => (
-              <div
-                key={sub.name}
-                className="group flex cursor-default items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm text-muted hover:bg-surface-raised"
-                title={sub.url ?? sub.path}
-                onDoubleClick={() => openSubmodule(sub)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setSubMenu({ x: e.clientX, y: e.clientY, sub });
-                }}
-              >
-                <span className="min-w-0 flex-1 truncate">{sub.path}</span>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-                  aria-label={`${sub.name} actions`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setSubMenu({ x: rect.left, y: rect.bottom + 4, sub });
+            <Section
+              {...section('worktrees')}
+              icon={<FolderTree className="size-3.5" />}
+              title="Worktrees"
+              count={worktrees.length}
+              action={
+                <span className="flex items-center">
+                  {worktrees.some((w) => w.isMissing) && (
+                    <Hint label="Forget worktrees whose folder is gone">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Prune missing worktrees"
+                        onClick={() => void act('Prune worktrees', () => ipc.worktreePrune(path))}
+                      >
+                        <Eraser className="size-3.5" />
+                      </Button>
+                    </Hint>
+                  )}
+                  <Hint label="Manage worktrees (Shift+W)">
+                    <Button variant="ghost" size="icon-sm" aria-label="Manage worktrees" onClick={() => openDialog('manageWorktrees')}>
+                      <FolderTree className="size-3.5" />
+                    </Button>
+                  </Hint>
+                  <Hint label="Worktree settings">
+                    <Button variant="ghost" size="icon-sm" aria-label="Worktree settings" onClick={() => openDialog('settings', { section: 'worktrees' })}>
+                      <MoreHorizontal className="size-3.5" />
+                    </Button>
+                  </Hint>
+                  <Hint label="New worktree (W)">
+                    <Button variant="ghost" size="icon-sm" aria-label="New worktree" onClick={() => openDialog('createWorktree')}>
+                      <Plus className="size-3.5" />
+                    </Button>
+                  </Hint>
+                </span>
+              }
+            >
+              {repoRefreshing && worktrees.length === 0 && (
+                <div className="flex flex-col gap-1.5 py-1 pl-7 pr-3">
+                  {[0, 1].map((i) => (
+                    <div key={i} className="h-4 animate-pulse rounded bg-surface-raised" />
+                  ))}
+                </div>
+              )}
+              {!repoRefreshing && worktrees.length <= 1 && (
+                <SidebarEmpty
+                  icon={<FolderTree />}
+                  title="Two branches, two folders"
+                  description="Fix a bug or run an agent beside your work. No stashing."
+                  action={
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="w-full justify-center"
+                      onClick={() => openDialog('createWorktree')}
+                    >
+                      <Plus className="size-3.5" /> New worktree
+                    </Button>
+                  }
+                />
+              )}
+              {worktrees.length > 1 && filteredWorktrees.map(renderWorktree)}
+              {worktrees.length > 1 && q && filteredWorktrees.length === 0 && (
+                <div className="px-2 py-1 pl-7 text-xs text-faint">No worktrees match the filter.</div>
+              )}
+            </Section>
+            {spacerAfter('worktrees')}
+          </>
+        )}
+
+        {showPullRequestSection && forgeRemote && (
+          <>
+            {sidebarElements.pullRequests && (
+              <>
+                <Section
+                  {...section('pullRequests')}
+                  icon={<GitPullRequest className="size-3.5" />}
+                  title={forgeNoun(forgeRemote.kind, { plural: true, capitalize: true })}
+                  count={filteredPrs.length}
+                  action={
+                    <span className="flex items-center">
+                      <Hint label="Refresh pull requests">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Refresh pull requests"
+                          onClick={() => void useForge.getState().load(true)}
+                        >
+                          <RefreshCw className={cn('size-3.5', forgeLoading && 'animate-spin')} />
+                        </Button>
+                      </Hint>
+                      <Hint label="Create pull request">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Create pull request"
+                          onClick={() => openDialog('createPullRequest')}
+                        >
+                          <Plus className="size-3.5" />
+                        </Button>
+                      </Hint>
+                    </span>
+                  }
+                >
+                  {!forgeAccount && forgeLoadedAt !== null && (
+                    <button
+                      className="w-full rounded-md px-2 py-1 pl-7 text-left text-xs text-muted [overflow-wrap:anywhere] hover:bg-surface-raised"
+                      onClick={() => openDialog('settings')}
+                    >
+                      Connect a {forgeRemote.host} account in Settings → Wards to see{' '}
+                      {forgeNoun(forgeRemote.kind, { plural: true })}.
+                    </button>
+                  )}
+                  {forgeAccount && forgeError && (
+                    <button
+                      className="w-full rounded-md px-2 py-1 pl-7 text-left text-xs text-muted [overflow-wrap:anywhere] hover:bg-surface-raised"
+                      title={forgeErrorDetail ?? forgeError}
+                      onClick={() => void useForge.getState().load(true)}
+                    >
+                      {forgeError}
+                      <span className="mt-0.5 block text-primary">Click to retry</span>
+                    </button>
+                  )}
+                  {forgeAccount && !forgeError && filteredPrs.length === 0 && !forgeLoading && (
+                    <div className="px-2 py-1 pl-7 text-xs text-faint">
+                      No open {forgeNoun(forgeRemote.kind, { plural: true })}
+                    </div>
+                  )}
+                  {forgeLoading && filteredPrs.length === 0 && (
+                    <div className="flex items-center gap-2 px-2 py-1 pl-7 text-xs text-faint">
+                      <Logo size={14} animated="loop" className="logo-draw-loop shrink-0" />
+                      Loading…
+                    </div>
+                  )}
+                  {filteredPrs.map((pr) => (
+                    <div
+                      key={pr.number}
+                      className="group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised"
+                      title={`#${pr.number} ${pr.title} — ${pr.author} wants to merge ${pr.sourceBranch} into ${pr.targetBranch}. Double-click to check out, right-click for actions.`}
+                      onDoubleClick={() => checkoutPullRequest(pr)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setPrMenu({ x: e.clientX, y: e.clientY, pr });
+                      }}
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        <span className="text-faint">#{pr.number}</span> {pr.title}
+                      </span>
+                      {pr.isDraft && <Badge>Draft</Badge>}
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                        aria-label={`Pull request #${pr.number} actions`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setPrMenu({ x: rect.left, y: rect.bottom + 4, pr });
+                        }}
+                      >
+                        <MoreHorizontal className="size-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </Section>
+                {spacerAfter('pullRequests')}
+              </>
+            )}
+            <PullRequestDetailDialog />
+            {showIssueSection && sidebarElements.issues && (
+              <>
+                <Section
+                  {...section('issues')}
+                  icon={<CircleDot className="size-3.5" />}
+                  title="Issues"
+                  count={filteredIssues.length}
+                >
+                  {forgeAccount && forgeIssuesError && (
+                    <div
+                      className="px-2 py-1 pl-7 text-xs text-muted [overflow-wrap:anywhere]"
+                      title={forgeIssuesError}
+                    >
+                      Issues unavailable for this repository.
+                    </div>
+                  )}
+                  {forgeAccount && !forgeIssuesError && filteredIssues.length === 0 && !forgeLoading && (
+                    <div className="px-2 py-1 pl-7 text-xs text-faint">No open issues</div>
+                  )}
+                  {filteredIssues.map((issue) => (
+                    <div
+                      key={issue.number}
+                      className="group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised"
+                      title={`#${issue.number} ${issue.title} — opened by ${issue.author}. Double-click for details, right-click for actions.`}
+                      onDoubleClick={() => useForge.getState().openIssue(issue)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setIssueMenu({ x: e.clientX, y: e.clientY, issue });
+                      }}
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        <span className="text-faint">#{issue.number}</span> {issue.title}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                        aria-label={`Issue #${issue.number} actions`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setIssueMenu({ x: rect.left, y: rect.bottom + 4, issue });
+                        }}
+                      >
+                        <MoreHorizontal className="size-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </Section>
+                {spacerAfter('issues')}
+                <IssueDetailDialog />
+              </>
+            )}
+            {showIssueSection && !sidebarElements.issues && <IssueDetailDialog />}
+          </>
+        )}
+
+        {sidebarElements.remotes && (
+          <>
+            <Section
+              {...section('remotes')}
+              icon={<Cloud className="size-3.5" />}
+              title="Remotes"
+              count={remoteBranches.length}
+              action={
+                <Hint label="Add remote">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Add remote"
+                    onClick={() => setRemoteForm({ original: null, name: '', url: '' })}
+                  >
+                    <Plus className="size-3.5" />
+                  </Button>
+                </Hint>
+              }
+            >
+              {remotes.length === 0 && !hasRemoteBranches && !repoRefreshing && (
+                <SidebarEmpty
+                  icon={<Cloud />}
+                  title={EMPTY.remotes}
+                  description="This repository lives only on this machine. Add a remote to push, pull and open pull requests."
+                  action={
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="w-full justify-center"
+                      onClick={() => setRemoteForm({ original: null, name: '', url: '' })}
+                    >
+                      <Plus className="size-3.5" /> Add remote
+                    </Button>
+                  }
+                />
+              )}
+              {q
+                ? remoteBranches.slice(0, FLAT_FILTER_CAP).map((branch) => renderRemoteBranch(branch, branch.name, 0))
+                : renderTree(remoteTree, 0, 'remote')}
+              {q && remoteBranches.length > FLAT_FILTER_CAP && (
+                <div className="px-2 py-1 pl-7 text-xs text-faint">+{remoteBranches.length - FLAT_FILTER_CAP} more…</div>
+              )}
+              {!q &&
+                remotes
+                  .filter((r) => !remoteTree.some((node) => !node.branch && node.key === r.name))
+                  .map(renderBranchlessRemote)}
+            </Section>
+            {spacerAfter('remotes')}
+          </>
+        )}
+
+        {sidebarElements.tags && (
+          <>
+            <Section
+              icon={<TagIcon className="size-3.5" />}
+              title="Tags"
+              count={filteredTags.length}
+              {...section('tags')}
+              action={
+                <Hint label="New tag">
+                  <Button variant="ghost" size="icon-sm" aria-label="New tag" onClick={() => openDialog('createTag')}>
+                    <Plus className="size-3.5" />
+                  </Button>
+                </Hint>
+              }
+            >
+              {tags.length === 0 && !repoRefreshing && (
+                <SidebarEmpty
+                  icon={<TagIcon />}
+                  title="No tags yet"
+                  description="Mark releases and milestones so they stand out in the graph."
+                  action={
+                    <Button variant="secondary" size="sm" className="w-full justify-center" onClick={() => openDialog('createTag')}>
+                      <Plus className="size-3.5" /> New tag
+                    </Button>
+                  }
+                />
+              )}
+              {filteredTags.map((tag) => (
+                <div
+                  key={tag.name}
+                  className="group flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised"
+                  onClick={() => useGraph.getState().select(tag.targetOid)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setTagMenu({ x: e.clientX, y: e.clientY, tag });
                   }}
                 >
-                  <MoreHorizontal className="size-3.5" />
-                </Button>
-              </div>
-            ))}
-          </Section>
-          {spacerAfter('submodules')}
+                  <span
+                    className="min-w-0 flex-1 truncate"
+                    title={`${tag.message ?? tag.name} — click to show the commit, right-click for actions`}
+                  >
+                    {tag.name}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                    aria-label={`${tag.name} actions`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setTagMenu({ x: rect.left, y: rect.bottom + 4, tag });
+                    }}
+                  >
+                    <MoreHorizontal className="size-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </Section>
+            {spacerAfter('tags')}
           </>
+        )}
+
+        {sidebarElements.stashes && (
+          <>
+            <Section
+              icon={<Archive className="size-3.5" />}
+              title="Stashes"
+              count={stashes.length}
+              {...section('stashes')}
+              action={
+                <Hint label="New stash">
+                  <Button variant="ghost" size="icon-sm" aria-label="New stash" onClick={() => openDialog('createStash')}>
+                    <Plus className="size-3.5" />
+                  </Button>
+                </Hint>
+              }
+            >
+              {stashes.length === 0 && !repoRefreshing && (
+                <SidebarEmpty
+                  icon={<Archive />}
+                  title={EMPTY.stashes}
+                  description="Set changes aside without committing, then pop them back later."
+                  action={
+                    <Button variant="secondary" size="sm" className="w-full justify-center" onClick={() => openDialog('createStash')}>
+                      <Plus className="size-3.5" /> Stash changes
+                    </Button>
+                  }
+                />
+              )}
+              {stashes.map((stash) => (
+                <div
+                  key={stash.oid}
+                  className="group flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised"
+                  onClick={() => useGraph.getState().select(stash.oid)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setStashMenu({ x: e.clientX, y: e.clientY, stash });
+                  }}
+                >
+                  <span className="min-w-0 flex-1 truncate" title={`${stash.message} — click to preview, right-click for actions`}>
+                    {stash.message}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                    aria-label="Stash actions"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setStashMenu({ x: rect.left, y: rect.bottom + 4, stash });
+                    }}
+                  >
+                    <MoreHorizontal className="size-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </Section>
+            {spacerAfter('stashes')}
+          </>
+        )}
+
+        {submodules.length > 0 && sidebarElements.submodules && (
+          <>
+            <Section {...section('submodules')} icon={<Boxes className="size-3.5" />} title="Submodules" count={submodules.length}>
+              {submodules.map((sub) => (
+                <div
+                  key={sub.name}
+                  className="group flex cursor-default items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm text-muted hover:bg-surface-raised"
+                  title={sub.url ?? sub.path}
+                  onDoubleClick={() => openSubmodule(sub)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setSubMenu({ x: e.clientX, y: e.clientY, sub });
+                  }}
+                >
+                  <span className="min-w-0 flex-1 truncate">{sub.path}</span>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                    aria-label={`${sub.name} actions`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setSubMenu({ x: rect.left, y: rect.bottom + 4, sub });
+                    }}
+                  >
+                    <MoreHorizontal className="size-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </Section>
+            {spacerAfter('submodules')}
+          </>
+        )}
+
+        {visibleSections.length === 0 && (
+          <SidebarEmpty
+            icon={<SlidersHorizontal />}
+            title="All sidebar sections are hidden"
+            description="Customize or restore sidebar elements to display branches, remotes, or tags."
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                className="w-full justify-center"
+                onClick={resetSidebarElements}
+              >
+                <RotateCcw className="size-3.5" /> Show all elements
+              </Button>
+            }
+          />
         )}
       </div>
 
@@ -2117,6 +2243,59 @@ export function Sidebar() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {sectionMenu && (
+        <DropdownMenu open onOpenChange={(o) => !o && setSectionMenu(null)}>
+          <DropdownMenuTrigger asChild>
+            <span style={{ position: 'fixed', left: sectionMenu.x, top: sectionMenu.y }} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="bottom">
+            {sectionMenu.sectionId && (
+              <>
+                <DropdownMenuItem
+                  onClick={() => {
+                    setSidebarElement(sectionMenu.sectionId!, false);
+                    setSectionMenu(null);
+                  }}
+                >
+                  <EyeOff />
+                  <span>Hide &ldquo;{SIDEBAR_ELEMENT_LABELS[sectionMenu.sectionId]}&rdquo;</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuLabel>Sidebar elements</DropdownMenuLabel>
+            {SIDEBAR_SECTIONS.map((key) => (
+              <DropdownMenuCheckboxItem
+                key={key}
+                checked={sidebarElements[key]}
+                onSelect={(e) => e.preventDefault()}
+                onCheckedChange={(checked) => setSidebarElement(key, checked === true)}
+              >
+                {SIDEBAR_ELEMENT_LABELS[key]}
+              </DropdownMenuCheckboxItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuCheckboxItem
+              checked={sidebarElements.filter}
+              onSelect={(e) => e.preventDefault()}
+              onCheckedChange={(checked) => setSidebarElement('filter', checked === true)}
+            >
+              {SIDEBAR_ELEMENT_LABELS.filter}
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => {
+                resetSidebarElements();
+                setSectionMenu(null);
+              }}
+            >
+              <RotateCcw />
+              <span>Reset to defaults</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </aside>
   );
 }

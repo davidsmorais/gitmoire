@@ -227,6 +227,19 @@ interface UiState {
   focusCommit: () => void;
 }
 
+export const DEFAULT_SIDEBAR_ELEMENTS: Record<string, boolean> = {
+  filter: false,
+  branches: true,
+  agents: true,
+  worktrees: true,
+  pullRequests: true,
+  issues: true,
+  remotes: true,
+  tags: true,
+  stashes: true,
+  submodules: true,
+};
+
 export const sidebarVisible = (s: UiState) => s.sidebarOpen && !s.sidebarHiddenForDiff;
 
 export const INSPECTOR_SECTIONS = ['files', 'changes'] as const;
@@ -284,6 +297,7 @@ export const useUi = create<UiState>()(
   commitFocusSeq: 0,
   sidebarSections: {},
   sidebarCollapseEpoch: 0,
+  sidebarElements: DEFAULT_SIDEBAR_ELEMENTS,
   inspectorOpen: true,
   inspectorSections: {},
   fileExplorerFocusSeq: 0,
@@ -534,6 +548,11 @@ export const useUi = create<UiState>()(
       sidebarSections: { ...s.sidebarSections, ...Object.fromEntries(ids.map((id) => [id, false])) },
       sidebarCollapseEpoch: s.sidebarCollapseEpoch + 1,
     })),
+  setSidebarElement: (element, on) =>
+    set((s) => ({ sidebarElements: { ...s.sidebarElements, [element]: on } })),
+  toggleSidebarElement: (element) =>
+    set((s) => ({ sidebarElements: { ...s.sidebarElements, [element]: !s.sidebarElements[element] } })),
+  resetSidebarElements: () => set({ sidebarElements: DEFAULT_SIDEBAR_ELEMENTS }),
   toggleInspector: () => set((s) => ({ inspectorOpen: !s.inspectorOpen })),
   setInspectorSection: (id, open) =>
     set((s) => (s.inspectorSections[id] === open ? s : { inspectorSections: { ...s.inspectorSections, [id]: open } })),
@@ -568,6 +587,7 @@ export const useUi = create<UiState>()(
           ...current,
           ...saved,
           graphColumns: { ...DEFAULT_GRAPH_COLUMNS, ...(saved.graphColumns ?? {}) },
+          sidebarElements: { ...DEFAULT_SIDEBAR_ELEMENTS, ...(saved.sidebarElements ?? {}) },
         };
       },
       partialize: (state) => ({
@@ -580,6 +600,7 @@ export const useUi = create<UiState>()(
         worktreeTabs: state.worktreeTabs,
         fileTree: state.fileTree,
         sidebarSections: state.sidebarSections,
+        sidebarElements: state.sidebarElements,
         inspectorOpen: state.inspectorOpen,
         inspectorSections: state.inspectorSections,
         commitBoxHeight: state.commitBoxHeight,

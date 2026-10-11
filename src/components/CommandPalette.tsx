@@ -15,6 +15,8 @@ import {
   Code,
   Crosshair,
   Download,
+  Eye,
+  EyeOff,
   FileClock,
   FileSearch,
   FolderGit2,
@@ -63,7 +65,7 @@ import { fetchAllRemotes, pullDefault, pushDefault, requestMergePicker, requestR
 import { atomicCommitShortcut } from '@/features/commit/WorkingCopyPanel';
 import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow } from '@/features/repository/merge';
-import { sidebarVisible, useUi } from '@/features/ui/store';
+import { DEFAULT_SIDEBAR_ELEMENTS, SIDEBAR_ELEMENT_LABELS, sidebarVisible, useUi, type SidebarElementsVisibility } from '@/features/ui/store';
 import { SIDEBAR_SECTIONS } from '@/features/sidebar/Sidebar';
 import { applyTheme, effectiveActionsFor, THEMES, themeBase, useSettings, type Theme, type ThemeMeta } from '@/features/settings/store';
 import { installCliTool } from '@/features/settings/cliTool';
@@ -98,6 +100,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   const toggleTerminal = useUi((s) => s.toggleTerminal);
   const toggleSidebar = useUi((s) => s.toggleSidebar);
   const sidebarOpen = useUi(sidebarVisible);
+  const sidebarElements = useUi((s) => s.sidebarElements);
   const openDialog = useUi((s) => s.openDialog);
   const theme = useSettings((s) => s.theme);
   const setTheme = useSettings((s) => s.setTheme);
@@ -987,6 +990,25 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
               useUi.getState().collapseSidebarSections(SIDEBAR_SECTIONS);
             }}
           />
+          <PaletteItem
+            icon={<RotateCcw />}
+            label="Reset sidebar elements"
+            onSelect={() => {
+              close();
+              useUi.getState().resetSidebarElements();
+            }}
+          />
+          {(Object.keys(DEFAULT_SIDEBAR_ELEMENTS) as (keyof SidebarElementsVisibility)[]).map((key) => (
+            <PaletteItem
+              key={key}
+              icon={sidebarElements[key] ? <EyeOff /> : <Eye />}
+              label={`${sidebarElements[key] ? 'Hide' : 'Show'} ${SIDEBAR_ELEMENT_LABELS[key]} in sidebar`}
+              onSelect={() => {
+                close();
+                useUi.getState().toggleSidebarElement(key);
+              }}
+            />
+          ))}
           <PaletteItem
             icon={<ZoomIn />}
             label="Zoom in"
