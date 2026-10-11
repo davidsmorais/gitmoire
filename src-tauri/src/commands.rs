@@ -4,8 +4,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::core::types::*;
 use crate::core::{
-    atomic, branch, commit, conflict, diff, history, hooks, misc, projects, remote, repo, stage,
-    worktree,
+    atomic, bisect, branch, commit, conflict, diff, history, hooks, misc, projects, reflog, remote,
+    repo, stage, worktree,
 };
 use crate::error::{AppError, AppResult};
 use crate::terminal::TerminalState;
@@ -479,6 +479,34 @@ pub async fn reset_to(path: String, oid: String, mode: String) -> AppResult<()> 
 }
 
 #[tauri::command]
+pub async fn reflog_list(
+    path: String,
+    refname: Option<String>,
+    limit: Option<usize>,
+    skip: Option<usize>,
+) -> AppResult<Vec<ReflogEntry>> {
+    blocking(move || {
+        reflog::list(
+            &path,
+            refname.as_deref(),
+            limit.unwrap_or(100),
+            skip.unwrap_or(0),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn reflog_restore(
+    path: String,
+    oid: String,
+    mode: String,
+    branchName: Option<String>,
+) -> AppResult<ReflogRestoreResult> {
+    blocking(move || reflog::restore(&path, &oid, &mode, branchName.as_deref())).await
+}
+
+#[tauri::command]
 pub async fn remote_list(path: String) -> AppResult<Vec<RemoteInfo>> {
     blocking(move || remote::list(&path)).await
 }
@@ -758,6 +786,30 @@ pub async fn conflict_read(path: String, file: String) -> AppResult<ConflictFile
 #[tauri::command]
 pub async fn conflict_resolve(path: String, file: String, content: String) -> AppResult<()> {
     blocking(move || conflict::resolve(&path, &file, &content)).await
+}
+
+#[tauri::command]
+pub async fn bisect_state(path: String) -> AppResult<BisectState> {
+    blocking(move || bisect::state(&path)).await
+}
+
+#[tauri::command]
+pub async fn bisect_start(path: String, bad: String, good: String) -> AppResult<BisectState> {
+    blocking(move || bisect::start(&path, &bad, &good)).await
+}
+
+#[tauri::command]
+pub async fn bisect_mark(
+    path: String,
+    action: String,
+    rev: Option<String>,
+) -> AppResult<BisectState> {
+    blocking(move || bisect::mark(&path, &action, rev.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn bisect_reset(path: String) -> AppResult<BisectState> {
+    blocking(move || bisect::reset(&path)).await
 }
 
 #[tauri::command]

@@ -13,6 +13,7 @@ import {
   Check,
   ChevronsDownUp,
   Code,
+  Crosshair,
   Download,
   FileClock,
   FileSearch,
@@ -68,6 +69,9 @@ import { applyTheme, effectiveActionsFor, THEMES, themeBase, useSettings, type T
 import { installCliTool } from '@/features/settings/cliTool';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { useUndo } from '@/features/history/undoStore';
+import { useBisect } from '@/features/bisect/store';
+import { useReflog } from '@/features/reflog/store';
+import { useGraph } from '@/features/graph/store';
 import { useForge } from '@/features/forge/store';
 import { forgeNoun, pickForgeRemote, remoteWebUrl } from '@darkmagicstudios/core';
 import type { CliAgentInfo } from '@darkmagicstudios/core';
@@ -624,6 +628,14 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             }}
           />
           <PaletteItem
+            icon={<History />}
+            label="Open reflog"
+            onSelect={() => {
+              close();
+              useReflog.getState().openDialog();
+            }}
+          />
+          <PaletteItem
             icon={<GitMerge />}
             label={<ShortcutLabel text="Merge branch into current…" shortcutKey="m" />}
             bareShortcut="M"
@@ -744,6 +756,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
               openDialog('createStash');
             }}
           />
+          <BisectPaletteItems path={path} onDone={() => void onRefresh()} />
           {stashes.length > 0 && (
             <PaletteItem
               icon={<ArchiveRestore />}
@@ -1061,6 +1074,79 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
         )}
       </Command.List>
     </Command.Dialog>
+  );
+}
+
+function BisectPaletteItems({ path, onDone }: { path: string; onDone: () => void }) {
+  const bisect = useBisect((s) => s.bisect);
+  const pendingBad = useBisect((s) => s.pendingBad);
+  const selectedOid = useGraph((s) => s.selectedOid);
+  const headOid = useRepo((s) => s.repo?.headOid ?? null);
+  if (!path) return null;
+  const close = () => useUi.getState().setPaletteOpen(false);
+  const start = () => {
+    const state = useBisect.getState();
+    const bad = state.pendingBad ?? headOid;
+    const good = selectedOid;
+    if (!bad) {
+      toast.info('No commits to bisect yet');
+      return;
+    }
+    if (!good || good === bad) {
+      toast.info('Select a known-good commit on the graph first, then start the bisect');
+      return;
+    }
+    close();
+    void (async () => {
+      try {
+        await state.start(path, bad, good);
+        toast.success('Bisect started');
+      } catch (error) {
+        failToast('Start bisect', error);
+      }
+      onDone();
+    })();
+  };
+  const mark = (action: 'good' | 'bad' | 'skip') => {
+    close();
+    void (async () => {
+      try {
+        await useBisect.getState().mark(path, action);
+        toast.success(action === 'skip' ? 'Commit skipped' : `Marked as ${action}`);
+      } catch (error) {
+        failToast(`Mark ${action}`, error);
+      }
+      onDone();
+    })();
+  };
+  const reset = () => {
+    close();
+    void (async () => {
+      try {
+        await useBisect.getState().reset(path);
+        toast.success('Bisect reset');
+      } catch (error) {
+        failToast('Reset bisect', error);
+      }
+      onDone();
+    })();
+  };
+  if (!bisect?.active && !pendingBad) {
+    return <PaletteItem icon={<Crosshair />} label="Start bisect…" onSelect={start} />;
+  }
+  return (
+    <>
+      {!bisect?.active && pendingBad ? (
+        <PaletteItem icon={<Crosshair />} label="Start bisect…" onSelect={start} />
+      ) : (
+        <>
+          <PaletteItem icon={<Check />} label="Bisect: mark current commit good" onSelect={() => mark('good')} />
+          <PaletteItem icon={<X />} label="Bisect: mark current commit bad" onSelect={() => mark('bad')} />
+          <PaletteItem icon={<ChevronsDownUp />} label="Bisect: skip current commit" onSelect={() => mark('skip')} />
+        </>
+      )}
+      <PaletteItem icon={<RotateCcw />} label="Bisect: reset" onSelect={reset} />
+    </>
   );
 }
 

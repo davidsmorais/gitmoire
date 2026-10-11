@@ -307,3 +307,34 @@ export interface CreatedCommit {
   message: string;
   files: string[];
 }
+
+export type BisectMark = 'good' | 'bad' | 'skip';
+
+export interface BisectState {
+  active: boolean;
+  currentOid: string | null;
+  goodOids: string[];
+  badOid: string | null;
+  resultOid: string | null;
+  stepsDone: number;
+  logTail: string[];
+}
+
+export interface ReflogEntry {
+  index: number;
+  oldOid: string;
+  newOid: string;
+  message: string;
+  committer: Signature;
+  time: number;
+  reachable: boolean;
+  refname: string;
+}
+
+export type ReflogRestoreMode = 'branch' | 'checkout' | 'reset-hard';
+
+export interface ReflogRestoreResult {
+  mode: string;
+  oid: string;
+  branch: string | null;
+}

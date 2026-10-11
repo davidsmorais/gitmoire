@@ -468,6 +468,7 @@ interface Props {
   headBranch?: string | null;
   worktrees?: ReadonlyMap<string, string>;
   resettableBranches?: ReadonlySet<string>;
+  bisectMark?: 'bad' | 'good' | 'current' | 'result' | null;
   onSelect: (oid: string, event: React.MouseEvent) => void;
   onContextMenu: (event: React.MouseEvent, commit: CommitInfo) => void;
   onCheckoutRef: (ref: RefInfo) => void;
@@ -486,6 +487,7 @@ export const CommitRow = memo(function CommitRow({
   headBranch = null,
   worktrees,
   resettableBranches,
+  bisectMark = null,
   onSelect,
   onContextMenu,
   onCheckoutRef,
@@ -517,7 +519,15 @@ export const CommitRow = memo(function CommitRow({
         columns.refs ? 'pl-1' : 'pl-4',
         selected
           ? 'bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))] backdrop-blur-md'
-          : 'hover:bg-surface-raised/60 hover:backdrop-blur-md',
+          : bisectMark === 'result'
+            ? 'bg-danger/10 shadow-[inset_3px_0_0_hsl(var(--danger))] hover:bg-danger/15'
+            : bisectMark === 'bad'
+              ? 'shadow-[inset_3px_0_0_hsl(var(--danger)/0.55)] hover:bg-surface-raised/60 hover:backdrop-blur-md'
+              : bisectMark === 'good'
+                ? 'shadow-[inset_3px_0_0_hsl(var(--success)/0.55)] hover:bg-surface-raised/60 hover:backdrop-blur-md'
+                : bisectMark === 'current'
+                  ? 'shadow-[inset_3px_0_0_hsl(var(--info)/0.6)] hover:bg-surface-raised/60 hover:backdrop-blur-md'
+                  : 'hover:bg-surface-raised/60 hover:backdrop-blur-md',
         commit.isHead && 'font-medium',
       )}
       onClick={(e) => onSelect(commit.oid, e)}
@@ -535,6 +545,10 @@ export const CommitRow = memo(function CommitRow({
         showTail={showTail}
       />
       {commit.isHead && commit.refs.length === 0 && <Badge tone="primary">HEAD</Badge>}
+      {bisectMark === 'result' && <Badge tone="danger">First bad</Badge>}
+      {bisectMark === 'bad' && <Badge tone="danger">Bad</Badge>}
+      {bisectMark === 'good' && <Badge tone="success">Good</Badge>}
+      {bisectMark === 'current' && <Badge tone="info">Testing</Badge>}
       {columns.message ? (
         <>
           {isMergeCommit && <GitMerge className="size-3.5 shrink-0 text-faint" />}

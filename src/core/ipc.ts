@@ -1,6 +1,8 @@
 import type {
   BranchInfo,
   BatchCommit,
+  BisectMark,
+  BisectState,
   CliAgentInfo,
   CliRunRequest,
   CliRunResult,
@@ -19,6 +21,9 @@ import type {
   HttpResponse,
   ProjectsState,
   RebaseTodoEntry,
+  ReflogEntry,
+  ReflogRestoreMode,
+  ReflogRestoreResult,
   RecentRepository,
   RemoteInfo,
   RepoLogoSource,
@@ -427,6 +432,25 @@ export const ipc = {
     if (!isTauri()) return;
     return invoke('reset_to', { path, oid, mode });
   },
+  async reflogList(path: string, refname?: string | null, limit?: number, skip?: number): Promise<ReflogEntry[]> {
+    if (!isTauri()) {
+      await delay(60);
+      return demo.demoReflogList(refname ?? null, limit ?? 100, skip ?? 0);
+    }
+    return invoke('reflog_list', { path, refname: refname ?? null, limit: limit ?? 100, skip: skip ?? 0 });
+  },
+  async reflogRestore(
+    path: string,
+    oid: string,
+    mode: ReflogRestoreMode,
+    branchName?: string | null,
+  ): Promise<ReflogRestoreResult> {
+    if (!isTauri()) {
+      await delay(200);
+      return demo.demoReflogRestore(oid, mode, branchName ?? null);
+    }
+    return invoke('reflog_restore', { path, oid, mode, branchName: branchName ?? null });
+  },
 
   async remotes(path: string): Promise<RemoteInfo[]> {
     if (!isTauri()) return demo.demoRemotes();
@@ -650,6 +674,23 @@ export const ipc = {
       return;
     }
     return invoke('conflict_resolve', { path, file, content });
+  },
+
+  async bisectState(path: string): Promise<BisectState> {
+    if (!isTauri()) return demo.demoBisectState();
+    return invoke('bisect_state', { path });
+  },
+  async bisectStart(path: string, bad: string, good: string): Promise<BisectState> {
+    if (!isTauri()) return demo.demoBisectStart(bad, good);
+    return invoke('bisect_start', { path, bad, good });
+  },
+  async bisectMark(path: string, action: BisectMark, rev?: string | null): Promise<BisectState> {
+    if (!isTauri()) return demo.demoBisectMark(action, rev ?? null);
+    return invoke('bisect_mark', { path, action, rev: rev ?? null });
+  },
+  async bisectReset(path: string): Promise<BisectState> {
+    if (!isTauri()) return demo.demoBisectReset();
+    return invoke('bisect_reset', { path });
   },
 
   async termCreate(

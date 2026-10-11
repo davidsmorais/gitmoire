@@ -3950,3 +3950,106 @@ fn atomic_commit_batch_rejects_unknown_units_without_committing() {
     .unwrap();
     assert_eq!(page.commits.len(), 1);
 }
+
+#[test]
+fn reflog_lists_and_recovers_after_reset_hard() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "v1\n");
+    let first = commit_all(&repo, "feat: first");
+    repo.write("a.txt", "v2\n");
+    let second = commit_all(&repo, "feat: second");
+
+    let entries = core::reflog_list(repo.path(), None, 50, 0).unwrap();
+    assert!(entries.len() >= 2);
+    assert!(entries.iter().any(|e| e.new_oid == second));
+    assert!(entries.iter().all(|e| !e.message.is_empty()));
+    let head_entry = entries.iter().find(|e| e.new_oid == second).unwrap();
+    assert!(head_entry.reachable);
+
+    core::reset(repo.path(), &first, "hard").unwrap();
+    assert_eq!(repo.read("a.txt"), "v1\n");
+
+    let after = core::reflog_list(repo.path(), None, 50, 0).unwrap();
+    let lost = after.iter().find(|e| e.new_oid == second).unwrap();
+    assert!(!lost.reachable);
+
+    let restored = core::reflog_restore(repo.path(), &second, "branch", None).unwrap();
+    let expected_branch = format!("recovered/{}", &second[..7]);
+    assert_eq!(restored.branch.as_deref(), Some(expected_branch.as_str()));
+    let branches = core::branches(repo.path()).unwrap();
+    assert!(branches
+        .iter()
+        .any(|b| b.name == expected_branch && b.target_oid == second));
+
+    let reset_back = core::reflog_restore(repo.path(), &second, "reset-hard", None).unwrap();
+    assert_eq!(reset_back.branch, None);
+    assert_eq!(repo.read("a.txt"), "v2\n");
+
+    let page = core::reflog_list(repo.path(), Some("HEAD"), 1, 0).unwrap();
+    assert_eq!(page.len(), 1);
+    let skipped = core::reflog_list(repo.path(), None, 50, 10_000).unwrap();
+    assert!(skipped.is_empty());
+
+    assert!(core::reflog_restore(repo.path(), &second, "teleport", None).is_err());
+}
+
+#[test]
+fn bisect_converges_skips_and_resets() {
+    let repo = TempRepo::new();
+    let mut oids = Vec::new();
+    for i in 0..8 {
+        repo.write("n.txt", &format!("v{i}\n"));
+        oids.push(commit_all(&repo, &format!("feat: change {i}")));
+    }
+    let bad = oids.last().unwrap().clone();
+    let good = oids.first().unwrap().clone();
+
+    let idle = core::bisect_state(repo.path()).unwrap();
+    assert!(!idle.active);
+
+    repo.write("n.txt", "dirty\n");
+    let blocked = core::bisect_start(repo.path(), &bad, &good);
+    assert!(blocked.is_err());
+    assert!(blocked.unwrap_err().to_string().contains("uncommitted"));
+    repo.write("n.txt", "v7\n");
+
+    let started = core::bisect_start(repo.path(), &bad, &good).unwrap();
+    assert!(started.active);
+    assert_eq!(started.bad_oid.as_deref(), Some(bad.as_str()));
+    assert!(started.good_oids.iter().any(|o| o == &good));
+    assert!(started.current_oid.is_some());
+    assert_ne!(started.current_oid.as_deref(), Some(bad.as_str()));
+
+    let skipped = core::bisect_mark(repo.path(), "skip", None).unwrap();
+    assert!(skipped.active);
+    assert!(skipped.steps_done >= started.steps_done);
+
+    let mut converged = skipped;
+    for _ in 0..12 {
+        if converged.result_oid.is_some() {
+            break;
+        }
+        converged = core::bisect_mark(repo.path(), "good", None).unwrap();
+    }
+    assert!(converged.active);
+    assert_eq!(converged.result_oid.as_deref(), Some(bad.as_str()));
+
+    assert!(core::bisect_mark(repo.path(), "maybe", None).is_err());
+
+    let reset = core::bisect_reset(repo.path()).unwrap();
+    assert!(!reset.active);
+    assert_eq!(reset.result_oid, None);
+    let page = core::history(
+        repo.path(),
+        core::HistoryQuery {
+            skip: 0,
+            limit: 1,
+            search: None,
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(page.commits[0].oid, bad);
+    assert!(core::bisect_start(repo.path(), "", &good).is_err());
+}

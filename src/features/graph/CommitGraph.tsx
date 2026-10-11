@@ -24,6 +24,8 @@ import {
 import { ipc } from '@/core/ipc';
 import { ensureRepoProfile } from '@/features/settings/profiles';
 import { useRepo } from '@/features/repository/store';
+import { useBisect } from '@/features/bisect/store';
+import { BisectBanner } from '@/features/bisect/BisectBanner';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { useGraph } from './store';
 import { useUi } from '@/features/ui/store';
@@ -90,6 +92,11 @@ export function CommitGraph() {
   const path = repo?.path ?? '';
   const logos = useProjects((s) => s.logos);
   const projectLogo = path ? logoFromMap(logos, path) : undefined;
+  const bisect = useBisect((s) => s.bisect);
+  const bisectPendingBad = useBisect((s) => s.pendingBad);
+  useEffect(() => {
+    if (path) void useBisect.getState().refresh(path);
+  }, [path]);
   const refMenuSource =
     refMenu && (refMenu.ref.kind === 'localBranch' || refMenu.ref.kind === 'remoteBranch') ? refMenu.ref.shorthand : null;
   useEffect(() => {
@@ -160,6 +167,18 @@ export function CommitGraph() {
   };
 
   const matchOids = useMemo(() => new Set(find?.matches.map((m) => m.oid) ?? []), [find]);
+
+  const bisectMarkOf = useMemo(() => {
+    const marks = new Map<string, 'bad' | 'good' | 'current' | 'result'>();
+    if (bisect?.active) {
+      if (bisect.resultOid) marks.set(bisect.resultOid, 'result');
+      if (bisect.badOid && bisect.resultOid !== bisect.badOid) marks.set(bisect.badOid, 'bad');
+      for (const oid of bisect.goodOids) if (!marks.has(oid)) marks.set(oid, 'good');
+      if (bisect.currentOid && !marks.has(bisect.currentOid)) marks.set(bisect.currentOid, 'current');
+    }
+    if (bisectPendingBad && !marks.has(bisectPendingBad)) marks.set(bisectPendingBad, 'bad');
+    return marks;
+  }, [bisect, bisectPendingBad]);
 
   useEffect(() => {
     if (pendingScrollIndex === null || pendingScrollIndex >= rows.length) return;
@@ -509,6 +528,44 @@ export function CommitGraph() {
 
   const menuEditBlocker = menu ? editMessageBlocker(menu.commit) : null;
 
+  const bisectMarkHere = useCallback(
+    (commit: CommitInfo, action: 'good' | 'bad') => {
+      const state = useBisect.getState();
+      if (!state.bisect?.active) {
+        if (action === 'bad') {
+          state.setPendingBad(commit.oid);
+          toast.info(
+            `Marked ${commit.shortOid} as bad — right-click a known-good commit and mark it good`,
+          );
+          return;
+        }
+        const pending = state.pendingBad;
+        if (!pending) {
+          toast.info('Right-click the broken commit first and mark it as bad');
+          return;
+        }
+        void (async () => {
+          try {
+            await state.start(path, pending, commit.oid);
+            toast.success('Bisect started');
+          } catch (error) {
+            failToast('Start bisect', error);
+          }
+        })();
+        return;
+      }
+      void (async () => {
+        try {
+          await state.mark(path, action, commit.oid);
+          toast.success(`Marked ${commit.shortOid} as ${action}`);
+        } catch (error) {
+          failToast(`Mark ${action}`, error);
+        }
+      })();
+    },
+    [path],
+  );
+
   return (
     <section className="relative flex h-full flex-col overflow-hidden bg-background" aria-label="Commit history">
       <GraphTailDefs />
@@ -661,6 +718,7 @@ export function CommitGraph() {
           </button>
         </div>
       )}
+      {path !== '' && <BisectBanner path={path} />}
       <div
         className={cn(
           'glass-bar relative z-10 flex h-6 shrink-0 select-none items-center gap-2 border-b border-border-subtle pr-4 text-[10px] font-semibold uppercase tracking-wide text-faint',
@@ -753,6 +811,7 @@ export function CommitGraph() {
                     headBranch={headBranch}
                     worktrees={worktreeBranches}
                     resettableBranches={localBranchNames}
+                    bisectMark={bisectMarkOf.get(commit.oid) ?? null}
                     onSelect={onRowSelect}
                     onContextMenu={onContextMenu}
                     onCheckoutRef={checkoutRef}
@@ -1013,6 +1072,13 @@ export function CommitGraph() {
               onClick={() => openDialog('editCommitMessage', { oid: menu.commit.oid })}
             >
               <Pencil /> <ShortcutLabel text="Edit message…" shortcutKey="e" />
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => bisectMarkHere(menu.commit, 'bad')}>
+              <X /> <ShortcutLabel text={bisect?.active ? 'Bisect: mark bad here' : 'Bisect: start here as bad…'} shortcutKey="x" />
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => bisectMarkHere(menu.commit, 'good')}>
+              <Check /> <ShortcutLabel text={bisect?.active ? 'Bisect: mark good here' : 'Bisect: mark good here (starts bisect)'} shortcutKey="k" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => void resetSoft(menu.commit)}>

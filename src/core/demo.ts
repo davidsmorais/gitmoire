@@ -4,6 +4,8 @@ import { splitCommitMessage } from '@darkmagicstudios/core';
 import type {
   BranchInfo,
   BatchCommit,
+  BisectMark,
+  BisectState,
   CliAgentInfo,
   CliRunResult,
   CommitFileInfo,
@@ -18,6 +20,9 @@ import type {
   ProjectDirectory,
   ProjectsState,
   RebaseTodoEntry,
+  ReflogEntry,
+  ReflogRestoreMode,
+  ReflogRestoreResult,
   RecentRepository,
   RepoLogo,
   RepoLogoSource,
@@ -997,4 +1002,105 @@ export function demoBlame(file: string, rev: string | null): FileBlame {
     };
   }
   return { path: file, rev, lines, hunks };
+}
+
+const inactiveBisect = (): BisectState => ({
+  active: false,
+  currentOid: null,
+  goodOids: [],
+  badOid: null,
+  resultOid: null,
+  stepsDone: 0,
+  logTail: [],
+});
+
+let demoBisect: BisectState = inactiveBisect();
+
+export function demoBisectState(): BisectState {
+  return { ...demoBisect, goodOids: [...demoBisect.goodOids], logTail: [...demoBisect.logTail] };
+}
+
+export function demoBisectStart(bad: string, good: string): BisectState {
+  const middle = ALL_COMMITS[Math.min(4, ALL_COMMITS.length - 1)].oid;
+  demoBisect = {
+    active: true,
+    currentOid: middle,
+    goodOids: [good],
+    badOid: bad,
+    resultOid: null,
+    stepsDone: 1,
+    logTail: [`git bisect start`, `git bisect bad ${bad}`, `git bisect good ${good}`],
+  };
+  return demoBisectState();
+}
+
+export function demoBisectMark(action: BisectMark, rev: string | null): BisectState {
+  if (!demoBisect.active) return demoBisectState();
+  const target = rev ?? demoBisect.currentOid ?? ALL_COMMITS[0].oid;
+  const tail = [...demoBisect.logTail, `git bisect ${action}${rev ? ` ${rev}` : ''}`];
+  if (action === 'good' && !demoBisect.goodOids.includes(target)) {
+    demoBisect = { ...demoBisect, goodOids: [...demoBisect.goodOids, target] };
+  }
+  if (action === 'bad') demoBisect = { ...demoBisect, badOid: target };
+  const stepsDone = demoBisect.stepsDone + 1;
+  const converged = stepsDone >= 3 && action !== 'skip';
+  demoBisect = {
+    ...demoBisect,
+    stepsDone,
+    logTail: tail.slice(-20),
+    currentOid: converged ? demoBisect.badOid : ALL_COMMITS[Math.min(stepsDone + 1, 7)].oid,
+    resultOid: converged ? demoBisect.badOid : null,
+  };
+  return demoBisectState();
+}
+
+export function demoBisectReset(): BisectState {
+  demoBisect = inactiveBisect();
+  return demoBisectState();
+}
+
+const REFLOG_ACTIONS = [
+  'commit',
+  'commit (amend)',
+  'checkout: moving from main to feature/lanes',
+  'reset: moving to HEAD~1',
+  'merge feature/lanes',
+  'rebase finished',
+  'pull --rebase',
+  'checkout: moving from feature/lanes to main',
+];
+
+export function demoReflogList(
+  refname: string | null,
+  limit: number,
+  skip: number,
+): ReflogEntry[] {
+  const resolved = refname && refname.length > 0 ? refname : 'HEAD';
+  const entries: ReflogEntry[] = ALL_COMMITS.map((commit, i) => {
+    const action = REFLOG_ACTIONS[i % REFLOG_ACTIONS.length];
+    return {
+      index: i,
+      oldOid: commit.parents[0] ?? '0000000000000000000000000000000000000000',
+      newOid: commit.oid,
+      message: `${action}: ${commit.summary}`,
+      committer: { ...commit.committer },
+      time: commit.committer.time,
+      reachable: i < 24,
+      refname: resolved,
+    };
+  });
+  return entries.slice(skip, skip + Math.max(1, limit));
+}
+
+export function demoReflogRestore(
+  oid: string,
+  mode: ReflogRestoreMode,
+  branchName: string | null,
+): ReflogRestoreResult {
+  const short = oid.slice(0, 7);
+  return {
+    mode,
+    oid,
+    branch: mode === 'branch' ? (branchName && branchName.trim() ? branchName.trim() : `recovered/${short}`) : null,
+  };
 }

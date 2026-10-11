@@ -260,6 +260,39 @@ pub struct OpOutcome {
     pub message: String,
 }
 
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ReflogEntry {
+    pub index: usize,
+    pub old_oid: String,
+    pub new_oid: String,
+    pub message: String,
+    pub committer: SignatureInfo,
+    pub time: i64,
+    pub reachable: bool,
+    pub refname: String,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ReflogRestoreResult {
+    pub mode: String,
+    pub oid: String,
+    pub branch: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct BisectState {
+    pub active: bool,
+    pub current_oid: Option<String>,
+    pub good_oids: Vec<String>,
+    pub bad_oid: Option<String>,
+    pub result_oid: Option<String>,
+    pub steps_done: usize,
+    pub log_tail: Vec<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GeneratedKey {

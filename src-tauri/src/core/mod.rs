@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod ai_keys;
 pub mod atomic;
+pub mod bisect;
 pub mod blame;
 pub mod branch;
 pub mod commit;
@@ -11,6 +12,7 @@ pub mod hooks;
 pub mod misc;
 pub mod omarchy;
 pub mod projects;
+pub mod reflog;
 pub mod remote;
 pub mod repo;
 pub mod sign;

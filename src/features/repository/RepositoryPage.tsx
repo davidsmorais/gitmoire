@@ -38,6 +38,7 @@ const ConflictResolver = lazy(() =>
 );
 import { SettingsDialog } from '@/features/settings/SettingsDialog';
 import { RepoDialogs } from './RepoDialogs';
+import { ReflogDialog } from '@/features/reflog/ReflogDialog';
 import { CloneDialog } from './CloneDialog';
 import { CreatePrDialog } from '@/features/forge/CreatePrDialog';
 import { CreateWorktreeDialog } from '@/features/worktrees/CreateWorktreeDialog';
@@ -169,6 +170,10 @@ export function RepositoryPage() {
           } else {
             await useRepo.getState().refreshStatus();
           }
+          if (!stillCurrent()) return;
+          await import('@/features/bisect/store').then(({ useBisect }) => {
+            if (stillCurrent()) return useBisect.getState().refresh(repoPath);
+          });
         } while (pending && stillCurrent());
       } finally {
         refreshing = false;
@@ -586,6 +591,7 @@ export function RepositoryPage() {
       <SettingsDialog />
       <AddAgentDialog />
       <RepoDialogs onDone={refreshAll} />
+      <ReflogDialog onDone={refreshAll} />
       <CreatePrDialog />
       <CreateWorktreeDialog />
       <ManageWorktreesDialog />

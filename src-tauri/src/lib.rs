@@ -22,6 +22,9 @@ pub mod test_api {
         commit_batch as atomic_commit_batch, workdir_units as atomic_workdir_units, BatchCommit,
         CreatedCommit, UnitRef, WorkUnit, WorkUnitFile,
     };
+    pub use crate::core::bisect::{
+        mark as bisect_mark, reset as bisect_reset, start as bisect_start, state as bisect_state,
+    };
     pub use crate::core::blame::blame_file;
     pub use crate::core::branch::{
         can_fast_forward, checkout_branch, cherry_pick, cherry_pick_many, create as branch_create,
@@ -46,6 +49,7 @@ pub mod test_api {
         image_data_url, list as projects_list, remove_directory as projects_remove_directory,
         repo_images, scan as projects_scan, set_logo as projects_set_logo,
     };
+    pub use crate::core::reflog::{list as reflog_list, restore as reflog_restore};
     pub use crate::core::remote::{
         add as remote_add, checkout_remote_ref, fetch, list as remote_list, pull, push,
     };
@@ -180,6 +184,8 @@ pub fn run() {
             commands::rebase_abort,
             commands::rebase_commits,
             commands::rebase_interactive,
+            commands::reflog_list,
+            commands::reflog_restore,
             commands::cherry_pick,
             commands::cherry_pick_many,
             commands::reset_to,
@@ -220,6 +226,10 @@ pub fn run() {
             commands::conflict_list,
             commands::conflict_read,
             commands::conflict_resolve,
+            commands::bisect_state,
+            commands::bisect_start,
+            commands::bisect_mark,
+            commands::bisect_reset,
             commands::term_create,
             commands::term_write,
             commands::term_resize,
