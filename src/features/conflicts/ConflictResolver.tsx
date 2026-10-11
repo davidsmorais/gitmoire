@@ -1628,6 +1628,27 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
                 </>
               )}
               <span className="ml-auto flex shrink-0 items-center gap-1">
+                {suggestBusy ? (
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {suggestProgress && (
+                      <span className="whitespace-nowrap text-[10px] tabular-nums text-muted">
+                        Suggesting {suggestProgress.done} of {suggestProgress.total}
+                      </span>
+                    )}
+                    <Button variant="ghost" size="sm" onClick={stopSuggest} aria-label="Stop the AI suggestion">
+                      Stop
+                    </Button>
+                  </span>
+                ) : (
+                  total > 0 && (
+                    <Hint label={suggestSkip ?? 'Suggest resolutions for every unresolved conflict, one by one'}>
+                      <Button variant="ghost" size="sm" disabled={aiBusy} onClick={() => void suggestAll()}>
+                        <WandSparkles className="size-3.5" />
+                        Suggest all
+                      </Button>
+                    </Hint>
+                  )
+                )}
                 {manualText === null ? (
                   <Hint label="Edit the whole result by hand">
                     <Button
