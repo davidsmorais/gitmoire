@@ -3,7 +3,6 @@ import {
   DEFAULT_SIDEBAR_ELEMENTS,
   SIDEBAR_ELEMENT_LABELS,
   useUi,
-  type SidebarElementsVisibility,
 } from '@/features/ui/store';
 import { SIDEBAR_SECTIONS } from '@/features/sidebar/Sidebar';
 
