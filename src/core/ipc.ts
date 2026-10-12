@@ -55,6 +55,20 @@ export interface GeneratedKey {
   publicKey: string;
 }
 
+export type MergedState = 'Merged' | 'Unmerged' | 'Unknown';
+
+export interface CleanupBranch {
+  name: string;
+  isRemote: boolean;
+  ahead: number;
+  behind: number;
+  upstream: string | null;
+  merged: MergedState;
+  targetOid8: string;
+  protection: string | null;
+  lastCommitTime: number;
+}
+
 export interface HostingAccount {
   host: string;
   username: string;
@@ -364,8 +378,40 @@ export const ipc = {
     return invoke('branch_create', { path, name, fromOid, checkout });
   },
   async deleteBranch(path: string, name: string, remote: boolean): Promise<void> {
-    if (!isTauri()) return;
+    if (!isTauri()) {
+      const index = demo.demoBranches.findIndex(
+        (b) => b.name === name && b.isRemote === remote,
+      );
+      if (index !== -1) demo.demoBranches.splice(index, 1);
+      return;
+    }
     return invoke('branch_delete', { path, name, remote });
+  },
+  async deleteRemoteBranch(path: string, remote: string, branch: string): Promise<OpOutcome> {
+    if (!isTauri()) {
+      const full = `${remote}/${branch}`;
+      const index = demo.demoBranches.findIndex((b) => b.name === full && b.isRemote);
+      if (index !== -1) demo.demoBranches.splice(index, 1);
+      return { status: 'ok', message: `Deleted ${branch} from ${remote} (demo)` };
+    }
+    return invoke('branch_delete_remote', { path, remote, branch });
+  },
+  async cleanupBranches(path: string): Promise<CleanupBranch[]> {
+    if (!isTauri()) {
+      await delay(80);
+      return demo.demoBranches.map((b) => ({
+        name: b.name,
+        isRemote: b.isRemote,
+        ahead: b.ahead,
+        behind: b.behind,
+        upstream: b.upstream,
+        merged: b.name === 'main' || b.name === 'origin/main' ? 'Merged' : 'Unknown',
+        targetOid8: b.targetOid.slice(0, 8),
+        protection: b.isHead ? 'current branch' : null,
+        lastCommitTime: b.lastCommitTime,
+      }));
+    }
+    return invoke('cleanup_branches', { path });
   },
   async renameBranch(path: string, oldName: string, newName: string): Promise<void> {
     if (!isTauri()) return;

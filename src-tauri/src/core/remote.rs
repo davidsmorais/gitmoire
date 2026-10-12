@@ -801,6 +801,54 @@ fn point_branch_and_checkout(
     Ok(())
 }
 
+pub fn delete_branch(path: &str, remote_name: &str, branch_name: &str) -> AppResult<OpOutcome> {
+    let short = branch_name
+        .split_once('/')
+        .map(|(_, rest)| rest)
+        .unwrap_or(branch_name);
+    if short.is_empty() || short.contains("..") || short.starts_with('/') {
+        return Err(crate::error::AppError::other(format!(
+            "'{branch_name}' is not a deletable remote branch"
+        )));
+    }
+    let repo = super::repo::open(path)?;
+    prime_account_bindings(Some(&repo));
+    let mut remote = repo.find_remote(remote_name)?;
+    let rejected: std::sync::Arc<Mutex<Vec<(String, String)>>> = Default::default();
+    let mut callbacks = make_callbacks();
+    {
+        let rejected = std::sync::Arc::clone(&rejected);
+        callbacks.push_update_reference(move |refname, status| {
+            if let Some(reason) = status {
+                rejected
+                    .lock()
+                    .unwrap()
+                    .push((refname.to_string(), reason.to_string()));
+            }
+            Ok(())
+        });
+    }
+    let mut opts = PushOptions::new();
+    opts.remote_callbacks(callbacks);
+    let spec = format!(":refs/heads/{short}");
+    remote.push(&[spec.as_str()], Some(&mut opts))?;
+    let rejected = std::mem::take(&mut *rejected.lock().unwrap());
+    if !rejected.is_empty() {
+        return Err(crate::error::AppError::other(rejection_message(
+            remote_name,
+            &rejected,
+        )));
+    }
+    let tracking = format!("refs/remotes/{remote_name}/{short}");
+    if let Ok(mut reference) = repo.find_reference(&tracking) {
+        let _ = reference.delete();
+    }
+    Ok(OpOutcome {
+        status: "ok".into(),
+        message: format!("Deleted {short} from {remote_name}"),
+    })
+}
+
 pub fn push_tag(path: &str, remote_name: &str, tag: &str) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
     prime_account_bindings(Some(&repo));

@@ -416,6 +416,20 @@ pub async fn branch_delete(path: String, name: String, remote: bool) -> AppResul
 }
 
 #[tauri::command]
+pub async fn branch_delete_remote(
+    path: String,
+    remote: String,
+    branch: String,
+) -> AppResult<OpOutcome> {
+    blocking(move || crate::core::remote::delete_branch(&path, &remote, &branch)).await
+}
+
+#[tauri::command]
+pub async fn cleanup_branches(path: String) -> AppResult<Vec<crate::wizard::CleanupBranch>> {
+    blocking(move || crate::wizard::collect_cleanup_branches(&path)).await
+}
+
+#[tauri::command]
 pub async fn branch_rename(path: String, oldName: String, newName: String) -> AppResult<()> {
     blocking(move || branch::rename(&path, &oldName, &newName)).await
 }

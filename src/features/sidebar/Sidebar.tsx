@@ -48,6 +48,7 @@ import {
 import {
   Badge,
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -66,6 +67,7 @@ import {
   Logo,
   cn,
 } from '@darkmagicstudios/design-system';
+import { BranchCleanupDialog, type CleanupScope } from './BranchCleanupDialog';
 import { ipc, openExternal } from '@/core/ipc';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
@@ -328,6 +330,10 @@ export function Sidebar() {
   const [issueMenu, setIssueMenu] = useState<{ x: number; y: number; issue: IssueInfo } | null>(null);
   const [remoteForm, setRemoteForm] = useState<{ original: string | null; name: string; url: string } | null>(null);
   const [savingRemote, setSavingRemote] = useState(false);
+  const [deleteDialog, setDeleteDialog] = useState<{ branch: BranchInfo } | null>(null);
+  const [deleteLocal, setDeleteLocal] = useState(true);
+  const [deleteRemote, setDeleteRemote] = useState(false);
+  const [cleanupScope, setCleanupScope] = useState<CleanupScope | null>(null);
 
   const openSubmodule = (sub: SubmoduleInfo) => {
     void useRepo
@@ -695,6 +701,83 @@ export function Sidebar() {
       : branchMenu.branch.name
     : '';
   const branchMenuHeld = branchMenu ? heldBy.get(branchMenuLocalName) : undefined;
+
+  const remoteCounterparts = (localName: string): { remote: string; short: string }[] => {
+    const found: { remote: string; short: string }[] = [];
+    for (const remote of remotes) {
+      if (branches.some((b) => b.isRemote && b.name === `${remote.name}/${localName}`)) {
+        found.push({ remote: remote.name, short: localName });
+      }
+    }
+    const upstream = branches.find((b) => !b.isRemote && b.name === localName)?.upstream;
+    if (upstream) {
+      const slash = upstream.indexOf('/');
+      if (slash !== -1) {
+        const remote = upstream.slice(0, slash);
+        const short = upstream.slice(slash + 1);
+        if (!found.some((f) => f.remote === remote && f.short === short)) {
+          found.push({ remote, short });
+        }
+      }
+    }
+    return found;
+  };
+
+  const openDeleteDialog = (branch: BranchInfo) => {
+    setBranchMenu(null);
+    if (branch.isRemote) {
+      setDeleteDialog({ branch });
+      setDeleteLocal(false);
+      setDeleteRemote(true);
+    } else {
+      setDeleteDialog({ branch });
+      setDeleteLocal(true);
+      setDeleteRemote(false);
+    }
+  };
+
+  const runDeleteDialog = async () => {
+    const target = deleteDialog?.branch;
+    if (!target || (!deleteLocal && !deleteRemote)) return;
+    const isRemoteTarget = target.isRemote;
+    const localName = isRemoteTarget ? target.name.split('/').slice(1).join('/') : target.name;
+    const counterparts = isRemoteTarget
+      ? [{ remote: target.name.split('/')[0] ?? 'origin', short: localName }]
+      : remoteCounterparts(target.name);
+    const parts: string[] = [];
+    if (deleteLocal && !isRemoteTarget) parts.push(`local branch "${target.name}"`);
+    if (deleteRemote) {
+      for (const c of counterparts) parts.push(`remote branch "${c.short}" on ${c.remote}`);
+    }
+    if (parts.length === 0) return;
+    const ok = await confirmDialog({
+      title: `Delete ${parts.join(' and ')}?`,
+      description: deleteRemote
+        ? 'Remote deletes cannot be undone. Local deletes drop the branch pointer; merged commits stay reachable.'
+        : 'The branch pointer is deleted. Merged commits stay reachable from the branch they merged into.',
+      confirmLabel: 'Delete branch',
+      destructive: true,
+    });
+    if (!ok) return;
+    setDeleteDialog(null);
+    if (deleteLocal && !isRemoteTarget) {
+      await act(`Delete branch ${target.name}`, () => ipc.deleteBranch(path, target.name, false), {
+        kind: 'branchDelete',
+        extra: { branch: target.name, oid: target.targetOid },
+      });
+    }
+    if (deleteRemote) {
+      for (const c of counterparts) {
+        try {
+          const result = await ipc.deleteRemoteBranch(path, c.remote, c.short);
+          toastOutcome(result, `Deleted ${c.short} from ${c.remote}`);
+        } catch (error) {
+          failToast(`Delete ${c.short} from ${c.remote}`, error);
+        }
+      }
+      await refreshAll();
+    }
+  };
 
   const projectLogos = useProjects((s) => s.logos);
   const mainLogo = repo ? (logoFromMap(projectLogos, repo.mainPath ?? repo.path) ?? logoFromMap(projectLogos, repo.path)) : undefined;
@@ -1111,11 +1194,23 @@ export function Sidebar() {
               title="Branches"
               count={locals.length}
               action={
-                <Hint label="New branch">
-                  <Button variant="ghost" size="icon-sm" aria-label="New branch" onClick={() => openDialog('createBranch')}>
-                    <Plus className="size-3.5" />
-                  </Button>
-                </Hint>
+                <span className="flex items-center">
+                  <Hint label="Clean up branches">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Clean up local branches"
+                      onClick={() => setCleanupScope('local')}
+                    >
+                      <Eraser className="size-3.5" />
+                    </Button>
+                  </Hint>
+                  <Hint label="New branch">
+                    <Button variant="ghost" size="icon-sm" aria-label="New branch" onClick={() => openDialog('createBranch')}>
+                      <Plus className="size-3.5" />
+                    </Button>
+                  </Hint>
+                </span>
               }
             >
               {repoRefreshing && locals.length === 0 && (
@@ -1458,16 +1553,28 @@ export function Sidebar() {
               title="Remotes"
               count={remoteBranches.length}
               action={
-                <Hint label="Add remote">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Add remote"
-                    onClick={() => setRemoteForm({ original: null, name: '', url: '' })}
-                  >
-                    <Plus className="size-3.5" />
-                  </Button>
-                </Hint>
+                <span className="flex items-center">
+                  <Hint label="Clean up remote branches">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Clean up remote branches"
+                      onClick={() => setCleanupScope('remote')}
+                    >
+                      <Eraser className="size-3.5" />
+                    </Button>
+                  </Hint>
+                  <Hint label="Add remote">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Add remote"
+                      onClick={() => setRemoteForm({ original: null, name: '', url: '' })}
+                    >
+                      <Plus className="size-3.5" />
+                    </Button>
+                  </Hint>
+                </span>
               }
             >
               {remotes.length === 0 && !hasRemoteBranches && !repoRefreshing && (
@@ -2154,28 +2261,93 @@ export function Sidebar() {
               <MenuShortcut id="git.branch" />
             </DropdownMenuItem>
             {!branchMenu.branch.isRemote && (
-              <>
-                <DropdownMenuItem onClick={() => openDialog('rename', branchMenu.branch.name)}>
-                  <Pencil /> <ShortcutLabel text="Rename…" shortcutKey="n" />
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  destructive
-                  disabled={branchMenu.branch.isHead}
-                  onClick={() =>
-                    void act(
-                      `Delete branch ${branchMenu.branch.name}`,
-                      () => ipc.deleteBranch(path, branchMenu.branch.name, false),
-                      { kind: 'branchDelete', extra: { branch: branchMenu.branch.name, oid: branchMenu.branch.targetOid } },
-                    )
-                  }
-                >
-                  <Trash2 /> <ShortcutLabel text="Delete" shortcutKey="d" />
-                </DropdownMenuItem>
-              </>
+              <DropdownMenuItem onClick={() => openDialog('rename', branchMenu.branch.name)}>
+                <Pencil /> <ShortcutLabel text="Rename…" shortcutKey="n" />
+              </DropdownMenuItem>
             )}
+            <DropdownMenuItem
+              destructive
+              disabled={branchMenu.branch.isHead}
+              onClick={() => openDeleteDialog(branchMenu.branch)}
+            >
+              <Trash2 />{' '}
+              <ShortcutLabel
+                text={branchMenu.branch.isRemote ? 'Delete remote branch…' : 'Delete…'}
+                shortcutKey="d"
+              />
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+
+      <Dialog open={deleteDialog !== null} onOpenChange={(o) => !o && setDeleteDialog(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="max-w-full">
+              <span className="block truncate font-mono">{deleteDialog?.branch.name}</span>
+            </DialogTitle>
+            <DialogDescription>
+              {deleteDialog?.branch.isRemote
+                ? 'Delete this branch on the remote? It cannot be undone.'
+                : 'Choose what to delete. Remote deletes cannot be undone.'}
+            </DialogDescription>
+          </DialogHeader>
+          {deleteDialog && !deleteDialog.branch.isRemote && (
+            <div className="flex flex-col gap-2 py-1">
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-surface-raised">
+                <Checkbox checked={deleteLocal} onCheckedChange={(v) => setDeleteLocal(v === true)} />
+                <span className="min-w-0 flex-1 truncate">Local branch</span>
+                <span className="font-mono text-xs text-faint">{deleteDialog.branch.name}</span>
+              </label>
+              {remoteCounterparts(deleteDialog.branch.name).map((c) => (
+                <label
+                  key={`${c.remote}/${c.short}`}
+                  className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-surface-raised"
+                >
+                  <Checkbox
+                    checked={deleteRemote}
+                    onCheckedChange={(v) => setDeleteRemote(v === true)}
+                  />
+                  <span className="min-w-0 flex-1 truncate">Remote branch</span>
+                  <span className="font-mono text-xs text-faint">
+                    {c.short} on {c.remote}
+                  </span>
+                </label>
+              ))}
+              {remoteCounterparts(deleteDialog.branch.name).length === 0 && (
+                <p className="px-2 text-xs text-faint">No remote branch found for this name.</p>
+              )}
+            </div>
+          )}
+          {deleteDialog?.branch.isRemote && (
+            <p className="rounded-md border border-border-subtle bg-surface-raised px-2 py-1.5 font-mono text-xs [overflow-wrap:anywhere]">
+              {deleteDialog.branch.name}
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDeleteDialog(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={!deleteLocal && !deleteRemote}
+              onClick={() => void runDeleteDialog()}
+            >
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <BranchCleanupDialog
+        path={path}
+        scope={cleanupScope}
+        onClose={() => setCleanupScope(null)}
+        onDone={() => {
+          setCleanupScope(null);
+          void refreshAll();
+        }}
+      />
 
       <Dialog open={dropAction !== null} onOpenChange={(o) => !o && setDropAction(null)}>
         <DialogContent>

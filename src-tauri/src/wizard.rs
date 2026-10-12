@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use serde::Serialize;
+
 use crate::cli::{CleanupOptions, CommitOptions, DiscardOptions, YoloOptions};
 use crate::core::types::{BranchInfo, FileStatus};
 use crate::error::{AppError, AppResult};
@@ -842,14 +844,16 @@ pub fn run_discard(path: &str, options: &DiscardOptions) -> i32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum MergedState {
     Merged,
     Unmerged,
     Unknown,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CleanupBranch {
     pub name: String,
     pub is_remote: bool,
@@ -859,6 +863,7 @@ pub struct CleanupBranch {
     pub merged: MergedState,
     pub target_oid8: String,
     pub protection: Option<String>,
+    pub last_commit_time: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -991,6 +996,7 @@ pub fn collect_cleanup_branches(path: &str) -> AppResult<Vec<CleanupBranch>> {
             merged,
             target_oid8: info.target_oid.chars().take(8).collect(),
             protection,
+            last_commit_time: info.last_commit_time,
         });
     }
     branches.sort_by(|a, b| (a.is_remote, &a.name).cmp(&(b.is_remote, &b.name)));
@@ -1611,6 +1617,7 @@ mod tests {
             ahead,
             behind: 0,
             target_oid: "abc".to_string(),
+            last_commit_time: 0,
         }
     }
 
@@ -1961,6 +1968,7 @@ mod tests {
             merged,
             target_oid8: "abc12345".to_string(),
             protection: protection.map(str::to_string),
+            last_commit_time: 0,
         }
     }
 

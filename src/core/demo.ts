@@ -317,14 +317,15 @@ export const demoStatus: StatusSummary = {
   behind: 0,
 };
 
+const DEMO_NOW = Math.floor(Date.now() / 1000);
 export const demoBranches: BranchInfo[] = [
-  { name: 'main', isHead: true, isRemote: false, upstream: 'origin/main', ahead: 2, behind: 0, targetOid: ALL_COMMITS[0].oid },
-  { name: 'develop', isHead: false, isRemote: false, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[20].oid },
-  { name: 'hotfix/lane-colors', isHead: false, isRemote: false, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[0].oid },
-  { name: 'feature/diff-viewer', isHead: false, isRemote: false, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[7].oid },
-  { name: 'release/0.4', isHead: false, isRemote: false, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[7].oid },
-  { name: 'fix/stash-race', isHead: false, isRemote: false, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[12].oid },
-  { name: 'origin/main', isHead: false, isRemote: true, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[2].oid },
+  { name: 'main', isHead: true, isRemote: false, upstream: 'origin/main', ahead: 2, behind: 0, targetOid: ALL_COMMITS[0].oid, lastCommitTime: DEMO_NOW },
+  { name: 'develop', isHead: false, isRemote: false, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[20].oid, lastCommitTime: DEMO_NOW - 86400 * 12 },
+  { name: 'hotfix/lane-colors', isHead: false, isRemote: false, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[0].oid, lastCommitTime: DEMO_NOW - 86400 * 2 },
+  { name: 'feature/diff-viewer', isHead: false, isRemote: false, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[7].oid, lastCommitTime: DEMO_NOW - 86400 * 30 },
+  { name: 'release/0.4', isHead: false, isRemote: false, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[7].oid, lastCommitTime: DEMO_NOW - 86400 * 90 },
+  { name: 'fix/stash-race', isHead: false, isRemote: false, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[12].oid, lastCommitTime: DEMO_NOW - 86400 * 5 },
+  { name: 'origin/main', isHead: false, isRemote: true, upstream: null, ahead: 0, behind: 0, targetOid: ALL_COMMITS[2].oid, lastCommitTime: DEMO_NOW - 86400 },
 ];
 
 const DEMO_REMOTES: RemoteInfo[] = [
@@ -366,6 +367,7 @@ export function demoAddRemote(name: string, url: string): RemoteInfo[] {
     ahead: 0,
     behind: 0,
     targetOid: ALL_COMMITS[2].oid,
+    lastCommitTime: Math.floor(Date.now() / 1000) - 86400,
   });
   return demoRemotes();
 }

@@ -176,6 +176,8 @@ pub fn run() {
             commands::branch_list,
             commands::branch_create,
             commands::branch_delete,
+            commands::branch_delete_remote,
+            commands::cleanup_branches,
             commands::branch_rename,
             commands::branch_checkout,
             commands::checkout_detached,

@@ -143,6 +143,7 @@ pub struct BranchInfo {
     pub ahead: usize,
     pub behind: usize,
     pub target_oid: String,
+    pub last_commit_time: i64,
 }
 
 #[derive(Serialize, Clone)]

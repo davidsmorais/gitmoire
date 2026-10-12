@@ -6,6 +6,17 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Delete local, remote, or both copies of a branch — and sweep
+  stale ones in bulk.** Right-clicking a branch now offers exactly
+  what to remove, including the server-side copy via a push delete
+  with its own confirmation, and remote branches in the sidebar can
+  be deleted directly. The Branches and Remotes headers gain a
+  clean-up action that lists stale branches oldest-first with merged
+  status and age, pre-selects the merged ones, and deletes only what
+  you tick. Protected branches stay out of reach.
+
 
 ## [0.9.1] — 2026-10-12
 

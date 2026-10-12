@@ -18,9 +18,14 @@ pub fn list(path: &str) -> AppResult<Vec<BranchInfo>> {
             continue;
         }
         let target_oid = match branch.get().target() {
-            Some(o) => o.to_string(),
+            Some(o) => o,
             None => continue,
         };
+        let last_commit_time = repo
+            .find_commit(target_oid)
+            .map(|commit| commit.time().seconds())
+            .unwrap_or(0);
+        let target_oid = target_oid.to_string();
         let (upstream, ahead, behind) = if is_remote {
             (None, 0, 0)
         } else {
@@ -44,6 +49,7 @@ pub fn list(path: &str) -> AppResult<Vec<BranchInfo>> {
             ahead,
             behind,
             target_oid,
+            last_commit_time,
         });
     }
     result.sort_by(|a, b| (a.is_remote, &a.name).cmp(&(b.is_remote, &b.name)));
