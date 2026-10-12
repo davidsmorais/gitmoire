@@ -77,7 +77,7 @@ import { useGraph } from '@/features/graph/store';
 import { useForge } from '@/features/forge/store';
 import { forgeNoun, pickForgeRemote, remoteWebUrl } from '@darkmagicstudios/core';
 import type { CliAgentInfo } from '@darkmagicstudios/core';
-import { DEFAULT_AGENT_STYLE, styleForAgent } from '@/features/agents/agentStyle';
+import { DEFAULT_AGENT_STYLE, resolveAgentStyle } from '@/features/agents/agentStyle';
 import { useAgents } from '@/features/agents/store';
 import { formatCombo } from '@/shared/keymap';
 import { runCustomAction } from '@/features/actions/run';
@@ -144,12 +144,14 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
     [globalActions, repoCustomActions, path],
   );
   const [detectedAgents, setDetectedAgents] = useState<CliAgentInfo[]>([]);
+  const builtinAgents = useSettings((s) => s.builtinAgents);
 
   useEffect(() => {
     if (!paletteOpen) return;
     let live = true;
-    void ipc
-      .aiCliDetect()
+    void useAgents
+      .getState()
+      .ensureDetected()
       .then((found) => {
         if (live) setDetectedAgents(found);
       })
@@ -806,12 +808,14 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             }}
           />
           {detectedAgents.map((agent) => {
-            const style = styleForAgent(agent.id);
+            const style = resolveAgentStyle(agent.id, builtinAgents[agent.id]);
+            const shortcut = builtinAgents[agent.id]?.shortcut;
             return (
               <PaletteItem
                 key={`detected:${agent.id}`}
                 icon={<AgentGlyph color={style.color} glyph={style.icon} />}
                 label={agent.label}
+                keys={shortcut ? formatCombo(shortcut) : undefined}
                 onSelect={() =>
                   summonAgent({
                     name: agent.label,

@@ -457,6 +457,34 @@ export function sanitizeAgentCommands(value: unknown): AgentCommand[] {
     .slice(0, AGENT_COMMAND_MAX);
 }
 
+export interface BuiltinAgentOverride {
+  color: string;
+  icon: string;
+  shortcut: string;
+}
+
+export function sanitizeBuiltinAgentOverrides(value: unknown): Record<string, BuiltinAgentOverride> {
+  if (!value || typeof value !== 'object') return {};
+  const result: Record<string, BuiltinAgentOverride> = {};
+  for (const [id, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const color =
+      typeof rec.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(rec.color.trim())
+        ? rec.color.trim()
+        : '';
+    const icon =
+      typeof rec.icon === 'string' ? Array.from(rec.icon.trim()).slice(0, 4).join('') : '';
+    const shortcut =
+      typeof rec.shortcut === 'string' &&
+      /^ctrl\+shift\+[1-9]$/.test(rec.shortcut.trim().toLowerCase())
+        ? rec.shortcut.trim().toLowerCase()
+        : '';
+    if (color || icon || shortcut) result[id] = { color, icon, shortcut };
+  }
+  return result;
+}
+
 export const CUSTOM_ACTION_MAX = 32;
 
 export type ActionRunIn = 'terminal' | 'background';
@@ -643,6 +671,7 @@ interface SettingsState {
   editorId: string | null;
   profiles: IdentityProfile[];
   agentCommands: AgentCommand[];
+  builtinAgents: Record<string, BuiltinAgentOverride>;
   customActions: CustomAction[];
   repoCustomActions: Record<string, CustomAction[]>;
   runHooksOverrides: Record<string, boolean>;
@@ -696,6 +725,8 @@ interface SettingsState {
   updateAgentCommand: (id: string, patch: Partial<Omit<AgentCommand, 'id'>>) => void;
   removeAgentCommand: (id: string) => void;
   setAgentCommands: (commands: AgentCommand[]) => void;
+  setBuiltinAgent: (id: string, patch: Partial<BuiltinAgentOverride>) => void;
+  resetBuiltinAgent: (id: string) => void;
   addCustomAction: (action: Omit<CustomAction, 'id'> & Partial<Pick<CustomAction, 'id'>>) => void;
   updateCustomAction: (id: string, patch: Partial<Omit<CustomAction, 'id'>>) => void;
   removeCustomAction: (id: string) => void;
@@ -806,6 +837,7 @@ export const useSettings = create<SettingsState>()(
       startupTarget: 'last',
       profiles: [],
       agentCommands: [],
+      builtinAgents: {},
       customActions: [],
       repoCustomActions: {},
       runHooksOverrides: {},
@@ -967,6 +999,24 @@ export const useSettings = create<SettingsState>()(
         })),
       setAgentCommands: (commands) =>
         set({ agentCommands: commands.slice(0, AGENT_COMMAND_MAX) }),
+      setBuiltinAgent: (id, patch) =>
+        set((s) => {
+          const prev = s.builtinAgents[id] ?? { color: '', icon: '', shortcut: '' };
+          const next = { ...prev, ...patch };
+          if (!next.color && !next.icon && !next.shortcut) {
+            const builtinAgents = { ...s.builtinAgents };
+            delete builtinAgents[id];
+            return { builtinAgents };
+          }
+          return { builtinAgents: { ...s.builtinAgents, [id]: next } };
+        }),
+      resetBuiltinAgent: (id) =>
+        set((s) => {
+          if (!s.builtinAgents[id]) return s;
+          const builtinAgents = { ...s.builtinAgents };
+          delete builtinAgents[id];
+          return { builtinAgents };
+        }),
       addCustomAction: (action) =>
         set((s) => ({
           customActions: [
@@ -1158,6 +1208,7 @@ export const useSettings = create<SettingsState>()(
             atomic: { ...current.aiStyle.atomic, ...(stored.aiStyle?.atomic ?? {}) },
           },
           agentCommands: sanitizeAgentCommands(stored.agentCommands),
+          builtinAgents: sanitizeBuiltinAgentOverrides(stored.builtinAgents),
           customActions: sanitizeCustomActions(stored.customActions),
           repoCustomActions: sanitizeRepoCustomActions(stored.repoCustomActions),
           runHooksOverrides: sanitizeLogoAccentOverrides(stored.runHooksOverrides),

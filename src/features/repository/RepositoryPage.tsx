@@ -82,6 +82,28 @@ function useRepoLoadingOverlay(): boolean {
   return visible;
 }
 
+function focusInAgentPane(): boolean {
+  const active = document.activeElement as HTMLElement | null;
+  return !!active?.closest?.('[data-agent-pane]');
+}
+
+function focusInTerminalPane(): boolean {
+  const active = document.activeElement as HTMLElement | null;
+  if (!active?.closest?.('.terminal-host, .xterm')) return false;
+  return !active.closest('[data-agent-pane]');
+}
+
+function focusAgentTerminal(): void {
+  const pane = document.querySelector('[data-agent-pane] .terminal-host');
+  if (pane instanceof HTMLElement) {
+    const focusable = pane.querySelector('.xterm-helper-textarea') as HTMLElement | null;
+    (focusable ?? pane).focus();
+    return;
+  }
+  const fallback = document.querySelector('[data-agent-pane] button') as HTMLElement | null;
+  fallback?.focus();
+}
+
 function RepoLoadingOverlay() {
   const visible = useRepoLoadingOverlay();
   const opening = useRepo((s) => s.opening);
@@ -118,11 +140,12 @@ export function RepositoryPage() {
   const activeCenterTabId = useUi((s) => s.activeCenterTabId);
   const closeCenterDiff = useUi((s) => s.closeCenterDiff);
   const agentTabs = useAgents((s) => s.tabs);
+  const openPanes = useAgents((s) => s.openPanes);
 
   const repoPath = repo?.path ?? null;
   const agentPaneOpen = useMemo(
-    () => agentTabs.some((tab) => tab.repoPath === repoPath),
-    [agentTabs, repoPath],
+    () => agentTabs.some((tab) => tab.repoPath === repoPath) || (repoPath ? (openPanes[repoPath] ?? false) : false),
+    [agentTabs, repoPath, openPanes],
   );
   useEffect(() => {
     if (!repoPath) {
@@ -304,8 +327,14 @@ export function RepositoryPage() {
         allowInInput: true,
         handler: () => terminalFocusPaneAction.current?.(1),
       },
-      { id: 'agent.nextTab', allowInInput: true, handler: () => agentTabAction.next() },
-      { id: 'agent.prevTab', allowInInput: true, handler: () => agentTabAction.prev() },
+      { id: 'agent.nextTab', allowInInput: true, handler: () => {
+        if (focusInAgentPane()) agentTabAction.next();
+        else useUi.getState().cycleCenterTab(1);
+      } },
+      { id: 'agent.prevTab', allowInInput: true, handler: () => {
+        if (focusInAgentPane()) agentTabAction.prev();
+        else useUi.getState().cycleCenterTab(-1);
+      } },
       {
         id: 'agent.tabNumber',
         allowInInput: true,
@@ -314,6 +343,32 @@ export function RepositoryPage() {
           const keyDigit = /^[1-9]$/.test(event.key) ? event.key : null;
           const digit = codeDigit ? codeDigit[1] : keyDigit;
           if (digit) agentTabAction.jump(Number(digit) - 1);
+        },
+      },
+      {
+        id: 'agent.closeTab',
+        allowInInput: true,
+        handler: () => {
+          const path = useRepo.getState().repo?.path;
+          if (path && focusInAgentPane() && useAgents.getState().closeActiveAgent(path)) return;
+          if (focusInTerminalPane() && terminalClosePaneAction.current?.()) return;
+          handleCloseTab();
+        },
+      },
+      {
+        id: 'agent.togglePane',
+        allowInInput: true,
+        handler: () => {
+          const path = useRepo.getState().repo?.path;
+          if (!path) return;
+          const agents = useAgents.getState();
+          const hasTabs = agents.tabs.some((t) => t.repoPath === path);
+          const isOpen = hasTabs || agents.openPanes[path];
+          agents.setPaneOpen(path, !isOpen);
+          if (!isOpen) {
+            if (hasTabs) focusAgentTerminal();
+            else useUi.getState().openDialog('addAgent');
+          }
         },
       },
       { id: 'repo.toggleSidebar', handler: () => toggleSidebar() },

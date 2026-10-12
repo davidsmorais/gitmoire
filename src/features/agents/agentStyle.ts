@@ -9,7 +9,10 @@ export const KNOWN_AGENT_STYLES: Record<string, AgentStyle> = {
   gemini: { color: '#4796E3', icon: '✨' },
   opencode: { color: '#8C15F9', icon: '▲' },
   antigravity: { color: '#EC4899', icon: '🛸' },
+  cursor: { color: '#3B82F6', icon: '◎' },
 };
+
+export const KNOWN_AGENT_IDS: string[] = ['claude', 'codex', 'gemini', 'opencode', 'antigravity', 'cursor'];
 
 export const DEFAULT_AGENT_STYLE: AgentStyle = { color: '#8C15F9', icon: '🤖' };
 
@@ -18,6 +21,17 @@ export function styleForAgent(id: string | null | undefined): AgentStyle {
     return KNOWN_AGENT_STYLES[id];
   }
   return DEFAULT_AGENT_STYLE;
+}
+
+export function resolveAgentStyle(
+  id: string | null | undefined,
+  override?: { color?: string; icon?: string } | null,
+): AgentStyle {
+  const base = styleForAgent(id);
+  return {
+    color: override?.color?.trim() || base.color,
+    icon: override?.icon?.trim() || base.icon,
+  };
 }
 
 export const AGENT_ICON_CHOICES: string[] = [

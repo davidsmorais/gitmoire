@@ -4,6 +4,7 @@ import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
 import { useSettings } from '@/features/settings/store';
 import { useAgents, type AgentLaunch } from './store';
+import { resolveAgentStyle } from './agentStyle';
 
 function matchesSummon(event: KeyboardEvent, combo: string): boolean {
   const digit = /^ctrl\+shift\+([1-9])$/.exec(combo);
@@ -17,6 +18,21 @@ function matchesSummon(event: KeyboardEvent, combo: string): boolean {
     );
   }
   return matches(event, combo);
+}
+
+function launchForBuiltIn(agentId: string, program: string, label: string): AgentLaunch | null {
+  const repoPath = useRepo.getState().repo?.path;
+  if (!repoPath) return null;
+  const override = useSettings.getState().builtinAgents[agentId];
+  const style = resolveAgentStyle(agentId, override);
+  return {
+    name: label,
+    program,
+    args: [],
+    commandId: `detected:${agentId}`,
+    color: style.color,
+    icon: style.icon,
+  };
 }
 
 export function summonCustomCommand(commandId: string): boolean {
@@ -35,19 +51,39 @@ export function summonCustomCommand(commandId: string): boolean {
   return true;
 }
 
+export function summonBuiltIn(agentId: string, program: string, label: string): boolean {
+  const repoPath = useRepo.getState().repo?.path;
+  if (!repoPath) return false;
+  const launch = launchForBuiltIn(agentId, program, label);
+  if (!launch) return false;
+  useAgents.getState().focusOrOpenAgent(repoPath, launch);
+  return true;
+}
+
 export function useAgentSummonShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const ui = useUi.getState();
       if (ui.paletteOpen || ui.dialog || ui.conflictFile) return;
-      const commands = useSettings.getState().agentCommands;
-      for (const command of commands) {
+      const settings = useSettings.getState();
+      for (const command of settings.agentCommands) {
         if (!command.shortcut) continue;
         if (!matchesSummon(event, command.shortcut)) continue;
         const repoPath = useRepo.getState().repo?.path;
         if (!repoPath) return;
         event.preventDefault();
         summonCustomCommand(command.id);
+        return;
+      }
+      const detected = useAgents.getState().detected;
+      for (const agent of detected) {
+        const shortcut = settings.builtinAgents[agent.id]?.shortcut;
+        if (!shortcut) continue;
+        if (!matchesSummon(event, shortcut)) continue;
+        const repoPath = useRepo.getState().repo?.path;
+        if (!repoPath) return;
+        event.preventDefault();
+        summonBuiltIn(agent.id, agent.path, agent.label);
         return;
       }
     };

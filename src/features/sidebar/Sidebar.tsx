@@ -1186,12 +1186,21 @@ export function Sidebar() {
                   className={cn(
                     'group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised',
                     agentActiveId === tab.id ? 'text-primary' : 'text-foreground',
+                    tab.needsAttention && agentActiveId !== tab.id && 'bg-warning/10',
                   )}
-                  title={`${tab.name} — ${tab.program}`}
+                  title={`${tab.name} — ${tab.program}${tab.needsAttention ? ' — needs attention' : ''}`}
                 >
                   <HeadMark active={agentActiveId === tab.id} />
                   <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                    <span className="min-w-0 truncate">{tab.name}</span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="min-w-0 truncate">{tab.name}</span>
+                      {tab.needsAttention && agentActiveId !== tab.id && (
+                        <span
+                          aria-label={`${tab.name} needs attention`}
+                          className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning"
+                        />
+                      )}
+                    </span>
                     <span className="truncate font-mono text-[10px] text-faint">{tab.program}</span>
                   </span>
                   <Button

@@ -47,7 +47,6 @@ import {
   resolveCommitPrefix,
   type AiProviderKind,
   type AtomicStyleMode,
-  type CliAgentInfo,
   type CommitPrefixList,
   type CommitStylePreset,
 } from '@darkmagicstudios/core';
@@ -104,7 +103,11 @@ import {
   AGENT_ICON_CHOICES,
   AGENT_SHORTCUT_CHOICES,
   DEFAULT_AGENT_STYLE,
+  KNOWN_AGENT_IDS,
+  resolveAgentStyle,
+  styleForAgent,
 } from '@/features/agents/agentStyle';
+import { useAgents } from '@/features/agents/store';
 
 type SectionId = 'appearance' | 'git' | 'worktrees' | 'hooks' | 'actions' | 'accounts' | 'ai' | 'updates' | 'shortcuts';
 
@@ -345,31 +348,33 @@ function ModelField() {
 
 function CliAgentPicker() {
   const ai = useSettings((s) => s.ai);
-  const [agents, setAgents] = useState<CliAgentInfo[]>([]);
-  const [scanning, setScanning] = useState(true);
+  const agents = useAgents((s) => s.detected);
+  const scanning = useAgents((s) => s.detecting);
+  const refreshDetected = useAgents((s) => s.refreshDetected);
+  const ensureDetected = useAgents((s) => s.ensureDetected);
 
   const scan = useCallback(async () => {
-    setScanning(true);
     try {
-      const found = await ipc.aiCliDetect();
-      setAgents(found);
+      const found = await refreshDetected();
       const { ai: current, setAi } = useSettings.getState();
       if (found.length > 0 && !found.some((a) => a.id === current.cliAgent)) {
-        setAi({ cliAgent: found[0].id, cliPath: found[0].path });
+        setAi({ cliAgent: found[0].id as typeof current.cliAgent, cliPath: found[0].path });
       } else {
         const selected = found.find((a) => a.id === current.cliAgent);
         if (selected && selected.path !== current.cliPath) setAi({ cliPath: selected.path });
       }
     } catch {
-      setAgents([]);
-    } finally {
-      setScanning(false);
     }
-  }, []);
+  }, [refreshDetected]);
 
   useEffect(() => {
-    void scan();
-  }, [scan]);
+    void ensureDetected().then((found) => {
+      const { ai: current, setAi } = useSettings.getState();
+      if (found.length > 0 && !found.some((a) => a.id === current.cliAgent)) {
+        setAi({ cliAgent: found[0].id as typeof current.cliAgent, cliPath: found[0].path });
+      }
+    }).catch(() => undefined);
+  }, [ensureDetected]);
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -427,7 +432,7 @@ function CliAgentPicker() {
         <SettingEmpty
           icon={<SquareTerminal className="size-4" />}
           title="No AI CLI found"
-          description="Install Claude Code, Codex CLI, Gemini CLI, OpenCode or Antigravity CLI, then scan again."
+          description="Install Claude Code, Codex CLI, Gemini CLI, OpenCode, Cursor Agent or Antigravity CLI, then scan again."
           action={
             <Button variant="secondary" size="sm" onClick={() => void scan()}>
               <RefreshCw className="size-3.5" /> Scan again
@@ -608,6 +613,140 @@ function AgentCommandsCard() {
             <Plus className="size-3.5" /> Add
           </Button>
         </div>
+      </div>
+    </SettingCard>
+  );
+}
+
+function BuiltinAgentsCard() {
+  const builtinAgents = useSettings((s) => s.builtinAgents);
+  const commands = useSettings((s) => s.agentCommands);
+  const setBuiltinAgent = useSettings((s) => s.setBuiltinAgent);
+  const resetBuiltinAgent = useSettings((s) => s.resetBuiltinAgent);
+
+  const shortcutTakenBy = (shortcut: string, selfId: string) => {
+    const custom = commands.find((c) => c.shortcut === shortcut);
+    if (custom) return custom.name.trim() || custom.program;
+    const other = KNOWN_AGENT_IDS.find(
+      (id) => id !== selfId && builtinAgents[id]?.shortcut === shortcut,
+    );
+    if (other) return styleForAgent(other) ? other : other;
+    return undefined;
+  };
+
+  return (
+    <SettingCard
+      title="Built-in agents"
+      description="Customize detected CLIs with their own color, icon, and summon shortcut. Shortcuts share the Ctrl+Shift+1…9 pool with custom commands."
+    >
+      <div className="flex flex-col gap-2">
+        {KNOWN_AGENT_IDS.map((id) => {
+          const override = builtinAgents[id] ?? { color: '', icon: '', shortcut: '' };
+          const style = resolveAgentStyle(id, override);
+          const baseLabel: Record<string, string> = {
+            claude: 'Claude Code',
+            codex: 'Codex CLI',
+            gemini: 'Gemini CLI',
+            opencode: 'OpenCode',
+            antigravity: 'Antigravity CLI',
+            cursor: 'Cursor Agent',
+          };
+          const clash = override.shortcut ? shortcutTakenBy(override.shortcut, id) : undefined;
+          return (
+            <div
+              key={id}
+              className="flex flex-col gap-2.5 rounded-md border border-border-subtle bg-surface-raised/40 px-3 py-2.5"
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-md text-sm leading-none"
+                  style={{ backgroundColor: `${style.color}26`, color: style.color }}
+                >
+                  {style.icon}
+                </span>
+                <div className="min-w-0 flex-1 leading-tight">
+                  <p className="truncate text-sm text-foreground">{baseLabel[id] ?? id}</p>
+                  <p className="truncate font-mono text-[11px] text-faint">{`detected:${id}`}</p>
+                </div>
+                {(override.color || override.icon || override.shortcut) && (
+                  <Button variant="ghost" size="sm" onClick={() => resetBuiltinAgent(id)}>
+                    <RotateCcw className="size-3.5" /> Reset
+                  </Button>
+                )}
+              </div>
+              <div className="flex flex-col gap-2 border-t border-border-subtle pt-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {AGENT_COLOR_CHOICES.map((choice) => (
+                    <button
+                      key={choice}
+                      title={choice}
+                      aria-label={`Use color ${choice} for ${id}`}
+                      aria-pressed={override.color === choice}
+                      onClick={() => setBuiltinAgent(id, { color: choice })}
+                      className={cn(
+                        'size-5 rounded-full border transition-transform hover:scale-110',
+                        override.color === choice
+                          ? 'border-foreground ring-2 ring-foreground/30'
+                          : 'border-border-subtle',
+                      )}
+                      style={{ backgroundColor: choice }}
+                    />
+                  ))}
+                  <Input
+                    value={override.color}
+                    onChange={(e) => setBuiltinAgent(id, { color: e.target.value })}
+                    placeholder="#8C15F9"
+                    spellCheck={false}
+                    className="h-6 w-20 font-mono text-[11px]"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {AGENT_ICON_CHOICES.map((choice) => (
+                    <button
+                      key={choice}
+                      title={choice}
+                      aria-label={`Use icon ${choice} for ${id}`}
+                      aria-pressed={override.icon === choice}
+                      onClick={() => setBuiltinAgent(id, { icon: choice })}
+                      className={cn(
+                        'flex size-7 items-center justify-center rounded-md text-sm leading-none transition-colors',
+                        override.icon === choice
+                          ? 'bg-primary/15 ring-1 ring-primary/40'
+                          : 'hover:bg-surface-raised',
+                      )}
+                    >
+                      {choice}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-muted">Summon shortcut</span>
+                  <Select
+                    value={override.shortcut || '__none'}
+                    onValueChange={(value) =>
+                      setBuiltinAgent(id, { shortcut: value === '__none' ? '' : value })
+                    }
+                  >
+                    <SelectTrigger className="h-7 w-44 font-mono text-[11px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {AGENT_SHORTCUT_CHOICES.map((choice) => (
+                        <SelectItem key={choice || '__none'} value={choice || '__none'}>
+                          {choice ? `Ctrl+Shift+${choice.slice(-1)}` : 'None'}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {clash && (
+                    <span className="text-[11px] text-warning">Also used by {clash}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </SettingCard>
   );
@@ -2754,6 +2893,7 @@ export function SettingsDialog() {
                     </div>
                   </SettingCard>
                   <AgentCommandsCard />
+                  <BuiltinAgentsCard />
                   <CommitStyleCard />
                   <ReviewStyleCard />
                   <AtomicCommitsCard />

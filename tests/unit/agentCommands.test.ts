@@ -86,4 +86,27 @@ describe('agent commands', () => {
     expect(raw).not.toBeNull();
     expect(JSON.parse(raw!).state.agentCommands).toHaveLength(2);
   });
+
+  it('sanitizes built-in agent overrides, dropping blanks and bad shortcuts', async () => {
+    stubBrowser(makeMemoryStorage(), new MockStyle());
+    const { sanitizeBuiltinAgentOverrides } = await import('@/features/settings/store');
+    const result = sanitizeBuiltinAgentOverrides({
+      claude: { color: '#D97757', icon: '✳️', shortcut: 'ctrl+shift+1' },
+      cursor: { color: 'red', icon: '', shortcut: 'ctrl+q' },
+      empty: { color: '', icon: '', shortcut: '' },
+    });
+    expect(result).toEqual({
+      claude: { color: '#D97757', icon: '✳️', shortcut: 'ctrl+shift+1' },
+    });
+  });
+
+  it('resolves built-in agent style with overrides', async () => {
+    stubBrowser(makeMemoryStorage(), new MockStyle());
+    const { resolveAgentStyle, styleForAgent } = await import('@/features/agents/agentStyle');
+    expect(styleForAgent('cursor').color).toBe('#3B82F6');
+    expect(resolveAgentStyle('cursor', { color: '#FFFFFF', icon: '' }).color).toBe('#FFFFFF');
+    expect(resolveAgentStyle('cursor', { color: '', icon: '' }).icon).toBe(
+      styleForAgent('cursor').icon,
+    );
+  });
 });

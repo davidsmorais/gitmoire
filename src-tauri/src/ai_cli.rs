@@ -13,6 +13,7 @@ const AGENTS: &[(&str, &str, &str)] = &[
     ("gemini", "Gemini CLI", "gemini"),
     ("opencode", "OpenCode", "opencode"),
     ("antigravity", "Antigravity CLI", "agy"),
+    ("cursor", "Cursor Agent", "cursor-agent"),
 ];
 
 const OUTPUT_FILE_PLACEHOLDER: &str = "{OUTPUT_FILE}";

@@ -1,32 +1,12 @@
 import { toast } from 'sonner';
 import type { CliAgentInfo, WorktreeInfo } from '@darkmagicstudios/core';
-import { ipc } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { useAgents } from '@/features/agents/store';
-import { styleForAgent } from '@/features/agents/agentStyle';
-
-let cached: CliAgentInfo[] | null = null;
-let scannedAt = 0;
-let inFlight: Promise<CliAgentInfo[]> | null = null;
-
-const FRESH_MS = 60_000;
+import { resolveAgentStyle } from '@/features/agents/agentStyle';
+import { useSettings } from '@/features/settings/store';
 
 export async function detectWorktreeCliAgents(): Promise<CliAgentInfo[]> {
-  if (cached && Date.now() - scannedAt < FRESH_MS) return cached;
-  if (!inFlight) {
-    inFlight = ipc
-      .aiCliDetect()
-      .then((agents) => {
-        cached = agents;
-        scannedAt = Date.now();
-        return agents;
-      })
-      .catch(() => [])
-      .finally(() => {
-        inFlight = null;
-      });
-  }
-  return inFlight;
+  return useAgents.getState().ensureDetected();
 }
 
 export async function openWorktreeCli(worktree: WorktreeInfo): Promise<void> {
@@ -34,10 +14,10 @@ export async function openWorktreeCli(worktree: WorktreeInfo): Promise<void> {
   const agents = await detectWorktreeCliAgents();
   const agent = agents[0];
   if (!agent) {
-    toast.info('No AI CLI detected — install Claude Code, Codex, Gemini, OpenCode, or Antigravity to open one here.');
+    toast.info('No AI CLI detected — install Claude Code, Codex, Gemini, OpenCode, Cursor Agent, or Antigravity to open one here.');
     return;
   }
-  const style = styleForAgent(agent.id);
+  const style = resolveAgentStyle(agent.id, useSettings.getState().builtinAgents[agent.id]);
   if (!worktree.isCurrent) {
     try {
       await useRepo.getState().open(worktree.path);

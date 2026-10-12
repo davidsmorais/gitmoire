@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { RefreshCw, Settings2 } from 'lucide-react';
 import {
   Badge,
@@ -11,13 +11,11 @@ import {
   Spinner,
   cn,
 } from '@darkmagicstudios/design-system';
-import { type CliAgentInfo } from '@darkmagicstudios/core';
-import { ipc } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { useAgents, type AgentLaunch } from './store';
-import { DEFAULT_AGENT_STYLE, styleForAgent } from './agentStyle';
+import { DEFAULT_AGENT_STYLE, resolveAgentStyle } from './agentStyle';
 
 export function AddAgentDialog() {
   const open = useUi((s) => s.dialog === 'addAgent');
@@ -25,23 +23,15 @@ export function AddAgentDialog() {
   const openDialog = useUi((s) => s.openDialog);
   const repoPath = useRepo((s) => s.repo?.path ?? null);
   const commands = useSettings((s) => s.agentCommands);
-  const [agents, setAgents] = useState<CliAgentInfo[]>([]);
-  const [scanning, setScanning] = useState(false);
-
-  const scan = useCallback(async () => {
-    setScanning(true);
-    try {
-      setAgents(await ipc.aiCliDetect());
-    } catch {
-      setAgents([]);
-    } finally {
-      setScanning(false);
-    }
-  }, []);
+  const builtinAgents = useSettings((s) => s.builtinAgents);
+  const agents = useAgents((s) => s.detected);
+  const scanning = useAgents((s) => s.detecting);
+  const refreshDetected = useAgents((s) => s.refreshDetected);
+  const ensureDetected = useAgents((s) => s.ensureDetected);
 
   useEffect(() => {
-    if (open) void scan();
-  }, [open, scan]);
+    if (open) void ensureDetected();
+  }, [open, ensureDetected]);
 
   const launch = (agent: AgentLaunch) => {
     if (!repoPath) return;
@@ -50,7 +40,7 @@ export function AddAgentDialog() {
   };
 
   const detected = agents.map((agent) => {
-    const style = styleForAgent(agent.id);
+    const style = resolveAgentStyle(agent.id, builtinAgents[agent.id]);
     return {
       key: `detected:${agent.id}`,
       name: agent.label,
@@ -60,6 +50,7 @@ export function AddAgentDialog() {
       commandId: `detected:${agent.id}`,
       color: style.color,
       icon: style.icon,
+      shortcut: builtinAgents[agent.id]?.shortcut ?? '',
     };
   });
   const custom = commands.map((command) => ({
@@ -71,6 +62,7 @@ export function AddAgentDialog() {
     commandId: `custom:${command.id}`,
     color: command.color || DEFAULT_AGENT_STYLE.color,
     icon: command.icon || DEFAULT_AGENT_STYLE.icon,
+    shortcut: command.shortcut,
   }));
 
   return (
@@ -87,7 +79,12 @@ export function AddAgentDialog() {
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted">Detected on this machine</span>
-            <Button variant="ghost" size="sm" onClick={() => void scan()} disabled={scanning}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void refreshDetected()}
+              disabled={scanning}
+            >
               {scanning ? <Spinner /> : <RefreshCw className="size-3.5" />}
               Scan again
             </Button>
@@ -111,6 +108,11 @@ export function AddAgentDialog() {
                   {option.version && (
                     <span className="font-mono text-[11px] font-normal text-faint">
                       {option.version}
+                    </span>
+                  )}
+                  {option.shortcut && (
+                    <span className="font-mono text-[10px] text-faint">
+                      {option.shortcut.replace('ctrl+shift+', 'Ctrl+Shift+')}
                     </span>
                   )}
                 </span>
@@ -154,8 +156,13 @@ export function AddAgentDialog() {
                 {option.icon}
               </span>
               <span className="min-w-0 flex-1 leading-tight">
-                <span className="block truncate text-sm font-medium text-foreground">
-                  {option.name}
+                <span className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  <span className="truncate">{option.name}</span>
+                  {option.shortcut && (
+                    <span className="font-mono text-[10px] text-faint">
+                      {option.shortcut.replace('ctrl+shift+', 'Ctrl+Shift+')}
+                    </span>
+                  )}
                 </span>
                 <span className="block truncate font-mono text-[11px] text-faint">
                   {[option.program, ...option.args].join(' ')}
