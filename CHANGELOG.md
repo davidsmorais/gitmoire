@@ -6,6 +6,24 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🚀 Major Features
+
+- **Agents grow into a real workflow.** Cursor Agent joins the
+  detected CLIs (`cursor-agent -p`) beside Claude Code, Codex,
+  Gemini, OpenCode and Antigravity. Detection is now cached in one
+  shared store, so the palette, the add dialog and Settings agree
+  without re-scanning. Settings → AI gains a Built-in agents card
+  to give each detected CLI its own color, icon and
+  `Ctrl+Shift+1…9` summon shortcut with clash warnings, and the
+  add dialog prints each shortcut next to its entry. Tabs that
+  bell or exit while in the background wear a pulsing attention
+  dot with a tinted label until you visit them. `Alt+A` toggles
+  the agents pane per repository, `Ctrl+W` closes the active agent
+  tab, and `Ctrl+Tab` / `Ctrl+Shift+Tab` switch agent tabs inside
+  the pane and center tabs outside it. Closed tabs land in a
+  per-repository recents list (kept at twelve, five shown) with
+  one-click resume from the pane's empty state.
+
 ### ✨ Enhancements
 
 - **Delete local, remote, or both copies of a branch — and sweep
@@ -16,6 +34,26 @@ All notable changes to gitmoire are documented here. The format follows
   clean-up action that lists stale branches oldest-first with merged
   status and age, pre-selects the merged ones, and deletes only what
   you tick. Protected branches stay out of reach.
+
+- **Terminal splits are navigable and closable.** `Ctrl+[` and
+  `Ctrl+]` cycle focus across terminal panes, each split gains its
+  own close button, and the agent and terminal panes share one
+  xterm mount path so renderers attach and resize identically.
+
+### 🐛 Fixes
+
+- **Shortcuts stop fighting over tabs.** `Ctrl+Shift+W` now closes
+  the active terminal pane (previously `Ctrl+W`, which clashed
+  with closing agent tabs), and the repo previous/next tab entries
+  drop their `Ctrl+Tab` / `Ctrl+Shift+Tab` bindings so those keys
+  can serve agent tabs and center tabs by focus.
+
+### 🔧 Internal
+
+- **Repository workflows removed.** `ci.yml` and `release.yml` are
+  gone — builds, tests and releases run in gitmoire-releases.
+  Build and publishing instructions move out of `AGENTS.md` into
+  `RELEASING.md` and `docs/Distribution.md`.
 
 
 ## [0.9.1] — 2026-10-12
