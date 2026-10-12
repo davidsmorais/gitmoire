@@ -187,12 +187,12 @@ export const ipc = {
     if (!isTauri()) return;
     return invoke('unstage_file', { path, file });
   },
-  async stageFiles(path: string, files: string[]): Promise<void> {
-    if (!isTauri()) return;
+  async stageFiles(path: string, files: string[]): Promise<string[]> {
+    if (!isTauri()) return [];
     return invoke('stage_files', { path, files });
   },
-  async unstageFiles(path: string, files: string[]): Promise<void> {
-    if (!isTauri()) return;
+  async unstageFiles(path: string, files: string[]): Promise<string[]> {
+    if (!isTauri()) return [];
     return invoke('unstage_files', { path, files });
   },
   async stageAll(path: string): Promise<void> {
@@ -214,6 +214,14 @@ export const ipc = {
   async discardStagedFile(path: string, file: string): Promise<boolean> {
     if (!isTauri()) return true;
     return invoke('discard_staged_file', { path, file });
+  },
+  async discardFiles(path: string, files: string[]): Promise<string[]> {
+    if (!isTauri()) return [];
+    return invoke('discard_files', { path, files });
+  },
+  async discardStagedFiles(path: string, files: string[]): Promise<string[]> {
+    if (!isTauri()) return [];
+    return invoke('discard_staged_files', { path, files });
   },
   async discardStagedAll(path: string): Promise<string[]> {
     if (!isTauri()) return [];

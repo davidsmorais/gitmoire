@@ -480,21 +480,29 @@ export function WorkingCopyPanel() {
 
   const stageMany = (paths: string[], staged: boolean) =>
     run(
-      () => (staged ? ipc.unstageFiles(path, paths) : ipc.stageFiles(path, paths)),
+      async () => {
+        const leftovers = staged ? await ipc.unstageFiles(path, paths) : await ipc.stageFiles(path, paths);
+        if (leftovers.length > 0) {
+          const listed = leftovers.slice(0, 3).join(', ') + (leftovers.length > 3 ? ` +${leftovers.length - 3} more` : '');
+          toast.error(
+            `${leftovers.length} of ${paths.length} change${paths.length === 1 ? '' : 's'} could not be ${staged ? 'unstaged' : 'staged'}: ${listed}`,
+          );
+        }
+      },
       staged ? 'Unstage failed' : 'Stage failed',
     );
 
   const discardMany = async (paths: string[], staged: boolean) => {
-    const leftovers: string[] = [];
+    let leftovers: string[] = [];
+    let failed = false;
     try {
-      for (const file of paths) {
-        const clean = staged ? await ipc.discardStagedFile(path, file) : await ipc.discardFile(path, file);
-        if (!clean) leftovers.push(file);
-      }
+      leftovers = staged ? await ipc.discardStagedFiles(path, paths) : await ipc.discardFiles(path, paths);
     } catch (error) {
+      failed = true;
       failToast('Discard', error);
     }
     await refreshStatus();
+    if (failed && leftovers.length === 0) return;
     if (leftovers.length > 0) {
       const listed = leftovers.slice(0, 3).join(', ') + (leftovers.length > 3 ? ` +${leftovers.length - 3} more` : '');
       toast.error(
