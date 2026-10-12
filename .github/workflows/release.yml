@@ -138,6 +138,24 @@ jobs:
           repo: ${{ env.RELEASES_REPO }}
           releaseId: ${{ needs.create-release.outputs.release_id }}
           args: ${{ matrix.args }}
+      - name: Verify AppImage ships no bundled libwayland
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          img="$(find src-tauri/target -type f -name '*.AppImage' -path '*/release/bundle/appimage/*' | head -n1)"
+          if [ -z "$img" ]; then
+            echo "::error::no AppImage found"
+            exit 1
+          fi
+          work="$(mktemp -d)"
+          cp "$img" "$work/app.AppImage"
+          chmod +x "$work/app.AppImage"
+          (cd "$work" && ./app.AppImage --appimage-extract >/dev/null)
+          if find "$work/squashfs-root" -name 'libwayland-*' | grep -q .; then
+            echo "::error::AppImage bundles libwayland (crashes on Arch with EGL_BAD_PARAMETER, see G47)"
+            find "$work/squashfs-root" -name 'libwayland-*'
+            exit 1
+          fi
       - name: Verify macOS code signature
         if: runner.os == 'macOS'
         run: |

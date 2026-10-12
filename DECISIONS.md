@@ -14,7 +14,7 @@
 
 ---
 
-## Hard-Won Gotchas (do not re-learn these) — G1–G45 (G14/G15 website-only removed)
+## Hard-Won Gotchas (do not re-learn these) — G1–G47 (G14/G15 website-only removed)
 
 - **G1 — libgit2 pathspecs are fnmatch**: `"*"` matches everything, `"."` matches NOTHING
   (unlike git CLI). Caused the unstage-all bug.
@@ -581,3 +581,16 @@
   is the intended seed of the DMS-007 plugin-host command contract. Regression tests:
   `tests/unit/actionExpand.test.ts` (hostile names), `tests/unit/actionSettings.test.ts`
   (override precedence), `action_run_background_captures_output`.
+
+- **G47 — the AppImage must not bundle `libwayland-*`**: CI builds on Ubuntu, so
+  linuxdeploy copies Ubuntu's libwayland-client/cursor/egl/server into the
+  AppImage. On Arch (Mesa + a newer compositor) the bundled WebKitWebProcess
+  then aborts with `Could not create default EGL display: EGL_BAD_PARAMETER`
+  while the main process lingers (single-instance lock → relaunches silently
+  "do nothing"). A local `tauri build` links the system libs, which is why it
+  worked there. `scripts/patch-linuxdeploy-gtk.sh` appends an `rm` of
+  `libwayland-*` to the cached GTK plugin (it runs after lib deployment, before
+  the AppImage is packed) and seeds the plugin into `~/.cache/tauri` on fresh
+  runners; `release.yml` extracts the built AppImage and fails if any
+  `libwayland-*` is present. Diagnose with `coredumpctl` + running the AppImage
+  from a terminal. EGL/GBM/GL are already excluded by linuxdeploy's excludelist.

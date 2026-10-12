@@ -6,6 +6,15 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🐛 Fixes
+
+- **The Linux AppImage no longer crashes on launch on Arch and other
+  rolling distros.** The release build bundled Ubuntu's `libwayland-*`,
+  which clashed with the host Mesa and made the WebKit process abort with
+  `Could not create default EGL display: EGL_BAD_PARAMETER`, leaving a
+  dead window. The AppImage now uses the system's libwayland, and the
+  release workflow fails if a bundle ever ships it again.
+
 
 ## [0.9.0] — 2026-10-12
 
