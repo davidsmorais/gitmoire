@@ -19,21 +19,32 @@ pub fn stage_file(path: &str, file: &str) -> AppResult<()> {
     Ok(())
 }
 
-pub fn stage_files(path: &str, files: &[String]) -> AppResult<()> {
+pub fn stage_files(path: &str, files: &[String]) -> AppResult<Vec<String>> {
     let repo = super::repo::open(path)?;
     let workdir = repo
         .workdir()
-        .ok_or_else(|| AppError::other("bare repository"))?;
+        .ok_or_else(|| AppError::other("bare repository"))?
+        .to_path_buf();
     let mut index = repo.index()?;
+    let mut failed: Vec<String> = Vec::new();
     for file in files {
-        if workdir.join(file).symlink_metadata().is_ok() {
-            index.add_path(Path::new(file))?;
+        let rel = Path::new(file);
+        let full = workdir.join(rel);
+        let staged = if is_real_dir(&full) {
+            index.add_all([file].iter(), git2::IndexAddOption::DEFAULT, None)
+        } else if full.symlink_metadata().is_ok() {
+            index.add_path(rel)
+        } else if index.get_path(rel, 0).is_some() {
+            index.remove_path(rel)
         } else {
-            index.remove_path(Path::new(file))?;
+            continue;
+        };
+        if staged.is_err() {
+            failed.push(file.clone());
         }
     }
     index.write()?;
-    Ok(())
+    Ok(failed)
 }
 
 pub fn unstage_file(path: &str, file: &str) -> AppResult<()> {
@@ -52,22 +63,40 @@ pub fn unstage_file(path: &str, file: &str) -> AppResult<()> {
     Ok(())
 }
 
-pub fn unstage_files(path: &str, files: &[String]) -> AppResult<()> {
+pub fn unstage_files(path: &str, files: &[String]) -> AppResult<Vec<String>> {
     let repo = super::repo::open(path)?;
-    match repo.head() {
-        Ok(head) => {
-            let obj = head.peel(git2::ObjectType::Commit)?;
-            repo.reset_default(Some(&obj), files.iter())?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| AppError::other("bare repository"))?
+        .to_path_buf();
+    let targets = expand_dir_entries(&repo, &workdir, files)?;
+    let head_obj = match repo.head() {
+        Ok(head) => Some(head.peel(git2::ObjectType::Commit)?),
+        Err(_) => None,
+    };
+    match head_obj {
+        Some(obj) => {
+            if repo.reset_default(Some(&obj), targets.iter()).is_err() {
+                let mut failed: Vec<String> = Vec::new();
+                for file in &targets {
+                    if repo.reset_default(Some(&obj), [file].iter()).is_err() {
+                        failed.push(file.clone());
+                    }
+                }
+                Ok(failed)
+            } else {
+                Ok(Vec::new())
+            }
         }
-        Err(_) => {
+        None => {
             let mut index = repo.index()?;
-            for file in files {
+            for file in &targets {
                 let _ = index.remove_path(Path::new(file));
             }
             index.write()?;
+            Ok(Vec::new())
         }
     }
-    Ok(())
 }
 
 pub fn stage_all(path: &str) -> AppResult<()> {
@@ -122,7 +151,7 @@ pub fn discard_file(path: &str, file: &str) -> AppResult<bool> {
     let is_tracked = index.get_path(Path::new(file), 0).is_some();
     if !is_tracked {
         let full = workdir.join(file);
-        if full.is_file() {
+        if full.is_file() || full.is_symlink() {
             std::fs::remove_file(full)?;
         }
     } else {
@@ -146,7 +175,7 @@ pub fn discard_all(path: &str) -> AppResult<Vec<String>> {
         if entry.status().is_wt_new() {
             if let Some(rel) = entry.path() {
                 let full = workdir.join(rel);
-                if full.is_file() {
+                if full.is_file() || full.is_symlink() {
                     let _ = std::fs::remove_file(full);
                 }
             }
@@ -205,6 +234,149 @@ pub fn discard_staged_all(path: &str) -> AppResult<Vec<String>> {
         .into_iter()
         .filter(|p| remaining.contains(p))
         .collect())
+}
+
+fn is_real_dir(full: &Path) -> bool {
+    full.symlink_metadata()
+        .map(|m| m.file_type().is_dir())
+        .unwrap_or(false)
+}
+
+fn expand_dir_entries(
+    repo: &Repository,
+    workdir: &Path,
+    files: &[String],
+) -> AppResult<Vec<String>> {
+    if !files
+        .iter()
+        .any(|f| is_real_dir(&workdir.join(Path::new(f))))
+    {
+        return Ok(files.to_vec());
+    }
+    let mut opts = git2::StatusOptions::new();
+    opts.include_untracked(true).recurse_untracked_dirs(true);
+    let statuses = repo.statuses(Some(&mut opts))?;
+    let mut pool: Vec<String> = statuses
+        .iter()
+        .filter_map(|e| e.path().map(String::from))
+        .collect();
+    for entry in statuses.iter() {
+        if let Some(old) = entry
+            .head_to_index()
+            .and_then(|d| d.old_file().path())
+            .map(|p| p.to_string_lossy().to_string())
+        {
+            if !pool.contains(&old) {
+                pool.push(old);
+            }
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    for file in files {
+        if is_real_dir(&workdir.join(Path::new(file))) {
+            let prefix = format!("{file}/");
+            out.extend(pool.iter().filter(|p| p.starts_with(&prefix)).cloned());
+        } else {
+            out.push(file.clone());
+        }
+    }
+    Ok(out)
+}
+
+fn index_is_conflicted(index: &git2::Index, file: &str) -> bool {
+    index.conflict_get(Path::new(file)).is_ok()
+}
+
+fn prune_empty_dirs(workdir: &Path, files: &[String]) {
+    use std::collections::BTreeSet;
+    let mut dirs: BTreeSet<std::path::PathBuf> = BTreeSet::new();
+    for file in files {
+        if let Some(parent) = workdir.join(Path::new(file)).parent() {
+            dirs.insert(parent.to_path_buf());
+        }
+    }
+    let mut ordered: Vec<std::path::PathBuf> = dirs.into_iter().collect();
+    ordered.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
+    for dir in ordered {
+        let mut current = dir.as_path();
+        while current != workdir && current.starts_with(workdir) {
+            match std::fs::remove_dir(current) {
+                Ok(()) => match current.parent() {
+                    Some(parent) => current = parent,
+                    None => break,
+                },
+                Err(_) => break,
+            }
+        }
+    }
+}
+
+pub fn discard_files(path: &str, files: &[String]) -> AppResult<Vec<String>> {
+    let repo = super::repo::open(path)?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| AppError::other("bare repository"))?
+        .to_path_buf();
+    let targets = expand_dir_entries(&repo, &workdir, files)?;
+    let index = repo.index()?;
+    let mut untracked: Vec<&String> = Vec::new();
+    let mut tracked: Vec<&String> = Vec::new();
+    let mut failed: Vec<String> = Vec::new();
+    for file in &targets {
+        if index_is_conflicted(&index, file) {
+            failed.push(file.clone());
+        } else if index.get_path(Path::new(file), 0).is_some() {
+            tracked.push(file);
+        } else {
+            untracked.push(file);
+        }
+    }
+    drop(index);
+    let untracked_owned: Vec<String> = untracked.iter().map(|s| (*s).clone()).collect();
+    for file in &untracked {
+        let full = workdir.join(Path::new(file));
+        if full.is_file() || full.is_symlink() {
+            let _ = std::fs::remove_file(&full);
+        }
+    }
+    prune_empty_dirs(&workdir, &untracked_owned);
+    if !tracked.is_empty() {
+        let mut builder = git2::build::CheckoutBuilder::new();
+        builder.force().update_index(false);
+        for file in &tracked {
+            builder.path(file);
+        }
+        repo.checkout_index(None, Some(&mut builder))?;
+    }
+    let remaining = unstaged_paths(&repo)?;
+    for leftover in targets.into_iter().filter(|p| remaining.contains(p)) {
+        if !failed.contains(&leftover) {
+            failed.push(leftover);
+        }
+    }
+    Ok(failed)
+}
+
+pub fn discard_staged_files(path: &str, files: &[String]) -> AppResult<Vec<String>> {
+    let repo = super::repo::open(path)?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| AppError::other("bare repository"))?
+        .to_path_buf();
+    let targets = expand_dir_entries(&repo, &workdir, files)?;
+    let mut failed: Vec<String> = Vec::new();
+    for file in &targets {
+        if discard_to_head(&repo, file).is_err() {
+            failed.push(file.clone());
+        }
+    }
+    let remaining = touched_paths(&repo)?;
+    for leftover in targets.into_iter().filter(|p| remaining.contains(p)) {
+        if !failed.contains(&leftover) {
+            failed.push(leftover);
+        }
+    }
+    Ok(failed)
 }
 
 pub fn checkout_file(path: &str, file: &str, rev: &str) -> AppResult<()> {

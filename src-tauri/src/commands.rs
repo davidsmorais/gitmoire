@@ -110,13 +110,23 @@ pub async fn unstage_file(path: String, file: String) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub async fn stage_files(path: String, files: Vec<String>) -> AppResult<()> {
+pub async fn stage_files(path: String, files: Vec<String>) -> AppResult<Vec<String>> {
     blocking(move || stage::stage_files(&path, &files)).await
 }
 
 #[tauri::command]
-pub async fn unstage_files(path: String, files: Vec<String>) -> AppResult<()> {
+pub async fn unstage_files(path: String, files: Vec<String>) -> AppResult<Vec<String>> {
     blocking(move || stage::unstage_files(&path, &files)).await
+}
+
+#[tauri::command]
+pub async fn discard_files(path: String, files: Vec<String>) -> AppResult<Vec<String>> {
+    blocking(move || stage::discard_files(&path, &files)).await
+}
+
+#[tauri::command]
+pub async fn discard_staged_files(path: String, files: Vec<String>) -> AppResult<Vec<String>> {
+    blocking(move || stage::discard_staged_files(&path, &files)).await
 }
 
 #[tauri::command]

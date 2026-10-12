@@ -58,9 +58,9 @@ pub mod test_api {
         set_config, status,
     };
     pub use crate::core::stage::{
-        checkout_file, discard_all, discard_hunk, discard_line, discard_staged_all,
-        discard_staged_file, stage_all, stage_file, stage_files, stage_hunk, stage_line,
-        unstage_all, unstage_file, unstage_files, unstage_hunk, unstage_line,
+        checkout_file, discard_all, discard_files, discard_hunk, discard_line, discard_staged_all,
+        discard_staged_file, discard_staged_files, stage_all, stage_file, stage_files, stage_hunk,
+        stage_line, unstage_all, unstage_file, unstage_files, unstage_hunk, unstage_line,
     };
     pub use crate::core::types::HistoryQuery;
     pub use crate::core::types::HistorySearchQuery;
@@ -143,7 +143,9 @@ pub fn run() {
             commands::unstage_all,
             commands::discard_file,
             commands::discard_all,
+            commands::discard_files,
             commands::discard_staged_file,
+            commands::discard_staged_files,
             commands::discard_staged_all,
             commands::stage_hunk,
             commands::unstage_hunk,

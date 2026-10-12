@@ -4053,3 +4053,96 @@ fn bisect_converges_skips_and_resets() {
     assert_eq!(page.commits[0].oid, bad);
     assert!(core::bisect_start(repo.path(), "", &good).is_err());
 }
+
+#[test]
+fn bulk_stage_files_stages_hundreds_and_expands_directories() {
+    let repo = TempRepo::new();
+    for i in 0..300 {
+        repo.write(&format!("f{i:03}.txt"), "bulk\n");
+    }
+    repo.write("sub/nested.txt", "nested\n");
+    let mut batch: Vec<String> = (0..300).map(|i| format!("f{i:03}.txt")).collect();
+    batch.push("sub".to_string());
+    batch.push("ghost.txt".to_string());
+    let leftovers = core::stage_files(repo.path(), &batch).unwrap();
+    assert!(leftovers.is_empty(), "unexpected leftovers: {leftovers:?}");
+    let status = core::status(repo.path()).unwrap();
+    assert_eq!(status.files.len(), 301);
+    assert!(status.files.iter().all(|f| f.staged.is_some()));
+}
+
+#[test]
+fn bulk_unstage_files_expands_directories() {
+    let repo = TempRepo::new();
+    repo.write("top.txt", "top\n");
+    repo.write("sub/a.txt", "a\n");
+    repo.write("sub/b.txt", "b\n");
+    commit_all(&repo, "init");
+    repo.write("top.txt", "top2\n");
+    repo.write("sub/a.txt", "a2\n");
+    repo.write("sub/b.txt", "b2\n");
+    core::stage_all(repo.path()).unwrap();
+    let leftovers = core::unstage_files(repo.path(), &["sub".to_string()]).unwrap();
+    assert!(leftovers.is_empty(), "unexpected leftovers: {leftovers:?}");
+    let status = core::status(repo.path()).unwrap();
+    let staged: Vec<&str> = status
+        .files
+        .iter()
+        .filter(|f| f.staged.is_some())
+        .map(|f| f.path.as_str())
+        .collect();
+    assert_eq!(staged, vec!["top.txt"]);
+}
+
+#[test]
+fn bulk_discard_files_handles_mixed_changes_and_prunes_empty_dirs() {
+    let repo = TempRepo::new();
+    repo.write("mod.txt", "v1\n");
+    repo.write("dir/a.txt", "a\n");
+    commit_all(&repo, "init");
+    repo.write("mod.txt", "v2\n");
+    repo.write("dir/a.txt", "a2\n");
+    repo.write("new.txt", "new\n");
+    repo.write("dir/c.txt", "c\n");
+    repo.write("gone/x.txt", "x\n");
+    repo.write("gone/y.txt", "y\n");
+    let leftovers = core::discard_files(
+        repo.path(),
+        &[
+            "mod.txt".to_string(),
+            "new.txt".to_string(),
+            "dir".to_string(),
+            "gone".to_string(),
+        ],
+    )
+    .unwrap();
+    assert!(leftovers.is_empty(), "unexpected leftovers: {leftovers:?}");
+    assert_eq!(repo.read("mod.txt"), "v1\n");
+    assert_eq!(repo.read("dir/a.txt"), "a\n");
+    assert!(!repo.dir.join("new.txt").exists());
+    assert!(!repo.dir.join("dir/c.txt").exists());
+    assert!(!repo.dir.join("gone").exists());
+    assert!(repo.dir.join("dir").exists());
+    let status = core::status(repo.path()).unwrap();
+    assert!(status.files.is_empty());
+}
+
+#[test]
+fn bulk_discard_staged_files_restores_head() {
+    let repo = TempRepo::new();
+    repo.write("mod.txt", "v1\n");
+    commit_all(&repo, "init");
+    repo.write("mod.txt", "v2\n");
+    repo.write("added.txt", "added\n");
+    core::stage_all(repo.path()).unwrap();
+    let leftovers = core::discard_staged_files(
+        repo.path(),
+        &["mod.txt".to_string(), "added.txt".to_string()],
+    )
+    .unwrap();
+    assert!(leftovers.is_empty(), "unexpected leftovers: {leftovers:?}");
+    assert_eq!(repo.read("mod.txt"), "v1\n");
+    assert!(!repo.dir.join("added.txt").exists());
+    let status = core::status(repo.path()).unwrap();
+    assert!(status.files.is_empty());
+}
