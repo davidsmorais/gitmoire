@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.9.0] — 2026-10-12
+
 ### 🚀 Major Features
 
 - **Find the breaking commit with bisect on the graph.** Start bisect
@@ -78,8 +81,6 @@ All notable changes to gitmoire are documented here. The format follows
   expand folders, and report the rest, while discarding a selection
   runs in one backend pass with leftover reporting instead of one
   IPC round-trip per file.
-
-
 ## [0.8.0] — 2026-10-06
 
 The release that leaves the window. `gitmo` becomes a terminal-first command
