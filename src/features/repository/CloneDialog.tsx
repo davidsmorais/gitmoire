@@ -12,18 +12,41 @@ import {
   DialogTitle,
   Input,
   Spinner,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from '@darkmagicstudios/design-system';
 import { ipc, listen, pickDirectory } from '@/core/ipc';
+import { useProjects } from '@/features/home/projectsStore';
+import { useSettings } from '@/features/settings/store';
 import { useUi, type ClonePreset, type DialogContext } from '@/features/ui/store';
+import { GithubClonePanel } from './GithubClonePanel';
+
+type CloneSource = 'github' | 'url';
 
 function clonePreset(ctx: DialogContext): ClonePreset | null {
   if (!ctx || typeof ctx === 'string' || !('url' in ctx) || !('into' in ctx)) return null;
   return ctx as ClonePreset;
 }
 
+function defaultDestination(
+  presetInto: string | undefined,
+  directories: { path: string }[],
+  worktreeRoot: string | null,
+): string {
+  if (presetInto?.trim()) return presetInto;
+  if (directories[0]?.path) return directories[0].path;
+  if (worktreeRoot?.trim()) return worktreeRoot.trim();
+  return '';
+}
+
 export function CloneDialog({ onCloned }: { onCloned: (path: string) => void }) {
   const { dialog, dialogContext, closeDialog } = useUi();
+  const directories = useProjects((s) => s.directories);
+  const worktreeRoot = useSettings((s) => s.worktreeRoot);
   const open = dialog === 'clone';
+  const [source, setSource] = useState<CloneSource>('github');
   const [url, setUrl] = useState('');
   const [into, setInto] = useState('');
   const [branch, setBranch] = useState('');
@@ -31,6 +54,7 @@ export function CloneDialog({ onCloned }: { onCloned: (path: string) => void }) 
 
   useEffect(() => {
     if (!open) {
+      setSource('github');
       setUrl('');
       setInto('');
       setBranch('');
@@ -38,10 +62,11 @@ export function CloneDialog({ onCloned }: { onCloned: (path: string) => void }) 
       return;
     }
     const preset = clonePreset(dialogContext);
+    setInto(defaultDestination(preset?.into, directories, worktreeRoot));
     if (preset) {
       setUrl(preset.url);
-      setInto(preset.into);
       setBranch(preset.branch ?? '');
+      if (preset.url) setSource('url');
     }
     let unlisten: (() => void) | undefined;
     let cancelled = false;
@@ -53,7 +78,7 @@ export function CloneDialog({ onCloned }: { onCloned: (path: string) => void }) 
       cancelled = true;
       unlisten?.();
     };
-  }, [open, dialogContext]);
+  }, [open, dialogContext, directories, worktreeRoot]);
 
   const clone = async () => {
     if (progress !== null || !url.trim() || !into.trim()) return;
@@ -73,32 +98,15 @@ export function CloneDialog({ onCloned }: { onCloned: (path: string) => void }) 
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && closeDialog()}>
-      <DialogContent>
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Clone repository</DialogTitle>
           <DialogDescription>
-            HTTPS or SSH URL. HTTPS uses your saved accounts first, then the system credential
-            helper; SSH uses your agent and keys.
+            Pick a repository from GitHub or paste a URL. Clones into a subfolder of your destination
+            path.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
-          <Input
-            autoFocus
-            placeholder="git@github.com:user/repo.git"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void clone();
-            }}
-          />
-          <Input
-            placeholder="Branch (optional)"
-            value={branch}
-            onChange={(e) => setBranch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void clone();
-            }}
-          />
           <div className="flex gap-2">
             <Input
               placeholder="Destination folder"
@@ -120,6 +128,44 @@ export function CloneDialog({ onCloned }: { onCloned: (path: string) => void }) 
               <FolderOpen />
             </Button>
           </div>
+          <Tabs value={source} onValueChange={(v) => setSource(v as CloneSource)}>
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="github">GitHub</TabsTrigger>
+              <TabsTrigger value="url">URL</TabsTrigger>
+            </TabsList>
+            <TabsContent value="github" className="mt-3">
+              <GithubClonePanel selectedUrl={url} onSelectUrl={setUrl} />
+            </TabsContent>
+            <TabsContent value="url" className="mt-3 flex flex-col gap-3">
+              <Input
+                autoFocus={source === 'url'}
+                placeholder="git@github.com:user/repo.git"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void clone();
+                }}
+              />
+              <Input
+                placeholder="Branch (optional)"
+                value={branch}
+                onChange={(e) => setBranch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void clone();
+                }}
+              />
+            </TabsContent>
+          </Tabs>
+          {source === 'github' && (
+            <Input
+              placeholder="Branch (optional)"
+              value={branch}
+              onChange={(e) => setBranch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void clone();
+              }}
+            />
+          )}
           {progress !== null && (
             <div className="flex flex-col gap-1">
               <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised">

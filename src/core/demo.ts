@@ -884,6 +884,27 @@ export function demoForgeResponse(request: HttpRequest): HttpResponse {
   if (url.includes('/pulls')) {
     return { status: 200, body: JSON.stringify(demoPulls()) };
   }
+  if (url.includes('/user/repos')) {
+    return {
+      status: 200,
+      body: JSON.stringify([
+        {
+          full_name: 'demo-user/gitmoire',
+          clone_url: 'https://github.com/demo-user/gitmoire.git',
+          description: 'Demo repository for browser mode',
+          private: false,
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+        {
+          full_name: 'demo-user/libfoo',
+          clone_url: 'https://github.com/demo-user/libfoo.git',
+          description: 'Sample library',
+          private: true,
+          updated_at: '2025-12-01T00:00:00Z',
+        },
+      ]),
+    };
+  }
   return { status: 200, body: JSON.stringify({ default_branch: 'main' }) };
 }
 
