@@ -31,7 +31,7 @@ import { AddAgentDialog } from '@/features/agents/AddAgentDialog';
 import { agentTabAction, useAgents } from '@/features/agents/store';
 import { useAgentSummonShortcuts } from '@/features/agents/useAgentSummon';
 import { useActionSummonShortcuts } from '@/features/actions/useActionSummon';
-import { terminalClosePaneAction, terminalSplitAction } from '@/features/terminal/sessions';
+import { terminalClosePaneAction, terminalFocusPaneAction, terminalSplitAction } from '@/features/terminal/sessions';
 import { CommandPalette } from '@/components/CommandPalette';
 const ConflictResolver = lazy(() =>
   import('@/features/conflicts/ConflictResolver').then((m) => ({ default: m.ConflictResolver })),
@@ -261,6 +261,17 @@ export function RepositoryPage() {
     await reload(repo.path);
   }, [repo, refresh, reload]);
 
+  const handleCloseTab = useCallback(() => {
+    const ui = useUi.getState();
+    if (ui.activeCenterTabId !== 'graph') {
+      if (ui.centerEditor) editorCloseShortcut.current?.();
+      else ui.closeCenterTab(ui.activeCenterTabId);
+      return;
+    }
+    const path = useRepo.getState().repo?.path;
+    if (path && ui.centerTabs.length === 0) closeRepo(path);
+  }, []);
+
   const shortcuts = useMemo<Shortcut[]>(
     () => [
       { id: 'repo.palette', handler: () => setPaletteOpen(true) },
@@ -278,7 +289,20 @@ export function RepositoryPage() {
       {
         id: 'terminal.closePane',
         allowInInput: true,
-        handler: () => terminalClosePaneAction.current?.(),
+        handler: () => {
+          if (terminalClosePaneAction.current?.()) return;
+          handleCloseTab();
+        },
+      },
+      {
+        id: 'terminal.prevPane',
+        allowInInput: true,
+        handler: () => terminalFocusPaneAction.current?.(-1),
+      },
+      {
+        id: 'terminal.nextPane',
+        allowInInput: true,
+        handler: () => terminalFocusPaneAction.current?.(1),
       },
       { id: 'agent.nextTab', allowInInput: true, handler: () => agentTabAction.next() },
       { id: 'agent.prevTab', allowInInput: true, handler: () => agentTabAction.prev() },
@@ -325,16 +349,7 @@ export function RepositoryPage() {
       },
       {
         id: 'repo.close',
-        handler: () => {
-          const ui = useUi.getState();
-          if (ui.activeCenterTabId !== 'graph') {
-            if (ui.centerEditor) editorCloseShortcut.current?.();
-            else ui.closeCenterTab(ui.activeCenterTabId);
-            return;
-          }
-          const path = useRepo.getState().repo?.path;
-          if (path && ui.centerTabs.length === 0) closeRepo(path);
-        },
+        handler: () => handleCloseTab(),
       },
       {
         id: 'repo.openRepo',
@@ -384,7 +399,7 @@ export function RepositoryPage() {
         },
       },
     ],
-    [setPaletteOpen, openPalette, toggleTerminal, toggleSidebar, refreshAll, closeCenterDiff],
+    [setPaletteOpen, openPalette, toggleTerminal, toggleSidebar, refreshAll, closeCenterDiff, handleCloseTab],
   );
   useShortcuts(shortcuts);
   useAgentSummonShortcuts();

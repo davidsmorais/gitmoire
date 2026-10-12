@@ -19,8 +19,11 @@ export interface XtermSession {
   unlisteners: Array<() => void>;
   killed: boolean;
   exited: boolean;
+  opened: boolean;
   send: ((data: string) => void) | null;
 }
+
+export const terminalPaneNavHijack = { current: false };
 
 export function createXtermSession(): XtermSession {
   const container = document.createElement('div');
@@ -34,6 +37,7 @@ export function createXtermSession(): XtermSession {
     unlisteners: [],
     killed: false,
     exited: false,
+    opened: false,
     send: null,
   };
   const terminal = new Terminal({
@@ -70,7 +74,19 @@ export function createXtermSession(): XtermSession {
       else terminal.paste(sequence);
       return false;
     }
-    if (!event.ctrlKey || !event.shiftKey) return true;
+    if (!event.ctrlKey || !event.shiftKey) {
+      if (
+        event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        terminalPaneNavHijack.current &&
+        (event.key === '[' || event.key === ']' || event.key.toLowerCase() === 'w')
+      ) {
+        return false;
+      }
+      return true;
+    }
     const key = event.key.toLowerCase();
     if (key === 'c') {
       if (!terminal.hasSelection()) return false;
@@ -92,6 +108,29 @@ export function createXtermSession(): XtermSession {
     return true;
   });
   return session;
+}
+
+export function attachSessionToHost(session: XtermSession, host: HTMLElement): () => void {
+  host.appendChild(session.container);
+  if (!session.opened) {
+    session.opened = true;
+    session.terminal.open(session.container);
+  }
+  session.terminal.options.theme = terminalThemeFromTokens();
+  try {
+    session.fit.fit();
+  } catch {}
+  const attached = session;
+  const observer = new ResizeObserver(() => {
+    try {
+      attached.fit.fit();
+    } catch {}
+  });
+  observer.observe(host);
+  return () => {
+    observer.disconnect();
+    attached.container.remove();
+  };
 }
 
 export function copyTerminalSelection(session: XtermSession): void {

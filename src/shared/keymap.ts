@@ -90,7 +90,9 @@ export const KEYMAP = [
   { id: 'terminal.copy', keys: ['ctrl+shift+c'], label: 'Copy terminal selection', scope: 'repo', group: 'Panels', reference: true },
   { id: 'terminal.paste', keys: ['ctrl+shift+v'], label: 'Paste into terminal', scope: 'repo', group: 'Panels', reference: true },
   { id: 'terminal.split', keys: ['ctrl+shift+d'], label: 'Split terminal', scope: 'repo', group: 'Panels' },
-  { id: 'terminal.closePane', keys: ['ctrl+shift+w'], label: 'Close active terminal pane', scope: 'repo', group: 'Panels' },
+  { id: 'terminal.closePane', keys: ['ctrl+w'], label: 'Close active terminal pane', scope: 'repo', group: 'Panels' },
+  { id: 'terminal.prevPane', keys: ['ctrl+['], label: 'Previous terminal pane', scope: 'repo', group: 'Panels' },
+  { id: 'terminal.nextPane', keys: ['ctrl+]'], label: 'Next terminal pane', scope: 'repo', group: 'Panels' },
   { id: 'agent.nextTab', keys: ['alt+arrowright', 'ctrl+pagedown'], label: 'Next agent tab', scope: 'repo', group: 'Panels' },
   { id: 'agent.prevTab', keys: ['alt+arrowleft', 'ctrl+pageup'], label: 'Previous agent tab', scope: 'repo', group: 'Panels' },
   {

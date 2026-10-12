@@ -16,7 +16,7 @@ import { useRepo } from '@/features/repository/store';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { terminalThemeFromTokens } from '@/features/terminal/theme';
-import { createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal } from '@/features/terminal/xterm';
+import { attachSessionToHost, createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal } from '@/features/terminal/xterm';
 import { agentSessions, killAgentSession, type AgentSession } from './sessions';
 import { agentTabAction, useAgents, type AgentTab } from './store';
 import { DEFAULT_AGENT_STYLE } from './agentStyle';
@@ -142,23 +142,16 @@ export function AgentTerminal() {
       session = createXtermSession();
       agentSessions.set(active.id, session);
     }
-    host.replaceChildren(session.container);
+    const detach = attachSessionToHost(session, host);
     if (fresh) {
-      session.terminal.open(session.container);
-      session.fit.fit();
       spawnAgent(session, repoPath, active);
       focusSession(session);
     } else {
-      session.terminal.options.theme = terminalThemeFromTokens();
-      session.fit.fit();
       focusSession(session);
     }
 
-    const attached = session;
-    const observer = new ResizeObserver(() => attached.fit.fit());
-    observer.observe(host);
-    return () => observer.disconnect();
-  }, [repoPath, active]);
+    return () => detach();
+  }, [repoPath, active?.id]);
 
   function sessionForMenu() {
     return active ? (agentSessions.get(active.id) ?? null) : null;
@@ -230,7 +223,7 @@ export function AgentTerminal() {
       </div>
       <div
         ref={hostRef}
-        className="terminal-host min-h-0 flex-1"
+        className="terminal-host min-h-0 min-w-0 flex-1"
         onContextMenu={(e) => {
           e.preventDefault();
           const session = sessionForMenu();

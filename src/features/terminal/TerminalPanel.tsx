@@ -32,11 +32,18 @@ import {
   sessions,
   setPanesForRepo,
   terminalClosePaneAction,
+  terminalFocusPaneAction,
   terminalSplitAction,
   type TerminalSession,
 } from './sessions';
 import { terminalThemeFromTokens } from './theme';
-import { copyTerminalSelection, createXtermSession, pasteClipboardIntoTerminal } from './xterm';
+import {
+  attachSessionToHost,
+  copyTerminalSelection,
+  createXtermSession,
+  pasteClipboardIntoTerminal,
+  terminalPaneNavHijack,
+} from './xterm';
 
 function spawnShell(session: TerminalSession, repoPath: string): void {
   const { terminal } = session;
@@ -94,6 +101,11 @@ function focusSession(session: TerminalSession): void {
   });
 }
 
+function focusInTerminalPane(): boolean {
+  const active = document.activeElement as HTMLElement | null;
+  return !!active?.closest?.('.terminal-pane-host, .xterm');
+}
+
 function TerminalPane({
   repoPath,
   paneId,
@@ -123,25 +135,11 @@ function TerminalPane({
       session = createXtermSession();
       sessions.set(key, session);
     }
-    host.appendChild(session.container);
-    if (fresh) {
-      session.terminal.open(session.container);
-      session.fit.fit();
-      spawnShell(session, repoPath);
-    } else {
-      session.terminal.options.theme = terminalThemeFromTokens();
-      session.fit.fit();
-    }
+    const detach = attachSessionToHost(session, host);
+    if (fresh) spawnShell(session, repoPath);
     if (active) focusSession(session);
 
-    const attached = session;
-    const observer = new ResizeObserver(() => attached.fit.fit());
-    observer.observe(host);
-
-    return () => {
-      observer.disconnect();
-      attached.container.remove();
-    };
+    return () => detach();
   }, [repoPath, paneId, active]);
 
   useEffect(() => {
@@ -154,7 +152,7 @@ function TerminalPane({
     <div
       ref={hostRef}
       className={cn(
-        'terminal-host min-h-0 min-w-0 flex-1',
+        'terminal-host terminal-pane-host min-h-0 min-w-0 flex-1',
         active && 'terminal-host-active',
       )}
       onMouseDown={onActivate}
@@ -212,27 +210,52 @@ export function TerminalPanel() {
     setActivePane(id);
   }, [repoPath]);
 
-  const closeActivePane = useCallback(() => {
-    if (!repoPath) return;
-    setPanes((current) => {
-      if (current.length <= 1) return current;
-      const target = activePane;
-      killTerminalPane(repoPath, target);
-      const next = current.filter((p) => p !== target);
+  const closePaneById = useCallback(
+    (paneId: string): boolean => {
+      if (!repoPath) return false;
+      const current = panesForRepo(repoPath);
+      if (current.length <= 1 || !current.includes(paneId)) return false;
+      killTerminalPane(repoPath, paneId);
+      const next = current.filter((p) => p !== paneId);
       setPanesForRepo(repoPath, next);
-      setActivePane((active) => (active === target ? next[next.length - 1] : active));
-      return next;
-    });
-  }, [repoPath, activePane]);
+      setPanes(next);
+      setActivePane((active) => (active === paneId ? next[next.length - 1] : active));
+      return true;
+    },
+    [repoPath],
+  );
+
+  const closeActivePane = useCallback((): boolean => {
+    if (!focusInTerminalPane()) return false;
+    return closePaneById(activePane);
+  }, [closePaneById, activePane]);
+
+  const focusPane = useCallback(
+    (direction: 1 | -1) => {
+      if (!repoPath || !focusInTerminalPane()) return;
+      const current = panesForRepo(repoPath);
+      if (current.length <= 1) return;
+      const next = current[(current.indexOf(activePane) + direction + current.length) % current.length];
+      setActivePane(next);
+    },
+    [repoPath, activePane],
+  );
+
+  useEffect(() => {
+    terminalPaneNavHijack.current = panes.length > 1;
+  }, [panes.length]);
 
   useEffect(() => {
     terminalSplitAction.current = split;
     terminalClosePaneAction.current = closeActivePane;
+    terminalFocusPaneAction.current = focusPane;
     return () => {
       terminalSplitAction.current = null;
       terminalClosePaneAction.current = null;
+      terminalFocusPaneAction.current = null;
+      terminalPaneNavHijack.current = false;
     };
-  }, [split, closeActivePane]);
+  }, [split, closeActivePane, focusPane]);
 
   function sessionForMenu() {
     return repoPath ? (sessions.get(paneKeyFor(repoPath, menu?.paneId ?? '')) ?? null) : null;
@@ -264,8 +287,15 @@ export function TerminalPanel() {
           </Button>
         </Hint>
         {panes.length > 1 && (
-          <Hint label="Close active pane">
-            <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Close active pane" onClick={closeActivePane}>
+          <Hint
+            label={
+              <span className="flex items-center gap-1">
+                Close active pane <Kbd>Ctrl</Kbd>
+                <Kbd>W</Kbd>
+              </span>
+            }
+          >
+            <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Close active pane" onClick={() => closePaneById(activePane)}>
               <PanelRightClose className="size-3" />
             </Button>
           </Hint>
@@ -278,20 +308,41 @@ export function TerminalPanel() {
       </div>
       <div className="flex min-h-0 flex-1 flex-row divide-x divide-border-subtle">
         {panes.map((paneId) => (
-          <TerminalPane
-            key={paneId}
-            repoPath={repoPath}
-            paneId={paneId}
-            active={paneId === activePane}
-            onActivate={() => setActivePane(paneId)}
-            onContextMenu={(e, id) => {
-              e.preventDefault();
-              const session = sessions.get(paneKeyFor(repoPath, id));
-              if (!session) return;
-              setActivePane(id);
-              setMenu({ x: e.clientX, y: e.clientY, paneId: id, hasSelection: session.terminal.hasSelection() });
-            }}
-          />
+          <div key={paneId} className="group relative flex min-h-0 min-w-0 flex-1">
+            <TerminalPane
+              repoPath={repoPath}
+              paneId={paneId}
+              active={paneId === activePane}
+              onActivate={() => setActivePane(paneId)}
+              onContextMenu={(e, id) => {
+                e.preventDefault();
+                const session = sessions.get(paneKeyFor(repoPath, id));
+                if (!session) return;
+                setActivePane(id);
+                setMenu({ x: e.clientX, y: e.clientY, paneId: id, hasSelection: session.terminal.hasSelection() });
+              }}
+            />
+            {panes.length > 1 && (
+              <Hint
+                label={
+                  <span className="flex items-center gap-1">
+                    Close pane <Kbd>Ctrl</Kbd>
+                    <Kbd>W</Kbd>
+                  </span>
+                }
+              >
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Close terminal pane ${panes.indexOf(paneId) + 1}`}
+                  onClick={() => closePaneById(paneId)}
+                  className="absolute right-1 top-1 bg-surface-raised/80 opacity-0 shadow-sm group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+                >
+                  <X className="size-3" />
+                </Button>
+              </Hint>
+            )}
+          </div>
         ))}
       </div>
       {menu && (

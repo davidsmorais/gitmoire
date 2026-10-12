@@ -39,4 +39,5 @@ export function killTerminalPane(repoPath: string, paneId: string): void {
 }
 
 export const terminalSplitAction = { current: null as (() => void) | null };
-export const terminalClosePaneAction = { current: null as (() => void) | null };
+export const terminalClosePaneAction = { current: null as (() => boolean) | null };
+export const terminalFocusPaneAction = { current: null as ((direction: 1 | -1) => void) | null };
