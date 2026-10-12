@@ -47,7 +47,7 @@ const nodePath = (file: string) => file;
 
 export function FileExplorer() {
   const repoPath = useRepo((s) => s.repo?.path ?? '');
-  const statusVersion = useRepo((s) => s.statusVersion);
+  const explorerVersion = useRepo((s) => s.explorerVersion);
   const open = useUi((s) => s.inspectorSections.files ?? true);
   const focusSeq = useUi((s) => s.fileExplorerFocusSeq);
   const editorId = useSettings((s) => s.editorId);
@@ -68,6 +68,7 @@ export function FileExplorer() {
       setFiles([]);
       return;
     }
+    if (!open) return;
     const token = ++requestRef.current;
     setError(null);
     void ipc
@@ -81,7 +82,7 @@ export function FileExplorer() {
         setFiles([]);
         setError(String((err as { message?: string }).message ?? err));
       });
-  }, [repoPath, statusVersion, reloadSeq]);
+  }, [repoPath, explorerVersion, reloadSeq, open]);
 
   useEffect(() => {
     if (focusSeq === 0 || focusSeq === consumedFileExplorerFocus) return;

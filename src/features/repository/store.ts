@@ -19,6 +19,7 @@ interface RepoState {
   tags: TagInfo[];
   stashes: StashInfo[];
   statusVersion: number;
+  explorerVersion: number;
   remotes: RemoteInfo[];
   submodules: SubmoduleInfo[];
   worktrees: WorktreeInfo[];
@@ -44,6 +45,12 @@ let openSeq = 0;
 let fullSeq = 0;
 let statusSeq = 0;
 
+function worktreeMembershipChanged(prevPaths: Set<string> | null, status: StatusSummary): boolean {
+  if (prevPaths === null) return true;
+  if (status.files.length !== prevPaths.size) return true;
+  return status.files.some((file) => !prevPaths.has(file.path));
+}
+
 export const useRepo = create<RepoState>((set, get) => ({
   repo: null,
   status: null,
@@ -51,6 +58,7 @@ export const useRepo = create<RepoState>((set, get) => ({
   tags: [],
   stashes: [],
   statusVersion: 0,
+  explorerVersion: 0,
   remotes: [],
   submodules: [],
   worktrees: [],
@@ -165,6 +173,7 @@ export const useRepo = create<RepoState>((set, get) => ({
         worktrees,
         conflicts,
         statusVersion: state.statusVersion + 1,
+        explorerVersion: state.explorerVersion + 1,
       }));
     } else {
       set({ repo: info, branches, tags, stashes, remotes, submodules, worktrees });
@@ -176,9 +185,16 @@ export const useRepo = create<RepoState>((set, get) => ({
     if (!repo) return;
     const path = repo.path;
     const statusEpoch = ++statusSeq;
+    const prevStatus = get().status;
+    const prevPaths = prevStatus === null ? null : new Set(prevStatus.files.map((file) => file.path));
     const [status, conflicts] = await Promise.all([ipc.status(path), ipc.conflicts(path)]);
     if (get().repo?.path !== path || statusEpoch !== statusSeq) return;
-    set((state) => ({ status, conflicts, statusVersion: state.statusVersion + 1 }));
+    set((state) => ({
+      status,
+      conflicts,
+      statusVersion: state.statusVersion + 1,
+      explorerVersion: state.explorerVersion + (worktreeMembershipChanged(prevPaths, status) ? 1 : 0),
+    }));
   },
 
   setBusy: (busy) => set({ busy }),

@@ -6,6 +6,15 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🐛 Fixes
+
+- **Staging hundreds of files no longer freezes the app.** The file
+  explorer used to re-walk the whole working tree after every stage and
+  discard; it now refreshes only when files actually appear or disappear,
+  so staging large selections stays responsive. One unreadable path also
+  no longer fails the entire batch — the rest still stages, and the files
+  that were skipped are named.
+
 
 ## [0.8.0] — 2026-10-06
 
