@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.9.1] — 2026-10-12
+
 ### 🐛 Fixes
 
 - **The Linux AppImage no longer crashes on launch on Arch and other
@@ -14,8 +17,6 @@ All notable changes to gitmoire are documented here. The format follows
   `Could not create default EGL display: EGL_BAD_PARAMETER`, leaving a
   dead window. The AppImage now uses the system's libwayland, and the
   release workflow fails if a bundle ever ships it again.
-
-
 ## [0.9.0] — 2026-10-12
 
 ### 🚀 Major Features
