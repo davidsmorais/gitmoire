@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.9.2] — 2026-10-12
+
 ### 🚀 Major Features
 
 - **Agents grow into a real workflow.** Cursor Agent joins the
@@ -54,8 +57,6 @@ All notable changes to gitmoire are documented here. The format follows
   gone — builds, tests and releases run in gitmoire-releases.
   Build and publishing instructions move out of `AGENTS.md` into
   `RELEASING.md` and `docs/Distribution.md`.
-
-
 ## [0.9.1] — 2026-10-12
 
 ### 🐛 Fixes
