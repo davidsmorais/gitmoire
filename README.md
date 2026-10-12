@@ -9,7 +9,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dark-magic-studios/gitmoire/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/dark-magic-studios/gitmoire/actions/workflows/ci.yml/badge.svg" /></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-8C15F9.svg" /></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-374151.svg" />
   <img alt="Size" src="https://img.shields.io/badge/size-14_MB_dmg-8C15F9.svg" />

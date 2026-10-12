@@ -23,9 +23,8 @@ pnpm release:publish
   `requireUpstream`).
 - `pnpm install` already run (the `before:init` hook runs `pnpm typecheck`).
 - `gh` authenticated (`gh auth login`) for the local upload/publish scripts.
-- GitHub secrets `TAURI_SIGNING_PRIVATE_KEY` and an **empty-valued**
-  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` are configured (one-time, done since
-  0.2.0). The private key itself is `~/.tauri/gitmoire.key` on the owner's
+- GitHub secret `TAURI_SIGNING_PRIVATE_KEY` is configured on
+  `dark-magic-studios/gitmoire-releases` (the key has an empty password). The private key itself is `~/.tauri/gitmoire.key` on the owner's
   machine — back it up; if lost, existing installs can never update again.
 
 ## The normal release
@@ -61,25 +60,34 @@ release-it deliberately does **not** create a GitHub release
 (`github.release: false`) — doing both raced the workflow and produced
 duplicate drafts for one tag.
 
-### 3. CI builds the draft release
+### 3. Build in the public releases repo
 
-Pushing the `v*` tag triggers `.github/workflows/release.yml`:
+This repo has no GitHub Actions. Builds run on free hosted runners in
+`dark-magic-studios/gitmoire-releases`; from a checkout of that repo:
 
-- `create-release` extracts the new section via `scripts/release-notes.mjs` and
-  creates (or reuses) a **draft** release named `gitmoire vX.Y.Z`.
-- `build` fans out to macOS (universal), Ubuntu, and Windows through
-  `tauri-apps/tauri-action`, attaching every bundle plus `latest.json` and the
-  `.sig` files to that draft.
-- Linux additionally patches linuxdeploy (`NO_STRIP=1`, `APPIMAGE_EXTRACT_AND_RUN=1`).
-- macOS ad-hoc signatures are verified with `codesign --verify --strict` on
-  every produced `.app`; the job fails otherwise.
+```sh
+pnpm run deploy            # builds main at the version in package.json
+pnpm run deploy v0.9.2     # or a specific tag
+```
+
+(`pnpm deploy` without `run` is a pnpm built-in.) The `build-release` workflow
+checks this repo out with a read-only deploy key and:
+
+- extracts the new section via `scripts/release-notes.mjs` and creates (or
+  reuses) a **draft** release named `gitmoire vX.Y.Z` in the releases repo;
+- builds macOS (universal), Ubuntu, and Windows, attaching every bundle plus
+  `latest.json` and the `.sig` files;
+- patches linuxdeploy on Linux (`NO_STRIP=1`, `APPIMAGE_EXTRACT_AND_RUN=1`);
+- verifies macOS ad-hoc signatures and the AppImage's libwayland-free contents.
+
+Secrets and the security rules live in that repo's README.
 
 ### 4. Publish
 
-Once CI is green, mark the release non-draft:
+Once the run is green, mark the release non-draft:
 
 ```sh
-pnpm release:publish      # gh release edit vX.Y.Z --draft=false
+gh release edit vX.Y.Z --draft=false --repo dark-magic-studios/gitmoire-releases
 ```
 
 Or publish from the GitHub UI. Only after this does the updater endpoint
@@ -192,8 +200,8 @@ For when you build on your own machine instead of (or in addition to) CI:
 
 ## Public releases repo
 
-Source is private. `release.yml` publishes installers and `latest.json` to the public
-`dark-magic-studios/gitmoire-releases` repo. One-time setup: create a fine-grained PAT with
-**Contents: read/write** on `gitmoire-releases` only, and add it to this repo as the
-`RELEASES_REPO_PAT` secret. Release notes and assets land there; the landing page and the
-Tauri updater both read from it.
+Source is private. The `build-release` workflow in the public
+`dark-magic-studios/gitmoire-releases` repo checks this repo out (read-only deploy key
+or fine-grained PAT) and publishes installers and `latest.json` there. All secrets live in
+that repo; this repo needs only the deploy key added under *Settings → Deploy keys*
+(see the releases README). The landing page and the Tauri updater both read from it.

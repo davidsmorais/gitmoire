@@ -56,4 +56,4 @@ binary to the allowlist in `apps/desktop/src-tauri/src/ai_cli.rs`.
 
 ## Release
 
-Tag `v*` and push: `.github/workflows/release.yml` builds macOS (universal), Windows and Linux bundles via `tauri-action` and attaches them to a draft GitHub release it creates from the changelog section.
+Tag `v*` and push, then run `pnpm run deploy` in the public `gitmoire-releases` repo: its `build-release.yml` checks this repo out, builds macOS (universal), Windows and Linux bundles and attaches them to a draft release there, with notes from the changelog section. This repo has no GitHub Actions.

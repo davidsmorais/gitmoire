@@ -65,7 +65,7 @@ gitmoire/
 │   ├── unit/                  ← vitest: graphLayout, wordDiff, conflicts
 │   └── e2e/                   ← Playwright vs browser DEMO MODE (no native build needed)
 ├── scripts/generate-icons.mjs ← zero-dependency PNG icon generator
-└── .github/workflows/         ← ci.yml, release.yml (tauri-action on v* tags)
+└── .github/                   ← issue/PR templates only (no CI; builds run in gitmoire-releases)
 ```
 
 **Import aliases**: `@/` = `apps/desktop/src`; `@darkmagicstudios/core` and `@darkmagicstudios/design-system` resolve to package **sources** (vite alias + tsconfig paths — no build step).
@@ -81,7 +81,7 @@ gitmoire/
 | `pnpm test:e2e` | Playwright against demo mode |
 | `cd apps/desktop/src-tauri && cargo test` | git engine integration tests (real temp repos) |
 | `pnpm tauri:build` | release bundles (.app + .dmg in `src-tauri/target/release/bundle/`) |
-| `pnpm release:patch` / `:minor` / `:major` | release-it bumps + tags + pushes → `release.yml` creates the draft release and uploads all platforms |
+| `pnpm release:patch` / `:minor` / `:major` | release-it bumps + tags + pushes; then `pnpm run deploy` in gitmoire-releases builds all platforms into a draft release |
 | `pnpm release:build` / `:upload` / `:local` | local Tauri build and/or `gh release upload` for current version |
 | `pnpm release:publish` | mark GitHub release non-draft |
 | `pnpm install:mac` | copy built .app → /Applications and launch |

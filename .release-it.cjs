@@ -9,9 +9,8 @@ module.exports = {
     pushArgs: ['--follow-tags'],
     addUntrackedFiles: false,
   },
-  // The tag push triggers .github/workflows/release.yml, which is the only
-  // thing that creates the GitHub release (notes + assets). Creating it here
-  // too raced the workflow and left two draft releases for one tag.
+  // This repo has no CI. Installers are built and the GitHub release is created
+  // by dark-magic-studios/gitmoire-releases (build-release.yml, `pnpm run deploy`).
   github: {
     release: false,
   },

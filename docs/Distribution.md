@@ -13,11 +13,13 @@ cannot be automated by contributors.
    [release-it](https://github.com/release-it/release-it) bumps `package.json`, syncs
    `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, promotes the changelog,
    commits, tags `vX.Y.Z` and pushes. It does **not** touch GitHub releases.
-3. The tag push runs `.github/workflows/release.yml`, the single owner of the GitHub
-   release: it creates the **draft** release (body from the new changelog section, via
-   `scripts/release-notes.mjs`), then builds macOS (universal), Windows, and Linux
-   bundles and uploads them to it.
-4. When CI is green, run `pnpm release:publish` to mark the release non-draft (or publish in the UI).
+3. Run `pnpm run deploy` in the public `gitmoire-releases` repo. Its
+   `build-release.yml` is the single owner of the GitHub release: it checks this repo
+   out with a read-only deploy key, builds macOS (universal), Windows, and Linux bundles,
+   and creates the **draft** release there (body from the new changelog section, via
+   `scripts/release-notes.mjs`) with `latest.json`.
+4. When the run is green, publish the draft:
+   `gh release edit vX.Y.Z --draft=false --repo dark-magic-studios/gitmoire-releases` (or in the UI).
 
 **Local build + upload (single machine, e.g. your own macOS build):**
 
@@ -118,8 +120,9 @@ Already wired in the codebase:
 - Frontend: silent check 5s after startup (`features/updater/check.ts`) →
   "Update available" toast with **Update now** (download, verify, relaunch);
   manual **Check for updates** in the Settings rail footer.
-- `release.yml` passes `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)` to tauri-action,
-  which then also generates and uploads `latest.json`.
+- `gitmoire-releases/.github/workflows/build-release.yml` passes
+  `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)` to the build and generates `latest.json`
+  from the signed artifacts.
 
 **[owner] one-time — done**: both GitHub secrets are configured (releases since
 0.2.0 ship `.sig` files and `latest.json`):
