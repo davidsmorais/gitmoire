@@ -1,4 +1,15 @@
 #!/usr/bin/env bash
+# Patches tauri's cached linuxdeploy GTK plugin so the AppImage build tolerates
+# missing caches and never ships the build host's libwayland-* (see DECISIONS.md
+# G47). Safe to run repeatedly.
+#
+# The plugin is patched on a TEMP copy that must pass `bash -n` before it
+# replaces the cache entry, and every multi-line rewrite is a single atomic
+# substitution. Upstream drift therefore fails loudly here instead of leaving a
+# half-patched plugin that bash cannot parse: that broke the Linux release
+# build with a cryptic `failed to run linuxdeploy` (CI run 38300940398 — the
+# appended `fi` patterns only matched the old `$APPDIR/$var` form, not the
+# current `$APPDIR/${var/...}` form, leaving unclosed `if/else` blocks).
 set -euo pipefail
 plugin="${1:-$HOME/.cache/tauri/linuxdeploy-plugin-gtk.sh}"
 if [ ! -f "$plugin" ]; then
@@ -7,14 +18,59 @@ if [ ! -f "$plugin" ]; then
   mkdir -p "$(dirname "$plugin")"
   curl -fsSL \
     https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh \
-    -o "$plugin" || { rm -f "$plugin"; exit 0; }
+    -o "$plugin" || { rm -f "$plugin"; echo "warning: could not seed linuxdeploy-plugin-gtk.sh; continuing unpatched" >&2; exit 0; }
   chmod +x "$plugin"
 fi
-python3 - "$plugin" <<'EOF'
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+cp "$plugin" "$tmp"
+python3 - "$tmp" <<'EOF'
+import re
 import sys
 path = sys.argv[1]
 src = open(path).read()
 orig = src
+
+def close_cache_block(src, warning):
+    """Rewrite `if missing; warn; fi; sed...` as `if/else/sed/fi` atomically.
+
+    Without the `else`, `set -e` aborts the plugin when the cache file is
+    missing because the unconditional `sed` fails. The rewrite is one regex
+    substitution so the block can never be left half-patched (an unclosed
+    `if` is a syntax error that kills the whole AppImage bundling step).
+    Exits non-zero when the WARNING marker is present but in neither the
+    unpatched nor the patched shape, so upstream rewrites fail loudly here.
+    """
+    old = re.compile(
+        r'(?m)^(?P<ind>[ \t]*)if \[ ! -f (?P<path>[^\n]+) \]; then\n'
+        r'(?P<echo>(?P=ind)[ \t]+echo "WARNING: ' + re.escape(warning) + r'"[^\n]*)\n'
+        r'(?P=ind)fi\n'
+        r'(?P<sed>(?P=ind)sed -i [^\n]*)\n'
+    )
+    def _repl(m):
+        ind = m.group('ind')
+        return (
+            f"{ind}if [ ! -f {m.group('path')} ]; then\n"
+            f"{m.group('echo')}\n"
+            f"{ind}else\n"
+            f"{m.group('sed')}\n"
+            f"{ind}fi\n"
+        )
+    new, n = old.subn(_repl, src, count=1)
+    if n:
+        return new
+    already = re.compile(
+        r'(?m)^[ \t]*echo "WARNING: ' + re.escape(warning) + r'"[^\n]*\n[ \t]*else\n'
+    )
+    if already.search(src):
+        return src
+    if f'WARNING: {warning}' in src:
+        print(f"error: unrecognized '{warning}' block; upstream plugin changed?", file=sys.stderr)
+        sys.exit(1)
+    return src
+
+src = close_cache_block(src, 'immodules.cache file is missing')
+src = close_cache_block(src, 'loaders.cache file is missing')
 if '[ -e "$elem" ] || continue' not in src:
     src = src.replace(
         '    for elem in "${src[@]}"; do\n',
@@ -25,28 +81,6 @@ if 'mkdir -p "$(dirname "$APPDIR/$gdk_pixbuf_cache_file")"' not in src:
     src = src.replace(
         '    "$gdk_pixbuf_query" > "$APPDIR/$gdk_pixbuf_cache_file"',
         '    mkdir -p "$(dirname "$APPDIR/$gdk_pixbuf_cache_file")"\n    "$gdk_pixbuf_query" > "$APPDIR/$gdk_pixbuf_cache_file"',
-        1,
-    )
-if 'echo "WARNING: loaders.cache file is missing"\nfi\nsed -i' in src:
-    src = src.replace(
-        'echo "WARNING: loaders.cache file is missing"\nfi\nsed -i',
-        'echo "WARNING: loaders.cache file is missing"\nelse\n    sed -i',
-        1,
-    )
-    src = src.replace(
-        'sed -i "s|$gdk_pixbuf_moduledir/||g" "$APPDIR/$gdk_pixbuf_cache_file"',
-        'sed -i "s|$gdk_pixbuf_moduledir/||g" "$APPDIR/$gdk_pixbuf_cache_file"\nfi',
-        1,
-    )
-if 'echo "WARNING: immodules.cache file is missing"\n        fi\n        sed -i' in src:
-    src = src.replace(
-        'echo "WARNING: immodules.cache file is missing"\n        fi\n        sed -i',
-        'echo "WARNING: immodules.cache file is missing"\n        else\n            sed -i',
-        1,
-    )
-    src = src.replace(
-        'sed -i "s|$gtk3_libdir/3.0.0/immodules/||g" "$APPDIR/$gtk3_immodules_cache_file"',
-        'sed -i "s|$gtk3_libdir/3.0.0/immodules/||g" "$APPDIR/$gtk3_immodules_cache_file"\n        fi',
         1,
     )
 if '[ -d "$directory" ] || continue' not in src:
@@ -68,3 +102,9 @@ if src != orig:
     open(path, "w").write(src)
     print("patched linuxdeploy-plugin-gtk.sh")
 EOF
+# Never install a plugin that bash cannot parse: an unclosed block fails the
+# whole linuxdeploy step with a cryptic error far away from this script.
+bash -n "$tmp" || { echo "error: patched plugin failed 'bash -n'; cache left untouched" >&2; exit 1; }
+mv "$tmp" "$plugin"
+chmod +x "$plugin"
+trap - EXIT

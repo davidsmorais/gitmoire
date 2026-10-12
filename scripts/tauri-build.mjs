@@ -25,10 +25,17 @@ if (!env.TAURI_SIGNING_PRIVATE_KEY) {
 
 if (isLinux) {
   env.NO_STRIP = '1';
-  spawnSync('bash', [path.join(scriptDir, 'patch-linuxdeploy-gtk.sh')], {
+  const patch = spawnSync('bash', [path.join(scriptDir, 'patch-linuxdeploy-gtk.sh')], {
     cwd: rootDir,
     stdio: 'inherit',
   });
+  if (patch.status !== 0) {
+    console.error(
+      'patch-linuxdeploy-gtk.sh failed; aborting before `tauri build` so a bad GTK plugin ' +
+        'cannot fail AppImage bundling later with a cryptic `failed to run linuxdeploy`.',
+    );
+    process.exit(patch.status ?? 1);
+  }
 }
 
 const result = spawnSync(

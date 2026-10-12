@@ -14,7 +14,7 @@
 
 ---
 
-## Hard-Won Gotchas (do not re-learn these) — G1–G47 (G14/G15 website-only removed)
+## Hard-Won Gotchas (do not re-learn these) — G1–G48 (G14/G15 website-only removed)
 
 - **G1 — libgit2 pathspecs are fnmatch**: `"*"` matches everything, `"."` matches NOTHING
   (unlike git CLI). Caused the unstage-all bug.
@@ -591,6 +591,17 @@
   worked there. `scripts/patch-linuxdeploy-gtk.sh` appends an `rm` of
   `libwayland-*` to the cached GTK plugin (it runs after lib deployment, before
   the AppImage is packed) and seeds the plugin into `~/.cache/tauri` on fresh
-  runners; `release.yml` extracts the built AppImage and fails if any
+  runners;   `release.yml` extracts the built AppImage and fails if any
   `libwayland-*` is present. Diagnose with `coredumpctl` + running the AppImage
   from a terminal. EGL/GBM/GL are already excluded by linuxdeploy's excludelist.
+
+- **G48 — `patch-linuxdeploy-gtk.sh` must verify the patched plugin with
+  `bash -n`**: the python rewrites were written against an old plugin copy, so
+  on a fresh runner (seeded current master, `$APPDIR/${var/...}` form) the
+  appended closing `fi` patterns silently missed and left unclosed `if/else`
+  blocks. linuxdeploy then died with a cryptic `failed to run linuxdeploy` on
+  Linux only, while local builds kept working off the stale `~/.cache` copy.
+  Every multi-line rewrite is now one atomic regex, the patch applies to a temp
+  file that must pass `bash -n` before replacing the cache entry, unrecognized
+  block shapes exit non-zero, and `tauri-build.mjs` aborts on patch failure
+  instead of compiling for 7 minutes first. Broke CI runs 38300940398+.
