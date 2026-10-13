@@ -1092,6 +1092,44 @@ fn history_pagination_with_search_filter() {
 }
 
 #[test]
+fn history_lists_head_tip_first_when_another_branch_is_newer() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "other", None, false).unwrap();
+    repo.write("a.txt", "head work\n");
+    let head_oid = commit_all(&repo, "head work");
+    core::checkout_branch(repo.path(), "other").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    repo.write("a.txt", "other work\n");
+    commit_all(&repo, "other work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+
+    let page = core::history(
+        repo.path(),
+        core::HistoryQuery {
+            skip: 0,
+            limit: 20,
+            search: None,
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap();
+    assert!(page.commits.len() >= 3);
+    assert_eq!(page.commits[0].oid, head_oid);
+    assert!(page.commits[0].is_head);
+    let index_of = |oid: &str| page.commits.iter().position(|c| c.oid == oid);
+    for (index, commit) in page.commits.iter().enumerate() {
+        for parent in &commit.parents {
+            if let Some(parent_index) = index_of(parent) {
+                assert!(parent_index > index);
+            }
+        }
+    }
+}
+
+#[test]
 fn line_level_stage_unstage_discard() {
     let repo = TempRepo::new();
     repo.write("a.txt", "one\ntwo\nthree\nfour\nfive\n");

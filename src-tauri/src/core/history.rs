@@ -102,10 +102,13 @@ fn build_order(repo: &Repository, kind: &OrderKind) -> AppResult<HistoryOrder> {
                 _ => None,
             };
             let (walk, stashes) = open_walk(repo, branch)?;
-            let oids = walk
+            let mut oids: Vec<Oid> = walk
                 .flatten()
                 .filter(|oid| !stashes.skipped.contains(oid))
                 .collect();
+            if matches!(kind, OrderKind::All) {
+                prioritize_head(repo, &mut oids);
+            }
             Ok(HistoryOrder {
                 oids,
                 stash_commits: stashes.commits,
@@ -218,6 +221,35 @@ fn push_stashes(repo: &Repository, walk: &mut git2::Revwalk) -> StashWalk {
         skipped.extend(commit.parent_ids().skip(1));
     }
     StashWalk { commits, skipped }
+}
+
+fn prioritize_head(repo: &Repository, oids: &mut Vec<Oid>) {
+    let head_oid = match repo.head().ok().and_then(|h| h.target()) {
+        Some(oid) => oid,
+        None => return,
+    };
+    let pos = match oids.iter().position(|oid| *oid == head_oid) {
+        Some(pos) => pos,
+        None => return,
+    };
+    if pos == 0 {
+        return;
+    }
+    let mut insert_at = 0;
+    for (index, oid) in oids.iter().enumerate().take(pos) {
+        let descends = repo
+            .merge_base(head_oid, *oid)
+            .map(|base| base == head_oid)
+            .unwrap_or(false);
+        if descends {
+            insert_at = index + 1;
+        }
+    }
+    if insert_at >= pos {
+        return;
+    }
+    let oid = oids.remove(pos);
+    oids.insert(insert_at, oid);
 }
 
 fn ref_decorations(repo: &Repository) -> HashMap<Oid, Vec<RefInfo>> {
