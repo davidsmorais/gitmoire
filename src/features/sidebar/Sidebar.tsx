@@ -82,6 +82,8 @@ import { useUndo, type UndoKind } from '@/features/history/undoStore';
 import { useForge } from '@/features/forge/store';
 import { PullRequestDetailDialog } from '@/features/forge/PullRequestDetailDialog';
 import { IssueDetailDialog } from '@/features/forge/IssueDetailDialog';
+import { useLinear } from '@/features/linear/store';
+import { linearIssuePrompt, linearPriorityLabel, suggestLinearBranchName, type LinearIssue } from '@darkmagicstudios/core';
 import { useSettings } from '@/features/settings/store';
 import { forgeNoun, pullRequestCheckoutSpec, remoteWebUrl } from '@darkmagicstudios/core';
 import { detectWorktreeCliAgents, openWorktreeCli } from '@/features/worktrees/openWorktreeAgent';
@@ -328,6 +330,7 @@ export function Sidebar() {
   const [tagMenu, setTagMenu] = useState<{ x: number; y: number; tag: TagInfo } | null>(null);
   const [prMenu, setPrMenu] = useState<{ x: number; y: number; pr: PullRequestInfo } | null>(null);
   const [issueMenu, setIssueMenu] = useState<{ x: number; y: number; issue: IssueInfo } | null>(null);
+  const [linearMenu, setLinearMenu] = useState<{ x: number; y: number; issue: LinearIssue } | null>(null);
   const [remoteForm, setRemoteForm] = useState<{ original: string | null; name: string; url: string } | null>(null);
   const [savingRemote, setSavingRemote] = useState(false);
   const [deleteDialog, setDeleteDialog] = useState<{ branch: BranchInfo } | null>(null);
@@ -347,6 +350,7 @@ export function Sidebar() {
   };
 
   const path = repo?.path ?? '';
+  const mainRepoPath = repo?.mainPath ?? repo?.path ?? '';
   const agentTabs = useMemo(
     () => agentTabsAll.filter((tab) => tab.repoPath === path),
     [agentTabsAll, path],
@@ -526,6 +530,12 @@ export function Sidebar() {
   const forgeErrorDetail = useForge((s) => s.errorDetail);
   const forgeLoadedAt = useForge((s) => s.loadedAt);
   const showPullRequests = useSettings((s) => s.showPullRequests);
+  const linearProjectByRepo = useSettings((s) => s.linearProjectByRepo);
+  const linearMappedProject = mainRepoPath ? (linearProjectByRepo[mainRepoPath] ?? null) : null;
+  const linearHasKey = useLinear((s) => s.hasKey);
+  const linearIssuesByProject = useLinear((s) => s.issuesByProject);
+  const linearLoadingByProject = useLinear((s) => s.issuesLoadingByProject);
+  const linearErrorByProject = useLinear((s) => s.issuesErrorByProject);
 
   const checkoutPullRequest = (pr: PullRequestInfo) => {
     const spec = forgeRemote ? pullRequestCheckoutSpec(forgeRemote.kind, pr) : null;
@@ -583,6 +593,34 @@ export function Sidebar() {
       ),
     [forgeIssues, q],
   );
+
+  useEffect(() => {
+    if (!linearMappedProject) return;
+    void useLinear.getState().loadIssues(linearMappedProject.id);
+  }, [linearMappedProject?.id]);
+
+  const linearIssues = useMemo(
+    () => (linearMappedProject ? (linearIssuesByProject[linearMappedProject.id] ?? []) : []),
+    [linearIssuesByProject, linearMappedProject],
+  );
+  const linearLoading = linearMappedProject ? (linearLoadingByProject[linearMappedProject.id] ?? false) : false;
+  const linearError = linearMappedProject ? (linearErrorByProject[linearMappedProject.id] ?? null) : null;
+  const filteredLinearIssues = useMemo(
+    () =>
+      linearIssues.filter(
+        (issue) =>
+          !q ||
+          issue.title.toLowerCase().includes(q) ||
+          issue.identifier.toLowerCase().includes(q) ||
+          issue.labels.some((label) => label.toLowerCase().includes(q)),
+      ),
+    [linearIssues, q],
+  );
+
+  const startWorktreeFromLinearIssue = (issue: LinearIssue) => {
+    setLinearMenu(null);
+    openDialog('createWorktree', { branch: suggestLinearBranchName(issue), linearIssueId: issue.id });
+  };
 
   const localTree = useMemo(() => buildBranchTree(locals), [locals]);
   const remoteTree = useMemo(() => buildBranchTree(remoteBranches), [remoteBranches]);
@@ -644,7 +682,7 @@ export function Sidebar() {
   }, [collapseEpoch]);
   const forgeIssueSupport = forgeRemote?.kind === 'github' || forgeRemote?.kind === 'gitlab' || forgeRemote?.kind === 'bitbucket';
   const showPullRequestSection = Boolean(forgeRemote && showPullRequests && forgeRepoPath === repo?.path);
-  const showIssueSection = showPullRequestSection && forgeIssueSupport;
+  const showIssueSection = (showPullRequestSection && forgeIssueSupport) || linearMappedProject !== null;
   const visibleSections: (typeof SIDEBAR_SECTIONS)[number][] = (
     [
       'branches',
@@ -1389,9 +1427,9 @@ export function Sidebar() {
           </>
         )}
 
-        {showPullRequestSection && forgeRemote && (
+        {((showPullRequestSection && forgeRemote) || linearMappedProject) && (
           <>
-            {sidebarElements.pullRequests && (
+            {showPullRequestSection && forgeRemote && sidebarElements.pullRequests && (
               <>
                 <Section
                   {...section('pullRequests')}
@@ -1487,16 +1525,42 @@ export function Sidebar() {
                 {spacerAfter('pullRequests')}
               </>
             )}
-            <PullRequestDetailDialog />
+            {showPullRequestSection && forgeRemote && <PullRequestDetailDialog />}
             {showIssueSection && sidebarElements.issues && (
               <>
                 <Section
                   {...section('issues')}
                   icon={<CircleDot className="size-3.5" />}
                   title="Issues"
-                  count={filteredIssues.length}
+                  count={filteredIssues.length + filteredLinearIssues.length}
+                  action={
+                    linearMappedProject ? (
+                      <span className="flex items-center">
+                        <Hint label="Reload Linear issues">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Reload Linear issues"
+                            onClick={() => void useLinear.getState().loadIssues(linearMappedProject.id)}
+                          >
+                            <RefreshCw className={cn('size-3.5', linearLoading && 'animate-spin')} />
+                          </Button>
+                        </Hint>
+                        <Hint label="Linear settings">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Linear settings"
+                            onClick={() => openDialog('settings', { section: 'linear' })}
+                          >
+                            <MoreHorizontal className="size-3.5" />
+                          </Button>
+                        </Hint>
+                      </span>
+                    ) : undefined
+                  }
                 >
-                  {forgeAccount && forgeIssuesError && (
+                  {showPullRequestSection && forgeAccount && forgeIssuesError && (
                     <div
                       className="px-2 py-1 pl-7 text-xs text-muted [overflow-wrap:anywhere]"
                       title={forgeIssuesError}
@@ -1504,9 +1568,16 @@ export function Sidebar() {
                       Issues unavailable for this repository.
                     </div>
                   )}
-                  {forgeAccount && !forgeIssuesError && filteredIssues.length === 0 && !forgeLoading && (
-                    <div className="px-2 py-1 pl-7 text-xs text-faint">No open issues</div>
-                  )}
+                  {showPullRequestSection &&
+                    forgeAccount &&
+                    !forgeIssuesError &&
+                    filteredIssues.length === 0 &&
+                    filteredLinearIssues.length === 0 &&
+                    !forgeLoading &&
+                    !linearLoading &&
+                    !linearMappedProject && (
+                      <div className="px-2 py-1 pl-7 text-xs text-faint">No open issues</div>
+                    )}
                   {filteredIssues.map((issue) => (
                     <div
                       key={issue.number}
@@ -1536,6 +1607,79 @@ export function Sidebar() {
                       </Button>
                     </div>
                   ))}
+                  {linearMappedProject && (
+                    <>
+                      <div className="px-2 pb-0.5 pl-7 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-faint">
+                        Linear · {linearMappedProject.name}
+                      </div>
+                      {linearHasKey === false && (
+                        <button
+                          className="w-full rounded-md px-2 py-1 pl-7 text-left text-xs text-muted [overflow-wrap:anywhere] hover:bg-surface-raised"
+                          onClick={() => openDialog('settings', { section: 'linear' })}
+                        >
+                          Connect Linear in Settings → Linear to see your assigned issues.
+                        </button>
+                      )}
+                      {linearHasKey !== false && linearError && (
+                        <button
+                          className="w-full rounded-md px-2 py-1 pl-7 text-left text-xs text-muted [overflow-wrap:anywhere] hover:bg-surface-raised"
+                          title={linearError}
+                          onClick={() => void useLinear.getState().loadIssues(linearMappedProject.id)}
+                        >
+                          Could not load Linear issues.
+                          <span className="mt-0.5 block text-primary">Click to retry</span>
+                        </button>
+                      )}
+                      {linearHasKey !== false &&
+                        !linearError &&
+                        filteredLinearIssues.length === 0 &&
+                        filteredIssues.length === 0 &&
+                        !linearLoading &&
+                        !forgeLoading && (
+                          <div className="px-2 py-1 pl-7 text-xs text-faint">
+                            No issues assigned to you
+                          </div>
+                        )}
+                      {linearLoading && filteredLinearIssues.length === 0 && (
+                        <div className="flex items-center gap-2 px-2 py-1 pl-7 text-xs text-faint">
+                          <Logo size={14} animated="loop" className="logo-draw-loop shrink-0" />
+                          Loading…
+                        </div>
+                      )}
+                      {filteredLinearIssues.map((issue) => (
+                        <div
+                          key={issue.id}
+                          className="group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised"
+                          title={`${issue.identifier} ${issue.title} — ${linearPriorityLabel(issue.priority)}${issue.stateName ? ` · ${issue.stateName}` : ''}. Double-click to open in Linear, right-click for actions.`}
+                          onDoubleClick={() => void openExternal(issue.url)}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            setLinearMenu({ x: e.clientX, y: e.clientY, issue });
+                          }}
+                        >
+                          <span className="min-w-0 flex-1 truncate">
+                            <span className="font-mono text-faint">{issue.identifier}</span> {issue.title}
+                          </span>
+                          <Badge tone={issue.priority === 1 ? 'danger' : issue.priority === 2 ? 'primary' : 'neutral'}>
+                            {linearPriorityLabel(issue.priority)}
+                          </Badge>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                            aria-label={`${issue.identifier} actions`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setLinearMenu({ x: rect.left, y: rect.bottom + 4, issue });
+                            }}
+                          >
+                            <MoreHorizontal className="size-3.5" />
+                          </Button>
+                        </div>
+                      ))}
+                    </>
+                  )}
                 </Section>
                 {spacerAfter('issues')}
                 <IssueDetailDialog />
@@ -1871,6 +2015,34 @@ export function Sidebar() {
               }}
             >
               <Copy /> <ShortcutLabel text="Copy URL" shortcutKey="u" />
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+
+      {linearMenu && (
+        <DropdownMenu open onOpenChange={(o) => !o && setLinearMenu(null)}>
+          <DropdownMenuTrigger asChild>
+            <span style={{ position: 'fixed', left: linearMenu.x, top: linearMenu.y }} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="bottom">
+            <DropdownMenuLabel className="max-w-64 truncate">
+              {linearMenu.issue.identifier} {linearMenu.issue.title}
+            </DropdownMenuLabel>
+            <DropdownMenuItem onClick={() => startWorktreeFromLinearIssue(linearMenu.issue)}>
+              <FolderTree /> <ShortcutLabel text="New worktree" shortcutKey="w" />
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => void openExternal(linearMenu.issue.url)}>
+              <Cloud /> <ShortcutLabel text="Open in browser" shortcutKey="o" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                void navigator.clipboard.writeText(linearIssuePrompt(linearMenu.issue));
+                toast.success('Agent prompt copied');
+              }}
+            >
+              <Copy /> <ShortcutLabel text="Copy agent prompt" shortcutKey="c" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

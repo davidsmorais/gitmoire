@@ -14,6 +14,7 @@ export interface AgentTab {
   color?: string;
   icon?: string;
   needsAttention?: boolean;
+  initialPrompt?: string;
 }
 
 export interface AgentLaunch {
@@ -23,6 +24,7 @@ export interface AgentLaunch {
   commandId?: string;
   color?: string;
   icon?: string;
+  initialPrompt?: string;
 }
 
 export interface AgentRecent {
@@ -91,6 +93,7 @@ interface AgentsState {
   setPaneOpen: (repoPath: string, open: boolean) => void;
   togglePane: (repoPath: string) => boolean;
   resumeRecent: (repoPath: string, recent: AgentRecent) => string;
+  consumeInitialPrompt: (id: string) => string | null;
 }
 
 export const agentTabAction = {
@@ -126,6 +129,7 @@ export const useAgents = create<AgentsState>()(
               color: launch.color,
               icon: launch.icon,
               needsAttention: false,
+              initialPrompt: launch.initialPrompt,
             },
           ],
           activeId: id,
@@ -252,6 +256,16 @@ export const useAgents = create<AgentsState>()(
           color: recent.color,
           icon: recent.icon,
         }),
+      consumeInitialPrompt: (id) => {
+        const tab = get().tabs.find((t) => t.id === id);
+        const prompt = tab?.initialPrompt?.trim() ? tab.initialPrompt : null;
+        if (prompt) {
+          set((s) => ({
+            tabs: s.tabs.map((t) => (t.id === id ? { ...t, initialPrompt: undefined } : t)),
+          }));
+        }
+        return prompt;
+      },
     }),
     {
       name: 'gitmoire-agents',

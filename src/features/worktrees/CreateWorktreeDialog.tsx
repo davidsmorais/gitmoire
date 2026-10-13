@@ -23,10 +23,18 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { parentDirectory, suggestWorktreePath } from '@darkmagicstudios/core';
+import {
+  linearIssuePrompt,
+  linearPriorityLabel,
+  suggestLinearBranchName,
+} from '@darkmagicstudios/core';
 import { ipc, pickDirectory } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { useSettings } from '@/features/settings/store';
+import { useAgents } from '@/features/agents/store';
+import { resolveAgentStyle } from '@/features/agents/agentStyle';
+import { useLinear } from '@/features/linear/store';
 import { useUi, type CreateWorktreePreset } from '@/features/ui/store';
 import { basename } from '@/shared/utils';
 
@@ -73,7 +81,23 @@ export function CreateWorktreeDialog() {
   const [directory, setDirectory] = useState('');
   const [openAfter, setOpenAfter] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [linearIssueId, setLinearIssueId] = useState<string | null>(null);
   const directoryTouched = useRef(false);
+  const linearSuggestion = useRef<string | null>(null);
+
+  const linearProjectByRepo = useSettings((s) => s.linearProjectByRepo);
+  const linearMappedProject = mainPath ? (linearProjectByRepo[mainPath] ?? null) : null;
+  const linearIssuesByProject = useLinear((s) => s.issuesByProject);
+  const linearLoadingByProject = useLinear((s) => s.issuesLoadingByProject);
+  const linearErrorByProject = useLinear((s) => s.issuesErrorByProject);
+  const linearHasKey = useLinear((s) => s.hasKey);
+  const linearIssues = useMemo(
+    () => (linearMappedProject ? (linearIssuesByProject[linearMappedProject.id] ?? []) : []),
+    [linearIssuesByProject, linearMappedProject],
+  );
+  const linearLoading = linearMappedProject ? (linearLoadingByProject[linearMappedProject.id] ?? false) : false;
+  const linearError = linearMappedProject ? (linearErrorByProject[linearMappedProject.id] ?? null) : null;
+  const linearIssue = linearIssues.find((entry) => entry.id === linearIssueId) ?? null;
 
   const heldBranches = useMemo(() => {
     const held = new Map<string, string>();
@@ -101,17 +125,35 @@ export function CreateWorktreeDialog() {
   useEffect(() => {
     if (!open) return;
     directoryTouched.current = false;
+    linearSuggestion.current = null;
     setBusy(false);
     setOpenAfter(true);
-    setNewBranch('');
-    if (preset?.branch) {
+    setNewBranch(preset?.linearIssueId && preset.branch ? preset.branch : '');
+    setLinearIssueId(preset?.linearIssueId ?? null);
+    if (preset?.linearIssueId) {
+      setMode('new');
+      setExistingBranch('');
+    } else if (preset?.branch) {
       setMode('existing');
       setExistingBranch(preset.branch);
     } else {
       setMode('new');
       setExistingBranch('');
     }
-  }, [open, preset?.branch, preset?.oid]);
+    if (linearMappedProject) void useLinear.getState().loadIssues(linearMappedProject.id);
+  }, [open, preset?.branch, preset?.oid, preset?.linearIssueId, linearMappedProject?.id]);
+
+  useEffect(() => {
+    if (!open || mode !== 'new' || !linearIssue) return;
+    const suggestion = suggestLinearBranchName(linearIssue);
+    const previous = linearSuggestion.current;
+    linearSuggestion.current = suggestion;
+    setNewBranch((current) => {
+      if (!current.trim()) return suggestion;
+      if (previous && current === previous) return suggestion;
+      return current;
+    });
+  }, [open, mode, linearIssue]);
 
   const branch = mode === 'existing' ? existingBranch : newBranch.trim();
   const effectiveBranch =
@@ -127,6 +169,7 @@ export function CreateWorktreeDialog() {
   const submit = async () => {
     if (!canSubmit || !repo) return;
     setBusy(true);
+    const issuePrompt = linearIssue ? linearIssuePrompt(linearIssue) : null;
     try {
       const created = await ipc.worktreeAdd(path, {
         directory: directory.trim(),
@@ -159,6 +202,24 @@ export function CreateWorktreeDialog() {
       closeDialog();
       if (openAfter) {
         await useRepo.getState().open(created);
+        if (issuePrompt) {
+          const agents = await useAgents.getState().ensureDetected();
+          const agent = agents[0];
+          if (!agent) {
+            toast.info('No AI CLI detected — open an agent from the sidebar to use the Linear prompt.');
+          } else {
+            const style = resolveAgentStyle(agent.id, useSettings.getState().builtinAgents[agent.id]);
+            useAgents.getState().focusOrOpenAgent(created, {
+              name: agent.label,
+              program: agent.path,
+              args: [],
+              commandId: `detected:${agent.id}`,
+              color: style.color,
+              icon: style.icon,
+              initialPrompt: issuePrompt,
+            });
+          }
+        }
       } else {
         await refresh();
       }
@@ -175,6 +236,7 @@ export function CreateWorktreeDialog() {
     directoryTouched.current = true;
     setDirectory(suggestWorktreePath(dir, repoName, effectiveBranch || 'new'));
   };
+  const openSettingsDialog = useUi((s) => s.openDialog);
 
   const baseLabel = baseOid
     ? `${baseOid.slice(0, 8)}${baseSummary ? ` · ${baseSummary}` : ''}`
@@ -274,6 +336,66 @@ export function CreateWorktreeDialog() {
             <Checkbox checked={openAfter} onCheckedChange={(v) => setOpenAfter(v === true)} />
             Open it in a new tab
           </label>
+          {linearMappedProject ? (
+            <div className="flex flex-col gap-1.5 text-xs text-muted">
+              <span>
+                Linear issue · {linearMappedProject.name}
+                <span className="ml-1.5 text-[11px] text-faint">
+                  assigned to you, highest priority first
+                </span>
+              </span>
+              {linearHasKey === false ? (
+                <button
+                  className="rounded-md border border-dashed border-border-subtle px-2.5 py-2 text-left text-[11px] text-muted hover:bg-surface-raised"
+                  onClick={() => openSettingsDialog('settings', { section: 'linear' })}
+                >
+                  Connect Linear in Settings → Linear to pick an issue.
+                </button>
+              ) : linearError ? (
+                <button
+                  className="rounded-md border border-dashed border-border-subtle px-2.5 py-2 text-left text-[11px] text-muted hover:bg-surface-raised"
+                  onClick={() => void useLinear.getState().loadIssues(linearMappedProject.id)}
+                >
+                  Could not load Linear issues. Click to retry.
+                </button>
+              ) : (
+                <div className="flex gap-2">
+                  <Select
+                    value={linearIssueId ?? '__none'}
+                    onValueChange={(value) => setLinearIssueId(value === '__none' ? null : value)}
+                  >
+                    <SelectTrigger className="h-9 flex-1">
+                      <SelectValue placeholder={linearLoading ? 'Loading issues…' : 'No issue — just a branch'} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none">No issue — just a branch</SelectItem>
+                      {linearIssues.map((entry) => (
+                        <SelectItem key={entry.id} value={entry.id}>
+                          <span className="font-mono">{entry.identifier}</span>
+                          <span className="ml-2">{entry.title}</span>
+                          <span className="ml-2 text-[10px] text-faint">{linearPriorityLabel(entry.priority)}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              {linearIssue && (
+                <span className="text-[11px] text-faint [overflow-wrap:anywhere]">
+                  The issue is pasted into the agent terminal as an editable starting prompt — nothing
+                  is submitted automatically.
+                </span>
+              )}
+            </div>
+          ) : (
+            <button
+              className="rounded-md border border-dashed border-border-subtle px-2.5 py-2 text-left text-[11px] text-faint hover:bg-surface-raised hover:text-muted"
+              onClick={() => openSettingsDialog('settings', { section: 'linear' })}
+            >
+              Map a Linear project to this repository in Settings → Linear to start worktrees from
+              your assigned issues.
+            </button>
+          )}
           {setupPreview && (
             <p className="rounded-md border border-border-subtle bg-surface-raised/40 px-2.5 py-1.5 text-[11px] leading-relaxed text-muted">
               Setup script from Settings → Worktrees runs here after creation.

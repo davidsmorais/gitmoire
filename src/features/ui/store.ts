@@ -131,6 +131,7 @@ export interface CherryPickPreset {
 export interface CreateWorktreePreset {
   branch?: string;
   oid?: string;
+  linearIssueId?: string;
 }
 
 export interface StashPreset {
@@ -160,7 +161,7 @@ export interface ClonePreset {
 }
 
 export interface SettingsPreset {
-  section: 'appearance' | 'git' | 'worktrees' | 'accounts' | 'ai' | 'shortcuts' | 'hooks' | 'actions' | 'updates';
+  section: 'appearance' | 'git' | 'worktrees' | 'accounts' | 'ai' | 'linear' | 'shortcuts' | 'hooks' | 'actions' | 'updates';
 }
 
 export type DialogContext =

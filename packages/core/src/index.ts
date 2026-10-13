@@ -29,3 +29,6 @@ export * from './forge/providers/gitlab';
 export * from './forge/providers/bitbucket';
 export * from './forge/providers/bitbucketServer';
 export * from './forge/providers/azure';
+export * from './linear/types';
+export * from './linear/client';
+export * from './linear/prompt';

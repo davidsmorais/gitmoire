@@ -14,7 +14,7 @@
 
 ---
 
-## Hard-Won Gotchas (do not re-learn these) — G1–G48 (G14/G15 website-only removed)
+## Hard-Won Gotchas (do not re-learn these) — G1–G49 (G14/G15 website-only removed)
 
 - **G1 — libgit2 pathspecs are fnmatch**: `"*"` matches everything, `"."` matches NOTHING
   (unlike git CLI). Caused the unstage-all bug.
@@ -605,3 +605,19 @@
   file that must pass `bash -n` before replacing the cache entry, unrecognized
   block shapes exit non-zero, and `tauri-build.mjs` aborts on patch failure
   instead of compiling for 7 minutes first. Broke CI runs 38300940398+.
+
+- **G49 — Linear rides the existing secret and HTTP plumbing, and agent prompts
+  are pasted, never submitted**: the Linear personal API key reuses the AI-key
+  keyring namespace (`ai:linear` via `ipc.aiKeyGet/aiKeySet`) so no new Rust
+  command or keychain entry shape was needed; per-repo project mapping
+  (`linearProjectByRepo`) is plain persisted settings, keyed by the main repo
+  path like the worktree setup scripts. GraphQL goes through the `http_request`
+  proxy (desktop) so the `authorization` header never touches CORS. Issues are
+  fetched assigned-to-viewer and sorted client-side by priority rank then
+  recency, with a fallback to unfiltered fetch plus client-side project filter
+  when the combined filter shape is rejected. The worktree agent prompt is
+  written with `term_write` and no trailing newline after first PTY output
+  (+1.2s) with a 5s fallback — opencode and claude code both accept this as
+  editable input text; never append `\r`, the user submits. The prompt is
+  consumed take-once (`consumeInitialPrompt`) so re-attaching the tab never
+  re-pastes. Regression tests: `tests/unit/linear.test.ts`.

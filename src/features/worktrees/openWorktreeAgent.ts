@@ -9,7 +9,7 @@ export async function detectWorktreeCliAgents(): Promise<CliAgentInfo[]> {
   return useAgents.getState().ensureDetected();
 }
 
-export async function openWorktreeCli(worktree: WorktreeInfo): Promise<void> {
+export async function openWorktreeCli(worktree: WorktreeInfo, initialPrompt?: string): Promise<void> {
   if (worktree.isMissing) return;
   const agents = await detectWorktreeCliAgents();
   const agent = agents[0];
@@ -33,6 +33,7 @@ export async function openWorktreeCli(worktree: WorktreeInfo): Promise<void> {
     commandId: `detected:${agent.id}`,
     color: style.color,
     icon: style.icon,
+    initialPrompt,
   });
   toast.success(`Opened ${agent.label} in ${worktree.name}`);
 }

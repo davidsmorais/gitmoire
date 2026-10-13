@@ -384,6 +384,24 @@ export function sanitizeWorktreeSetupScripts(value: unknown): Record<string, str
   return overrides;
 }
 
+export interface LinearProjectRef {
+  id: string;
+  name: string;
+}
+
+export function sanitizeLinearProjects(value: unknown): Record<string, LinearProjectRef> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const refs: Record<string, LinearProjectRef> = {};
+  for (const [repoPath, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const rec = entry as Record<string, unknown>;
+    if (typeof rec.id === 'string' && rec.id.trim() && typeof rec.name === 'string' && rec.name.trim()) {
+      refs[repoPath] = { id: rec.id.trim(), name: rec.name.trim() };
+    }
+  }
+  return refs;
+}
+
 export function effectiveWorktreeSetupScriptFor(
   overrides: Record<string, string>,
   globalScript: string,
@@ -668,6 +686,7 @@ interface SettingsState {
   worktreeRoot: string | null;
   worktreeSetupScript: string;
   worktreeSetupScripts: Record<string, string>;
+  linearProjectByRepo: Record<string, LinearProjectRef>;
   editorId: string | null;
   profiles: IdentityProfile[];
   agentCommands: AgentCommand[];
@@ -717,6 +736,8 @@ interface SettingsState {
   setWorktreeSetupScript: (value: string) => void;
   setWorktreeSetupScriptForRepo: (repoPath: string, value: string | null) => void;
   effectiveWorktreeSetupScript: (repoPath: string | null) => string;
+  setLinearProject: (repoPath: string, project: LinearProjectRef | null) => void;
+  linearProjectFor: (repoPath: string | null) => LinearProjectRef | null;
   setEditorId: (value: string | null) => void;
   addAgentCommand: (
     command: Omit<AgentCommand, 'id' | 'color' | 'icon' | 'shortcut'> &
@@ -830,6 +851,7 @@ export const useSettings = create<SettingsState>()(
       worktreeRoot: null,
       worktreeSetupScript: '',
       worktreeSetupScripts: {},
+      linearProjectByRepo: {},
       editorId: null,
       reduceMotion:
         typeof window !== 'undefined' &&
@@ -976,6 +998,16 @@ export const useSettings = create<SettingsState>()(
           s.worktreeSetupScript,
           repoPath,
         );
+      },
+      setLinearProject: (repoPath, project) => {
+        const linearProjectByRepo = { ...get().linearProjectByRepo };
+        if (project === null) delete linearProjectByRepo[repoPath];
+        else linearProjectByRepo[repoPath] = project;
+        set({ linearProjectByRepo });
+      },
+      linearProjectFor: (repoPath) => {
+        if (!repoPath) return null;
+        return get().linearProjectByRepo[repoPath] ?? null;
       },
       setEditorId: (editorId) => set({ editorId }),
       addAgentCommand: (command) =>
@@ -1220,6 +1252,7 @@ export const useSettings = create<SettingsState>()(
           ),
           prefixRulesOverrides: sanitizePrefixRulesOverrides(stored.prefixRulesOverrides),
           worktreeSetupScripts: sanitizeWorktreeSetupScripts(stored.worktreeSetupScripts),
+          linearProjectByRepo: sanitizeLinearProjects(stored.linearProjectByRepo),
           startupTarget: stored.startupTarget === 'home' ? 'home' : 'last',
         };
       },

@@ -31,8 +31,11 @@ import { ShortcutLabel } from '@/components/ShortcutLabel';
 
 function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): void {
   const { terminal } = session;
+  const pendingPrompt = tab.initialPrompt?.trim() ? tab.initialPrompt : null;
+  if (pendingPrompt) useAgents.getState().consumeInitialPrompt(tab.id);
   if (!isTauri()) {
     terminal.writeln(`gitmoire demo — ${tab.name} agent terminal.`);
+    if (pendingPrompt) terminal.writeln(pendingPrompt);
     terminal.write('$ ');
     terminal.onData((data) => {
       if (data === '\r') terminal.write('\r\n$ ');
@@ -61,6 +64,24 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): voi
         return;
       }
       session.unlisteners.push(dataUnlisten);
+      if (pendingPrompt) {
+        let pasted = false;
+        const pastePrompt = () => {
+          if (pasted || session.killed || session.termId !== id) return;
+          pasted = true;
+          void ipc.termWrite(id, pendingPrompt);
+        };
+        const firstOutputUnlisten = await listen(`term-data-${id}`, () => {
+          firstOutputUnlisten();
+          window.setTimeout(pastePrompt, 1200);
+        });
+        if (session.killed) {
+          firstOutputUnlisten();
+          return;
+        }
+        if (!pasted) session.unlisteners.push(firstOutputUnlisten);
+        window.setTimeout(pastePrompt, 5000);
+      }
       const exitUnlisten = await listen(`term-exit-${id}`, () => {
         session.exited = true;
         terminal.writeln('\r\n[process exited]');
