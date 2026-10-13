@@ -518,16 +518,16 @@ export const CommitRow = memo(function CommitRow({
         'flex h-8 cursor-pointer select-none items-center gap-2 pr-4 text-sm transition-colors',
         columns.refs ? 'pl-1' : 'pl-4',
         selected
-          ? 'bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))] backdrop-blur-md'
+          ? 'bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]'
           : bisectMark === 'result'
             ? 'bg-danger/10 shadow-[inset_3px_0_0_hsl(var(--danger))] hover:bg-danger/15'
             : bisectMark === 'bad'
-              ? 'shadow-[inset_3px_0_0_hsl(var(--danger)/0.55)] hover:bg-surface-raised/60 hover:backdrop-blur-md'
+              ? 'shadow-[inset_3px_0_0_hsl(var(--danger)/0.55)] hover:bg-surface-raised/60'
               : bisectMark === 'good'
-                ? 'shadow-[inset_3px_0_0_hsl(var(--success)/0.55)] hover:bg-surface-raised/60 hover:backdrop-blur-md'
+                ? 'shadow-[inset_3px_0_0_hsl(var(--success)/0.55)] hover:bg-surface-raised/60'
                 : bisectMark === 'current'
-                  ? 'shadow-[inset_3px_0_0_hsl(var(--info)/0.6)] hover:bg-surface-raised/60 hover:backdrop-blur-md'
-                  : 'hover:bg-surface-raised/60 hover:backdrop-blur-md',
+                  ? 'shadow-[inset_3px_0_0_hsl(var(--info)/0.6)] hover:bg-surface-raised/60'
+                  : 'hover:bg-surface-raised/60',
         commit.isHead && 'font-medium',
       )}
       onClick={(e) => onSelect(commit.oid, e)}

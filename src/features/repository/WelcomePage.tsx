@@ -42,13 +42,18 @@ import { WindowControls } from '@/components/WindowControls';
 import { useRepo } from './store';
 import { useUi } from '@/features/ui/store';
 import { CloneDialog } from './CloneDialog';
-import { SettingsDialog } from '@/features/settings/SettingsDialog';
+import { lazyDialog } from '@/components/LazyDialog';
 import { SettingEmpty } from '@/features/settings/SettingCard';
 import { LogoPickerDialog } from '@/features/home/LogoPickerDialog';
 import { groupDiscoveries, logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { isMac, timeAgo } from '@/shared/utils';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
+
+const SettingsDialog = lazyDialog(
+  () => import('@/features/settings/SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
+  () => useUi((s) => s.dialog === 'settings'),
+);
 
 function shortenHome(path: string): string {
   return path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Z]:\\Users\\[^\\]+)(?=[/\\]|$)/, '~');

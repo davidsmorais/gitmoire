@@ -643,9 +643,9 @@ export const ipc = {
     return invoke('submodule_update', { path, name });
   },
 
-  async worktrees(path: string): Promise<WorktreeInfo[]> {
+  async worktrees(path: string, includeDirty = true): Promise<WorktreeInfo[]> {
     if (!isTauri()) return demo.demoWorktrees;
-    return invoke('worktree_list', { path });
+    return invoke('worktree_list', { path, includeDirty });
   },
   async worktreeAdd(path: string, request: WorktreeAddRequest): Promise<string> {
     if (!isTauri()) {
@@ -670,9 +670,15 @@ export const ipc = {
     return invoke('worktree_run_setup', { path, script });
   },
 
-  async diffFile(path: string, file: string, staged: boolean, contextLines?: number): Promise<FileDiff> {
+  async diffFile(
+    path: string,
+    file: string,
+    staged: boolean,
+    contextLines?: number,
+    uncapped?: boolean,
+  ): Promise<FileDiff> {
     if (!isTauri()) return demo.demoFileDiffFor(file);
-    return invoke('diff_file', { path, file, staged, contextLines: contextLines ?? null });
+    return invoke('diff_file', { path, file, staged, contextLines: contextLines ?? null, uncapped: uncapped ?? false });
   },
   async diffCommit(path: string, oid: string, contextLines?: number): Promise<FileDiff[]> {
     if (!isTauri()) return demo.demoCommitDiff();
@@ -688,6 +694,7 @@ export const ipc = {
     file: string,
     oldPath?: string | null,
     contextLines?: number,
+    uncapped?: boolean,
   ): Promise<FileDiff> {
     if (!isTauri()) return demo.demoFileDiffFor(file);
     return invoke('diff_commit_file', {
@@ -696,6 +703,7 @@ export const ipc = {
       file,
       oldPath: oldPath ?? null,
       contextLines: contextLines ?? null,
+      uncapped: uncapped ?? false,
     });
   },
   async stagedPatch(path: string): Promise<string> {

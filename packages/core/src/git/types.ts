@@ -171,6 +171,7 @@ export interface FileDiff {
   newImage: string | null;
   additions: number;
   deletions: number;
+  truncated?: boolean;
 }
 
 export interface CommitFileInfo {

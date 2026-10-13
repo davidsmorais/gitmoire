@@ -191,7 +191,7 @@ export function startOmarchyPolling(onTheme: (t: OmarchyTheme) => void): () => v
   let stopped = false;
   let lastHash = cached?.hash ?? '';
   const tick = async () => {
-    if (stopped) return;
+    if (stopped || document.hidden) return;
     const next = await fetchOmarchyTheme();
     if (stopped || !next) return;
     if (next.hash !== lastHash) {
@@ -202,10 +202,12 @@ export function startOmarchyPolling(onTheme: (t: OmarchyTheme) => void): () => v
   const timer = window.setInterval(tick, OMARCHY_POLL_MS);
   const onFocus = () => void tick();
   window.addEventListener('focus', onFocus);
+  document.addEventListener('visibilitychange', onFocus);
   void tick();
   return () => {
     stopped = true;
     window.clearInterval(timer);
     window.removeEventListener('focus', onFocus);
+    document.removeEventListener('visibilitychange', onFocus);
   };
 }

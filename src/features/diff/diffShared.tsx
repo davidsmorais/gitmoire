@@ -44,9 +44,16 @@ export function pairHunkLines(hunk: DiffHunk): LinePair[] {
   return pairs;
 }
 
-const COMMENT_STATE_LINE_CAP = 8000;
+const COMMENT_STATE_LINE_CAP = 4000;
+export const COMMENT_STATE_EAGER_LINES = 300;
 const commentStates = new WeakMap<DiffLine, boolean>();
 const preparedDiffs = new WeakMap<FileDiff, string | null>();
+
+export function diffLineTotal(diff: FileDiff): number {
+  let total = 0;
+  for (const hunk of diff.hunks) total += hunk.lines.length;
+  return total;
+}
 
 export function prepareCommentStates(diff: FileDiff, language: string | null): void {
   if (!supportsBlockComments(language) || preparedDiffs.get(diff) === language) return;

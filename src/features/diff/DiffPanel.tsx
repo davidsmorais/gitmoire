@@ -77,6 +77,9 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   const { selectAllOverlay, selectSide } = useDiffSelectAll(textDiff, scrollRef);
 
   const path = repo?.path ?? '';
+  const [uncappedKey, setUncappedKey] = useState<string | null>(null);
+  const targetKey = `${path}|${target.path}|${target.oid ?? ''}|${target.staged ?? false}`;
+  const uncapped = uncappedKey === targetKey;
   const isWorkingCopy = target.oid === undefined;
   const [commitFileList, setCommitFileList] = useState<CommitFileInfo[]>([]);
   const commitFiles = useMemo(() => commitFileList.map((f) => f.path), [commitFileList]);
@@ -230,7 +233,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
     if (!path) return;
     let cancelled = false;
     const seq = ++requestSeq.current;
-    const key = `${path}|${target.path}|${target.oid ?? ''}|${target.staged ?? false}|${fullFileDiff}|${reloadToken}`;
+    const key = `${path}|${target.path}|${target.oid ?? ''}|${target.staged ?? false}|${fullFileDiff}|${uncapped}|${reloadToken}`;
     if (loadedKey.current !== key) setLoading(true);
     const context = fullFileDiff ? 10_000_000 : undefined;
     const load = async (): Promise<FileDiff | null> => {
@@ -241,6 +244,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
           target.path,
           target.oldPath ?? null,
           context,
+          uncapped,
         );
         const untouched =
           result.hunks.length === 0 &&
@@ -250,7 +254,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
           !result.isImage;
         return untouched ? null : result;
       }
-      return ipc.diffFile(path, target.path, target.staged ?? false, context);
+      return ipc.diffFile(path, target.path, target.staged ?? false, context, uncapped);
     };
     void load()
       .then((result) => {
@@ -274,7 +278,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, target.path, target.oid, target.staged, fullFileDiff, reloadToken, statusSignature]);
+  }, [path, target.path, target.oid, target.staged, fullFileDiff, uncapped, reloadToken, statusSignature]);
 
   const runStage = async (op: () => Promise<unknown>, label: string) => {
     try {
@@ -665,6 +669,17 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
               </Button>
             </div>
           ) : diff ? (
+            <>
+              {diff.truncated && (
+                <div className="flex items-center gap-3 border-b border-border bg-surface-raised px-3 py-2 text-xs text-muted">
+                  <span className="min-w-0 flex-1">
+                    Large diff — showing the first {diff.hunks.reduce((n, h) => n + h.lines.length, 0).toLocaleString()} lines.
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={() => setUncappedKey(targetKey)}>
+                    Show full diff
+                  </Button>
+                </div>
+              )}
             <DiffViewer
             diff={diff}
             scrollRef={scrollRef}
@@ -746,6 +761,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
                 : undefined
             }
             />
+            </>
           ) : (
             <p className="py-16 text-center text-sm text-faint">
               No diff to show — the change may already be staged or resolved.

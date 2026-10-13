@@ -1541,6 +1541,29 @@ fn file_diff_reports_hunks() {
 }
 
 #[test]
+fn oversized_text_diff_is_capped_unless_uncapped_requested() {
+    let repo = TempRepo::new();
+    repo.write("seed.txt", "seed\n");
+    commit_all(&repo, "base");
+
+    let total = core::DIFF_LINE_CAP + 500;
+    let body: String = (0..total).map(|i| format!("line {i}\n")).collect();
+    repo.write("big.txt", &body);
+
+    let capped = core::file_diff(repo.path(), "big.txt", false, 3).unwrap();
+    let shown: usize = capped.hunks.iter().map(|h| h.lines.len()).sum();
+    assert!(capped.truncated);
+    assert_eq!(shown, core::DIFF_LINE_CAP);
+    assert_eq!(capped.additions as usize, total);
+
+    let full = core::file_diff_opts(repo.path(), "big.txt", false, 3, true).unwrap();
+    let all: usize = full.hunks.iter().map(|h| h.lines.len()).sum();
+    assert!(!full.truncated);
+    assert_eq!(all, total);
+    assert_eq!(full.additions as usize, total);
+}
+
+#[test]
 fn rebase_linearizes_history() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");
@@ -4145,4 +4168,183 @@ fn bulk_discard_staged_files_restores_head() {
     assert!(!repo.dir.join("added.txt").exists());
     let status = core::status(repo.path()).unwrap();
     assert!(status.files.is_empty());
+}
+
+fn history_query(skip: usize, limit: usize) -> core::HistoryQuery {
+    core::HistoryQuery {
+        skip,
+        limit,
+        search: None,
+        author: None,
+        branch: None,
+    }
+}
+
+fn git_cli(repo: &TempRepo, args: &[&str]) {
+    let status = Command::new("git")
+        .args(args)
+        .current_dir(&repo.dir)
+        .status()
+        .expect("git CLI available");
+    assert!(status.success());
+}
+
+#[test]
+fn history_cache_reflects_new_commits_and_ref_changes() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    let first = commit_all(&repo, "first");
+
+    let before = core::history(repo.path(), history_query(0, 10)).unwrap();
+    assert_eq!(before.commits.len(), 1);
+    assert_eq!(
+        core::history_position(repo.path(), &first)
+            .unwrap()
+            .unwrap()
+            .index,
+        0
+    );
+
+    repo.write("a.txt", "two\n");
+    let second = commit_all(&repo, "second");
+
+    let after = core::history(repo.path(), history_query(0, 10)).unwrap();
+    let summaries: Vec<_> = after.commits.iter().map(|c| c.summary.as_str()).collect();
+    assert_eq!(summaries, vec!["second", "first"]);
+    assert_eq!(
+        core::history_position(repo.path(), &first)
+            .unwrap()
+            .unwrap()
+            .index,
+        1
+    );
+    assert_eq!(
+        core::history_position(repo.path(), &second)
+            .unwrap()
+            .unwrap()
+            .index,
+        0
+    );
+
+    let found = core::history_search(
+        repo.path(),
+        core::HistorySearchQuery {
+            search: "second".to_string(),
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(found.matches.len(), 1);
+    assert_eq!(found.matches[0].oid, second);
+
+    core::branch_create(repo.path(), "topic", Some(first.as_str()), false).unwrap();
+    let topic = core::history(
+        repo.path(),
+        core::HistoryQuery {
+            branch: Some("topic".to_string()),
+            ..history_query(0, 10)
+        },
+    )
+    .unwrap();
+    assert_eq!(topic.commits.len(), 1);
+    assert_eq!(topic.commits[0].oid, first);
+}
+
+#[test]
+fn history_cache_tracks_stash_drops() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "a\n");
+    commit_all(&repo, "base");
+    repo.write("a.txt", "one\n");
+    core::stash_create(repo.path(), Some("first stash"), false, &[], false).unwrap();
+    repo.write("a.txt", "two\n");
+    core::stash_create(repo.path(), Some("second stash"), false, &[], false).unwrap();
+
+    let both = core::history(repo.path(), history_query(0, 20)).unwrap();
+    assert_eq!(both.commits.len(), 3);
+
+    git_cli(&repo, &["stash", "drop", "stash@{1}"]);
+
+    let one = core::history(repo.path(), history_query(0, 20)).unwrap();
+    assert_eq!(one.commits.len(), 2);
+}
+
+#[test]
+fn file_history_paging_matches_one_large_page_and_follows_new_commits() {
+    let repo = TempRepo::new();
+    for i in 0..7 {
+        repo.write("a.txt", &format!("a{i}\n"));
+        commit_all(&repo, &format!("touch a {i}"));
+        repo.write("b.txt", &format!("b{i}\n"));
+        commit_all(&repo, &format!("touch b {i}"));
+    }
+
+    let whole = core::file_history(repo.path(), "a.txt", 100, 0).unwrap();
+    assert_eq!(whole.commits.len(), 7);
+    assert!(!whole.has_more);
+
+    let mut paged = Vec::new();
+    let mut skip = 0;
+    loop {
+        let page = core::file_history(repo.path(), "a.txt", 3, skip).unwrap();
+        skip += page.commits.len();
+        paged.extend(page.commits.iter().map(|c| c.oid.clone()));
+        if !page.has_more {
+            break;
+        }
+    }
+    let expected: Vec<_> = whole.commits.iter().map(|c| c.oid.clone()).collect();
+    assert_eq!(paged, expected);
+
+    repo.write("a.txt", "newest\n");
+    let newest = commit_all(&repo, "touch a newest");
+    let refreshed = core::file_history(repo.path(), "a.txt", 3, 0).unwrap();
+    assert_eq!(refreshed.commits[0].oid, newest);
+    assert!(refreshed.has_more);
+}
+
+#[test]
+fn on_remote_handles_many_remote_branches_and_partially_published_branches() {
+    let local = TempRepo::new();
+    local.write("a.txt", "base\n");
+    let base = commit_all(&local, "base");
+    let origin = bare_origin(&local);
+    core::push(local.path(), "origin", None, false, false, true).unwrap();
+
+    for i in 0..5 {
+        core::branch_create(
+            local.path(),
+            &format!("side-{i}"),
+            Some(base.as_str()),
+            true,
+        )
+        .unwrap();
+        local.write(&format!("s{i}.txt"), "x\n");
+        commit_all(&local, &format!("side {i} published"));
+        core::push(
+            local.path(),
+            "origin",
+            Some(&format!("side-{i}")),
+            false,
+            false,
+            true,
+        )
+        .unwrap();
+        local.write(&format!("t{i}.txt"), "y\n");
+        commit_all(&local, &format!("side {i} unpushed"));
+    }
+    core::fetch(local.path(), "origin", false, false).unwrap();
+
+    let page = core::history(local.path(), history_query(0, 100)).unwrap();
+    for commit in &page.commits {
+        let expected = !commit.summary.ends_with("unpushed");
+        assert_eq!(
+            commit.on_remote, expected,
+            "{} on_remote mismatch",
+            commit.summary
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&origin);
 }

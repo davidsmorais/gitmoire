@@ -125,6 +125,10 @@ fn is_merged(
 }
 
 pub fn list(path: &str) -> AppResult<Vec<WorktreeInfo>> {
+    list_with(path, true)
+}
+
+pub fn list_with(path: &str, include_dirty: bool) -> AppResult<Vec<WorktreeInfo>> {
     let current = normalize(Path::new(path));
     let main = open_main(path)?;
     let main_workdir = main
@@ -145,7 +149,7 @@ pub fn list(path: &str) -> AppResult<Vec<WorktreeInfo>> {
         is_locked: false,
         is_detached,
         is_missing: false,
-        is_dirty: if main_is_current {
+        is_dirty: if main_is_current || !include_dirty {
             None
         } else {
             Some(is_dirty(&main))
@@ -170,8 +174,8 @@ pub fn list(path: &str) -> AppResult<Vec<WorktreeInfo>> {
             Some(repo) => head_of(repo),
             None => head_from_file(&main.path().join("worktrees").join(&name).join("HEAD")),
         };
-        let is_dirty = match (&opened, is_current) {
-            (Some(repo), false) => Some(is_dirty(repo)),
+        let is_dirty = match (&opened, is_current, include_dirty) {
+            (Some(repo), false, true) => Some(is_dirty(repo)),
             _ => None,
         };
         let merged = is_merged(

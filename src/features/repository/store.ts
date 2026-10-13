@@ -44,6 +44,16 @@ interface RepoState {
 let openSeq = 0;
 let fullSeq = 0;
 let statusSeq = 0;
+let dirtySeq = 0;
+
+function mergeKnownDirty(next: WorktreeInfo[], previous: WorktreeInfo[]): WorktreeInfo[] {
+  const known = new Map(previous.map((wt) => [wt.path, wt.isDirty]));
+  return next.map((wt) =>
+    wt.isDirty === null && !wt.isCurrent && known.get(wt.path) != null
+      ? { ...wt, isDirty: known.get(wt.path) ?? null }
+      : wt,
+  );
+}
 
 function worktreeMembershipChanged(prevPaths: Set<string> | null, status: StatusSummary): boolean {
   if (prevPaths === null) return true;
@@ -158,9 +168,10 @@ export const useRepo = create<RepoState>((set, get) => ({
         ipc.remotes(path),
         ipc.submodules(path),
         ipc.conflicts(path),
-        ipc.worktrees(path).catch(() => [] as WorktreeInfo[]),
+        ipc.worktrees(path, false).catch(() => [] as WorktreeInfo[]),
       ]);
     if (get().repo?.path !== path || seq !== fullSeq) return;
+    const merged = mergeKnownDirty(worktrees, get().worktrees);
     if (statusEpoch === statusSeq) {
       set((state) => ({
         repo: info,
@@ -170,13 +181,23 @@ export const useRepo = create<RepoState>((set, get) => ({
         stashes,
         remotes,
         submodules,
-        worktrees,
+        worktrees: merged,
         conflicts,
         statusVersion: state.statusVersion + 1,
         explorerVersion: state.explorerVersion + 1,
       }));
     } else {
-      set({ repo: info, branches, tags, stashes, remotes, submodules, worktrees });
+      set({ repo: info, branches, tags, stashes, remotes, submodules, worktrees: merged });
+    }
+    if (merged.some((wt) => !wt.isCurrent && !wt.isMissing)) {
+      const dirtyEpoch = ++dirtySeq;
+      void ipc
+        .worktrees(path)
+        .then((full) => {
+          if (get().repo?.path !== path || dirtyEpoch !== dirtySeq) return;
+          set({ worktrees: full });
+        })
+        .catch(() => undefined);
     }
   },
 

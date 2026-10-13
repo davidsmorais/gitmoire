@@ -1,9 +1,19 @@
-import { useMemo } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { DiffHunk, DiffLine, FileDiff } from '@darkmagicstudios/core';
 import { cn } from '@darkmagicstudios/design-system';
 import { useUi } from '@/features/ui/store';
 import { languageOf } from '@/shared/highlight';
-import { CodeLine, gutter, lineBg, pairHunkLines, prepareCommentStates, wrapUnavailable, type SearchRanges } from './diffShared';
+import {
+  CodeLine,
+  COMMENT_STATE_EAGER_LINES,
+  diffLineTotal,
+  gutter,
+  lineBg,
+  pairHunkLines,
+  prepareCommentStates,
+  wrapUnavailable,
+  type SearchRanges,
+} from './diffShared';
 import { flattenDiff, VirtualInlineDiff, VirtualSplitDiff, type LineMenuInfo } from './VirtualDiff';
 
 interface HunkProps {
@@ -197,7 +207,23 @@ export function DiffViewer({
   const useWord = useUi((s) => s.wordDiff);
   const wrapLines = useUi((s) => s.wrapLines);
   const language = useMemo(() => languageOf(diff.path), [diff.path]);
-  prepareCommentStates(diff, language);
+  const eagerComments = useMemo(() => diffLineTotal(diff) <= COMMENT_STATE_EAGER_LINES, [diff]);
+  if (eagerComments) prepareCommentStates(diff, language);
+  const [commentsVersion, setCommentsVersion] = useState(0);
+  useEffect(() => {
+    if (eagerComments) return;
+    const run = () => {
+      prepareCommentStates(diff, language);
+      setCommentsVersion((n) => n + 1);
+    };
+    const idle = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (idle) {
+      const id = idle(run, { timeout: 1500 });
+      return () => window.cancelIdleCallback?.(id);
+    }
+    const id = window.setTimeout(run, 50);
+    return () => window.clearTimeout(id);
+  }, [diff, language, eagerComments]);
   const split = diffView === 'split';
   const wrap = wrapLines && !wrapUnavailable(diff);
 
@@ -224,11 +250,15 @@ export function DiffViewer({
       onLineContextMenu,
       search,
     };
-    return split ? <VirtualSplitDiff {...props} /> : <VirtualInlineDiff {...props} />;
+    return (
+      <Fragment key={commentsVersion}>
+        {split ? <VirtualSplitDiff {...props} /> : <VirtualInlineDiff {...props} />}
+      </Fragment>
+    );
   }
 
   return (
-    <div>
+    <div key={commentsVersion}>
       {diff.hunks.map((hunk, i) => {
         const props: HunkProps = {
           hunk,
