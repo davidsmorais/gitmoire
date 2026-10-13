@@ -10,19 +10,24 @@ import {
   ChevronDown,
   Code,
   Command,
+  Crosshair,
   FolderGit2,
   FolderOpen,
   GitBranchPlus,
+  History,
   PanelLeft,
   Redo2,
   RefreshCw,
+  RotateCcw,
   Undo2,
   Settings,
+  SkipForward,
   SquareTerminal,
   Tag,
   Archive,
   ArchiveRestore,
   UserRound,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -53,6 +58,8 @@ import { abortMergeFlow, abortRebaseFlow } from '@/features/repository/merge';
 import { useCommitDraft } from '@/features/commit/draftStore';
 import { sidebarVisible, useUi } from '@/features/ui/store';
 import { useUndo } from '@/features/history/undoStore';
+import { useBisect } from '@/features/bisect/store';
+import { useReflog } from '@/features/reflog/store';
 import { useSettings, type IdentityProfile } from '@/features/settings/store';
 import { applyProfileToRepo } from '@/features/settings/profiles';
 import { confirmForcePush, runPushOp, runSyncOp } from '@/features/repository/syncActions';
@@ -375,6 +382,9 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const setPaletteOpen = useUi((s) => s.setPaletteOpen);
   const [spinning, setSpinning] = useState(false);
   const [pushRejected, setPushRejected] = useState(false);
+  const bisectActive = useBisect((s) => s.bisect?.active ?? false);
+  const bisectPending = useBisect((s) => s.pendingBad);
+  const bisectBusy = useBisect((s) => s.loading);
 
   if (!repo) return null;
   const remote = remotes[0]?.name ?? 'origin';
@@ -399,6 +409,54 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
       return true;
     }
     return false;
+  };
+
+  const startBisectFromToolbar = () => {
+    void (async () => {
+      const [{ useGraph }] = await Promise.all([import('@/features/graph/store')]);
+      const state = useBisect.getState();
+      const bad = state.pendingBad ?? useRepo.getState().repo?.headOid ?? null;
+      const good = useGraph.getState().selectedOid;
+      if (!bad) {
+        toast.info('No commits to bisect yet');
+        return;
+      }
+      if (!good || good === bad) {
+        toast.info('Select a known-good commit on the graph, then start the bisect');
+        return;
+      }
+      try {
+        await state.start(repo.path, bad, good);
+        toast.success('Bisect started');
+      } catch (error) {
+        failToast('Start bisect', error);
+      }
+      await onRefresh();
+    })();
+  };
+
+  const markBisectFromToolbar = (action: 'good' | 'bad' | 'skip') => {
+    void (async () => {
+      try {
+        await useBisect.getState().mark(repo.path, action);
+        toast.success(action === 'skip' ? 'Commit skipped' : `Marked as ${action}`);
+      } catch (error) {
+        failToast(`Mark ${action}`, error);
+      }
+      await onRefresh();
+    })();
+  };
+
+  const resetBisectFromToolbar = () => {
+    void (async () => {
+      try {
+        await useBisect.getState().reset(repo.path);
+        toast.success('Bisect reset');
+      } catch (error) {
+        failToast('Reset bisect', error);
+      }
+      await onRefresh();
+    })();
   };
 
   return (
@@ -600,6 +658,76 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
           onClick={() => void run('Pop stash', () => ipc.stashPop(repo.path, 0))}
         >
           <ArchiveRestore />
+        </Button>
+      </Hint>
+      <div className="flex items-center">
+        <Hint
+          label={
+            bisectActive
+              ? 'Bisect in progress — mark good, bad, skip, or reset'
+              : bisectPending
+                ? 'Bisect armed — pick a known-good commit on the graph, then start'
+                : 'Start bisect — select a known-good commit on the graph first'
+          }
+        >
+          <Button
+            variant="ghost"
+            size="icon"
+            className={`rounded-r-none ${bisectActive ? 'text-warning' : bisectPending ? 'text-primary' : undefined}`}
+            aria-label={bisectActive ? 'Bisect actions' : 'Start bisect'}
+            disabled={bisectBusy || !!busy}
+            onClick={startBisectFromToolbar}
+          >
+            <Crosshair />
+          </Button>
+        </Hint>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className={`rounded-l-none ${bisectActive ? 'text-warning' : undefined}`}
+              aria-label="Bisect options"
+              disabled={bisectBusy || !!busy}
+            >
+              <ChevronDown className="size-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-56">
+            <DropdownMenuLabel>{bisectActive ? 'Bisect in progress' : 'Bisect'}</DropdownMenuLabel>
+            {!bisectActive && (
+              <DropdownMenuItem onClick={startBisectFromToolbar}>
+                <Crosshair /> Start bisect…
+              </DropdownMenuItem>
+            )}
+            {bisectActive && (
+              <>
+                <DropdownMenuItem onClick={() => markBisectFromToolbar('good')}>
+                  <Check /> Mark current commit good
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => markBisectFromToolbar('bad')}>
+                  <X /> Mark current commit bad
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => markBisectFromToolbar('skip')}>
+                  <SkipForward /> Skip current commit
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem onClick={resetBisectFromToolbar}>
+              <RotateCcw /> Reset bisect
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <Hint label="Open reflog time-machine">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Open reflog time-machine"
+          onClick={() => useReflog.getState().openDialog()}
+        >
+          <History />
         </Button>
       </Hint>
 
