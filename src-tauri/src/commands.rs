@@ -13,9 +13,19 @@ use crate::terminal::TerminalState;
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> AppResult<T> + Send + 'static,
 ) -> AppResult<T> {
-    tauri::async_runtime::spawn_blocking(f)
+    #[cfg(debug_assertions)]
+    let (label, started) = (std::any::type_name_of_val(&f), std::time::Instant::now());
+    let result = tauri::async_runtime::spawn_blocking(f)
         .await
-        .map_err(|e| crate::error::AppError::other(e.to_string()))?
+        .map_err(|e| crate::error::AppError::other(e.to_string()))?;
+    #[cfg(debug_assertions)]
+    {
+        let elapsed = started.elapsed();
+        if elapsed.as_millis() > 50 {
+            eprintln!("[slow-ipc] {label} took {}ms", elapsed.as_millis());
+        }
+    }
+    result
 }
 
 #[tauri::command]
@@ -711,8 +721,11 @@ pub async fn submodule_update(path: String, name: String) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub async fn worktree_list(path: String) -> AppResult<Vec<WorktreeInfo>> {
-    blocking(move || worktree::list(&path)).await
+pub async fn worktree_list(
+    path: String,
+    includeDirty: Option<bool>,
+) -> AppResult<Vec<WorktreeInfo>> {
+    blocking(move || worktree::list_with(&path, includeDirty.unwrap_or(true))).await
 }
 
 #[tauri::command]
@@ -741,8 +754,18 @@ pub async fn diff_file(
     file: String,
     staged: bool,
     contextLines: Option<u32>,
+    uncapped: Option<bool>,
 ) -> AppResult<FileDiff> {
-    blocking(move || diff::file_diff(&path, &file, staged, contextLines.unwrap_or(3))).await
+    blocking(move || {
+        diff::file_diff_opts(
+            &path,
+            &file,
+            staged,
+            contextLines.unwrap_or(3),
+            uncapped.unwrap_or(false),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
@@ -766,14 +789,16 @@ pub async fn diff_commit_file(
     file: String,
     oldPath: Option<String>,
     contextLines: Option<u32>,
+    uncapped: Option<bool>,
 ) -> AppResult<FileDiff> {
     blocking(move || {
-        diff::commit_file_diff(
+        diff::commit_file_diff_opts(
             &path,
             &oid,
             &file,
             oldPath.as_deref(),
             contextLines.unwrap_or(3),
+            uncapped.unwrap_or(false),
         )
     })
     .await

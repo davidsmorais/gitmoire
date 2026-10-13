@@ -66,7 +66,7 @@ This repo has no GitHub Actions. Builds run on free hosted runners in
 `dark-magic-studios/gitmoire-releases`; from a checkout of that repo:
 
 ```sh
-pnpm run deploy            # builds main at the version in package.json
+pnpm run deploy            # builds master at the version in package.json
 pnpm run deploy v0.9.2     # or a specific tag
 ```
 

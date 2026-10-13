@@ -52,14 +52,52 @@ fn make_diff<'a>(
     Ok(diff)
 }
 
-fn hunks_from_patch(patch: &Patch) -> AppResult<(Vec<DiffHunk>, u32, u32)> {
+pub const DIFF_LINE_CAP: usize = 20_000;
+
+struct PatchHunks {
+    hunks: Vec<DiffHunk>,
+    additions: u32,
+    deletions: u32,
+    truncated: bool,
+}
+
+impl PatchHunks {
+    fn empty() -> Self {
+        PatchHunks {
+            hunks: Vec::new(),
+            additions: 0,
+            deletions: 0,
+            truncated: false,
+        }
+    }
+}
+
+fn hunks_from_patch(patch: &Patch, cap: Option<usize>) -> AppResult<PatchHunks> {
     let mut hunks = Vec::with_capacity(patch.num_hunks());
     let mut additions = 0u32;
     let mut deletions = 0u32;
-    for h in 0..patch.num_hunks() {
+    let mut emitted = 0usize;
+    let mut truncated = false;
+    'hunks: for h in 0..patch.num_hunks() {
         let (hunk, line_count) = patch.hunk(h)?;
-        let mut lines = Vec::with_capacity(line_count);
+        let mut lines = Vec::with_capacity(line_count.min(cap.unwrap_or(line_count)));
         for l in 0..line_count {
+            if cap.is_some_and(|cap| emitted >= cap) {
+                truncated = true;
+                if !lines.is_empty() {
+                    hunks.push(DiffHunk {
+                        header: String::from_utf8_lossy(hunk.header())
+                            .trim_end()
+                            .to_string(),
+                        old_start: hunk.old_start(),
+                        old_lines: hunk.old_lines(),
+                        new_start: hunk.new_start(),
+                        new_lines: hunk.new_lines(),
+                        lines,
+                    });
+                }
+                break 'hunks;
+            }
             let line = patch.line_in_hunk(h, l)?;
             if matches!(line.origin(), '<' | '>' | '=') {
                 continue; // "\ No newline at end of file" markers — not real lines
@@ -75,6 +113,7 @@ fn hunks_from_patch(patch: &Patch) -> AppResult<(Vec<DiffHunk>, u32, u32)> {
                 }
                 _ => "context",
             };
+            emitted += 1;
             lines.push(DiffLine {
                 kind: kind.to_string(),
                 old_line_no: line.old_lineno(),
@@ -95,7 +134,17 @@ fn hunks_from_patch(patch: &Patch) -> AppResult<(Vec<DiffHunk>, u32, u32)> {
             lines,
         });
     }
-    Ok((hunks, additions, deletions))
+    if truncated {
+        let (_, adds, dels) = patch.line_stats()?;
+        additions = adds as u32;
+        deletions = dels as u32;
+    }
+    Ok(PatchHunks {
+        hunks,
+        additions,
+        deletions,
+        truncated,
+    })
 }
 
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
@@ -148,6 +197,7 @@ fn file_diff_from(
     diff: &Diff,
     delta_index: usize,
     workdir_new: bool,
+    cap: Option<usize>,
 ) -> AppResult<FileDiff> {
     let delta = diff
         .get_delta(delta_index)
@@ -157,12 +207,17 @@ fn file_diff_from(
     let is_binary = delta.flags().is_binary();
     let is_image = is_image_path(&new_path);
 
-    let (hunks, additions, deletions) = if is_binary || is_image {
-        (Vec::new(), 0, 0)
+    let PatchHunks {
+        hunks,
+        additions,
+        deletions,
+        truncated,
+    } = if is_binary || is_image {
+        PatchHunks::empty()
     } else {
         match Patch::from_diff(diff, delta_index)? {
-            Some(patch) => hunks_from_patch(&patch)?,
-            None => (Vec::new(), 0, 0),
+            Some(patch) => hunks_from_patch(&patch, cap)?,
+            None => PatchHunks::empty(),
         }
     };
 
@@ -189,10 +244,29 @@ fn file_diff_from(
         new_image,
         additions,
         deletions,
+        truncated,
     })
 }
 
+fn cap_for(uncapped: bool) -> Option<usize> {
+    if uncapped {
+        None
+    } else {
+        Some(DIFF_LINE_CAP)
+    }
+}
+
 pub fn file_diff(path: &str, file: &str, staged: bool, context_lines: u32) -> AppResult<FileDiff> {
+    file_diff_opts(path, file, staged, context_lines, false)
+}
+
+pub fn file_diff_opts(
+    path: &str,
+    file: &str,
+    staged: bool,
+    context_lines: u32,
+    uncapped: bool,
+) -> AppResult<FileDiff> {
     let repo = super::repo::open(path)?;
     let target = if staged {
         DiffTarget::Staged
@@ -212,9 +286,10 @@ pub fn file_diff(path: &str, file: &str, staged: bool, context_lines: u32) -> Ap
             new_image: None,
             additions: 0,
             deletions: 0,
+            truncated: false,
         });
     }
-    file_diff_from(&repo, &diff, 0, !staged)
+    file_diff_from(&repo, &diff, 0, !staged, cap_for(uncapped))
 }
 
 fn commit_tree_diff<'a>(
@@ -245,7 +320,7 @@ pub fn commit_diff(path: &str, oid: &str, context_lines: u32) -> AppResult<Vec<F
     let count = diff.deltas().len();
     let mut result = Vec::with_capacity(count);
     for i in 0..count {
-        result.push(file_diff_from(&repo, &diff, i, false)?);
+        result.push(file_diff_from(&repo, &diff, i, false, cap_for(false))?);
     }
     Ok(result)
 }
@@ -298,6 +373,17 @@ pub fn commit_file_diff(
     old_path: Option<&str>,
     context_lines: u32,
 ) -> AppResult<FileDiff> {
+    commit_file_diff_opts(path, oid, file, old_path, context_lines, false)
+}
+
+pub fn commit_file_diff_opts(
+    path: &str,
+    oid: &str,
+    file: &str,
+    old_path: Option<&str>,
+    context_lines: u32,
+    uncapped: bool,
+) -> AppResult<FileDiff> {
     let repo = super::repo::open(path)?;
     let diff = commit_tree_diff(&repo, oid, Some(file), old_path, context_lines)?;
     let count = diff.deltas().len();
@@ -311,7 +397,7 @@ pub fn commit_file_diff(
             .map(|p| p.to_string_lossy() == file)
             .unwrap_or(false);
         if matches_file {
-            return file_diff_from(&repo, &diff, i, false);
+            return file_diff_from(&repo, &diff, i, false, cap_for(uncapped));
         }
     }
     Ok(FileDiff {
@@ -325,6 +411,7 @@ pub fn commit_file_diff(
         new_image: None,
         additions: 0,
         deletions: 0,
+        truncated: false,
     })
 }
 

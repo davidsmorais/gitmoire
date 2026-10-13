@@ -15,8 +15,11 @@ import {
 } from '@darkmagicstudios/design-system';
 import { ipc, type CleanupBranch } from '@/core/ipc';
 import { confirmDialog } from '@/components/confirm';
+import { RunesLoader } from '@/components/RunesLoader';
 import { failToast } from '@/shared/copy';
 import { timeAgo } from '@/shared/utils';
+
+const DELETE_BATCH_SIZE = 5;
 
 export type CleanupScope = 'local' | 'remote';
 
@@ -41,6 +44,7 @@ export function BranchCleanupDialog({
   const [rows, setRows] = useState<CleanupBranch[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
 
   useEffect(() => {
     if (!scope) return;
@@ -95,22 +99,46 @@ export function BranchCleanupDialog({
     });
     if (!ok) return;
     setDeleting(true);
+    setProgress({ done: 0, total: names.length });
     let deleted = 0;
     const failed: string[] = [];
-    for (const name of names) {
-      try {
-        if (scope === 'remote') {
-          const { remote, short } = splitRemote(name);
-          await ipc.deleteRemoteBranch(path, remote, short);
+    const deletedNames: string[] = [];
+    for (let i = 0; i < names.length; i += DELETE_BATCH_SIZE) {
+      const batch = names.slice(i, i + DELETE_BATCH_SIZE);
+      const results = await Promise.all(
+        batch.map(async (name) => {
+          try {
+            if (scope === 'remote') {
+              const { remote, short } = splitRemote(name);
+              await ipc.deleteRemoteBranch(path, remote, short);
+            } else {
+              await ipc.deleteBranch(path, name, false);
+            }
+            return { name, ok: true as const };
+          } catch {
+            return { name, ok: false as const };
+          }
+        }),
+      );
+      for (const result of results) {
+        if (result.ok) {
+          deleted += 1;
+          deletedNames.push(result.name);
         } else {
-          await ipc.deleteBranch(path, name, false);
+          failed.push(result.name);
         }
-        deleted += 1;
-      } catch {
-        failed.push(name);
       }
+      setProgress({ done: Math.min(i + batch.length, names.length), total: names.length });
+      setRows((prev) => prev.filter((b) => !deletedNames.includes(b.name)));
+      setSelected((prev) => {
+        const next = new Set(prev);
+        for (const name of deletedNames) next.delete(name);
+        return next;
+      });
+      await new Promise((r) => setTimeout(r, 0));
     }
     setDeleting(false);
+    setProgress({ done: 0, total: 0 });
     if (deleted > 0) toast.success(`Deleted ${deleted} branch${deleted === 1 ? '' : 'es'}`);
     if (failed.length > 0) toast.error(`Could not delete: ${failed.join(', ')}`);
     onDone();
@@ -185,7 +213,14 @@ export function BranchCleanupDialog({
           </div>
         )}
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
+          {deleting && progress.total > 0 && (
+            <RunesLoader
+              size={14}
+              label={`${progress.done}/${progress.total} branches cleaned`}
+              className="mr-auto"
+            />
+          )}
+          <Button variant="ghost" onClick={onClose} disabled={deleting}>
             Cancel
           </Button>
           <Button
@@ -193,7 +228,11 @@ export function BranchCleanupDialog({
             disabled={selected.size === 0 || deleting || loading}
             onClick={() => void runDelete()}
           >
-            {deleting ? 'Deleting…' : `Delete selected (${selected.size})`}
+            {deleting
+              ? progress.total > 0
+                ? `${progress.done}/${progress.total} branches cleaned`
+                : 'Deleting…'
+              : `Delete selected (${selected.size})`}
           </Button>
         </DialogFooter>
       </DialogContent>

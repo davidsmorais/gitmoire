@@ -1,4 +1,7 @@
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use git2::{Oid, Repository, Sort};
 
@@ -10,6 +13,162 @@ use super::types::{
 };
 
 pub const SEARCH_MATCH_CAP: usize = 1000;
+
+const ORDER_CACHE_CAP: usize = 4;
+const FILE_PROGRESS_CACHE_CAP: usize = 16;
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum OrderKind {
+    All,
+    Branch(String),
+    Head,
+}
+
+struct HistoryOrder {
+    oids: Vec<Oid>,
+    stash_commits: HashSet<Oid>,
+}
+
+struct OrderEntry {
+    fingerprint: u64,
+    used: u64,
+    order: Arc<HistoryOrder>,
+}
+
+#[derive(Clone)]
+struct FileProgress {
+    fingerprint: u64,
+    used: u64,
+    walked: usize,
+    matched: Vec<Oid>,
+    done: bool,
+}
+
+#[derive(Default)]
+struct HistoryCaches {
+    tick: u64,
+    orders: HashMap<(String, OrderKind), OrderEntry>,
+    files: HashMap<(String, String), FileProgress>,
+}
+
+fn caches() -> &'static Mutex<HistoryCaches> {
+    static CACHES: OnceLock<Mutex<HistoryCaches>> = OnceLock::new();
+    CACHES.get_or_init(|| Mutex::new(HistoryCaches::default()))
+}
+
+fn history_fingerprint(repo: &Repository) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    match repo.head() {
+        Ok(head) => {
+            head.name().unwrap_or("").hash(&mut hasher);
+            head.target().map(|o| o.to_string()).hash(&mut hasher);
+        }
+        Err(_) => "unborn".hash(&mut hasher),
+    }
+    let mut refs: Vec<(String, String)> = Vec::new();
+    if let Ok(references) = repo.references() {
+        for reference in references.flatten() {
+            let name = reference.name().unwrap_or("").to_string();
+            let target = reference
+                .target()
+                .map(|o| o.to_string())
+                .or_else(|| reference.symbolic_target().map(String::from))
+                .unwrap_or_default();
+            refs.push((name, target));
+        }
+    }
+    refs.sort();
+    refs.hash(&mut hasher);
+    for entry in stash_entries(repo) {
+        entry.oid.to_string().hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+fn build_order(repo: &Repository, kind: &OrderKind) -> AppResult<HistoryOrder> {
+    match kind {
+        OrderKind::Head => {
+            let mut walk = repo.revwalk()?;
+            walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME)?;
+            walk.push_head()?;
+            Ok(HistoryOrder {
+                oids: walk.flatten().collect(),
+                stash_commits: HashSet::new(),
+            })
+        }
+        OrderKind::All | OrderKind::Branch(_) => {
+            let branch = match kind {
+                OrderKind::Branch(name) => Some(name.as_str()),
+                _ => None,
+            };
+            let (walk, stashes) = open_walk(repo, branch)?;
+            let oids = walk
+                .flatten()
+                .filter(|oid| !stashes.skipped.contains(oid))
+                .collect();
+            Ok(HistoryOrder {
+                oids,
+                stash_commits: stashes.commits,
+            })
+        }
+    }
+}
+
+fn history_order(
+    repo: &Repository,
+    path: &str,
+    kind: OrderKind,
+    fingerprint: u64,
+) -> AppResult<Arc<HistoryOrder>> {
+    let key = (path.to_string(), kind);
+    {
+        let mut guard = caches().lock().unwrap();
+        guard.tick += 1;
+        let tick = guard.tick;
+        if let Some(entry) = guard.orders.get_mut(&key) {
+            if entry.fingerprint == fingerprint {
+                entry.used = tick;
+                return Ok(Arc::clone(&entry.order));
+            }
+        }
+    }
+    let order = Arc::new(build_order(repo, &key.1)?);
+    let mut guard = caches().lock().unwrap();
+    guard.tick += 1;
+    let tick = guard.tick;
+    guard
+        .orders
+        .retain(|(p, _), entry| p != path || entry.fingerprint == fingerprint);
+    while guard.orders.len() >= ORDER_CACHE_CAP && !guard.orders.contains_key(&key) {
+        let oldest = guard
+            .orders
+            .iter()
+            .min_by_key(|(_, entry)| entry.used)
+            .map(|(k, _)| k.clone());
+        match oldest {
+            Some(k) => {
+                guard.orders.remove(&k);
+            }
+            None => break,
+        }
+    }
+    guard.orders.insert(
+        key,
+        OrderEntry {
+            fingerprint,
+            used: tick,
+            order: Arc::clone(&order),
+        },
+    );
+    Ok(order)
+}
+
+fn order_kind_for(branch: Option<&str>) -> OrderKind {
+    match branch {
+        Some(name) => OrderKind::Branch(name.to_string()),
+        None => OrderKind::All,
+    }
+}
 
 fn signature_info(sig: &git2::Signature) -> SignatureInfo {
     SignatureInfo {
@@ -118,45 +277,46 @@ fn remote_tips(repo: &Repository) -> AppResult<Vec<Oid>> {
     Ok(tips)
 }
 
-fn mark_reachable(
+fn unpublished_among(
     repo: &Repository,
-    tip: Oid,
-    pending: &mut HashSet<Oid>,
-    hits: &mut HashSet<Oid>,
-) -> AppResult<()> {
+    page: &HashSet<Oid>,
+    remote_tips: &[Oid],
+) -> AppResult<HashSet<Oid>> {
     let mut walk = repo.revwalk()?;
-    walk.push(tip)?;
+    for oid in page {
+        walk.push(*oid)?;
+    }
+    for tip in remote_tips {
+        walk.hide(*tip)?;
+    }
+    let mut unpublished: HashSet<Oid> = HashSet::new();
     for item in walk {
         let oid = item?;
-        if pending.remove(&oid) {
-            hits.insert(oid);
-            if pending.is_empty() {
+        if page.contains(&oid) {
+            unpublished.insert(oid);
+            if unpublished.len() == page.len() {
                 break;
             }
         }
     }
-    Ok(())
+    Ok(unpublished)
 }
 
 pub(crate) fn on_remote_oids(repo: &Repository, page: &[Oid]) -> HashSet<Oid> {
-    let mut hits: HashSet<Oid> = HashSet::new();
-    let mut pending: HashSet<Oid> = page.iter().copied().collect();
+    let pending: HashSet<Oid> = page.iter().copied().collect();
     if pending.is_empty() {
-        return hits;
+        return pending;
     }
     let Ok(tips) = remote_tips(repo) else {
         return pending;
     };
-    for tip in tips {
-        if pending.is_empty() {
-            break;
-        }
-        if mark_reachable(repo, tip, &mut pending, &mut hits).is_err() {
-            hits.extend(pending.drain());
-            break;
-        }
+    if tips.is_empty() {
+        return HashSet::new();
     }
-    hits
+    match unpublished_among(repo, &pending, &tips) {
+        Ok(unpublished) => pending.difference(&unpublished).copied().collect(),
+        Err(_) => pending,
+    }
 }
 
 pub fn commit_info(
@@ -242,7 +402,13 @@ fn non_empty_lowercase(value: Option<&str>) -> Option<String> {
 
 pub fn list(path: &str, query: HistoryQuery) -> AppResult<HistoryPage> {
     let repo = super::repo::open(path)?;
-    let (walk, stashes) = open_walk(&repo, query.branch.as_deref())?;
+    let fingerprint = history_fingerprint(&repo);
+    let order = history_order(
+        &repo,
+        path,
+        order_kind_for(query.branch.as_deref()),
+        fingerprint,
+    )?;
 
     let decorations = ref_decorations(&repo);
     let head_oid = repo.head().ok().and_then(|h| h.target());
@@ -251,19 +417,16 @@ pub fn list(path: &str, query: HistoryQuery) -> AppResult<HistoryPage> {
     let author = non_empty_lowercase(query.author.as_deref());
     let filtered = search.is_some() || author.is_some();
 
-    let mut page: Vec<git2::Commit> = Vec::with_capacity(query.limit);
-    let mut matched = 0usize;
+    let begin = if filtered {
+        0
+    } else {
+        query.skip.min(order.oids.len())
+    };
+    let mut page: Vec<git2::Commit> = Vec::with_capacity(query.limit.min(order.oids.len()));
+    let mut matched = begin;
     let mut has_more = false;
 
-    for oid in walk.flatten() {
-        if stashes.skipped.contains(&oid) {
-            continue;
-        }
-        if !filtered && matched < query.skip {
-            matched += 1;
-            continue;
-        }
-
+    for &oid in &order.oids[begin..] {
         let commit = match repo.find_commit(oid) {
             Ok(c) => c,
             Err(_) => continue,
@@ -299,7 +462,7 @@ pub fn list(path: &str, query: HistoryQuery) -> AppResult<HistoryPage> {
         .iter()
         .map(|commit| {
             let mut info = commit_info(commit, &decorations, head_oid, &on_remote);
-            if stashes.commits.contains(&commit.id()) {
+            if order.stash_commits.contains(&commit.id()) {
                 info.parents.truncate(1);
             }
             info
@@ -323,21 +486,17 @@ pub fn position(path: &str, rev: &str) -> AppResult<Option<HistoryPosition>> {
     };
     let target = commit.id();
 
-    let (walk, stashes) = open_walk(&repo, None)?;
+    let fingerprint = history_fingerprint(&repo);
+    let order = history_order(&repo, path, OrderKind::All, fingerprint)?;
 
-    for (index, oid) in walk
-        .flatten()
-        .filter(|oid| !stashes.skipped.contains(oid))
-        .enumerate()
-    {
-        if oid == target {
-            return Ok(Some(HistoryPosition {
-                index,
-                oid: oid.to_string(),
-            }));
-        }
-    }
-    Ok(None)
+    Ok(order
+        .oids
+        .iter()
+        .position(|oid| *oid == target)
+        .map(|index| HistoryPosition {
+            index,
+            oid: target.to_string(),
+        }))
 }
 
 pub fn search(path: &str, query: HistorySearchQuery) -> AppResult<HistorySearch> {
@@ -349,13 +508,15 @@ pub fn search(path: &str, query: HistorySearchQuery) -> AppResult<HistorySearch>
     if needle.is_none() && author.is_none() {
         return Ok(HistorySearch { matches, truncated });
     }
-    let (walk, stashes) = open_walk(&repo, query.branch.as_deref())?;
+    let fingerprint = history_fingerprint(&repo);
+    let order = history_order(
+        &repo,
+        path,
+        order_kind_for(query.branch.as_deref()),
+        fingerprint,
+    )?;
 
-    for (index, oid) in walk
-        .flatten()
-        .filter(|oid| !stashes.skipped.contains(oid))
-        .enumerate()
-    {
+    for (index, &oid) in order.oids.iter().enumerate() {
         let Ok(commit) = repo.find_commit(oid) else {
             continue;
         };
@@ -381,14 +542,37 @@ pub fn search(path: &str, query: HistorySearchQuery) -> AppResult<HistorySearch>
     Ok(HistorySearch { matches, truncated })
 }
 
-pub fn file_history(path: &str, file: &str, limit: usize, skip: usize) -> AppResult<HistoryPage> {
-    let repo = super::repo::open(path)?;
-    let mut walk = repo.revwalk()?;
-    walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME)?;
-    walk.push_head()?;
+fn file_progress(
+    repo: &Repository,
+    path: &str,
+    file: &str,
+    fingerprint: u64,
+    order: &HistoryOrder,
+    need: usize,
+) -> FileProgress {
+    let key = (path.to_string(), file.to_string());
+    let mut progress = {
+        let mut guard = caches().lock().unwrap();
+        guard.tick += 1;
+        let tick = guard.tick;
+        match guard.files.get_mut(&key) {
+            Some(entry) if entry.fingerprint == fingerprint => {
+                entry.used = tick;
+                entry.clone()
+            }
+            _ => FileProgress {
+                fingerprint,
+                used: tick,
+                walked: 0,
+                matched: Vec::new(),
+                done: false,
+            },
+        }
+    };
+    if progress.done || progress.matched.len() >= need {
+        return progress;
+    }
 
-    let decorations = ref_decorations(&repo);
-    let head_oid = repo.head().ok().and_then(|h| h.target());
     let file_path = std::path::Path::new(file);
     let blob_of = |commit: &git2::Commit| -> Option<Oid> {
         commit
@@ -399,10 +583,10 @@ pub fn file_history(path: &str, file: &str, limit: usize, skip: usize) -> AppRes
             .map(|entry| entry.id())
     };
 
-    let mut page: Vec<git2::Commit> = Vec::new();
-    let mut has_more = false;
-    let mut matched = 0usize;
-    for oid in walk.flatten() {
+    let mut index = progress.walked;
+    while index < order.oids.len() && progress.matched.len() < need {
+        let oid = order.oids[index];
+        index += 1;
         let Ok(commit) = repo.find_commit(oid) else {
             continue;
         };
@@ -415,19 +599,54 @@ pub fn file_history(path: &str, file: &str, limit: usize, skip: usize) -> AppRes
             (None, Some(_)) => true,
             (None, None) => false,
         };
-        if !changed {
-            continue;
+        if changed {
+            progress.matched.push(oid);
         }
-        matched += 1;
-        if matched <= skip {
-            continue;
-        }
-        if page.len() >= limit {
-            has_more = true;
-            break;
-        }
-        page.push(commit);
     }
+    progress.walked = index;
+    progress.done = index >= order.oids.len();
+
+    let mut guard = caches().lock().unwrap();
+    guard.tick += 1;
+    progress.used = guard.tick;
+    guard
+        .files
+        .retain(|(p, _), entry| p != path || entry.fingerprint == fingerprint);
+    while guard.files.len() >= FILE_PROGRESS_CACHE_CAP && !guard.files.contains_key(&key) {
+        let oldest = guard
+            .files
+            .iter()
+            .min_by_key(|(_, entry)| entry.used)
+            .map(|(k, _)| k.clone());
+        match oldest {
+            Some(k) => {
+                guard.files.remove(&k);
+            }
+            None => break,
+        }
+    }
+    guard.files.insert(key, progress.clone());
+    progress
+}
+
+pub fn file_history(path: &str, file: &str, limit: usize, skip: usize) -> AppResult<HistoryPage> {
+    let repo = super::repo::open(path)?;
+    let fingerprint = history_fingerprint(&repo);
+    let order = history_order(&repo, path, OrderKind::Head, fingerprint)?;
+
+    let decorations = ref_decorations(&repo);
+    let head_oid = repo.head().ok().and_then(|h| h.target());
+
+    let need = skip.saturating_add(limit).saturating_add(1);
+    let progress = file_progress(&repo, path, file, fingerprint, &order, need);
+
+    let start = skip.min(progress.matched.len());
+    let has_more = progress.matched.len() > skip.saturating_add(limit);
+    let end = start.saturating_add(limit).min(progress.matched.len());
+    let page: Vec<git2::Commit> = progress.matched[start..end]
+        .iter()
+        .filter_map(|oid| repo.find_commit(*oid).ok())
+        .collect();
 
     let oids: Vec<Oid> = page.iter().map(|commit| commit.id()).collect();
     let on_remote = on_remote_oids(&repo, &oids);

@@ -4,6 +4,7 @@ import { GraphLayout, type GraphRow } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
 
 const PAGE_SIZE = 200;
+const RELOAD_MAX = 1000;
 
 interface GraphFilters {
   branch: string;
@@ -24,6 +25,7 @@ export interface FindState extends FindQuery {
 interface GraphState {
   commits: CommitInfo[];
   rows: readonly GraphRow[];
+  version: number;
   maxLane: number;
   hasMore: boolean;
   loading: boolean;
@@ -62,11 +64,12 @@ const sameQuery = (a: FindQuery | null, b: FindQuery) => a !== null && a.text ==
 
 export const useGraph = create<GraphState>((set, get) => {
   const appendPage = (page: HistoryPage, layout: GraphLayout) => {
-    const { commits } = get();
+    const { commits, version } = get();
     layout.add(page.commits);
+    for (const commit of page.commits) commits.push(commit);
     set({
-      commits: [...commits, ...page.commits],
-      rows: [...layout.getRows()],
+      version: version + 1,
+      rows: layout.getRows(),
       maxLane: layout.maxLane,
       hasMore: page.hasMore,
       loading: false,
@@ -102,6 +105,7 @@ export const useGraph = create<GraphState>((set, get) => {
   return {
     commits: [],
     rows: [],
+    version: 0,
     maxLane: 0,
     hasMore: true,
     loading: false,
@@ -122,6 +126,7 @@ export const useGraph = create<GraphState>((set, get) => {
         set({
           commits: [],
           rows: [],
+          version: get().version + 1,
           maxLane: 0,
           hasMore: true,
           error: null,
@@ -142,7 +147,7 @@ export const useGraph = create<GraphState>((set, get) => {
       try {
         const page = await ipc.history(path, {
           skip: 0,
-          limit: loadedCount > PAGE_SIZE ? Math.max(PAGE_SIZE, loadedCount) : PAGE_SIZE,
+          limit: Math.min(RELOAD_MAX, Math.max(PAGE_SIZE, loadedCount)),
           branch: filters.branch || undefined,
         });
         if (seq !== requestSeq || get().lastPath !== path) return;
@@ -151,6 +156,7 @@ export const useGraph = create<GraphState>((set, get) => {
         set({
           commits: page.commits,
           rows: layout.getRows(),
+          version: get().version + 1,
           maxLane: layout.maxLane,
           hasMore: page.hasMore,
           layout,

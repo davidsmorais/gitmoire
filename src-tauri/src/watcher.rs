@@ -1,4 +1,6 @@
-use std::path::{Path, PathBuf};
+use std::collections::HashSet;
+use std::ffi::OsString;
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -62,6 +64,85 @@ fn relevant(path: &Path, root: &Path, gitdirs: &[PathBuf], repo: Option<&Reposit
     }
 }
 
+struct WorkdirFilter {
+    root: PathBuf,
+    gitdirs: Vec<PathBuf>,
+    repo: Option<Repository>,
+    ignored_roots: HashSet<OsString>,
+    tracked_roots: HashSet<OsString>,
+}
+
+impl WorkdirFilter {
+    fn new(root: PathBuf, gitdirs: Vec<PathBuf>) -> Self {
+        let repo = Repository::open(&root).ok();
+        Self {
+            root,
+            gitdirs,
+            repo,
+            ignored_roots: HashSet::new(),
+            tracked_roots: HashSet::new(),
+        }
+    }
+
+    fn reset(&mut self) {
+        self.repo = Repository::open(&self.root).ok();
+        self.ignored_roots.clear();
+        self.tracked_roots.clear();
+    }
+
+    fn changes_ignore_rules(path: &Path) -> bool {
+        path.file_name().is_some_and(|name| name == ".gitignore") || path.ends_with("info/exclude")
+    }
+
+    fn top_level_ignored(&mut self, path: &Path) -> bool {
+        if self.gitdirs.iter().any(|gitdir| path.starts_with(gitdir)) {
+            return false;
+        }
+        let Ok(rel) = path.strip_prefix(&self.root) else {
+            return false;
+        };
+        let mut components = rel.components();
+        let Some(Component::Normal(first)) = components.next() else {
+            return false;
+        };
+        if components.next().is_none() || first == ".git" {
+            return false;
+        }
+        if self.ignored_roots.contains(first) {
+            return true;
+        }
+        if self.tracked_roots.contains(first) {
+            return false;
+        }
+        let Some(repo) = self.repo.as_ref() else {
+            return false;
+        };
+        let probe = Path::new(first).join("");
+        if repo.is_path_ignored(&probe).unwrap_or(false) {
+            self.ignored_roots.insert(first.to_os_string());
+            true
+        } else {
+            self.tracked_roots.insert(first.to_os_string());
+            false
+        }
+    }
+
+    fn any_relevant(&mut self, paths: &[PathBuf]) -> bool {
+        if paths.iter().any(|path| Self::changes_ignore_rules(path)) {
+            self.reset();
+        }
+        for path in paths {
+            if self.top_level_ignored(path) {
+                continue;
+            }
+            if relevant(path, &self.root, &self.gitdirs, self.repo.as_ref()) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
 fn trim_trailing_separator(path: &Path) -> PathBuf {
     PathBuf::from(path.to_string_lossy().trim_end_matches('/'))
 }
@@ -95,19 +176,15 @@ fn extra_watch_roots(root: &Path, gitdirs: &[PathBuf]) -> Vec<PathBuf> {
 pub fn watch(app: &AppHandle, slot: &WatcherSlot, path: &str) -> AppResult<()> {
     let root = PathBuf::from(path);
     let emitter = app.clone();
-    let filter_root = root.clone();
     let gitdirs = git_directories(&root);
-    let filter_gitdirs = gitdirs.clone();
+    let mut filter = WorkdirFilter::new(root.clone(), gitdirs.clone());
 
     let mut debouncer = new_debouncer(
         Duration::from_millis(400),
         move |result: DebounceEventResult| {
             if let Ok(events) = result {
-                let repo = Repository::open(&filter_root).ok();
-                if events
-                    .iter()
-                    .any(|e| relevant(&e.path, &filter_root, &filter_gitdirs, repo.as_ref()))
-                {
+                let paths: Vec<PathBuf> = events.into_iter().map(|e| e.path).collect();
+                if filter.any_relevant(&paths) {
                     let _ = emitter.emit("repo-changed", ());
                 }
             }
@@ -232,6 +309,51 @@ mod tests {
             extra_watch_roots(root, &gitdirs),
             vec![PathBuf::from("/repo/.git")]
         );
+    }
+
+    fn temp_repo(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("gitmoire-watcher-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Repository::init(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn ignored_top_level_directories_are_filtered_and_cached() {
+        let root = temp_repo("ignored");
+        std::fs::write(root.join(".gitignore"), "target/\n").unwrap();
+        let gitdirs = git_directories(&root);
+        let mut filter = WorkdirFilter::new(root.clone(), gitdirs);
+        let noisy = vec![
+            root.join("target/debug/a.o"),
+            root.join("target/debug/b.o"),
+            root.join(".git/objects/ab/cd"),
+        ];
+        assert!(!filter.any_relevant(&noisy));
+        assert!(filter
+            .ignored_roots
+            .contains(OsString::from("target").as_os_str()));
+        assert!(filter.any_relevant(&[root.join("src/main.rs")]));
+        assert!(filter
+            .tracked_roots
+            .contains(OsString::from("src").as_os_str()));
+        assert!(filter.any_relevant(&[root.join("target/debug/a.o"), root.join(".git/HEAD")]));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn editing_gitignore_resets_the_cached_ignore_decisions() {
+        let root = temp_repo("reset");
+        std::fs::write(root.join(".gitignore"), "build/\n").unwrap();
+        let gitdirs = git_directories(&root);
+        let mut filter = WorkdirFilter::new(root.clone(), gitdirs);
+        assert!(!filter.any_relevant(&[root.join("build/out.js")]));
+        std::fs::write(root.join(".gitignore"), "").unwrap();
+        assert!(filter.any_relevant(&[root.join(".gitignore")]));
+        assert!(filter.any_relevant(&[root.join("build/out.js")]));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

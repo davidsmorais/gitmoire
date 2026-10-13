@@ -36,13 +36,31 @@ import { CommandPalette } from '@/components/CommandPalette';
 const ConflictResolver = lazy(() =>
   import('@/features/conflicts/ConflictResolver').then((m) => ({ default: m.ConflictResolver })),
 );
-import { SettingsDialog } from '@/features/settings/SettingsDialog';
 import { RepoDialogs } from './RepoDialogs';
-import { ReflogDialog } from '@/features/reflog/ReflogDialog';
 import { CloneDialog } from './CloneDialog';
-import { CreatePrDialog } from '@/features/forge/CreatePrDialog';
-import { CreateWorktreeDialog } from '@/features/worktrees/CreateWorktreeDialog';
-import { ManageWorktreesDialog } from '@/features/worktrees/ManageWorktreesDialog';
+import { lazyDialog } from '@/components/LazyDialog';
+import { useReflog } from '@/features/reflog/store';
+
+const SettingsDialog = lazyDialog(
+  () => import('@/features/settings/SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
+  () => useUi((s) => s.dialog === 'settings'),
+);
+const ReflogDialog = lazyDialog(
+  () => import('@/features/reflog/ReflogDialog').then((m) => ({ default: m.ReflogDialog })),
+  () => useReflog((s) => s.open),
+);
+const CreatePrDialog = lazyDialog(
+  () => import('@/features/forge/CreatePrDialog').then((m) => ({ default: m.CreatePrDialog })),
+  () => useUi((s) => s.dialog === 'createPullRequest'),
+);
+const CreateWorktreeDialog = lazyDialog(
+  () => import('@/features/worktrees/CreateWorktreeDialog').then((m) => ({ default: m.CreateWorktreeDialog })),
+  () => useUi((s) => s.dialog === 'createWorktree'),
+);
+const ManageWorktreesDialog = lazyDialog(
+  () => import('@/features/worktrees/ManageWorktreesDialog').then((m) => ({ default: m.ManageWorktreesDialog })),
+  () => useUi((s) => s.dialog === 'manageWorktrees'),
+);
 import { useForge } from '@/features/forge/store';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { fetchAllRemotes, pullDefault, pushDefault, pushForceDefault, pushTagsDefault, requestMergePicker, requestResetArm } from './syncActions';
@@ -195,7 +213,9 @@ export function RepositoryPage() {
           }
           if (!stillCurrent()) return;
           await import('@/features/bisect/store').then(({ useBisect }) => {
-            if (stillCurrent()) return useBisect.getState().refresh(repoPath);
+            if (!stillCurrent()) return;
+            if (!refsChanged && !useBisect.getState().bisect?.active) return;
+            return useBisect.getState().refresh(repoPath);
           });
         } while (pending && stillCurrent());
       } finally {

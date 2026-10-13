@@ -27,6 +27,7 @@ import { useRepo } from '@/features/repository/store';
 import { useBisect } from '@/features/bisect/store';
 import { BisectBanner } from '@/features/bisect/BisectBanner';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
+import { useShallow } from 'zustand/react/shallow';
 import { useGraph } from './store';
 import { useUi } from '@/features/ui/store';
 import { useUndo, type UndoKind } from '@/features/history/undoStore';
@@ -71,8 +72,55 @@ export function CommitGraph() {
   const worktrees = useRepo((s) => s.worktrees);
   const branches = useRepo((s) => s.branches);
   const remotes = useRepo((s) => s.remotes);
-  const { rows, commits, maxLane, hasMore, loading, error, filters, find, locatedOid, selectedOid, selectedOids, pendingScrollIndex, loadMore, reload, setFilters, setFind, stepFind, select, toggleSelect, rangeSelect, clearPendingScroll } =
-    useGraph();
+  const {
+    rows,
+    commits,
+    version,
+    maxLane,
+    hasMore,
+    loading,
+    error,
+    filters,
+    find,
+    locatedOid,
+    selectedOid,
+    selectedOids,
+    pendingScrollIndex,
+    loadMore,
+    reload,
+    setFilters,
+    setFind,
+    stepFind,
+    select,
+    toggleSelect,
+    rangeSelect,
+    clearPendingScroll,
+  } = useGraph(
+    useShallow((s) => ({
+      rows: s.rows,
+      commits: s.commits,
+      version: s.version,
+      maxLane: s.maxLane,
+      hasMore: s.hasMore,
+      loading: s.loading,
+      error: s.error,
+      filters: s.filters,
+      find: s.find,
+      locatedOid: s.locatedOid,
+      selectedOid: s.selectedOid,
+      selectedOids: s.selectedOids,
+      pendingScrollIndex: s.pendingScrollIndex,
+      loadMore: s.loadMore,
+      reload: s.reload,
+      setFilters: s.setFilters,
+      setFind: s.setFind,
+      stepFind: s.stepFind,
+      select: s.select,
+      toggleSelect: s.toggleSelect,
+      rangeSelect: s.rangeSelect,
+      clearPendingScroll: s.clearPendingScroll,
+    })),
+  );
   const openDialog = useUi((s) => s.openDialog);
   const resetPending = useUi((s) => s.resetPending);
   const setResetPending = useUi((s) => s.setResetPending);
@@ -121,11 +169,20 @@ export function CommitGraph() {
     if (graphFocusSeq > 0) scrollRef.current?.focus();
   }, [graphFocusSeq]);
 
+  const worktreeKey = worktrees
+    .filter((wt) => wt.branch && !wt.isCurrent)
+    .map((wt) => `${wt.branch}\t${wt.name}`)
+    .join('\n');
   const worktreeBranches = useMemo(() => {
     const map = new Map<string, string>();
-    for (const wt of worktrees) if (wt.branch && !wt.isCurrent) map.set(wt.branch, wt.name);
+    if (worktreeKey) {
+      for (const entry of worktreeKey.split('\n')) {
+        const [branch, name] = entry.split('\t');
+        map.set(branch, name);
+      }
+    }
     return map;
-  }, [worktrees]);
+  }, [worktreeKey]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -407,7 +464,7 @@ export function CommitGraph() {
   const onRowSelect = useCallback(
     (oid: string, event: React.MouseEvent) => {
       if (useUi.getState().resetPending) {
-        const commit = commits.find((c) => c.oid === oid);
+        const commit = useGraph.getState().commits.find((c) => c.oid === oid);
         if (commit) completeResetPick(commit);
         else toast.info('Reset is armed — click a commit to finish the reset');
         return;
@@ -416,7 +473,7 @@ export function CommitGraph() {
       else if (event.metaKey || event.ctrlKey) toggleSelect(oid);
       else select(oid);
     },
-    [commits, completeResetPick, select, toggleSelect, rangeSelect],
+    [completeResetPick, select, toggleSelect, rangeSelect],
   );
 
   const multiSelection = useMemo(() => {
@@ -433,7 +490,7 @@ export function CommitGraph() {
       count: selectedOids.length,
       contiguous: max - min === selectedOids.length - 1,
     };
-  }, [menu, selectedOids, commits]);
+  }, [menu, selectedOids, commits, version]);
 
   const pickSelection = useMemo(() => {
     if (!menu || selectedOids.length < 2 || !selectedOids.includes(menu.commit.oid)) return null;
@@ -441,11 +498,14 @@ export function CommitGraph() {
     if (indices.some((i) => i < 0)) return null;
     if (indices.some((i) => commits[i].parents.length > 1)) return null;
     return [...indices].sort((a, b) => b - a).map((i) => commits[i].oid);
-  }, [menu, selectedOids, commits]);
+  }, [menu, selectedOids, commits, version]);
 
   const checkoutRef = useCallback(
     (ref: RefInfo) => {
-      const held = ref.kind === 'localBranch' ? worktrees.find((w) => w.branch === ref.shorthand && !w.isCurrent) : undefined;
+      const held =
+        ref.kind === 'localBranch'
+          ? useRepo.getState().worktrees.find((w) => w.branch === ref.shorthand && !w.isCurrent)
+          : undefined;
       if (held && !held.isMissing) {
         void useRepo
           .getState()
@@ -459,7 +519,7 @@ export function CommitGraph() {
         kind: 'checkout',
       });
     },
-    [act, path, worktrees],
+    [act, path],
   );
 
   const onRefMenu = useCallback((event: React.MouseEvent, ref: RefInfo, commit: CommitInfo) => {
@@ -469,9 +529,10 @@ export function CommitGraph() {
   const resetToRemote = useCallback(
     (ref: RefInfo, commit: CommitInfo) => {
       const name = ref.shorthand.split('/').slice(1).join('/');
-      const local = branches.find((b) => !b.isRemote && b.name === name);
+      const { branches: currentBranches, worktrees: currentWorktrees } = useRepo.getState();
+      const local = currentBranches.find((b) => !b.isRemote && b.name === name);
       if (!local) return;
-      const held = worktrees.find((w) => w.branch === name && !w.isCurrent);
+      const held = currentWorktrees.find((w) => w.branch === name && !w.isCurrent);
       if (held) {
         toast.error(`${name} is checked out in worktree ${held.name} — reset it from there`);
         return;
@@ -508,12 +569,16 @@ export function CommitGraph() {
         });
       });
     },
-    [act, branches, path, worktrees],
+    [act, path],
   );
 
-  const localBranchNames = useMemo(
-    () => new Set(branches.filter((b) => !b.isRemote && b.ahead > 0).map((b) => b.name)),
-    [branches],
+  const localBranchKey = branches
+    .filter((b) => !b.isRemote && b.ahead > 0)
+    .map((b) => b.name)
+    .join('\n');
+  const localBranchNames = useMemo<ReadonlySet<string>>(
+    () => new Set(localBranchKey ? localBranchKey.split('\n') : []),
+    [localBranchKey],
   );
 
   const headBranch = useMemo(() => branches.find((b) => b.isHead && !b.isRemote)?.name ?? null, [branches]);
