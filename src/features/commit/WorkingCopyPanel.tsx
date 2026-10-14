@@ -1390,6 +1390,10 @@ export function WorkingCopyPanel() {
               destructive
               onClick={() => {
                 const file = fileMenu.file;
+                if (!useSettings.getState().confirmDeleteFile) {
+                  void run(() => ipc.deleteFile(path, file.path), 'Delete failed');
+                  return;
+                }
                 void confirmDialog({
                   title: 'Delete file?',
                   description:
@@ -1399,6 +1403,11 @@ export function WorkingCopyPanel() {
                   path: file.path,
                   confirmLabel: 'Delete',
                   destructive: true,
+                  doNotShowAgain: {
+                    onChange: (hide) => {
+                      if (hide) useSettings.getState().setConfirmDeleteFile(false);
+                    },
+                  },
                 }).then((ok) => {
                   if (ok) void run(() => ipc.deleteFile(path, file.path), 'Delete failed');
                 });

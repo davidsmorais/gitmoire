@@ -1,8 +1,9 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { AlertTriangle } from 'lucide-react';
 import {
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -17,6 +18,10 @@ export interface ConfirmOptions {
   path?: string;
   confirmLabel?: string;
   destructive?: boolean;
+  doNotShowAgain?: {
+    label?: string;
+    onChange: (hide: boolean) => void;
+  };
 }
 
 interface ConfirmState {
@@ -71,8 +76,23 @@ function PathBlock({ path }: { path: string }) {
 export function ConfirmHost() {
   const { request, settle } = useConfirmStore();
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const [hide, setHide] = useState(false);
+  const doNotShowAgain = request?.doNotShowAgain ?? null;
+  useEffect(() => {
+    if (request) setHide(false);
+  }, [request]);
+  const dismiss = (value: boolean) => {
+    doNotShowAgain?.onChange(hide);
+    setHide(false);
+    settle(value);
+  };
   return (
-    <Dialog open={request !== null} onOpenChange={(open) => !open && settle(false)}>
+    <Dialog
+      open={request !== null}
+      onOpenChange={(open) => {
+        if (!open) dismiss(false);
+      }}
+    >
       <DialogContent
         className="max-w-sm"
         onOpenAutoFocus={(event) => {
@@ -88,15 +108,21 @@ export function ConfirmHost() {
           <DialogDescription>{request?.description}</DialogDescription>
           {request?.path && <PathBlock path={request.path} />}
         </DialogHeader>
+        {doNotShowAgain && (
+          <label className="flex cursor-pointer items-center gap-2 px-1 text-xs text-muted">
+            <Checkbox checked={hide} onCheckedChange={(v) => setHide(v === true)} />
+            {doNotShowAgain.label ?? 'Do not show again'}
+          </label>
+        )}
         <DialogFooter className="flex-wrap">
-          <Button variant="ghost" onClick={() => settle(false)}>
+          <Button variant="ghost" onClick={() => dismiss(false)}>
             Cancel
           </Button>
           <Button
             ref={confirmRef}
             variant={request?.destructive ? 'danger' : 'default'}
             className="min-w-0 max-w-full"
-            onClick={() => settle(true)}
+            onClick={() => dismiss(true)}
           >
             <span className="min-w-0 truncate">{request?.confirmLabel ?? 'Confirm'}</span>
           </Button>

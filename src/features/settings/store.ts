@@ -683,6 +683,7 @@ interface SettingsState {
   autoFetchMinutes: number;
   showPullRequests: boolean;
   cherryPickRecordOrigin: boolean;
+  confirmDeleteFile: boolean;
   worktreeRoot: string | null;
   worktreeSetupScript: string;
   worktreeSetupScripts: Record<string, string>;
@@ -732,6 +733,7 @@ interface SettingsState {
   setAutoFetchMinutes: (minutes: number) => void;
   setShowPullRequests: (value: boolean) => void;
   setCherryPickRecordOrigin: (value: boolean) => void;
+  setConfirmDeleteFile: (value: boolean) => void;
   setWorktreeRoot: (value: string | null) => void;
   setWorktreeSetupScript: (value: string) => void;
   setWorktreeSetupScriptForRepo: (repoPath: string, value: string | null) => void;
@@ -848,6 +850,7 @@ export const useSettings = create<SettingsState>()(
       autoFetchMinutes: 1,
       showPullRequests: true,
       cherryPickRecordOrigin: true,
+      confirmDeleteFile: true,
       worktreeRoot: null,
       worktreeSetupScript: '',
       worktreeSetupScripts: {},
@@ -983,6 +986,7 @@ export const useSettings = create<SettingsState>()(
       setAutoFetchMinutes: (autoFetchMinutes) => set({ autoFetchMinutes }),
       setShowPullRequests: (showPullRequests) => set({ showPullRequests }),
       setCherryPickRecordOrigin: (cherryPickRecordOrigin) => set({ cherryPickRecordOrigin }),
+      setConfirmDeleteFile: (confirmDeleteFile) => set({ confirmDeleteFile }),
       setWorktreeRoot: (worktreeRoot) => set({ worktreeRoot }),
       setWorktreeSetupScript: (worktreeSetupScript) => set({ worktreeSetupScript }),
       setWorktreeSetupScriptForRepo: (repoPath, value) => {
@@ -1246,6 +1250,7 @@ export const useSettings = create<SettingsState>()(
           runHooksOverrides: sanitizeLogoAccentOverrides(stored.runHooksOverrides),
           commitPrefixes: stored.commitPrefixes ?? [],
           commitPrefixTemplate: stored.commitPrefixTemplate ?? '',
+          confirmDeleteFile: stored.confirmDeleteFile ?? true,
           commitPrefixesOverrides: sanitizeCommitPrefixesOverrides(stored.commitPrefixesOverrides),
           commitPrefixTemplateOverrides: sanitizeCommitPrefixTemplateOverrides(
             stored.commitPrefixTemplateOverrides,

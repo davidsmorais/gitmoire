@@ -10,6 +10,7 @@ import {
   History,
   Pencil,
   RefreshCw,
+  Trash2,
   UserRoundSearch,
 } from 'lucide-react';
 import {
@@ -25,6 +26,7 @@ import {
 } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
 import { FileIcon } from '@/components/FileIcon';
+import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
 import {
@@ -48,6 +50,7 @@ const nodePath = (file: string) => file;
 export function FileExplorer() {
   const repoPath = useRepo((s) => s.repo?.path ?? '');
   const explorerVersion = useRepo((s) => s.explorerVersion);
+  const refreshStatus = useRepo((s) => s.refreshStatus);
   const open = useUi((s) => s.inspectorSections.files ?? true);
   const focusSeq = useUi((s) => s.fileExplorerFocusSeq);
   const editorId = useSettings((s) => s.editorId);
@@ -89,6 +92,40 @@ export function FileExplorer() {
     consumedFileExplorerFocus = focusSeq;
     scrollRef.current?.focus();
   }, [focusSeq]);
+
+  const deleteFile = async (file: string) => {
+    try {
+      await ipc.deleteFile(repoPath, file);
+      await refreshStatus();
+      setReloadSeq((n) => n + 1);
+      toast.success('File deleted');
+    } catch (err) {
+      toast.error(`Delete failed: ${(err as { message?: string }).message ?? err}`);
+    }
+  };
+
+  const requestDeleteFile = (file: string) => {
+    setMenu(null);
+    if (!useSettings.getState().confirmDeleteFile) {
+      void deleteFile(file);
+      return;
+    }
+    void confirmDialog({
+      title: 'Delete file?',
+      description:
+        'The file will be removed from your working tree. Tracked files can be restored with Discard; untracked files cannot be recovered.',
+      path: file,
+      confirmLabel: 'Delete',
+      destructive: true,
+      doNotShowAgain: {
+        onChange: (hide) => {
+          if (hide) useSettings.getState().setConfirmDeleteFile(false);
+        },
+      },
+    }).then((ok) => {
+      if (ok) void deleteFile(file);
+    });
+  };
 
   const renderFile = (file: string, depth: number) => (
     <div
@@ -236,6 +273,10 @@ export function FileExplorer() {
               }}
             >
               <Copy /> Copy absolute path
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem destructive onClick={() => requestDeleteFile(menu.file)}>
+              <Trash2 /> <ShortcutLabel text="Delete file…" shortcutKey="t" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
