@@ -35,7 +35,7 @@ export function AddAgentDialog() {
 
   const launch = (agent: AgentLaunch) => {
     if (!repoPath) return;
-    useAgents.getState().focusOrOpenAgent(repoPath, agent);
+    useAgents.getState().openAgent(repoPath, agent);
     closeDialog();
   };
 
