@@ -2,8 +2,9 @@ import { failToast } from '@/shared/copy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Spinner } from '@darkmagicstudios/design-system';
-import { ipc } from '@/core/ipc';
+import { Code2, Eye } from 'lucide-react';
+import { Badge, Spinner } from '@darkmagicstudios/design-system';
+import { ipc, openExternal } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
 import { confirmDialog } from '@/components/confirm';
@@ -11,6 +12,7 @@ import { useEditorStore } from './editorStore';
 import { editorSaveAction } from '@/components/CenterTabs';
 import { highlightCode, languageOf } from '@/shared/highlight';
 import { basename } from '@/shared/utils';
+import { isMarkdownFile, renderMarkdown } from './markdown';
 
 export const editorCloseShortcut = { current: null as (() => void) | null };
 
@@ -38,6 +40,7 @@ export function EditorPanel({ file }: { file: string }) {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(draft === undefined);
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
+  const [preview, setPreview] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const preRef = useRef<HTMLPreElement>(null);
@@ -46,6 +49,15 @@ export function EditorPanel({ file }: { file: string }) {
   const path = repo?.path ?? '';
   const content = draft ? draft.content : null;
   const dirty = draft ? draft.content !== draft.savedContent : false;
+  const markdown = useMemo(() => isMarkdownFile(file), [file]);
+  const previewHtml = useMemo(
+    () => (markdown && preview && content !== null ? renderMarkdown(content) : ''),
+    [markdown, preview, content],
+  );
+
+  useEffect(() => {
+    setPreview(false);
+  }, [file]);
 
   const currentTab = centerTabs.find((t) => t.kind === 'editor' && t.file === file);
   const currentTabId = currentTab?.id ?? `editor:${file}`;
@@ -157,6 +169,14 @@ export function EditorPanel({ file }: { file: string }) {
   const gutterWidth =
     lines.length > 9999 ? 'w-16' : lines.length > 999 ? 'w-14' : lines.length > 99 ? 'w-12' : 'w-10';
 
+  const openPreviewLink = (event: React.MouseEvent) => {
+    const anchor = (event.target as HTMLElement).closest?.('a[data-md-link]') as HTMLAnchorElement | null;
+    if (!anchor) return;
+    event.preventDefault();
+    const href = anchor.getAttribute('href') ?? '';
+    if (/^(https?:\/\/|mailto:)/i.test(href)) void openExternal(href);
+  };
+
   return (
     <motion.section
       className="flex h-full flex-col bg-background"
@@ -165,9 +185,42 @@ export function EditorPanel({ file }: { file: string }) {
       transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
       aria-label={`Editing ${file}`}
     >
+      {markdown && !loading && content !== null && (
+        <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border-subtle bg-surface/30 px-3">
+          <Badge
+            tone={preview ? 'primary' : 'neutral'}
+            role="button"
+            tabIndex={0}
+            aria-pressed={preview}
+            aria-label={preview ? 'Show raw markdown' : 'Preview markdown'}
+            title={preview ? 'Show raw markdown' : 'Preview markdown'}
+            className="cursor-pointer select-none hover:border-primary/50 hover:text-foreground"
+            onClick={() => setPreview((on) => !on)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setPreview((on) => !on);
+              }
+            }}
+          >
+            {preview ? <Code2 /> : <Eye />}
+            {preview ? 'Raw Markdown' : 'Preview Markdown'}
+          </Badge>
+          {preview && dirty && (
+            <span className="text-[11px] text-muted">Showing unsaved edits</span>
+          )}
+        </div>
+      )}
       {loading || content === null ? (
         <div className="flex flex-1 items-center justify-center">
           <Spinner className="size-5 text-primary" />
+        </div>
+      ) : markdown && preview ? (
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4" onClick={openPreviewLink}>
+          <div
+            className="mx-auto min-w-0 max-w-2xl font-sans text-foreground [overflow-wrap:anywhere]"
+            dangerouslySetInnerHTML={{ __html: previewHtml }}
+          />
         </div>
       ) : (
         <div className="relative flex min-h-0 flex-1">
