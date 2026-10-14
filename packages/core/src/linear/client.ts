@@ -127,31 +127,43 @@ export async function fetchLinearProjects(http: HttpClient, apiKey: string): Pro
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function fetchAssignedIssues(http: HttpClient, apiKey: string, viewerId: string, projectId: string | null): Promise<LinearIssue[]> {
-  const projectFilter = projectId ? ', project: { id: { eq: $projectId } }' : '';
-  const data = await linearQuery<{ issues: { nodes?: LinearIssueNode[] } }>(
-    http,
-    apiKey,
-    `query AssignedIssues($viewerId: String!, $projectId: String) {
-      issues(first: 50, filter: { assignee: { id: { eq: $viewerId } }${projectFilter} }) {
-        nodes { ${ISSUE_SELECTION} }
-      }
-    }`,
-    { viewerId, projectId },
-  );
-  return (data.issues.nodes ?? [])
+async function fetchAssignedIssues(http: HttpClient, apiKey: string, projectId: string | null): Promise<LinearIssue[]> {
+  const data = projectId
+    ? await linearQuery<{ viewer: { assignedIssues: { nodes?: LinearIssueNode[] } } }>(
+        http,
+        apiKey,
+        `query AssignedIssues($projectId: ID!) {
+          viewer {
+            assignedIssues(first: 50, filter: { project: { id: { eq: $projectId } } }) {
+              nodes { ${ISSUE_SELECTION} }
+            }
+          }
+        }`,
+        { projectId },
+      )
+    : await linearQuery<{ viewer: { assignedIssues: { nodes?: LinearIssueNode[] } } }>(
+        http,
+        apiKey,
+        `query AssignedIssues {
+          viewer {
+            assignedIssues(first: 50) {
+              nodes { ${ISSUE_SELECTION} }
+            }
+          }
+        }`,
+      );
+  return (data.viewer.assignedIssues.nodes ?? [])
     .map(mapLinearIssue)
     .filter((issue): issue is LinearIssue => issue !== null)
     .filter((issue) => issue.stateType !== 'completed' && issue.stateType !== 'canceled');
 }
 
 export async function fetchLinearMyIssues(http: HttpClient, apiKey: string, projectId: string | null): Promise<LinearIssue[]> {
-  const viewerId = await fetchLinearViewerId(http, apiKey);
   try {
-    return sortLinearIssues(await fetchAssignedIssues(http, apiKey, viewerId, projectId));
+    return sortLinearIssues(await fetchAssignedIssues(http, apiKey, projectId));
   } catch (error) {
     if (!projectId) throw error;
-    const all = await fetchAssignedIssues(http, apiKey, viewerId, null);
+    const all = await fetchAssignedIssues(http, apiKey, null);
     return sortLinearIssues(all.filter((issue) => issue.projectId === projectId));
   }
 }
