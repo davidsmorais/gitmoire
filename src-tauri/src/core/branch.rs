@@ -269,6 +269,27 @@ pub fn abort_merge(path: &str) -> AppResult<()> {
     Ok(())
 }
 
+pub fn merge_continue(path: &str) -> AppResult<OpOutcome> {
+    let repo = super::repo::open(path)?;
+    if repo.state() != git2::RepositoryState::Merge {
+        return Err(AppError::other("Not in the middle of a merge"));
+    }
+    let index = repo.index()?;
+    if index.has_conflicts() {
+        return Ok(OpOutcome {
+            status: "conflicts".into(),
+            message: "Conflicts are still unresolved.".into(),
+        });
+    }
+    drop(index);
+    let message = super::commit::merge_message(path)?.unwrap_or_else(|| "Merge".into());
+    super::commit::commit(path, &message, false)?;
+    Ok(OpOutcome {
+        status: "ok".into(),
+        message: "Merge complete".into(),
+    })
+}
+
 pub fn rebase(path: &str, upstream: &str) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
     let reference = resolve_branch_ref(&repo, upstream)?;

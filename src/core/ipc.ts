@@ -433,6 +433,10 @@ export const ipc = {
     if (!isTauri()) return;
     return invoke('merge_abort', { path });
   },
+  async mergeContinue(path: string): Promise<OpOutcome> {
+    if (!isTauri()) return { status: 'ok', message: 'Merge complete (demo)' };
+    return invoke('merge_continue', { path });
+  },
   async mergeMessage(path: string): Promise<string | null> {
     if (!isTauri()) return null;
     return invoke('merge_message', { path });

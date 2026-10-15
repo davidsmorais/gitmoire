@@ -465,6 +465,11 @@ pub async fn merge_abort(path: String) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub async fn merge_continue(path: String) -> AppResult<OpOutcome> {
+    blocking(move || branch::merge_continue(&path)).await
+}
+
+#[tauri::command]
 pub async fn branch_rebase(path: String, upstream: String) -> AppResult<OpOutcome> {
     blocking(move || branch::rebase(&path, &upstream)).await
 }

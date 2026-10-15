@@ -29,6 +29,8 @@ import {
 } from '@darkmagicstudios/core';
 import { Badge, Button, Checkbox, Hint, Kbd, Logo, Spinner, cn } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
+import { continueSequencerAfterConflicts } from '@/features/conflicts/continueSequencer';
+import { toastOutcome } from '@/shared/toastOutcome';
 import { useRepo } from '@/features/repository/store';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
@@ -186,8 +188,6 @@ function sideHint(state: RepoState | undefined, side: Side): string {
 
 function finishHint(state: RepoState | undefined): string {
   switch (state) {
-    case 'rebase':
-      return 'Continue the rebase from the toolbar to finish.';
     case 'cherrypick':
       return 'Commit to finish the cherry-pick.';
     case 'revert':
@@ -876,13 +876,27 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
           description: `${remaining.length} more ${remaining.length === 1 ? 'file' : 'files'} to resolve`,
         });
         openConflict(remaining[0]);
+        await onResolved();
       } else {
-        toast.success(`${basename(file)} resolved`, {
-          description: `All conflicts resolved. ${finishHint(repoState)}`,
-        });
         openConflict(null);
+        await onResolved();
+        const stateAfter = useRepo.getState().repo?.state;
+        const stillConflicted = useRepo.getState().conflicts.length;
+        if (stillConflicted === 0) {
+          const outcome = await continueSequencerAfterConflicts(path, stateAfter ?? repoState);
+          if (outcome) {
+            toastOutcome(
+              outcome,
+              (stateAfter ?? repoState) === 'rebase' ? 'Rebase continued' : 'Merge continued',
+            );
+            await onResolved();
+            return;
+          }
+        }
+        toast.success(`${basename(file)} resolved`, {
+          description: `All conflicts resolved. ${finishHint(stateAfter ?? repoState)}`,
+        });
       }
-      await onResolved();
     } catch (error) {
       failToast('Save', error);
     } finally {

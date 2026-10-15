@@ -187,8 +187,35 @@ fn merge_conflict_detect_and_resolve() {
 
     core::conflict_resolve(repo.path(), "a.txt", "resolved content\n").unwrap();
     assert_eq!(core::conflict_list(repo.path()).unwrap().len(), 0);
-    core::commit(repo.path(), "merge other", false).unwrap();
+    let outcome = core::merge_continue(repo.path()).unwrap();
+    assert_eq!(outcome.status, "ok");
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
     assert_eq!(repo.read("a.txt"), "resolved content\n");
+}
+
+#[test]
+fn rebase_continue_after_conflict_resolve() {
+    let repo = TempRepo::new();
+    repo.write("f.txt", "base\n");
+    commit_all(&repo, "base");
+
+    core::branch_create(repo.path(), "topic", None, true).unwrap();
+    repo.write("f.txt", "topic\n");
+    commit_all(&repo, "topic change");
+
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("f.txt", "master\n");
+    commit_all(&repo, "master change");
+
+    core::checkout_branch(repo.path(), "topic").unwrap();
+    let outcome = core::rebase(repo.path(), "master").unwrap();
+    assert_eq!(outcome.status, "conflicts");
+
+    core::conflict_resolve(repo.path(), "f.txt", "resolved\n").unwrap();
+    let outcome = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(outcome.status, "ok");
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
+    assert_eq!(repo.read("f.txt"), "resolved\n");
 }
 
 #[test]
