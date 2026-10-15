@@ -6,6 +6,80 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🚀 Major Features
+
+- **Linear issues live in the sidebar.** Connect a Linear workspace
+  with an API key in Settings and the sidebar gains an Issues section
+  listing your assigned issues with search. Each issue offers
+  one-click worktree creation on its own branch with the agent prompt
+  prefilled, so triage flows straight into code.
+
+- **Repository groups tame the tab strip.** Repositories can be
+  organized into named groups with per-group jump shortcuts managed
+  from Settings, plus group menus on the tab strip and a groups panel
+  for switching between whole sets of repos at once.
+
+- **The diff viewer grows a viewport.** Diffs gain an ignore-whitespace
+  (`-w`) toggle, dedicated change navigation with horizontal scroll
+  handling, and text selection support — alongside a unified
+  change-jump control that replaces the scattered nav buttons.
+
+- **Markdown files preview in the editor.** Opening a Markdown file in
+  a center tab gains an Eye/Code toggle that renders the formatted
+  preview with links that open externally.
+
+### ✨ Enhancements
+
+- **Bisect and reflog move to the toolbar.** Starting a bisect from the
+  toolbar uses the graph's selected commit as the known-good endpoint,
+  and the reflog browser is one click away — no palette detour — while
+  branch clean-up lists stale branches with better defaults.
+
+- **Rewording a pushed commit asks before force-pushing.** The edit
+  message dialog confirms the force push when the rewrite would move a
+  commit already on the remote, and empty commits are refused with a
+  plain explanation instead of failing silently.
+
+- **Push failures name their refs.** Rejected refs arrive with per-ref
+  reasons surfaced in the UI, so a refused push reads as a decision
+  instead of a mystery.
+
+- **Settings are searchable.** The Settings dialog gains a
+  search-as-you-type filter that jumps to matching cards.
+
+- **Syntax highlighting is embedded.** The highlighter ships its own
+  language set instead of relying on the full bundle, and blame,
+  minimap and file-history panes share the slimmer path.
+
+- **Deleting files from the file explorer.** The explorer's
+  right-click menu gains Delete with a destructive confirm and a Do
+  not show again preference that the working-copy delete flow honors.
+
+- **Faster history, refresh, graph and diff.** Commit history caches
+  ordered ids per scope keyed by ref fingerprint with resumable file
+  paging, the watcher drops ignored directories cheaply, the graph
+  appends pages in place with stable row callbacks, and large text
+  diffs cap at 20k lines behind a "show full diff" gate.
+
+### 🐛 Fixes
+
+- **The current branch keeps lane 0.** History lists the HEAD tip
+  first so the checked-out branch never loses its lane to a tie.
+- **Duplicate agent tabs from the Add dialog.** Adding the same agent
+  twice opens two tabs again instead of focusing the existing one.
+- **Linear assigned-issues query.** The client queries by viewer id
+  variables so assigned issues resolve for the connected user.
+
+### 🔧 Internal
+
+- **AppImage bundling verifies its GTK patch.** The linuxdeploy GTK
+  plugin patch is applied to a temp copy, syntax-checked and swapped
+  atomically, failing loudly on unrecognized shapes instead of
+  shipping unclosed blocks.
+- **Cursor CLI detection follows upstream.** The `agent` binary joins
+  `cursor-agent` as a known launcher with trust and output flags, plus
+  Windows WinGet and install-dir lookup and node.exe relaunch.
+
 
 ## [0.9.2] — 2026-10-12
 
