@@ -31,7 +31,7 @@ describe('custom action settings', () => {
         runIn: 'background',
         cwdMode: 'worktree',
         confirm: true,
-        shortcut: 'ctrl+shift+3',
+        shortcut: 'alt+shift+3',
       },
       { label: 'Missing command' },
       { command: 'missing-label' },
@@ -45,7 +45,7 @@ describe('custom action settings', () => {
       runIn: 'background',
       cwdMode: 'worktree',
       confirm: true,
-      shortcut: 'ctrl+shift+3',
+      shortcut: 'alt+shift+3',
     });
   });
 

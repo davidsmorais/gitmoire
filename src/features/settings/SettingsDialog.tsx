@@ -113,6 +113,7 @@ import {
 } from '@/features/agents/agentStyle';
 import { useAgents } from '@/features/agents/store';
 import { filterSettingHits } from './settingsSearch';
+import { summonShortcutLabel } from '@/shared/summonShortcut';
 
 type SectionId = 'appearance' | 'git' | 'worktrees' | 'hooks' | 'actions' | 'accounts' | 'ai' | 'issues' | 'updates' | 'shortcuts';
 
@@ -126,7 +127,7 @@ const SECTIONS: Array<{
   { id: 'git', label: 'Git', description: 'Auto fetch, pull requests, command line, commit prefixes, identity and profiles', icon: User },
   { id: 'worktrees', label: 'Worktrees', description: 'Default location, setup script, and cleanup for linked worktrees', icon: FolderOpen },
   { id: 'hooks', label: 'Hooks', description: 'Inspect and toggle git hooks, and run them on commit', icon: Webhook },
-  { id: 'actions', label: 'Actions', description: 'Custom commands that run in the terminal or background from the palette', icon: Zap },
+  { id: 'actions', label: 'Commands', description: 'Custom commands that open a terminal tab or run in the background, with palette and summon shortcuts', icon: Zap },
   { id: 'accounts', label: 'Wards', description: 'https:// remotes use accounts · git@ remotes use SSH keys', icon: Github },
   { id: 'ai', label: 'AI Assistant', description: 'Provider, connection and message style', icon: Sparkles },
   { id: 'issues', label: 'Issues', description: 'GitHub issues visibility, Linear API key and the Linear project mapped to each repository', icon: CircleDot },
@@ -483,8 +484,8 @@ function AgentCommandsCard() {
 
   return (
     <SettingCard
-      title="Custom agent commands"
-      description="Launch any installed tool as an agent beside the commit graph. Saved commands appear in the Add agent dialog and the command palette, each with its own color, icon, and summon shortcut."
+      title="Custom agents"
+      description="Launch any installed tool in the agents panel beside the commit graph. Each entry has its own color, icon, and Alt+Shift+1…9 summon shortcut."
     >
       <div className="flex flex-col gap-2">
         {commands.map((command) => {
@@ -580,7 +581,7 @@ function AgentCommandsCard() {
                     <SelectContent>
                       {AGENT_SHORTCUT_CHOICES.map((choice) => (
                         <SelectItem key={choice || '__none'} value={choice || '__none'}>
-                          {choice ? `Ctrl+Shift+${choice.slice(-1)}` : 'None'}
+                          {summonShortcutLabel(choice)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -595,7 +596,7 @@ function AgentCommandsCard() {
             </div>
           );
         })}
-        {commands.length === 0 && <p className="text-[11px] text-faint">No custom commands yet.</p>}
+        {commands.length === 0 && <p className="text-[11px] text-faint">No custom agents yet.</p>}
         <div className="mt-1 flex flex-col gap-3 border-t border-border-subtle pt-3 sm:flex-row sm:items-end">
           <div className="sm:w-44">
             <Field label="Name" hint="optional">
@@ -643,7 +644,7 @@ function BuiltinAgentsCard() {
   return (
     <SettingCard
       title="Built-in agents"
-      description="Customize detected CLIs with their own color, icon, and summon shortcut. Shortcuts share the Ctrl+Shift+1…9 pool with custom commands."
+      description="Customize detected CLIs with their own color, icon, and summon shortcut. Shortcuts share the Alt+Shift+1…9 pool with custom agents and commands."
     >
       <div className="flex flex-col gap-2">
         {KNOWN_AGENT_IDS.map((id) => {
@@ -740,7 +741,7 @@ function BuiltinAgentsCard() {
                     <SelectContent>
                       {AGENT_SHORTCUT_CHOICES.map((choice) => (
                         <SelectItem key={choice || '__none'} value={choice || '__none'}>
-                          {choice ? `Ctrl+Shift+${choice.slice(-1)}` : 'None'}
+                          {summonShortcutLabel(choice)}
                         </SelectItem>
                       ))}
                     </SelectContent>

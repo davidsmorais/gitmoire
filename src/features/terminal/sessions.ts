@@ -38,6 +38,39 @@ export function killTerminalPane(repoPath: string, paneId: string): void {
   killTerminalSession(paneKeyFor(repoPath, paneId));
 }
 
+export type TerminalSpawnRequest = {
+  cwd: string;
+  program: string;
+  args: string[];
+};
+
+const pendingSpawns = new Map<string, TerminalSpawnRequest>();
+
+export function stageTerminalSpawn(repoPath: string, paneId: string, request: TerminalSpawnRequest): void {
+  pendingSpawns.set(paneKeyFor(repoPath, paneId), request);
+}
+
+export function takeTerminalSpawn(repoPath: string, paneId: string): TerminalSpawnRequest | undefined {
+  const key = paneKeyFor(repoPath, paneId);
+  const request = pendingSpawns.get(key);
+  pendingSpawns.delete(key);
+  return request;
+}
+
+let queuedTerminalTab: { repoPath: string; request: TerminalSpawnRequest } | null = null;
+
+export function queueTerminalTab(repoPath: string, request: TerminalSpawnRequest): void {
+  queuedTerminalTab = { repoPath, request };
+}
+
+export function drainQueuedTerminalTab(repoPath: string): TerminalSpawnRequest | null {
+  if (!queuedTerminalTab || queuedTerminalTab.repoPath !== repoPath) return null;
+  const request = queuedTerminalTab.request;
+  queuedTerminalTab = null;
+  return request;
+}
+
 export const terminalSplitAction = { current: null as (() => void) | null };
+export const terminalOpenTabAction = { current: null as ((request: TerminalSpawnRequest) => void) | null };
 export const terminalClosePaneAction = { current: null as (() => boolean) | null };
 export const terminalFocusPaneAction = { current: null as ((direction: 1 | -1) => void) | null };

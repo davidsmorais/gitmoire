@@ -2,9 +2,9 @@ import { toast } from 'sonner';
 import { confirmDialog } from '@/components/confirm';
 import { ipc } from '@/core/ipc';
 import { failToast } from '@/shared/copy';
-import { useAgents } from '@/features/agents/store';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
+import { openTerminalTab } from '@/features/terminal/openTab';
 import type { CustomAction } from '@/features/settings/store';
 import { expandActionArgs, type ActionVariables } from './expand';
 
@@ -64,11 +64,9 @@ export async function runCustomAction(action: CustomAction): Promise<void> {
     return;
   }
 
-  useAgents.getState().focusOrOpenAgent(repo.path, {
-    name: action.label,
+  openTerminalTab(repo.path, {
+    cwd,
     program: action.command,
     args,
-    commandId: `action:${action.id}`,
-    icon: action.icon || undefined,
   });
 }

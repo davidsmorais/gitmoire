@@ -16,6 +16,7 @@ import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { useAgents, type AgentLaunch } from './store';
 import { DEFAULT_AGENT_STYLE, resolveAgentStyle } from './agentStyle';
+import { summonShortcutLabel } from '@/shared/summonShortcut';
 
 export function AddAgentDialog() {
   const open = useUi((s) => s.dialog === 'addAgent');
@@ -112,7 +113,7 @@ export function AddAgentDialog() {
                   )}
                   {option.shortcut && (
                     <span className="font-mono text-[10px] text-faint">
-                      {option.shortcut.replace('ctrl+shift+', 'Ctrl+Shift+')}
+                      {summonShortcutLabel(option.shortcut)}
                     </span>
                   )}
                 </span>
@@ -140,7 +141,7 @@ export function AddAgentDialog() {
 
         <div className="flex flex-col gap-1.5">
           <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
-            <Settings2 className="size-3.5" /> Custom commands
+            <Settings2 className="size-3.5" /> Custom agents
           </span>
           {custom.map((option) => (
             <button
@@ -160,7 +161,7 @@ export function AddAgentDialog() {
                   <span className="truncate">{option.name}</span>
                   {option.shortcut && (
                     <span className="font-mono text-[10px] text-faint">
-                      {option.shortcut.replace('ctrl+shift+', 'Ctrl+Shift+')}
+                      {summonShortcutLabel(option.shortcut)}
                     </span>
                   )}
                 </span>

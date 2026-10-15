@@ -1,24 +1,11 @@
 import { useEffect } from 'react';
 import { matches } from '@/shared/useShortcuts';
+import { matchesSummonShortcut } from '@/shared/summonShortcut';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
 import { useSettings } from '@/features/settings/store';
 import { useAgents, type AgentLaunch } from './store';
 import { resolveAgentStyle } from './agentStyle';
-
-function matchesSummon(event: KeyboardEvent, combo: string): boolean {
-  const digit = /^ctrl\+shift\+([1-9])$/.exec(combo);
-  if (digit) {
-    const n = digit[1];
-    return (
-      (event.ctrlKey || event.metaKey) &&
-      event.shiftKey &&
-      !event.altKey &&
-      (event.code === `Digit${n}` || event.code === `Numpad${n}`)
-    );
-  }
-  return matches(event, combo);
-}
 
 function launchForBuiltIn(agentId: string, program: string, label: string): AgentLaunch | null {
   const repoPath = useRepo.getState().repo?.path;
@@ -68,7 +55,7 @@ export function useAgentSummonShortcuts(): void {
       const settings = useSettings.getState();
       for (const command of settings.agentCommands) {
         if (!command.shortcut) continue;
-        if (!matchesSummon(event, command.shortcut)) continue;
+        if (!matchesSummonShortcut(event, command.shortcut)) continue;
         const repoPath = useRepo.getState().repo?.path;
         if (!repoPath) return;
         event.preventDefault();
@@ -79,7 +66,14 @@ export function useAgentSummonShortcuts(): void {
       for (const agent of detected) {
         const shortcut = settings.builtinAgents[agent.id]?.shortcut;
         if (!shortcut) continue;
-        if (!matchesSummon(event, shortcut)) continue;
+        if (matchesSummonShortcut(event, shortcut)) {
+          const repoPath = useRepo.getState().repo?.path;
+          if (!repoPath) return;
+          event.preventDefault();
+          summonBuiltIn(agent.id, agent.path, agent.label);
+          return;
+        }
+        if (!matches(event, shortcut)) continue;
         const repoPath = useRepo.getState().repo?.path;
         if (!repoPath) return;
         event.preventDefault();

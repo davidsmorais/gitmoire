@@ -76,24 +76,7 @@ export const AGENT_COLOR_CHOICES: string[] = [
 
 export const AGENT_SHORTCUT_NONE = '';
 
-export const AGENT_SHORTCUT_CHOICES: string[] = [
-  AGENT_SHORTCUT_NONE,
-  'ctrl+shift+1',
-  'ctrl+shift+2',
-  'ctrl+shift+3',
-  'ctrl+shift+4',
-  'ctrl+shift+5',
-  'ctrl+shift+6',
-  'ctrl+shift+7',
-  'ctrl+shift+8',
-  'ctrl+shift+9',
-];
-
-export function sanitizeAgentShortcut(value: unknown): string {
-  if (typeof value !== 'string') return AGENT_SHORTCUT_NONE;
-  const clean = value.trim().toLowerCase();
-  return AGENT_SHORTCUT_CHOICES.includes(clean) ? clean : AGENT_SHORTCUT_NONE;
-}
+export { SUMMON_SHORTCUT_CHOICES as AGENT_SHORTCUT_CHOICES, sanitizeSummonShortcut as sanitizeAgentShortcut } from '@/shared/summonShortcut';
 
 export function sanitizeAgentColor(value: unknown, fallback = ''): string {
   if (typeof value !== 'string') return fallback;

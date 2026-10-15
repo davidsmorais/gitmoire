@@ -29,7 +29,9 @@ import {
 import { SettingCard, SettingEmpty, Field } from '@/features/settings/SettingCard';
 import { runCustomAction } from './run';
 
-const SHORTCUT_CHOICES = ['', 'ctrl+shift+1', 'ctrl+shift+2', 'ctrl+shift+3', 'ctrl+shift+4', 'ctrl+shift+5'];
+import { SUMMON_SHORTCUT_CHOICES, summonShortcutLabel } from '@/shared/summonShortcut';
+
+const SHORTCUT_CHOICES = SUMMON_SHORTCUT_CHOICES;
 
 function blankAction(): CustomAction {
   return {
@@ -107,10 +109,9 @@ function ActionEditor({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-lg" data-action-editor>
         <DialogHeader>
-          <DialogTitle>{initial.label ? 'Edit action' : 'New action'}</DialogTitle>
+          <DialogTitle>{initial.label ? 'Edit command' : 'New command'}</DialogTitle>
           <DialogDescription>
-            Runs the command directly with arguments — no shell, so branch names and paths cannot be
-            interpreted. Unrecognised {'{'}tokens{'}'} are left as-is.
+            Terminal commands open a new terminal tab. Background commands run without a shell — unrecognised {'{'}tokens{'}'} are left as-is.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
@@ -167,7 +168,7 @@ function ActionEditor({
                 <SelectContent>
                   {SHORTCUT_CHOICES.map((choice) => (
                     <SelectItem key={choice || '__none'} value={choice || '__none'}>
-                      {choice ? `Ctrl+Shift+${choice.slice(-1)}` : 'None'}
+                      {summonShortcutLabel(choice)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -245,12 +246,12 @@ export function ActionsSettings() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SettingCard title="Global actions" description={listHeader}>
+      <SettingCard title="Global commands" description={listHeader}>
         {globalActions.length === 0 ? (
           <SettingEmpty
             icon={<Zap className="size-5" />}
-            title="No global actions"
-            description="Add a command that appears in the palette for every repository."
+            title="No global commands"
+            description="Add a command that opens a terminal tab or runs in the background from the palette."
           />
         ) : (
           <div className="flex flex-col divide-y divide-border-subtle">
@@ -268,7 +269,7 @@ export function ActionsSettings() {
         )}
         <div className="mt-3">
           <Button variant="ghost" size="sm" onClick={() => setEditing({ scope: 'global', action: blankAction() })}>
-            <Plus className="size-3.5" /> Add global action
+            <Plus className="size-3.5" /> Add global command
           </Button>
         </div>
       </SettingCard>

@@ -26,6 +26,7 @@ import {
   sanitizeRepoJumpShortcuts,
   sanitizeRepositoryGroups,
 } from '@/features/repository/repoGroups';
+import { sanitizeSummonShortcut } from '@/shared/summonShortcut';
 
 export type Theme =
   | 'dark-magic'
@@ -474,10 +475,7 @@ export function sanitizeAgentCommands(value: unknown): AgentCommand[] {
           ? item.color.trim()
           : '',
       icon: typeof item.icon === 'string' ? Array.from(item.icon.trim()).slice(0, 4).join('') : '',
-      shortcut:
-        typeof item.shortcut === 'string' && /^ctrl\+shift\+[1-9]$/.test(item.shortcut.trim().toLowerCase())
-          ? item.shortcut.trim().toLowerCase()
-          : '',
+      shortcut: sanitizeSummonShortcut(item.shortcut),
     }))
     .filter((command) => command.program.trim().length > 0)
     .slice(0, AGENT_COMMAND_MAX);
@@ -501,11 +499,7 @@ export function sanitizeBuiltinAgentOverrides(value: unknown): Record<string, Bu
         : '';
     const icon =
       typeof rec.icon === 'string' ? Array.from(rec.icon.trim()).slice(0, 4).join('') : '';
-    const shortcut =
-      typeof rec.shortcut === 'string' &&
-      /^ctrl\+shift\+[1-9]$/.test(rec.shortcut.trim().toLowerCase())
-        ? rec.shortcut.trim().toLowerCase()
-        : '';
+    const shortcut = sanitizeSummonShortcut(rec.shortcut);
     if (color || icon || shortcut) result[id] = { color, icon, shortcut };
   }
   return result;
@@ -529,9 +523,7 @@ export interface CustomAction {
 }
 
 function sanitizeShortcut(value: unknown): string {
-  return typeof value === 'string' && /^ctrl\+shift\+[1-9]$/.test(value.trim().toLowerCase())
-    ? value.trim().toLowerCase()
-    : '';
+  return sanitizeSummonShortcut(value);
 }
 
 export function sanitizeCustomActions(value: unknown): CustomAction[] {

@@ -68,6 +68,7 @@ import { openInEditor, preferredEditor, useEditors } from '@/features/settings/e
 import { capCount, modKey } from '@/shared/utils';
 import { repoSyncLabel, repoSyncTone, REPO_SYNC_TEXT } from '@/shared/repoSync';
 import { RepoGroupsToolbarMenu } from '@/features/repository/RepoGroupsToolbarMenu';
+import { AgentsCommandsMenu } from '@/components/AgentsCommandsMenu';
 
 function RepoSwitcher() {
   const repo = useRepo((s) => s.repo);
@@ -633,6 +634,7 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
           <ShortcutLabel text="Yolo" shortcutKey="y" />
         </Button>
       </Hint>
+      <AgentsCommandsMenu />
 
       <Separator orientation="vertical" className="mx-2 h-6" />
 

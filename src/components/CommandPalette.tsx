@@ -78,7 +78,7 @@ import { useGraph } from '@/features/graph/store';
 import { useForge } from '@/features/forge/store';
 import { forgeNoun, pickForgeRemote, remoteWebUrl } from '@darkmagicstudios/core';
 import type { CliAgentInfo } from '@darkmagicstudios/core';
-import { DEFAULT_AGENT_STYLE, resolveAgentStyle } from '@/features/agents/agentStyle';
+import { resolveAgentStyle } from '@/features/agents/agentStyle';
 import { useAgents } from '@/features/agents/store';
 import { formatCombo } from '@/shared/keymap';
 import { runCustomAction } from '@/features/actions/run';
@@ -137,7 +137,6 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   const [openFilesLoading, setOpenFilesLoading] = useState(false);
   const openFilesRequest = useRef(0);
   const paletteInitialMode = useUi((s) => s.paletteInitialMode);
-  const agentCommands = useSettings((s) => s.agentCommands);
   const globalActions = useSettings((s) => s.customActions);
   const repoCustomActions = useSettings((s) => s.repoCustomActions);
   const customActions = useMemo(
@@ -831,36 +830,10 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
               />
             );
           })}
-          {agentCommands.map((command) => {
-            const name = command.name.trim() || command.program;
-            return (
-              <PaletteItem
-                key={`custom:${command.id}`}
-                icon={
-                  <AgentGlyph
-                    color={command.color || DEFAULT_AGENT_STYLE.color}
-                    glyph={command.icon || DEFAULT_AGENT_STYLE.icon}
-                  />
-                }
-                label={name}
-                keys={command.shortcut ? formatCombo(command.shortcut) : undefined}
-                onSelect={() =>
-                  summonAgent({
-                    name,
-                    program: command.program,
-                    args: command.args,
-                    commandId: `custom:${command.id}`,
-                    color: command.color || undefined,
-                    icon: command.icon || undefined,
-                  })
-                }
-              />
-            );
-          })}
         </Command.Group>
 
         {customActions.length > 0 && (
-          <Command.Group heading="Actions">
+          <Command.Group heading="Commands">
             {customActions.map((action) => (
               <PaletteItem
                 key={`action:${action.id}`}

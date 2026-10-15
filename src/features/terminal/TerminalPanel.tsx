@@ -31,9 +31,14 @@ import {
   panesForRepo,
   sessions,
   setPanesForRepo,
+  drainQueuedTerminalTab,
+  stageTerminalSpawn,
+  takeTerminalSpawn,
   terminalClosePaneAction,
   terminalFocusPaneAction,
+  terminalOpenTabAction,
   terminalSplitAction,
+  type TerminalSpawnRequest,
   type TerminalSession,
 } from './sessions';
 import { terminalThemeFromTokens } from './theme';
@@ -45,10 +50,17 @@ import {
   terminalPaneNavHijack,
 } from './xterm';
 
-function spawnShell(session: TerminalSession, repoPath: string): void {
+function spawnShell(session: TerminalSession, repoPath: string, paneId: string): void {
   const { terminal } = session;
+  const spawn = takeTerminalSpawn(repoPath, paneId);
+  const cwd = spawn?.cwd ?? repoPath;
   if (!isTauri()) {
-    terminal.writeln('gitmoire demo terminal — PTY available in the desktop app.');
+    if (spawn) {
+      terminal.writeln(`gitmoire demo terminal — would run: ${[spawn.program, ...spawn.args].join(' ')}`);
+      terminal.writeln(`cwd: ${cwd}`);
+    } else {
+      terminal.writeln('gitmoire demo terminal — PTY available in the desktop app.');
+    }
     terminal.write('$ ');
     terminal.onData((data) => {
       if (data === '\r') terminal.write('\r\n$ ');
@@ -59,7 +71,13 @@ function spawnShell(session: TerminalSession, repoPath: string): void {
   }
   void (async () => {
     try {
-      const id = await ipc.termCreate(repoPath, terminal.cols, terminal.rows);
+      const id = await ipc.termCreate(
+        cwd,
+        terminal.cols,
+        terminal.rows,
+        spawn?.program,
+        spawn?.args,
+      );
       if (session.killed) {
         void ipc.termKill(id);
         return;
@@ -136,7 +154,7 @@ function TerminalPane({
       sessions.set(key, session);
     }
     const detach = attachSessionToHost(session, host);
-    if (fresh) spawnShell(session, repoPath);
+    if (fresh) spawnShell(session, repoPath, paneId);
     if (active) focusSession(session);
 
     return () => detach();
@@ -199,16 +217,22 @@ export function TerminalPanel() {
     }
   }, [terminalFont]);
 
-  const split = useCallback(() => {
-    if (!repoPath) return;
-    const id = `pane-${crypto.randomUUID().slice(0, 8)}`;
-    setPanes((current) => {
-      const next = [...current, id];
-      setPanesForRepo(repoPath, next);
-      return next;
-    });
-    setActivePane(id);
-  }, [repoPath]);
+  const addPane = useCallback(
+    (spawn?: TerminalSpawnRequest) => {
+      if (!repoPath) return;
+      const id = `pane-${crypto.randomUUID().slice(0, 8)}`;
+      if (spawn) stageTerminalSpawn(repoPath, id, spawn);
+      setPanes((current) => {
+        const next = [...current, id];
+        setPanesForRepo(repoPath, next);
+        return next;
+      });
+      setActivePane(id);
+    },
+    [repoPath],
+  );
+
+  const split = useCallback(() => addPane(), [addPane]);
 
   const closePaneById = useCallback(
     (paneId: string): boolean => {
@@ -247,15 +271,19 @@ export function TerminalPanel() {
 
   useEffect(() => {
     terminalSplitAction.current = split;
+    terminalOpenTabAction.current = (request) => addPane(request);
+    const queued = drainQueuedTerminalTab(repoPath ?? '');
+    if (queued) addPane(queued);
     terminalClosePaneAction.current = closeActivePane;
     terminalFocusPaneAction.current = focusPane;
     return () => {
       terminalSplitAction.current = null;
+      terminalOpenTabAction.current = null;
       terminalClosePaneAction.current = null;
       terminalFocusPaneAction.current = null;
       terminalPaneNavHijack.current = false;
     };
-  }, [split, closeActivePane, focusPane]);
+  }, [split, addPane, closeActivePane, focusPane, repoPath]);
 
   function sessionForMenu() {
     return repoPath ? (sessions.get(paneKeyFor(repoPath, menu?.paneId ?? '')) ?? null) : null;
