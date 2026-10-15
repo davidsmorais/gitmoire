@@ -55,6 +55,7 @@ export interface IssueInfo {
   url: string;
   state: IssueState;
   labels: string[];
+  assignees: string[];
   commentCount: number;
   createdAt: number;
   updatedAt: number;

@@ -238,6 +238,9 @@ export function bitbucketServerForgeProvider(
     async authorAvatar(): Promise<string | null> {
       return null;
     },
+    async currentUser(): Promise<null> {
+      return null;
+    },
     async listReviewerCandidates(): Promise<ForgeUser[]> {
       const data = (await request('GET', `${repoPath}/permissions/users?limit=100`)) as {
         values?: Array<{ user?: BitbucketServerUser }>;

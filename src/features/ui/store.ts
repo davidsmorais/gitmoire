@@ -132,6 +132,7 @@ export interface CreateWorktreePreset {
   branch?: string;
   oid?: string;
   linearIssueId?: string;
+  forgeIssueNumber?: number;
 }
 
 export interface StashPreset {
@@ -161,7 +162,7 @@ export interface ClonePreset {
 }
 
 export interface SettingsPreset {
-  section: 'appearance' | 'git' | 'worktrees' | 'accounts' | 'ai' | 'linear' | 'shortcuts' | 'hooks' | 'actions' | 'updates';
+  section: 'appearance' | 'git' | 'worktrees' | 'accounts' | 'ai' | 'issues' | 'linear' | 'shortcuts' | 'hooks' | 'actions' | 'updates';
   focusSearch?: boolean;
 }
 

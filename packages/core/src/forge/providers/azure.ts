@@ -209,6 +209,9 @@ export function azureForgeProvider(remote: ForgeRemote, http: HttpClient): Forge
         return null;
       }
     },
+    async currentUser(): Promise<null> {
+      return null;
+    },
     async listReviewerCandidates(): Promise<ForgeUser[]> {
       const data = (await request(
         'GET',

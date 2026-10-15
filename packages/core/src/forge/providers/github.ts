@@ -56,6 +56,8 @@ interface GithubIssue {
   updated_at?: string;
   user?: GithubUser | null;
   labels?: Array<{ name?: string } | string>;
+  assignees?: GithubUser[] | null;
+  assignee?: GithubUser | null;
   pull_request?: unknown;
 }
 
@@ -147,6 +149,10 @@ export function githubForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
     labels: (issue.labels ?? [])
       .map((label) => (typeof label === 'string' ? label : label.name ?? ''))
       .filter(Boolean),
+    assignees: [...(issue.assignees ?? []), ...(issue.assignee ? [issue.assignee] : [])]
+      .map((user) => user.login ?? '')
+      .filter(Boolean)
+      .filter((login, index, all) => all.indexOf(login) === index),
     commentCount: issue.comments ?? 0,
     createdAt: toUnix(issue.created_at),
     updatedAt: toUnix(issue.updated_at),
@@ -250,6 +256,24 @@ export function githubForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
         author?: { avatar_url?: string | null } | null;
       };
       return data.author?.avatar_url ?? null;
+    },
+    async currentUser(): Promise<ForgeUser | null> {
+      try {
+        const data = (await request('GET', '/user')) as {
+          login?: string;
+          name?: string | null;
+          avatar_url?: string | null;
+        };
+        if (!data.login) return null;
+        return {
+          id: data.login,
+          username: data.login,
+          name: data.name ?? data.login,
+          avatarUrl: data.avatar_url ?? null,
+        };
+      } catch {
+        return null;
+      }
     },
     async listReviewerCandidates(): Promise<ForgeUser[]> {
       const data = (await request(

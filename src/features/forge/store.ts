@@ -19,6 +19,7 @@ interface ForgeSnapshot {
   remoteUrl: string;
   remote: ForgeRemote | null;
   hasAccount: boolean;
+  viewerLogin: string | null;
   prs: PullRequestInfo[];
   issues: IssueInfo[];
   issuesError: string | null;
@@ -33,6 +34,7 @@ interface ForgeState {
   remoteUrl: string | null;
   remote: ForgeRemote | null;
   hasAccount: boolean;
+  viewerLogin: string | null;
   prs: PullRequestInfo[];
   issues: IssueInfo[];
   issuesError: string | null;
@@ -60,6 +62,7 @@ const emptySnapshot = (remoteName: string, remoteUrl: string, remote: ForgeRemot
   remoteUrl,
   remote,
   hasAccount: false,
+  viewerLogin: null,
   prs: [],
   issues: [],
   issuesError: null,
@@ -90,6 +93,7 @@ export const useForge = create<ForgeState>((set, get) => ({
   remoteUrl: null,
   remote: null,
   hasAccount: false,
+  viewerLogin: null,
   prs: [],
   issues: [],
   issuesError: null,
@@ -107,6 +111,7 @@ export const useForge = create<ForgeState>((set, get) => ({
       remoteUrl: null,
       remote: null,
       hasAccount: false,
+      viewerLogin: null,
       prs: [],
       issues: [],
       issuesError: null,
@@ -192,7 +197,7 @@ export const useForge = create<ForgeState>((set, get) => ({
       get().remoteUrl === origin.url;
     const base = { remoteName: origin.name, remoteUrl: origin.url, remote };
     try {
-      const [accounts, outcome, issueOutcome] = await Promise.all([
+      const [accounts, outcome, issueOutcome, viewer] = await Promise.all([
         ipc.accountList(),
         provider.listOpenPullRequests().then(
           (prs) => ({ prs, raw: null as string | null }),
@@ -201,7 +206,6 @@ export const useForge = create<ForgeState>((set, get) => ({
             raw: (error as { message?: string }).message ?? String(error),
           }),
         ),
-        // Best-effort: a disabled tracker or missing scope must never hide the PR list.
         provider.supportsIssues
           ? provider.listOpenIssues().then(
               (issues) => ({ issues, error: null as string | null }),
@@ -211,22 +215,25 @@ export const useForge = create<ForgeState>((set, get) => ({
               }),
             )
           : Promise.resolve({ issues: [] as IssueInfo[], error: null as string | null }),
+        provider.currentUser().catch(() => null),
       ]);
       const issueFields = {
         issues: issueOutcome.issues ?? cached?.issues ?? [],
         issuesError: issueOutcome.error ? friendlyForgeError(issueOutcome.error, remote.host) : null,
       };
       const hasAccount = accounts.some((account) => hostMatches(account.host, remote.host));
+      const viewerLogin = viewer?.username ?? cached?.viewerLogin ?? null;
       let snapshot: ForgeSnapshot;
       if (!hasAccount) {
-        snapshot = { ...base, hasAccount: false, prs: [], issues: [], issuesError: null, error: null, errorDetail: null, loadedAt: Date.now() };
+        snapshot = { ...base, hasAccount: false, viewerLogin, prs: [], issues: [], issuesError: null, error: null, errorDetail: null, loadedAt: Date.now() };
       } else if (outcome.prs) {
-        snapshot = { ...base, hasAccount: true, prs: outcome.prs, ...issueFields, error: null, errorDetail: null, loadedAt: Date.now() };
+        snapshot = { ...base, hasAccount: true, viewerLogin, prs: outcome.prs, ...issueFields, error: null, errorDetail: null, loadedAt: Date.now() };
       } else {
         const raw = outcome.raw ?? 'request failed';
         snapshot = {
           ...base,
           hasAccount: true,
+          viewerLogin,
           prs: cached?.prs ?? [],
           ...issueFields,
           error: friendlyForgeError(raw, remote.host),

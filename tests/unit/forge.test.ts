@@ -5,13 +5,16 @@ import {
   bitbucketForgeProvider,
   bitbucketServerForgeProvider,
   createForgeProvider,
+  forgeIssuePrompt,
   githubApiBase,
   githubForgeProvider,
   gitlabForgeProvider,
   parseForgeRemote,
   pickForgeRemote,
+  suggestForgeBranchName,
   type HttpRequest,
   type HttpResponse,
+  type IssueInfo,
 } from '@darkmagicstudios/core';
 
 function fakeHttp(handler: (request: HttpRequest) => HttpResponse) {
@@ -1607,5 +1610,71 @@ describe('read-only issues', () => {
     const server = bitbucketServerForgeProvider(remoteOf('https://bitbucket.corp.example/scm/proj/repo.git'), http);
     expect(server.supportsIssues).toBe(false);
     return expect(server.listOpenIssues()).rejects.toBeInstanceOf(ForgeError);
+  });
+
+  it('maps github assignees and reads the viewer', async () => {
+    const { http } = fakeHttp((request) => {
+      if (request.url.endsWith('/user')) {
+        return { status: 200, body: JSON.stringify({ login: 'dara', name: 'Dara', avatar_url: null }) };
+      }
+      return {
+        status: 200,
+        body: JSON.stringify([
+          {
+            number: 7,
+            title: 'Assigned bug',
+            state: 'open',
+            user: { login: 'maly' },
+            assignees: [{ login: 'dara' }, { login: 'sokha' }],
+            labels: [],
+          },
+        ]),
+      };
+    });
+    const provider = githubForgeProvider(githubRemote(), http);
+    const issues = await provider.listOpenIssues();
+    expect(issues[0].assignees).toEqual(['dara', 'sokha']);
+    expect(await provider.currentUser()).toMatchObject({ username: 'dara' });
+  });
+
+  it('maps gitlab assignees', async () => {
+    const { http } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify([
+        {
+          iid: 9,
+          title: 'Assigned task',
+          state: 'opened',
+          author: { username: 'maly' },
+          assignees: [{ username: 'dara' }],
+          labels: [],
+        },
+      ]),
+    }));
+    const issues = await gitlabForgeProvider(remoteOf('git@gitlab.com:team/repo.git'), http).listOpenIssues();
+    expect(issues[0].assignees).toEqual(['dara']);
+  });
+
+  it('builds a forge agent prompt and branch name', () => {
+    const issue: IssueInfo = {
+      number: 31,
+      title: 'Graph lanes overlap after a large octopus merge',
+      author: 'dara',
+      authorAvatarUrl: null,
+      url: 'https://github.com/demo/gitmoire/issues/31',
+      state: 'open',
+      labels: ['bug'],
+      assignees: ['demo-user'],
+      commentCount: 0,
+      createdAt: 0,
+      updatedAt: 0,
+    };
+    expect(suggestForgeBranchName(issue)).toBe('issue-31/graph-lanes-overlap-after-a-large-octopus-merge');
+    const prompt = forgeIssuePrompt(issue, 'Lane assignment collides.');
+    expect(prompt).toContain('Work on issue #31: Graph lanes overlap');
+    expect(prompt).toContain('Assignees: demo-user');
+    expect(prompt).toContain('Lane assignment collides.');
+    expect(prompt).toContain('Issue: https://github.com/demo/gitmoire/issues/31');
+    expect(prompt).not.toContain('\n\n\n');
   });
 });

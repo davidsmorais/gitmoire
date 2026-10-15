@@ -6,7 +6,7 @@ export type SettingsSectionId =
   | 'actions'
   | 'accounts'
   | 'ai'
-  | 'linear'
+  | 'issues'
   | 'updates'
   | 'shortcuts';
 
@@ -43,7 +43,8 @@ export const SETTING_SEARCH_HITS: SettingSearchHit[] = [
   { id: 'ai-provider', section: 'ai', text: 'ai assistant provider openai anthropic ollama model' },
   { id: 'ai-style', section: 'ai', text: 'ai commit style review atomic instructions' },
   { id: 'agents', section: 'ai', text: 'agents cli codex claude gemini cursor' },
-  { id: 'linear', section: 'linear', text: 'linear api key issue project worktree' },
+  { id: 'linear', section: 'issues', text: 'linear api key issue project worktree' },
+  { id: 'github-issues', section: 'issues', text: 'github gitlab bitbucket issues assigned assignee show visibility' },
   { id: 'updates', section: 'updates', text: 'updates release check automatic download' },
   { id: 'shortcuts', section: 'shortcuts', text: 'keyboard shortcuts keymap hotkeys bindings' },
 ];

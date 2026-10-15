@@ -33,6 +33,7 @@ export interface ForgeProvider {
   createPullRequest(input: CreatePullRequestInput): Promise<PullRequestInfo>;
   checkoutSpec(pr: PullRequestInfo): PullRequestCheckoutSpec | null;
   authorAvatar(input: { email: string; sha: string }): Promise<string | null>;
+  currentUser(): Promise<ForgeUser | null>;
 }
 
 export function createForgeProvider(remote: ForgeRemote, http: HttpClient): ForgeProvider | null {

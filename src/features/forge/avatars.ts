@@ -5,7 +5,8 @@ const pending = new Map<string, Promise<string | null>>();
 
 export function forgeAvatarFor(email: string, sha: string): Promise<string | null> | null {
   const { repoPath, remote, remoteUrl, hasAccount } = useForge.getState();
-  if (!repoPath || !remote || !hasAccount || !useSettings.getState().showPullRequests) return null;
+  const { showPullRequests, showIssues } = useSettings.getState();
+  if (!repoPath || !remote || !hasAccount || (!showPullRequests && !showIssues)) return null;
   const key = `${remoteUrl}|${email.trim().toLowerCase()}`;
   let promise = pending.get(key);
   if (!promise) {

@@ -84,6 +84,7 @@ import { PullRequestDetailDialog } from '@/features/forge/PullRequestDetailDialo
 import { IssueDetailDialog } from '@/features/forge/IssueDetailDialog';
 import { useLinear } from '@/features/linear/store';
 import { linearIssuePrompt, linearPriorityLabel, suggestLinearBranchName, type LinearIssue } from '@darkmagicstudios/core';
+import { forgeIssuePrompt, suggestForgeBranchName } from '@darkmagicstudios/core';
 import { useSettings } from '@/features/settings/store';
 import { forgeNoun, pullRequestCheckoutSpec, remoteWebUrl } from '@darkmagicstudios/core';
 import { detectWorktreeCliAgents, openWorktreeCli } from '@/features/worktrees/openWorktreeAgent';
@@ -530,6 +531,8 @@ export function Sidebar() {
   const forgeErrorDetail = useForge((s) => s.errorDetail);
   const forgeLoadedAt = useForge((s) => s.loadedAt);
   const showPullRequests = useSettings((s) => s.showPullRequests);
+  const showIssues = useSettings((s) => s.showIssues);
+  const forgeViewer = useForge((s) => s.viewerLogin);
   const linearProjectByRepo = useSettings((s) => s.linearProjectByRepo);
   const linearMappedProject = mainRepoPath ? (linearProjectByRepo[mainRepoPath] ?? null) : null;
   const linearHasKey = useLinear((s) => s.hasKey);
@@ -589,10 +592,26 @@ export function Sidebar() {
           !q ||
           issue.title.toLowerCase().includes(q) ||
           issue.labels.some((label) => label.toLowerCase().includes(q)) ||
+          issue.assignees.some((login) => login.toLowerCase().includes(q)) ||
           `#${issue.number}`.includes(q),
       ),
     [forgeIssues, q],
   );
+
+  const assignedIssues = useMemo(() => {
+    if (!forgeViewer) return filteredIssues;
+    const mine = filteredIssues.filter((issue) =>
+      issue.assignees.some((login) => login.toLowerCase() === forgeViewer.toLowerCase()),
+    );
+    const rest = filteredIssues.filter(
+      (issue) => !issue.assignees.some((login) => login.toLowerCase() === forgeViewer.toLowerCase()),
+    );
+    return [...mine, ...rest];
+  }, [filteredIssues, forgeViewer]);
+
+  const isAssignedToViewer = (issue: { assignees: string[] }) =>
+    forgeViewer !== null &&
+    issue.assignees.some((login) => login.toLowerCase() === forgeViewer.toLowerCase());
 
   useEffect(() => {
     if (!linearMappedProject) return;
@@ -620,6 +639,14 @@ export function Sidebar() {
   const startWorktreeFromLinearIssue = (issue: LinearIssue) => {
     setLinearMenu(null);
     openDialog('createWorktree', { branch: suggestLinearBranchName(issue), linearIssueId: issue.id });
+  };
+
+  const startWorktreeFromForgeIssue = (issue: IssueInfo) => {
+    setIssueMenu(null);
+    openDialog('createWorktree', {
+      branch: suggestForgeBranchName(issue),
+      forgeIssueNumber: issue.number,
+    });
   };
 
   const localTree = useMemo(() => buildBranchTree(locals), [locals]);
@@ -682,7 +709,10 @@ export function Sidebar() {
   }, [collapseEpoch]);
   const forgeIssueSupport = forgeRemote?.kind === 'github' || forgeRemote?.kind === 'gitlab' || forgeRemote?.kind === 'bitbucket';
   const showPullRequestSection = Boolean(forgeRemote && showPullRequests && forgeRepoPath === repo?.path);
-  const showIssueSection = (showPullRequestSection && forgeIssueSupport) || linearMappedProject !== null;
+  const showForgeIssueSection = Boolean(
+    forgeRemote && showIssues && forgeIssueSupport && forgeRepoPath === repo?.path,
+  );
+  const showIssueSection = showForgeIssueSection || linearMappedProject !== null;
   const visibleSections: (typeof SIDEBAR_SECTIONS)[number][] = (
     [
       'branches',
@@ -1427,7 +1457,7 @@ export function Sidebar() {
           </>
         )}
 
-        {((showPullRequestSection && forgeRemote) || linearMappedProject) && (
+        {((showPullRequestSection && forgeRemote) || showIssueSection) && (
           <>
             {showPullRequestSection && forgeRemote && sidebarElements.pullRequests && (
               <>
@@ -1532,10 +1562,22 @@ export function Sidebar() {
                   {...section('issues')}
                   icon={<CircleDot className="size-3.5" />}
                   title="Issues"
-                  count={filteredIssues.length + filteredLinearIssues.length}
+                  count={assignedIssues.length + filteredLinearIssues.length}
                   action={
-                    linearMappedProject ? (
-                      <span className="flex items-center">
+                    <span className="flex items-center">
+                      {showForgeIssueSection && forgeRemote && (
+                        <Hint label="Reload repository issues">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Reload repository issues"
+                            onClick={() => void useForge.getState().load(true)}
+                          >
+                            <RefreshCw className={cn('size-3.5', forgeLoading && 'animate-spin')} />
+                          </Button>
+                        </Hint>
+                      )}
+                      {linearMappedProject && (
                         <Hint label="Reload Linear issues">
                           <Button
                             variant="ghost"
@@ -1546,21 +1588,29 @@ export function Sidebar() {
                             <RefreshCw className={cn('size-3.5', linearLoading && 'animate-spin')} />
                           </Button>
                         </Hint>
-                        <Hint label="Linear settings">
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Linear settings"
-                            onClick={() => openDialog('settings', { section: 'linear' })}
-                          >
-                            <MoreHorizontal className="size-3.5" />
-                          </Button>
-                        </Hint>
-                      </span>
-                    ) : undefined
+                      )}
+                      <Hint label="Issues settings">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Issues settings"
+                          onClick={() => openDialog('settings', { section: 'issues' })}
+                        >
+                          <MoreHorizontal className="size-3.5" />
+                        </Button>
+                      </Hint>
+                    </span>
                   }
                 >
-                  {showPullRequestSection && forgeAccount && forgeIssuesError && (
+                  {showForgeIssueSection && forgeRemote && !forgeAccount && forgeLoadedAt !== null && (
+                    <button
+                      className="w-full rounded-md px-2 py-1 pl-7 text-left text-xs text-muted [overflow-wrap:anywhere] hover:bg-surface-raised"
+                      onClick={() => openDialog('settings')}
+                    >
+                      Connect a {forgeRemote.host} account in Settings → Wards to see repository issues.
+                    </button>
+                  )}
+                  {showForgeIssueSection && forgeAccount && forgeIssuesError && (
                     <div
                       className="px-2 py-1 pl-7 text-xs text-muted [overflow-wrap:anywhere]"
                       title={forgeIssuesError}
@@ -1568,45 +1618,55 @@ export function Sidebar() {
                       Issues unavailable for this repository.
                     </div>
                   )}
-                  {showPullRequestSection &&
+                  {showForgeIssueSection &&
                     forgeAccount &&
                     !forgeIssuesError &&
-                    filteredIssues.length === 0 &&
+                    assignedIssues.length === 0 &&
                     filteredLinearIssues.length === 0 &&
                     !forgeLoading &&
                     !linearLoading &&
                     !linearMappedProject && (
                       <div className="px-2 py-1 pl-7 text-xs text-faint">No open issues</div>
                     )}
-                  {filteredIssues.map((issue) => (
-                    <div
-                      key={issue.number}
-                      className="group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised"
-                      title={`#${issue.number} ${issue.title} — opened by ${issue.author}. Double-click for details, right-click for actions.`}
-                      onDoubleClick={() => useForge.getState().openIssue(issue)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        setIssueMenu({ x: e.clientX, y: e.clientY, issue });
-                      }}
-                    >
-                      <span className="min-w-0 flex-1 truncate">
-                        <span className="text-faint">#{issue.number}</span> {issue.title}
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-                        aria-label={`Issue #${issue.number} actions`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          setIssueMenu({ x: rect.left, y: rect.bottom + 4, issue });
+                  {showForgeIssueSection && assignedIssues.length > 0 && (
+                    <div className="px-2 pb-0.5 pl-7 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-faint">
+                      {forgeRemote?.owner}/{forgeRemote?.repo}
+                      {forgeViewer ? ` · assigned to ${forgeViewer} first` : ''}
+                    </div>
+                  )}
+                  {showForgeIssueSection &&
+                    assignedIssues.map((issue) => (
+                      <div
+                        key={issue.number}
+                        className="group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised"
+                        title={`#${issue.number} ${issue.title} — opened by ${issue.author}${issue.assignees.length > 0 ? `, assigned to ${issue.assignees.join(', ')}` : ''}. Double-click for details, right-click for actions.`}
+                        onDoubleClick={() => useForge.getState().openIssue(issue)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setIssueMenu({ x: e.clientX, y: e.clientY, issue });
                         }}
                       >
-                        <MoreHorizontal className="size-3.5" />
-                      </Button>
-                    </div>
-                  ))}
+                        <span className="min-w-0 flex-1 truncate">
+                          <span className="text-faint">#{issue.number}</span> {issue.title}
+                        </span>
+                        {isAssignedToViewer(issue) && (
+                          <Badge tone="primary">Assigned</Badge>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                          aria-label={`Issue #${issue.number} actions`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setIssueMenu({ x: rect.left, y: rect.bottom + 4, issue });
+                          }}
+                        >
+                          <MoreHorizontal className="size-3.5" />
+                        </Button>
+                      </div>
+                    ))}
                   {linearMappedProject && (
                     <>
                       <div className="px-2 pb-0.5 pl-7 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-faint">
@@ -1615,9 +1675,9 @@ export function Sidebar() {
                       {linearHasKey === false && (
                         <button
                           className="w-full rounded-md px-2 py-1 pl-7 text-left text-xs text-muted [overflow-wrap:anywhere] hover:bg-surface-raised"
-                          onClick={() => openDialog('settings', { section: 'linear' })}
+                          onClick={() => openDialog('settings', { section: 'issues' })}
                         >
-                          Connect Linear in Settings → Linear to see your assigned issues.
+                          Connect Linear in Settings → Issues to see your assigned issues.
                         </button>
                       )}
                       {linearHasKey !== false && linearError && (
@@ -1633,7 +1693,7 @@ export function Sidebar() {
                       {linearHasKey !== false &&
                         !linearError &&
                         filteredLinearIssues.length === 0 &&
-                        filteredIssues.length === 0 &&
+                        assignedIssues.length === 0 &&
                         !linearLoading &&
                         !forgeLoading && (
                           <div className="px-2 py-1 pl-7 text-xs text-faint">
@@ -2004,6 +2064,9 @@ export function Sidebar() {
             <DropdownMenuItem onClick={() => useForge.getState().openIssue(issueMenu.issue)}>
               <Eye /> <ShortcutLabel text="View details" shortcutKey="v" />
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => startWorktreeFromForgeIssue(issueMenu.issue)}>
+              <FolderTree /> <ShortcutLabel text="New worktree" shortcutKey="w" />
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => void openExternal(issueMenu.issue.url)}>
               <Cloud /> <ShortcutLabel text="Open in browser" shortcutKey="o" />
@@ -2015,6 +2078,14 @@ export function Sidebar() {
               }}
             >
               <Copy /> <ShortcutLabel text="Copy URL" shortcutKey="u" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                void navigator.clipboard.writeText(forgeIssuePrompt(issueMenu.issue));
+                toast.success('Agent prompt copied');
+              }}
+            >
+              <Copy /> <ShortcutLabel text="Copy agent prompt" shortcutKey="c" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

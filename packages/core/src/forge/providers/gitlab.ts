@@ -47,6 +47,8 @@ interface GitlabIssue {
   created_at?: string;
   updated_at?: string;
   author?: { username?: string; avatar_url?: string } | null;
+  assignees?: Array<{ username?: string }> | null;
+  assignee?: { username?: string } | null;
   labels?: string[];
 }
 
@@ -126,6 +128,10 @@ export function gitlabForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
     url: issue.web_url ?? remote.webUrl,
     state: issue.state === 'closed' ? 'closed' : 'open',
     labels: issue.labels ?? [],
+    assignees: [...(issue.assignees ?? []), ...(issue.assignee ? [issue.assignee] : [])]
+      .map((user) => user.username ?? '')
+      .filter(Boolean)
+      .filter((login, index, all) => all.indexOf(login) === index),
     commentCount: issue.user_notes_count ?? 0,
     createdAt: toUnix(issue.created_at),
     updatedAt: toUnix(issue.updated_at),
@@ -220,6 +226,25 @@ export function gitlabForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
         avatar_url?: string | null;
       };
       return data.avatar_url ?? null;
+    },
+    async currentUser(): Promise<ForgeUser | null> {
+      try {
+        const data = (await request('GET', '/user')) as {
+          id?: number;
+          username?: string;
+          name?: string;
+          avatar_url?: string | null;
+        };
+        if (!data.username) return null;
+        return {
+          id: String(data.id ?? data.username),
+          username: data.username,
+          name: data.name ?? data.username,
+          avatarUrl: data.avatar_url ?? null,
+        };
+      } catch {
+        return null;
+      }
     },
     async defaultBranch(): Promise<string> {
       const data = (await request('GET', `/projects/${projectId}`)) as { default_branch?: string };

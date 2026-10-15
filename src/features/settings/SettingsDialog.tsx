@@ -96,7 +96,7 @@ import { RepoJumpShortcutsCard } from './RepoJumpShortcutsCard';
 import { HooksSettings } from './HooksSettings';
 import { ActionsSettings } from '@/features/actions/ActionsSettings';
 import { UpdatesSettings } from '@/features/updater/UpdatesSettings';
-import { LinearSettings } from '@/features/linear/LinearSettings';
+import { IssuesSettings } from '@/features/issues/IssuesSettings';
 import { getAiProvider } from '@/features/ai/client';
 import { modKey } from '@/shared/utils';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
@@ -114,7 +114,7 @@ import {
 import { useAgents } from '@/features/agents/store';
 import { filterSettingHits } from './settingsSearch';
 
-type SectionId = 'appearance' | 'git' | 'worktrees' | 'hooks' | 'actions' | 'accounts' | 'ai' | 'linear' | 'updates' | 'shortcuts';
+type SectionId = 'appearance' | 'git' | 'worktrees' | 'hooks' | 'actions' | 'accounts' | 'ai' | 'issues' | 'updates' | 'shortcuts';
 
 const SECTIONS: Array<{
   id: SectionId;
@@ -129,7 +129,7 @@ const SECTIONS: Array<{
   { id: 'actions', label: 'Actions', description: 'Custom commands that run in the terminal or background from the palette', icon: Zap },
   { id: 'accounts', label: 'Wards', description: 'https:// remotes use accounts · git@ remotes use SSH keys', icon: Github },
   { id: 'ai', label: 'AI Assistant', description: 'Provider, connection and message style', icon: Sparkles },
-  { id: 'linear', label: 'Linear', description: 'API key and the Linear project mapped to each repository', icon: CircleDot },
+  { id: 'issues', label: 'Issues', description: 'GitHub issues visibility, Linear API key and the Linear project mapped to each repository', icon: CircleDot },
   { id: 'updates', label: 'Updates', description: 'Automatic checks against the releases repo', icon: RefreshCw },
   { id: 'shortcuts', label: 'Incantations', description: 'Keyboard reference', icon: Keyboard },
 ];
@@ -2393,7 +2393,8 @@ export function SettingsDialog() {
   useEffect(() => {
     if (!open) return;
     if (dialogContext && typeof dialogContext === 'object' && 'section' in dialogContext) {
-      setSection(dialogContext.section);
+      const requested = (dialogContext as { section: string }).section;
+      setSection(requested === 'linear' ? 'issues' : (requested as SectionId));
     }
   }, [open, dialogContext]);
 
@@ -2637,7 +2638,7 @@ export function SettingsDialog() {
 
                   <SettingCard
                     title="Pull requests"
-                    description="Show the pull requests section in the sidebar, loaded through your connected account."
+                    description="Show the pull requests section in the sidebar, loaded through your connected account. Issue visibility lives under Settings → Issues."
                     action={
                       <Switch
                         checked={settings.showPullRequests}
@@ -2993,7 +2994,7 @@ export function SettingsDialog() {
 
               {section === 'updates' && <UpdatesSettings />}
 
-              {section === 'linear' && <LinearSettings />}
+              {section === 'issues' && <IssuesSettings />}
 
               {section === 'shortcuts' && (
                 <div className="space-y-4">

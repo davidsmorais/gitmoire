@@ -690,6 +690,7 @@ interface SettingsState {
   startupTarget: StartupTarget;
   autoFetchMinutes: number;
   showPullRequests: boolean;
+  showIssues: boolean;
   cherryPickRecordOrigin: boolean;
   confirmDeleteFile: boolean;
   worktreeRoot: string | null;
@@ -743,6 +744,7 @@ interface SettingsState {
   setStartupTarget: (target: StartupTarget) => void;
   setAutoFetchMinutes: (minutes: number) => void;
   setShowPullRequests: (value: boolean) => void;
+  setShowIssues: (value: boolean) => void;
   setCherryPickRecordOrigin: (value: boolean) => void;
   setConfirmDeleteFile: (value: boolean) => void;
   setWorktreeRoot: (value: string | null) => void;
@@ -865,6 +867,7 @@ export const useSettings = create<SettingsState>()(
       useCredentialHelper: true,
       autoFetchMinutes: 1,
       showPullRequests: true,
+      showIssues: true,
       cherryPickRecordOrigin: true,
       confirmDeleteFile: true,
       worktreeRoot: null,
@@ -1004,6 +1007,7 @@ export const useSettings = create<SettingsState>()(
       setUseCredentialHelper: (useCredentialHelper) => set({ useCredentialHelper }),
       setAutoFetchMinutes: (autoFetchMinutes) => set({ autoFetchMinutes }),
       setShowPullRequests: (showPullRequests) => set({ showPullRequests }),
+      setShowIssues: (showIssues) => set({ showIssues }),
       setCherryPickRecordOrigin: (cherryPickRecordOrigin) => set({ cherryPickRecordOrigin }),
       setConfirmDeleteFile: (confirmDeleteFile) => set({ confirmDeleteFile }),
       setWorktreeRoot: (worktreeRoot) => set({ worktreeRoot }),
@@ -1338,6 +1342,11 @@ export const useSettings = create<SettingsState>()(
           worktreeSetupScripts: sanitizeWorktreeSetupScripts(stored.worktreeSetupScripts),
           linearProjectByRepo: sanitizeLinearProjects(stored.linearProjectByRepo),
           startupTarget: stored.startupTarget === 'home' ? 'home' : 'last',
+          showPullRequests: stored.showPullRequests ?? true,
+          showIssues:
+            typeof (stored as { showIssues?: unknown }).showIssues === 'boolean'
+              ? (stored as { showIssues: boolean }).showIssues
+              : (stored.showPullRequests ?? true),
         };
       },
       onRehydrateStorage: () => (state) => {

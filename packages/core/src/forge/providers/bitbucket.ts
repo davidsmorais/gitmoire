@@ -119,6 +119,7 @@ export function bitbucketForgeProvider(remote: ForgeRemote, http: HttpClient): F
     url: issue.links?.html?.href ?? `${remote.webUrl}/issues/${issue.id}`,
     state: issue.state === 'new' || issue.state === 'open' ? 'open' : 'closed',
     labels: [],
+    assignees: [],
     commentCount: 0,
     createdAt: toUnix(issue.created_on),
     updatedAt: toUnix(issue.updated_on),
@@ -234,6 +235,26 @@ export function bitbucketForgeProvider(remote: ForgeRemote, http: HttpClient): F
         author?: { user?: { links?: { avatar?: { href?: string | null } } } | null } | null;
       };
       return data.author?.user?.links?.avatar?.href ?? null;
+    },
+    async currentUser(): Promise<ForgeUser | null> {
+      try {
+        const data = (await request('GET', '/user')) as {
+          uuid?: string;
+          nickname?: string;
+          display_name?: string;
+          links?: { avatar?: { href?: string } };
+        };
+        const username = data.nickname ?? data.display_name;
+        if (!username) return null;
+        return {
+          id: data.uuid ?? username,
+          username,
+          name: data.display_name ?? username,
+          avatarUrl: data.links?.avatar?.href ?? null,
+        };
+      } catch {
+        return null;
+      }
     },
     async listReviewerCandidates(): Promise<ForgeUser[]> {
       const workspace = remote.owner;

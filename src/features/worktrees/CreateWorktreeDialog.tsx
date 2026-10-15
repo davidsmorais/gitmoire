@@ -24,8 +24,10 @@ import {
 } from '@darkmagicstudios/design-system';
 import { parentDirectory, suggestWorktreePath } from '@darkmagicstudios/core';
 import {
+  forgeIssuePrompt,
   linearIssuePrompt,
   linearPriorityLabel,
+  suggestForgeBranchName,
   suggestLinearBranchName,
 } from '@darkmagicstudios/core';
 import { ipc, pickDirectory } from '@/core/ipc';
@@ -35,6 +37,7 @@ import { useSettings } from '@/features/settings/store';
 import { useAgents } from '@/features/agents/store';
 import { resolveAgentStyle } from '@/features/agents/agentStyle';
 import { useLinear } from '@/features/linear/store';
+import { useForge } from '@/features/forge/store';
 import { useUi, type CreateWorktreePreset } from '@/features/ui/store';
 import { basename } from '@/shared/utils';
 
@@ -82,8 +85,10 @@ export function CreateWorktreeDialog() {
   const [openAfter, setOpenAfter] = useState(true);
   const [busy, setBusy] = useState(false);
   const [linearIssueId, setLinearIssueId] = useState<string | null>(null);
+  const [forgeIssueNumber, setForgeIssueNumber] = useState<number | null>(null);
   const directoryTouched = useRef(false);
   const linearSuggestion = useRef<string | null>(null);
+  const forgeSuggestion = useRef<string | null>(null);
 
   const linearProjectByRepo = useSettings((s) => s.linearProjectByRepo);
   const linearMappedProject = mainPath ? (linearProjectByRepo[mainPath] ?? null) : null;
@@ -98,6 +103,8 @@ export function CreateWorktreeDialog() {
   const linearLoading = linearMappedProject ? (linearLoadingByProject[linearMappedProject.id] ?? false) : false;
   const linearError = linearMappedProject ? (linearErrorByProject[linearMappedProject.id] ?? null) : null;
   const linearIssue = linearIssues.find((entry) => entry.id === linearIssueId) ?? null;
+  const forgeIssues = useForge((s) => s.issues);
+  const forgeIssue = forgeIssueNumber !== null ? (forgeIssues.find((entry) => entry.number === forgeIssueNumber) ?? null) : null;
 
   const heldBranches = useMemo(() => {
     const held = new Map<string, string>();
@@ -126,11 +133,14 @@ export function CreateWorktreeDialog() {
     if (!open) return;
     directoryTouched.current = false;
     linearSuggestion.current = null;
+    forgeSuggestion.current = null;
     setBusy(false);
     setOpenAfter(true);
-    setNewBranch(preset?.linearIssueId && preset.branch ? preset.branch : '');
+    const presetBranch = preset?.branch ?? '';
+    setNewBranch(presetBranch);
     setLinearIssueId(preset?.linearIssueId ?? null);
-    if (preset?.linearIssueId) {
+    setForgeIssueNumber(preset?.forgeIssueNumber ?? null);
+    if (preset?.linearIssueId || preset?.forgeIssueNumber) {
       setMode('new');
       setExistingBranch('');
     } else if (preset?.branch) {
@@ -141,7 +151,7 @@ export function CreateWorktreeDialog() {
       setExistingBranch('');
     }
     if (linearMappedProject) void useLinear.getState().loadIssues(linearMappedProject.id);
-  }, [open, preset?.branch, preset?.oid, preset?.linearIssueId, linearMappedProject?.id]);
+  }, [open, preset?.branch, preset?.oid, preset?.linearIssueId, preset?.forgeIssueNumber, linearMappedProject?.id]);
 
   useEffect(() => {
     if (!open || mode !== 'new' || !linearIssue) return;
@@ -154,6 +164,18 @@ export function CreateWorktreeDialog() {
       return current;
     });
   }, [open, mode, linearIssue]);
+
+  useEffect(() => {
+    if (!open || mode !== 'new' || !forgeIssue || linearIssue) return;
+    const suggestion = suggestForgeBranchName(forgeIssue);
+    const previous = forgeSuggestion.current;
+    forgeSuggestion.current = suggestion;
+    setNewBranch((current) => {
+      if (!current.trim()) return suggestion;
+      if (previous && current === previous) return suggestion;
+      return current;
+    });
+  }, [open, mode, forgeIssue, linearIssue]);
 
   const branch = mode === 'existing' ? existingBranch : newBranch.trim();
   const effectiveBranch =
@@ -169,7 +191,11 @@ export function CreateWorktreeDialog() {
   const submit = async () => {
     if (!canSubmit || !repo) return;
     setBusy(true);
-    const issuePrompt = linearIssue ? linearIssuePrompt(linearIssue) : null;
+    const issuePrompt = linearIssue
+      ? linearIssuePrompt(linearIssue)
+      : forgeIssue
+        ? forgeIssuePrompt(forgeIssue)
+        : null;
     try {
       const created = await ipc.worktreeAdd(path, {
         directory: directory.trim(),
@@ -206,7 +232,7 @@ export function CreateWorktreeDialog() {
           const agents = await useAgents.getState().ensureDetected();
           const agent = agents[0];
           if (!agent) {
-            toast.info('No AI CLI detected — open an agent from the sidebar to use the Linear prompt.');
+            toast.info('No AI CLI detected — open an agent from the sidebar to use the issue prompt.');
           } else {
             const style = resolveAgentStyle(agent.id, useSettings.getState().builtinAgents[agent.id]);
             useAgents.getState().focusOrOpenAgent(created, {
@@ -336,6 +362,38 @@ export function CreateWorktreeDialog() {
             <Checkbox checked={openAfter} onCheckedChange={(v) => setOpenAfter(v === true)} />
             Open it in a new tab
           </label>
+          {forgeIssues.length > 0 && mode === 'new' && (
+            <div className="flex flex-col gap-1.5 text-xs text-muted">
+              <span>
+                Repository issue
+                <span className="ml-1.5 text-[11px] text-faint">
+                  assigned issues first
+                </span>
+              </span>
+              <div className="flex gap-2">
+                <Select
+                  value={forgeIssueNumber !== null ? String(forgeIssueNumber) : '__none'}
+                  onValueChange={(value) => {
+                    setForgeIssueNumber(value === '__none' ? null : Number(value));
+                    if (value !== '__none') setLinearIssueId(null);
+                  }}
+                >
+                  <SelectTrigger className="h-9 flex-1">
+                    <SelectValue placeholder="No issue — just a branch" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none">No issue — just a branch</SelectItem>
+                    {forgeIssues.map((entry) => (
+                      <SelectItem key={entry.number} value={String(entry.number)}>
+                        <span className="font-mono">#{entry.number}</span>
+                        <span className="ml-2">{entry.title}</span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
           {linearMappedProject ? (
             <div className="flex flex-col gap-1.5 text-xs text-muted">
               <span>
@@ -347,9 +405,9 @@ export function CreateWorktreeDialog() {
               {linearHasKey === false ? (
                 <button
                   className="rounded-md border border-dashed border-border-subtle px-2.5 py-2 text-left text-[11px] text-muted hover:bg-surface-raised"
-                  onClick={() => openSettingsDialog('settings', { section: 'linear' })}
+                  onClick={() => openSettingsDialog('settings', { section: 'issues' })}
                 >
-                  Connect Linear in Settings → Linear to pick an issue.
+                  Connect Linear in Settings → Issues to pick an issue.
                 </button>
               ) : linearError ? (
                 <button
@@ -362,7 +420,10 @@ export function CreateWorktreeDialog() {
                 <div className="flex gap-2">
                   <Select
                     value={linearIssueId ?? '__none'}
-                    onValueChange={(value) => setLinearIssueId(value === '__none' ? null : value)}
+                    onValueChange={(value) => {
+                      setLinearIssueId(value === '__none' ? null : value);
+                      if (value !== '__none') setForgeIssueNumber(null);
+                    }}
                   >
                     <SelectTrigger className="h-9 flex-1">
                       <SelectValue placeholder={linearLoading ? 'Loading issues…' : 'No issue — just a branch'} />
@@ -386,13 +447,19 @@ export function CreateWorktreeDialog() {
                   is submitted automatically.
                 </span>
               )}
+              {forgeIssue && !linearIssue && (
+                <span className="text-[11px] text-faint [overflow-wrap:anywhere]">
+                  The issue is pasted into the agent terminal as an editable starting prompt — nothing
+                  is submitted automatically.
+                </span>
+              )}
             </div>
           ) : (
             <button
               className="rounded-md border border-dashed border-border-subtle px-2.5 py-2 text-left text-[11px] text-faint hover:bg-surface-raised hover:text-muted"
-              onClick={() => openSettingsDialog('settings', { section: 'linear' })}
+              onClick={() => openSettingsDialog('settings', { section: 'issues' })}
             >
-              Map a Linear project to this repository in Settings → Linear to start worktrees from
+              Map a Linear project to this repository in Settings → Issues to start worktrees from
               your assigned issues.
             </button>
           )}

@@ -245,10 +245,12 @@ export function RepositoryPage() {
     return `${repoRemotes.map((r) => `${r.name}=${r.url}`).join(',')}|${upstream}`;
   }, [repoRemotes, repoBranches]);
   const showPullRequests = useSettings((s) => s.showPullRequests);
+  const showIssues = useSettings((s) => s.showIssues);
+  const showForge = showPullRequests || showIssues;
   useEffect(() => {
-    if (repoPath && forgeKey && showPullRequests) void useForge.getState().load();
+    if (repoPath && forgeKey && showForge) void useForge.getState().load();
     else useForge.getState().reset();
-  }, [repoPath, forgeKey, showPullRequests]);
+  }, [repoPath, forgeKey, showForge]);
 
   const settingsOpen = useUi((s) => s.dialog === 'settings');
   const settingsWasOpen = useRef(false);
@@ -259,10 +261,10 @@ export function RepositoryPage() {
     }
     if (!settingsWasOpen.current) return;
     settingsWasOpen.current = false;
-    if (repoPath && forgeKey && showPullRequests && !useForge.getState().hasAccount) {
+    if (repoPath && forgeKey && showForge && !useForge.getState().hasAccount) {
       void useForge.getState().load(true);
     }
-  }, [settingsOpen, repoPath, forgeKey, showPullRequests]);
+  }, [settingsOpen, repoPath, forgeKey, showForge]);
 
   const autoFetchMinutes = useSettings((s) => s.autoFetchMinutes);
   const autoFetchRemotes = useRepo((s) => s.remotes.map((remote) => remote.name).join('\n'));

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CircleCheck, CircleDot, ExternalLink } from 'lucide-react';
+import { CircleCheck, CircleDot, Copy, ExternalLink } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -12,6 +12,8 @@ import {
   Spinner,
 } from '@darkmagicstudios/design-system';
 import type { IssueDetail } from '@darkmagicstudios/core';
+import { forgeIssuePrompt } from '@darkmagicstudios/core';
+import { toast } from 'sonner';
 import { openExternal } from '@/core/ipc';
 import { errorMessage } from '@/shared/copy';
 import { timeAgo } from '@/shared/utils';
@@ -64,6 +66,11 @@ export function IssueDetailDialog() {
   const issue = detail?.issue ?? detailIssue;
   if (!open || !issue) return null;
 
+  const copyPrompt = () => {
+    void navigator.clipboard.writeText(forgeIssuePrompt(issue, detail?.body));
+    toast.success('Agent prompt copied');
+  };
+
   const title = issue.title.trim() || `#${issue.number}`;
   return (
     <Dialog open={open} onOpenChange={(next) => !next && closeIssue()}>
@@ -94,6 +101,9 @@ export function IssueDetailDialog() {
                 {issue.commentCount} comment{issue.commentCount === 1 ? '' : 's'}
               </span>
             )}
+            {issue.assignees.length > 0 && (
+              <span className="text-xs text-muted">Assigned to {issue.assignees.join(', ')}</span>
+            )}
             {issue.updatedAt > 0 && <span className="text-xs text-faint">Updated {timeAgo(issue.updatedAt)}</span>}
           </div>
           <section className="flex flex-col gap-1.5">
@@ -117,6 +127,10 @@ export function IssueDetailDialog() {
         <DialogFooter>
           <Button variant="secondary" onClick={closeIssue}>
             Close
+          </Button>
+          <Button variant="secondary" onClick={copyPrompt}>
+            <Copy className="size-3.5" />
+            Copy agent prompt
           </Button>
           <Button onClick={() => void openExternal(issue.url)}>
             <ExternalLink className="size-3.5" />

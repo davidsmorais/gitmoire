@@ -830,6 +830,7 @@ const demoIssues = () =>
     updated_at: '2026-08-20T14:00:00Z',
     user: { login: author, avatar_url: null },
     labels: labels.map((name) => ({ name })),
+    assignees: [{ login: 'demo-user', avatar_url: null }],
   }));
 
 const demoCheckRuns = () => [
@@ -840,6 +841,12 @@ const demoCheckRuns = () => [
 
 export function demoForgeResponse(request: HttpRequest): HttpResponse {
   const url = request.url;
+  if (url.endsWith('/user') || url.includes('/user?')) {
+    return {
+      status: 200,
+      body: JSON.stringify({ login: 'demo-user', name: 'Demo User', avatar_url: null }),
+    };
+  }
   if (request.method === 'POST' && url.includes('/pulls')) {
     const payload = JSON.parse(request.body ?? '{}') as { title?: string; head?: string; draft?: boolean };
     return {
