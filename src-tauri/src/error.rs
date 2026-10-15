@@ -14,6 +14,8 @@ pub enum AppError {
     Conflict(String),
     #[error("{0}")]
     HookFailed(String),
+    #[error("{summary}")]
+    Detailed { summary: String, detail: String },
 }
 
 const HTTP_STATUS_MARKER: &str = "unexpected http status code: ";
@@ -21,6 +23,21 @@ const HTTP_STATUS_MARKER: &str = "unexpected http status code: ";
 impl AppError {
     pub fn other(message: impl Into<String>) -> Self {
         AppError::Other(message.into())
+    }
+
+    pub fn detailed(summary: impl Into<String>, detail: impl Into<String>) -> Self {
+        AppError::Detailed {
+            summary: summary.into(),
+            detail: detail.into(),
+        }
+    }
+
+    pub fn detail(&self) -> Option<String> {
+        match self {
+            AppError::Detailed { detail, .. } => Some(detail.clone()),
+            AppError::Git(error) if self.is_non_fast_forward() => Some(error.message().to_string()),
+            _ => None,
+        }
     }
 
     fn http_status(&self) -> Option<u16> {
@@ -56,21 +73,24 @@ impl AppError {
                     pushed (amend or rebase)."
                 .to_string();
         }
-        match self.http_status() {
-            Some(401) => "HTTP 401 — the host rejected the credentials. If this remote uses a \
-                          connected account, its token may have expired or been revoked — \
-                          reconnect it in Settings → Authentication."
-                .to_string(),
-            Some(402) => "HTTP 402 — the host refused the write because the account or workspace \
-                          is over its plan limit or has a billing problem. On Bitbucket Cloud a \
-                          free workspace over its user limit turns every private repository \
-                          read-only; public repositories still accept pushes."
-                .to_string(),
-            Some(403) => "HTTP 403 — the host accepted your identity but refused the operation. \
-                          The token is usually missing a write scope, or the account has no \
-                          write access to this repository."
-                .to_string(),
-            _ => self.to_string(),
+        match self {
+            AppError::Detailed { summary, .. } => summary.clone(),
+            _ => match self.http_status() {
+                Some(401) => "HTTP 401 — the host rejected the credentials. If this remote uses a \
+                              connected account, its token may have expired or been revoked — \
+                              reconnect it in Settings → Authentication."
+                    .to_string(),
+                Some(402) => "HTTP 402 — the host refused the write because the account or workspace \
+                              is over its plan limit or has a billing problem. On Bitbucket Cloud a \
+                              free workspace over its user limit turns every private repository \
+                              read-only; public repositories still accept pushes."
+                    .to_string(),
+                Some(403) => "HTTP 403 — the host accepted your identity but refused the operation. \
+                              The token is usually missing a write scope, or the account has no \
+                              write access to this repository."
+                    .to_string(),
+                _ => self.to_string(),
+            },
         }
     }
 
@@ -101,6 +121,7 @@ impl AppError {
             AppError::NoRepository => "no_repository",
             AppError::Conflict(_) => "conflict",
             AppError::HookFailed(_) => "hook_failed",
+            AppError::Detailed { .. } => "other",
         }
     }
 }
@@ -109,6 +130,8 @@ impl AppError {
 struct ErrorPayload<'a> {
     code: &'a str,
     message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail: Option<String>,
 }
 
 impl Serialize for AppError {
@@ -116,6 +139,7 @@ impl Serialize for AppError {
         ErrorPayload {
             code: self.code(),
             message: self.message(),
+            detail: self.detail(),
         }
         .serialize(serializer)
     }

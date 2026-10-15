@@ -4,7 +4,8 @@ import type { DiffLine, FileDiff } from '@darkmagicstudios/core';
 import { Button, Hint, Kbd, cn } from '@darkmagicstudios/design-system';
 import { useUi } from '@/features/ui/store';
 import type { SearchRange, SearchRanges } from './diffShared';
-import { flattenDiff, HEADER_H, LINE_H, panControllers } from './VirtualDiff';
+import { flattenDiff, HEADER_H, LINE_H } from './VirtualDiff';
+import { panControllers } from './pan';
 
 interface DiffMatch {
   line: DiffLine;

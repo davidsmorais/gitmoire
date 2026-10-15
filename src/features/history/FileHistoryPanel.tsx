@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { ChevronDown, ChevronUp, Columns2, Copy, FileText, GitCommitHorizontal, History, Pencil, Rows3, TextSelect, UserRoundSearch, WholeWord, WrapText, X } from 'lucide-react';
+import { Copy, GitCommitHorizontal, History, Pencil, TextSelect, UserRoundSearch, X } from 'lucide-react';
 import type { CommitInfo, FileDiff } from '@darkmagicstudios/core';
 import {
   Badge,
@@ -28,8 +28,9 @@ import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { captureSelectionRanges, useKeepSelection } from '@/shared/useKeepSelection';
 import { DiffViewer } from '@/features/diff/DiffViewer';
 import { DiffMinimap, changeBlocks } from '@/features/diff/DiffMinimap';
-import { jumpToChange, registerChangeJump } from '@/features/diff/changeJump';
-import { useShortcuts } from '@/shared/useShortcuts';
+import { ChangeNavButtons, useChangeJump } from '@/features/diff/changeNav';
+import { DiffViewControls } from '@/features/diff/DiffViewControls';
+import { wrapUnavailable } from '@/features/diff/diffShared';
 import { BlameView } from '@/features/blame/BlameView';
 import { useDiffFind } from '@/features/diff/diffSearch';
 import { useDiffSelectAll } from '@/features/diff/diffCopy';
@@ -80,13 +81,8 @@ export function FileHistoryPanel({ file }: { file: string }) {
   const [pane, setPane] = useState<'diff' | 'blame'>(() => useUi.getState().fileHistoryPreset?.pane ?? 'diff');
   const pendingRev = useRef<string | null>(null);
   const diffView = useUi((s) => s.diffView);
-  const setDiffView = useUi((s) => s.setDiffView);
-  const wordDiff = useUi((s) => s.wordDiff);
-  const setWordDiff = useUi((s) => s.setWordDiff);
-  const wrapLines = useUi((s) => s.wrapLines);
-  const setWrapLines = useUi((s) => s.setWrapLines);
+  const ignoreWhitespace = useUi((s) => s.ignoreWhitespace);
   const fullFileDiff = useUi((s) => s.fullFileDiff);
-  const setFullFileDiff = useUi((s) => s.setFullFileDiff);
   const [commits, setCommits] = useState<CommitInfo[] | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyAttempt, setHistoryAttempt] = useState(0);
@@ -101,21 +97,11 @@ export function FileHistoryPanel({ file }: { file: string }) {
   const textDiff = diff && !diff.isBinary && !diff.isImage ? diff : null;
   const { findBar, search } = useDiffFind(textDiff, scrollRef);
   const blocks = useMemo(() => (textDiff ? changeBlocks(textDiff, diffView) : []), [textDiff, diffView]);
-  const jumpChange = (direction: 1 | -1) => {
-    if (pane === 'diff') jumpToChange(scrollRef.current, blocks, direction);
-  };
-  const jumpChangeRef = useRef(jumpChange);
-  jumpChangeRef.current = jumpChange;
-  useEffect(() => registerChangeJump((direction) => jumpChangeRef.current(direction)), []);
-  useShortcuts(
-    useMemo(
-      () => [
-        { id: 'diff.prevChange', handler: () => jumpChangeRef.current(-1), skipInInput: true },
-        { id: 'diff.nextChange', handler: () => jumpChangeRef.current(1), skipInInput: true },
-      ],
-      [],
-    ),
-  );
+  const { jump: jumpChange, active: activeChange } = useChangeJump(blocks, scrollRef, {
+    arrowKeys: pane === 'diff',
+    ready: pane === 'diff' && !!diff && !diffLoading,
+  });
+  const activeRows = activeChange !== null ? blocks[activeChange] : undefined;
   const { selectAllOverlay, selectSide } = useDiffSelectAll(textDiff, scrollRef);
   const [commitMenu, setCommitMenu] = useState<{ x: number; y: number; commit: CommitInfo } | null>(null);
   const openCommit = (commit: CommitInfo) => {
@@ -216,8 +202,10 @@ export function FileHistoryPanel({ file }: { file: string }) {
     const context = fullFileDiff ? 10_000_000 : undefined;
     const request =
       selected === WORKING_COPY
-        ? ipc.diffFile(path, file, false, context).then((d) => (d.hunks.length > 0 ? d : null))
-        : ipc.diffCommit(path, selected, context).then((diffs) => diffs.find((d) => d.path === file) ?? null);
+        ? ipc.diffFile(path, file, false, context, false, ignoreWhitespace).then((d) => (d.hunks.length > 0 ? d : null))
+        : ipc
+            .commitFileDiff(path, selected, file, null, context, false, ignoreWhitespace)
+            .then((d) => (d.hunks.length > 0 ? d : null));
     void request
       .then((found) => {
         if (cancelled) return;
@@ -235,7 +223,7 @@ export function FileHistoryPanel({ file }: { file: string }) {
     return () => {
       cancelled = true;
     };
-  }, [path, selected, file, fullFileDiff, pane]);
+  }, [path, selected, file, fullFileDiff, ignoreWhitespace, pane]);
 
   return (
     <motion.section
@@ -297,90 +285,8 @@ export function FileHistoryPanel({ file }: { file: string }) {
         </div>
         {pane === 'diff' && (
           <>
-        <Hint label="Inline diff">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Inline diff"
-            className={cn(diffView === 'inline' && 'bg-surface-raised text-foreground')}
-            onClick={() => setDiffView('inline')}
-          >
-            <Rows3 className="size-3.5" />
-          </Button>
-        </Hint>
-        <Hint label="Side-by-side diff">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Side-by-side diff"
-            className={cn(diffView === 'split' && 'bg-surface-raised text-foreground')}
-            onClick={() => setDiffView('split')}
-          >
-            <Columns2 className="size-3.5" />
-          </Button>
-        </Hint>
-        <Hint label={wordDiff ? 'Word diff on' : 'Word diff off'}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Toggle word diff"
-            className={cn(wordDiff && 'bg-surface-raised text-primary')}
-            onClick={() => setWordDiff(!wordDiff)}
-          >
-            <WholeWord className="size-3.5" />
-          </Button>
-        </Hint>
-        <Hint label={wrapLines ? 'Lines wrapped — click for horizontal scroll' : 'Wrap long lines'}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Toggle line wrapping"
-            className={cn(wrapLines && 'bg-surface-raised text-primary')}
-            onClick={() => setWrapLines(!wrapLines)}
-          >
-            <WrapText className="size-3.5" />
-          </Button>
-        </Hint>
-        <Hint label={fullFileDiff ? 'Whole file shown — click for changes only' : 'Show whole file'}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Toggle whole file view"
-            className={cn(fullFileDiff && 'bg-surface-raised text-primary')}
-            onClick={() => setFullFileDiff(!fullFileDiff)}
-          >
-            <FileText className="size-3.5" />
-          </Button>
-        </Hint>
-        {blocks.length > 0 && (
-          <>
-            <Hint
-              label={
-                <span className="flex items-center gap-1">
-                  Previous change <Kbd>P</Kbd>
-                </span>
-              }
-            >
-              <Button variant="ghost" size="icon-sm" aria-label="Previous change" onClick={() => jumpChange(-1)}>
-                <ChevronUp className="size-4" />
-              </Button>
-            </Hint>
-            <Hint
-              label={
-                <span className="flex items-center gap-1">
-                  Next change <Kbd>N</Kbd>
-                </span>
-              }
-            >
-              <Button variant="ghost" size="icon-sm" aria-label="Next change" onClick={() => jumpChange(1)}>
-                <ChevronDown className="size-4" />
-              </Button>
-            </Hint>
-            <span className="text-[10px] text-faint">
-              {blocks.length} change{blocks.length === 1 ? '' : 's'}
-            </span>
-          </>
-        )}
+        <DiffViewControls wrapDisabled={!!textDiff && wrapUnavailable(textDiff)} />
+        <ChangeNavButtons blocks={blocks} active={activeChange} onJump={jumpChange} />
           </>
         )}
       </div>
@@ -519,6 +425,7 @@ export function FileHistoryPanel({ file }: { file: string }) {
                 diff={diff}
                 scrollRef={scrollRef}
                 search={search}
+                activeRows={activeRows}
                 onLineContextMenu={(e, info) => {
                   e.preventDefault();
                   setLineMenu({

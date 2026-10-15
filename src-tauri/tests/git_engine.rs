@@ -100,6 +100,15 @@ fn stage_commit_and_history() {
 }
 
 #[test]
+fn commit_refuses_an_empty_index() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "hello\n");
+    commit_all(&repo, "feat: initial commit");
+    let err = core::commit(repo.path(), "feat: empty", false).unwrap_err();
+    assert!(err.to_string().contains("Nothing staged"));
+}
+
+#[test]
 fn unstage_and_amend() {
     let repo = TempRepo::new();
     repo.write("a.txt", "one\n");
@@ -1575,7 +1584,21 @@ fn file_diff_reports_hunks() {
         .iter()
         .filter(|l| l.kind == "context")
         .count();
-    assert_eq!(context_lines, 2); // "one" and "three" around the change
+    assert_eq!(context_lines, 2);
+}
+
+#[test]
+fn file_diff_ignore_whitespace_hides_whitespace_only_edits() {
+    let repo = TempRepo::new();
+    repo.write("ws.txt", "alpha beta\n");
+    commit_all(&repo, "base");
+    repo.write("ws.txt", "alpha  beta\n");
+    let normal = core::file_diff(repo.path(), "ws.txt", false, 3).unwrap();
+    assert!(!normal.hunks.is_empty());
+    let ignored = core::file_diff_opts(repo.path(), "ws.txt", false, 3, false, true).unwrap();
+    assert_eq!(ignored.hunks.len(), 0);
+    assert_eq!(ignored.additions, 0);
+    assert_eq!(ignored.deletions, 0);
 }
 
 #[test]
@@ -1594,7 +1617,7 @@ fn oversized_text_diff_is_capped_unless_uncapped_requested() {
     assert_eq!(shown, core::DIFF_LINE_CAP);
     assert_eq!(capped.additions as usize, total);
 
-    let full = core::file_diff_opts(repo.path(), "big.txt", false, 3, true).unwrap();
+    let full = core::file_diff_opts(repo.path(), "big.txt", false, 3, true, false).unwrap();
     let all: usize = full.hunks.iter().map(|h| h.lines.len()).sum();
     assert!(!full.truncated);
     assert_eq!(all, total);

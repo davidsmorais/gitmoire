@@ -609,7 +609,7 @@ pub fn push(
     remote.push(&specs, Some(&mut opts))?;
     let rejected = std::mem::take(&mut *rejected.lock().unwrap());
     if !rejected.is_empty() {
-        return Err(AppError::other(rejection_message(remote_name, &rejected)));
+        return Err(rejection_error(remote_name, &rejected));
     }
     track_upstream(&repo)?;
 
@@ -623,6 +623,13 @@ pub fn push(
 }
 
 pub(crate) fn rejection_message(remote_name: &str, rejected: &[(String, String)]) -> String {
+    rejection_error(remote_name, rejected).to_string()
+}
+
+pub(crate) fn rejection_error(
+    remote_name: &str,
+    rejected: &[(String, String)],
+) -> crate::error::AppError {
     let describe = |(refname, reason): &(String, String)| {
         let (kind, name) = if let Some(tag) = refname.strip_prefix("refs/tags/") {
             ("tag", tag)
@@ -633,10 +640,10 @@ pub(crate) fn rejection_message(remote_name: &str, rejected: &[(String, String)]
         };
         format!("{kind} {name} ({reason})")
     };
-    let list = rejected.iter().map(describe).collect::<Vec<_>>().join(", ");
-    format!(
-        "{remote_name} rejected {list}. Nothing else from this push was rolled back; fix the \
-         rejected ref and push again."
+    let detail = rejected.iter().map(describe).collect::<Vec<_>>().join("\n");
+    crate::error::AppError::detailed(
+        format!("{remote_name} rejected your push"),
+        detail,
     )
 }
 
@@ -834,10 +841,7 @@ pub fn delete_branch(path: &str, remote_name: &str, branch_name: &str) -> AppRes
     remote.push(&[spec.as_str()], Some(&mut opts))?;
     let rejected = std::mem::take(&mut *rejected.lock().unwrap());
     if !rejected.is_empty() {
-        return Err(crate::error::AppError::other(rejection_message(
-            remote_name,
-            &rejected,
-        )));
+        return Err(rejection_error(remote_name, &rejected));
     }
     let tracking = format!("refs/remotes/{remote_name}/{short}");
     if let Ok(mut reference) = repo.find_reference(&tracking) {
@@ -923,13 +927,23 @@ mod tests {
                 ),
             ],
         );
-        assert!(
-            message.starts_with(
-                "origin rejected tag v1.0 (already exists), branch main (non-fast-forward)"
-            ),
-            "{message}"
+        assert_eq!(message, "origin rejected your push");
+        let error = super::rejection_error(
+            "origin",
+            &[
+                ("refs/tags/v1.0".to_string(), "already exists".to_string()),
+                (
+                    "refs/heads/main".to_string(),
+                    "non-fast-forward".to_string(),
+                ),
+            ],
         );
-        assert!(!message.contains("refs/"));
+        assert_eq!(
+            error.detail(),
+            Some(
+                "tag v1.0 (already exists)\nbranch main (non-fast-forward)".to_string()
+            )
+        );
     }
 
     use super::*;

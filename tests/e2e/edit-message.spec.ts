@@ -36,12 +36,12 @@ test('editing an unpushed commit rewrites its message', async ({ page }) => {
   await expect(page.getByRole('row').nth(1)).toContainText(rewritten, { timeout: 10_000 });
 });
 
-test('the edit-message action is disabled for published and merge commits', async ({ page }) => {
+test('the edit-message action stays disabled for merge commits and warns on published commits', async ({ page }) => {
   await openRepo(page);
 
   const published = await openCommitMenu(page, 2);
-  await expect(published).toHaveAttribute('aria-disabled', 'true');
-  await expect(published).toHaveAttribute('title', 'Published commits keep their message');
+  await expect(published).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(published).toHaveAttribute('title', /force push/i);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
 

@@ -267,6 +267,7 @@ export function AccountsTab() {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [reconnecting, setReconnecting] = useState<HostingAccount | null>(null);
   const tokenInputRef = useRef<HTMLInputElement>(null);
   const focusTokenRef = useRef(false);
   const skipMenuRefocusRef = useRef(false);
@@ -326,6 +327,12 @@ export function AccountsTab() {
     setHost(PROVIDERS[kind].defaultHost);
   };
 
+  const closeAccountForm = () => {
+    setAdding(false);
+    setReconnecting(null);
+    setToken('');
+  };
+
   const reconnect = (account: HostingAccount) => {
     const kind = (
       Object.keys(PROVIDERS) as ProviderKind[]
@@ -334,6 +341,7 @@ export function AccountsTab() {
     setHost(account.host);
     setUsername(kind === 'bitbucket' ? (account.email ?? '') : account.username);
     setToken('');
+    setReconnecting(account);
     if (adding) {
       requestAnimationFrame(() => tokenInputRef.current?.focus());
       return;
@@ -371,10 +379,14 @@ export function AccountsTab() {
       );
       setAccounts(updated);
       setToken('');
-      setUsername('');
+      if (!reconnecting) setUsername('');
       setAdding(false);
-      if (isVerified) toast.success(`Connected ${cleanHost} as ${finalUsername}`);
-      else toast.warning(`Saved ${cleanHost} as ${finalUsername} — token not verified`);
+      setReconnecting(null);
+      if (isVerified) {
+        toast.success(`Connected ${cleanHost} as ${finalUsername}`);
+      } else {
+        toast.warning(`Saved ${cleanHost} as ${finalUsername} — token not verified`);
+      }
       const added = updated.find((a) => a.host === cleanHost && a.username === finalUsername);
       if (added) void runChecks([added]);
     } catch (error) {
@@ -423,11 +435,19 @@ export function AccountsTab() {
 
   return (
     <SettingCard
+      settingId="accounts"
       title="Accounts"
       description="Used automatically when a remote's host matches — push and pull over HTTPS with no SSH setup. Several accounts per host are fine; one is the default and profiles can pick another."
       action={
         !showForm ? (
-          <Button variant="secondary" size="sm" onClick={() => setAdding(true)}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setReconnecting(null);
+              setAdding(true);
+            }}
+          >
             <Plus className="size-3.5" /> Add account
           </Button>
         ) : undefined
@@ -520,11 +540,19 @@ export function AccountsTab() {
           <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
             <p className="mb-3 flex items-center gap-2 text-xs font-medium text-foreground">
               <KeyRound className="size-3.5 text-primary" />
-              {accounts.length === 0 ? 'Connect your first account' : 'Add account'}
+              {reconnecting
+                ? `Reconnect ${reconnecting.username} @ ${reconnecting.host}`
+                : accounts.length === 0
+                  ? 'Connect your first account'
+                  : 'Add account'}
             </p>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Provider">
-                <Select value={provider} onValueChange={(v) => changeProvider(v as ProviderKind)}>
+                <Select
+                  value={provider}
+                  disabled={reconnecting !== null}
+                  onValueChange={(v) => changeProvider(v as ProviderKind)}
+                >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -541,7 +569,7 @@ export function AccountsTab() {
                 <Input
                   placeholder="gitlab.example.com"
                   value={host}
-                  disabled={!preset.hostEditable}
+                  disabled={reconnecting !== null || !preset.hostEditable}
                   onChange={(e) => setHost(e.target.value)}
                   className="font-mono"
                 />
@@ -561,6 +589,7 @@ export function AccountsTab() {
                 <Input
                   placeholder={provider === 'bitbucket' ? 'you@company.com' : provider === 'bitbucket-server' ? 'your username' : 'optional'}
                   value={username}
+                  disabled={reconnecting !== null}
                   onChange={(e) => setUsername(e.target.value)}
                 />
               </Field>
@@ -586,7 +615,7 @@ export function AccountsTab() {
                   onChange={(e) => setToken(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') void connect();
-                    if (e.key === 'Escape' && accounts.length > 0) setAdding(false);
+                    if (e.key === 'Escape' && accounts.length > 0) closeAccountForm();
                   }}
                 />
               </Field>
@@ -595,13 +624,13 @@ export function AccountsTab() {
               <span className="min-w-0 truncate text-[11px] text-faint">{preset.tokenHint}</span>
               <span className="flex shrink-0 gap-2">
                 {accounts.length > 0 && (
-                  <Button variant="ghost" size="sm" onClick={() => setAdding(false)}>
+                  <Button variant="ghost" size="sm" onClick={closeAccountForm}>
                     Cancel
                   </Button>
                 )}
                 <Button size="sm" onClick={() => void connect()} disabled={busy || !token.trim() || !host.trim()}>
                   {busy ? <Spinner className="text-primary-foreground" /> : null}
-                  Connect
+                  {reconnecting ? 'Save token' : 'Connect'}
                 </Button>
               </span>
             </div>

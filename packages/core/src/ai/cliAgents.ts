@@ -65,10 +65,10 @@ export const CLI_AGENTS: Record<CliAgentId, CliAgentSpec> = {
   },
   cursor: {
     id: 'cursor',
-    label: 'Cursor Agent',
-    binary: 'cursor-agent',
+    label: 'Cursor CLI',
+    binary: 'agent',
     promptVia: 'arg',
-    args: (model) => ['-p', ...(model ? ['--model', model] : [])],
+    args: (model) => ['-p', '--trust', '--output-format', 'text', ...(model ? ['--model', model] : [])],
   },
 };
 

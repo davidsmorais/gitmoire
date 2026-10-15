@@ -25,16 +25,21 @@ export function SettingCard({
   description,
   action,
   className,
+  settingId,
   children,
 }: {
   title: React.ReactNode;
   description?: React.ReactNode;
   action?: React.ReactNode;
   className?: string;
+  settingId?: string;
   children?: React.ReactNode;
 }) {
   return (
-    <section className={cn('rounded-lg border border-border bg-surface p-4', className)}>
+    <section
+      data-setting-id={settingId}
+      className={cn('rounded-lg border border-border bg-surface p-4', className)}
+    >
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-medium">{title}</h3>

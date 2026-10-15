@@ -32,6 +32,30 @@ export function pickForgeRemote(
 
 export type ForgeKind = 'github' | 'gitlab' | 'bitbucket' | 'bitbucket-server' | 'azure';
 
+export type ParseForgeRemoteOptions = {
+  accountProvider?: string | null;
+};
+
+export function gitlabAccountProvider(provider?: string | null): boolean {
+  return provider === 'gitlab' || provider === 'gitlab-self';
+}
+
+function forgeRemoteGitlab(
+  remote: ParsedRemote,
+  segments: string[],
+): ForgeRemote | null {
+  if (segments.length < 2) return null;
+  const webUrl = `${remote.scheme}://${remote.host}/${remote.path}`;
+  return {
+    kind: 'gitlab',
+    scheme: remote.scheme,
+    host: remote.host,
+    owner: segments.slice(0, -1).join('/'),
+    repo: segments[segments.length - 1],
+    webUrl,
+  };
+}
+
 export interface ForgeRemote {
   kind: ForgeKind;
   scheme: string;
@@ -42,7 +66,7 @@ export interface ForgeRemote {
   project?: string;
 }
 
-export function parseForgeRemote(url: string): ForgeRemote | null {
+export function parseForgeRemote(url: string, options?: ParseForgeRemoteOptions): ForgeRemote | null {
   const remote = parseRemote(url);
   if (!remote) return null;
   const hostname = remote.host.split(':')[0];
@@ -88,13 +112,10 @@ export function parseForgeRemote(url: string): ForgeRemote | null {
     };
   }
   if (hostname.includes('gitlab')) {
-    if (segments.length < 2) return null;
-    return {
-      kind: 'gitlab',
-      owner: segments.slice(0, -1).join('/'),
-      repo: segments[segments.length - 1],
-      ...base,
-    };
+    return forgeRemoteGitlab(remote, segments);
+  }
+  if (gitlabAccountProvider(options?.accountProvider)) {
+    return forgeRemoteGitlab(remote, segments);
   }
   return null;
 }

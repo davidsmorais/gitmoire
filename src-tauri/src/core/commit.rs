@@ -82,6 +82,18 @@ pub fn commit(path: &str, message: &str, run_hooks: bool) -> AppResult<String> {
 
     let mut index = repo.index()?;
     let tree_oid = index.write_tree()?;
+    if !is_merge {
+        let head_tree = repo
+            .head()
+            .ok()
+            .and_then(|head| head.peel_to_tree().ok())
+            .map(|tree| tree.id());
+        if head_tree == Some(tree_oid) {
+            return Err(AppError::other(
+                "Nothing staged — stage changes before committing",
+            ));
+        }
+    }
     drop(index);
 
     let oid = {

@@ -17,4 +17,14 @@ describe('failToast', () => {
     expect(errorMessage('boom')).toBe('boom');
     expect(errorMessage(null)).toBe('null');
   });
+
+  it('shows server detail under the one-line push reason', () => {
+    failToast('Push', {
+      message: 'origin rejected your push',
+      detail: 'branch main (protected branch hook declined)',
+    });
+    expect(error).toHaveBeenCalledWith('Push failed — origin rejected your push', {
+      description: 'branch main (protected branch hook declined)',
+    });
+  });
 });

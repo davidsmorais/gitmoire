@@ -20,6 +20,12 @@ describe('pullRequestUrl', () => {
     );
   });
 
+  it('builds a merge request URL from the connected GitLab account on a custom host', () => {
+    expect(pullRequestUrl('git@git.corp.dev:team/api.git', 'dev', 'gitlab-self')).toBe(
+      'https://git.corp.dev/team/api/-/merge_requests/new?merge_request%5Bsource_branch%5D=dev',
+    );
+  });
+
   it('builds a Bitbucket pull request URL', () => {
     expect(pullRequestUrl('git@bitbucket.org:team/repo.git', 'dev')).toBe(
       'https://bitbucket.org/team/repo/pull-requests/new?source=dev',

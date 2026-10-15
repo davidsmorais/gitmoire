@@ -676,9 +676,17 @@ export const ipc = {
     staged: boolean,
     contextLines?: number,
     uncapped?: boolean,
+    ignoreWhitespace?: boolean,
   ): Promise<FileDiff> {
     if (!isTauri()) return demo.demoFileDiffFor(file);
-    return invoke('diff_file', { path, file, staged, contextLines: contextLines ?? null, uncapped: uncapped ?? false });
+    return invoke('diff_file', {
+      path,
+      file,
+      staged,
+      contextLines: contextLines ?? null,
+      uncapped: uncapped ?? false,
+      ignoreWhitespace: ignoreWhitespace ?? false,
+    });
   },
   async diffCommit(path: string, oid: string, contextLines?: number): Promise<FileDiff[]> {
     if (!isTauri()) return demo.demoCommitDiff();
@@ -695,6 +703,7 @@ export const ipc = {
     oldPath?: string | null,
     contextLines?: number,
     uncapped?: boolean,
+    ignoreWhitespace?: boolean,
   ): Promise<FileDiff> {
     if (!isTauri()) return demo.demoFileDiffFor(file);
     return invoke('diff_commit_file', {
@@ -704,6 +713,7 @@ export const ipc = {
       oldPath: oldPath ?? null,
       contextLines: contextLines ?? null,
       uncapped: uncapped ?? false,
+      ignoreWhitespace: ignoreWhitespace ?? false,
     });
   },
   async stagedPatch(path: string): Promise<string> {

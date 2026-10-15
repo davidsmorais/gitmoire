@@ -67,6 +67,7 @@ import { yoloAmend } from '@/features/commit/workingCopyActions';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { capCount, modKey } from '@/shared/utils';
 import { repoSyncLabel, repoSyncTone, REPO_SYNC_TEXT } from '@/shared/repoSync';
+import { RepoGroupsToolbarMenu } from '@/features/repository/RepoGroupsToolbarMenu';
 
 function RepoSwitcher() {
   const repo = useRepo((s) => s.repo);
@@ -480,6 +481,7 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
         </Button>
       </Hint>
       <RepoSwitcher />
+      <RepoGroupsToolbarMenu />
       <StateActions onRefresh={onRefresh} />
 
       <UndoRedoButtons onRefresh={onRefresh} />

@@ -1,8 +1,14 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { DiffLine, FileDiff } from '@darkmagicstudios/core';
+import { clipRenderedLine } from '@darkmagicstudios/core';
 import { cn } from '@darkmagicstudios/design-system';
 import { CodeLine, lineBg, pairHunkLines, type SearchRanges } from './diffShared';
+import { rowInRange, type RowRange } from './DiffMinimap';
+import { useStableSelection } from './diffSelection';
+import { panControllers } from './pan';
+
+export { panControllers };
 
 export const LINE_H = 20;
 const BLANK_ANCHOR = '\u200b';
@@ -31,7 +37,7 @@ export type FlatRow = HeaderRow | LineRow | PairRow;
 export function flattenDiff(diff: FileDiff, split: boolean): FlatRow[] {
   const rows: FlatRow[] = [];
   diff.hunks.forEach((hunk, hunkIndex) => {
-    rows.push({ kind: 'header', hunkIndex, header: hunk.header });
+    if (hunk.header) rows.push({ kind: 'header', hunkIndex, header: hunk.header });
     const pairs = pairHunkLines(hunk);
     if (split) {
       for (const pair of pairs) rows.push({ kind: 'pair', left: pair.left, right: pair.right });
@@ -59,8 +65,6 @@ function visualLength(content: string): number {
 
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 let measureFont: string | undefined;
-// Inline --font-mono (the terminal font setting); a change invalidates the cache.
-let measureFamily: string | undefined;
 
 function resolveMeasureFont(ctx: CanvasRenderingContext2D): string {
   ctx.font = '10px serif';
@@ -80,11 +84,9 @@ function resolveMeasureFont(ctx: CanvasRenderingContext2D): string {
 }
 
 export function measureWidth(content: string): number {
-  if (measureCtx === undefined) measureCtx = document.createElement('canvas').getContext('2d');
-  const family = document.documentElement.style.getPropertyValue('--font-mono');
-  if (measureCtx && (measureFont === undefined || family !== measureFamily)) {
-    measureFamily = family;
-    measureFont = resolveMeasureFont(measureCtx);
+  if (measureCtx === undefined) {
+    measureCtx = document.createElement('canvas').getContext('2d');
+    if (measureCtx) measureFont = resolveMeasureFont(measureCtx);
   }
   if (!measureCtx) return visualLength(content) * CHAR_W;
   if (measureFont) measureCtx.font = measureFont;
@@ -111,14 +113,16 @@ function contentWidth(lines: Iterable<string>): number {
 function* rowContents(rows: FlatRow[]): Iterable<string> {
   for (const row of rows) {
     if (row.kind === 'line') {
-      yield row.line.content;
+      yield clipRenderedLine(row.line.content).text;
     } else if (row.kind === 'pair') {
-      if (row.left) yield row.left.content;
-      if (row.right) yield row.right.content;
+      if (row.left) yield clipRenderedLine(row.left.content).text;
+      if (row.right) yield clipRenderedLine(row.right.content).text;
     }
   }
 }
 
+const SCROLLBAR_H = 12;
+const THUMB_MIN = 24;
 const ROW_W: React.CSSProperties = { minWidth: '100%', width: 'max-content' };
 
 const GutterCell = memo(function GutterCell({
@@ -131,7 +135,7 @@ const GutterCell = memo(function GutterCell({
   return (
     <span
       className={cn(
-        'block w-10 pr-1.5 text-right font-mono text-[10px] leading-5 text-faint',
+        'block w-10 select-none pr-1.5 text-right font-mono text-[10px] leading-5 text-faint',
         className,
       )}
     >
@@ -159,7 +163,10 @@ interface CommonProps {
   hunkActions?: (hunkIndex: number) => React.ReactNode;
   onLineContextMenu?: (event: React.MouseEvent, info: LineMenuInfo) => void;
   search?: SearchRanges;
+  activeRows?: RowRange;
 }
+
+export const ACTIVE_CHANGE_CLASS = 'shadow-[inset_3px_0_0_0_hsl(var(--primary))]';
 
 function rangeRect(
   container: HTMLElement,
@@ -257,32 +264,62 @@ function useDiffVirtualizer(rows: FlatRow[], scrollRef: React.RefObject<HTMLDivE
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) => (rows[index].kind === 'header' ? HEADER_H : LINE_H),
-    overscan: 24,
+    overscan: 8,
   });
 }
-
-export const panControllers = new WeakMap<HTMLElement, (dx: number) => void>();
 
 function useHorizontalPan(
   panes: React.RefObject<HTMLDivElement>[],
   layers: React.RefObject<HTMLDivElement>[],
   width: number,
+  scrollbarRef: React.RefObject<HTMLDivElement>,
 ) {
   const x = useRef(0);
   useEffect(() => {
     let raf = 0;
-    const maxX = () => {
+    let limit: number | null = null;
+    const measureLimit = () => {
       const pane = panes.find((p) => p.current)?.current;
       if (!pane) return 0;
       let w = width;
       for (const layer of layers) {
         if (layer.current) w = Math.max(w, layer.current.scrollWidth);
       }
-      return Math.max(0, w - pane.clientWidth);
+      const limit = Math.max(0, w - pane.clientWidth);
+      const scrollbar = scrollbarRef.current;
+      if (scrollbar?.firstElementChild && scrollbar.parentElement) {
+        (scrollbar.firstElementChild as HTMLElement).style.width = `${scrollbar.clientWidth + limit}px`;
+        scrollbar.parentElement.style.height = limit > 0 ? `${SCROLLBAR_H}px` : '0px';
+        scrollbar.tabIndex = limit > 0 ? 0 : -1;
+      }
+      return limit;
+    };
+    const thumb = scrollbarRef.current?.parentElement?.querySelector<HTMLElement>('[data-diff-scrollbar-thumb]') ?? null;
+    const placeThumb = (limit: number) => {
+      const scrollbar = scrollbarRef.current;
+      if (!scrollbar || !thumb) return;
+      const track = scrollbar.clientWidth;
+      const thumbWidth = limit > 0 ? Math.max(THUMB_MIN, (track * track) / (track + limit)) : 0;
+      thumb.style.width = `${thumbWidth}px`;
+      thumb.style.transform = `translateX(${limit > 0 ? (x.current / limit) * (track - thumbWidth) : 0}px)`;
+    };
+    const maxX = () => {
+      if (limit === null) limit = measureLimit();
+      return limit;
+    };
+    let echoed = -1;
+    const syncScrollbar = () => {
+      const scrollbar = scrollbarRef.current;
+      if (!scrollbar) return;
+      if (Math.abs(scrollbar.scrollLeft - x.current) >= 1) scrollbar.scrollLeft = x.current;
+      echoed = scrollbar.scrollLeft;
     };
     const apply = () => {
       raf = 0;
-      x.current = Math.min(x.current, maxX());
+      const limit = maxX();
+      x.current = Math.min(x.current, limit);
+      syncScrollbar();
+      placeThumb(limit);
       for (const layer of layers) {
         if (layer.current) layer.current.style.transform = `translateX(${-x.current}px)`;
       }
@@ -292,28 +329,124 @@ function useHorizontalPan(
       apply();
     };
     const onWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return; // vertical → outer scroller
-      const dx = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
+      const shifted = e.shiftKey && e.deltaX === 0;
+      if (!shifted && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      const delta = shifted ? e.deltaY : e.deltaX;
+      const dx = e.deltaMode === 1 ? delta * 16 : delta;
       const next = Math.min(Math.max(0, x.current + dx), maxX());
       e.preventDefault();
       if (next === x.current) return;
       x.current = next;
       if (!raf) raf = requestAnimationFrame(apply);
     };
+    const onScroll = () => {
+      const left = scrollbarRef.current?.scrollLeft ?? 0;
+      if (left === echoed) return;
+      echoed = left;
+      x.current = left;
+      if (raf) cancelAnimationFrame(raf);
+      apply();
+    };
+    const scrollbar = scrollbarRef.current;
+    scrollbar?.addEventListener('scroll', onScroll);
     const els = panes.flatMap((p) => (p.current ? [p.current] : []));
+    const observer = new ResizeObserver(() => {
+      limit = null;
+      if (!raf) raf = requestAnimationFrame(apply);
+    });
     for (const el of els) {
       el.addEventListener('wheel', onWheel, { passive: false });
       panControllers.set(el, panBy);
+      observer.observe(el);
     }
     apply();
     return () => {
       if (raf) cancelAnimationFrame(raf);
+      observer.disconnect();
+      scrollbar?.removeEventListener('scroll', onScroll);
       for (const el of els) {
         el.removeEventListener('wheel', onWheel);
         panControllers.delete(el);
       }
     };
-  }, [panes, layers, width]);
+  }, [panes, layers, width, scrollbarRef]);
+}
+
+function HorizontalScrollbar({ scrollbarRef }: { scrollbarRef: React.RefObject<HTMLDivElement> }) {
+  const drag = useRef<{ startX: number; startLeft: number; ratio: number } | null>(null);
+  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    drag.current = null;
+    delete event.currentTarget.dataset.dragging;
+  };
+  return (
+    <div
+      data-diff-scrollbar
+      className="group/scrollbar sticky bottom-0 z-10 h-3 shrink-0 bg-surface"
+      onWheel={(event) => {
+        const scrollbar = scrollbarRef.current;
+        if (!scrollbar) return;
+        const delta = event.deltaX !== 0 ? event.deltaX : event.shiftKey ? event.deltaY : 0;
+        if (delta) scrollbar.scrollLeft += delta;
+      }}
+      onPointerDown={(event) => {
+        const scrollbar = scrollbarRef.current;
+        const thumb = event.currentTarget.querySelector<HTMLElement>('[data-diff-scrollbar-thumb]');
+        if (!scrollbar || !thumb || event.button !== 0) return;
+        event.preventDefault();
+        scrollbar.focus({ preventScroll: true });
+        const rect = thumb.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right) {
+          scrollbar.scrollLeft += event.clientX < rect.left ? -scrollbar.clientWidth : scrollbar.clientWidth;
+          return;
+        }
+        const track = scrollbar.clientWidth - rect.width;
+        drag.current = {
+          startX: event.clientX,
+          startLeft: scrollbar.scrollLeft,
+          ratio: track > 0 ? (scrollbar.scrollWidth - scrollbar.clientWidth) / track : 0,
+        };
+        event.currentTarget.setPointerCapture(event.pointerId);
+        event.currentTarget.dataset.dragging = '';
+      }}
+      onPointerMove={(event) => {
+        const scrollbar = scrollbarRef.current;
+        const current = drag.current;
+        if (!scrollbar || !current) return;
+        scrollbar.scrollLeft = current.startLeft + (event.clientX - current.startX) * current.ratio;
+      }}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+    >
+      <div
+        ref={scrollbarRef}
+        aria-label="Scroll diff horizontally"
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) event.stopPropagation();
+        }}
+        className="scrollbar-none h-full overflow-x-auto overflow-y-hidden"
+      >
+        <div className="h-px" />
+      </div>
+      <div
+        data-diff-scrollbar-thumb
+        aria-hidden
+        className="pointer-events-none absolute left-0 top-[3px] h-1.5 rounded-full bg-foreground/20 transition-colors group-hover/scrollbar:bg-foreground/35 group-data-[dragging]/scrollbar:bg-foreground/45"
+      />
+    </div>
+  );
+}
+
+function SelectionSentinel({ edge }: { edge: 'start' | 'end' }) {
+  return (
+    <span
+      aria-hidden
+      data-diff-sentinel={edge}
+      className={cn('diff-sentinel', edge === 'start' ? 'top-0' : 'bottom-0')}
+    >
+      {'\u00A0'}
+    </span>
+  );
 }
 
 function HeaderContent({
@@ -326,14 +459,23 @@ function HeaderContent({
   hunkActions?: (hunkIndex: number) => React.ReactNode;
 }) {
   return (
-    <div className="flex h-7 w-fit max-w-full items-center gap-2 px-3">
+    <div className="flex h-7 w-fit max-w-full select-none items-center gap-2 px-3">
       <span className="truncate font-mono text-[10px] text-info">{header}</span>
       {hunkActions?.(hunkIndex)}
     </div>
   );
 }
 
-export function VirtualInlineDiff({ rows, language, useWordDiff, scrollRef, hunkActions, onLineContextMenu, search }: CommonProps) {
+export function VirtualInlineDiff({
+  rows,
+  language,
+  useWordDiff,
+  scrollRef,
+  hunkActions,
+  onLineContextMenu,
+  search,
+  activeRows,
+}: CommonProps) {
   const virtualizer = useDiffVirtualizer(rows, scrollRef);
   const items = virtualizer.getVirtualItems();
   const total = virtualizer.getTotalSize();
@@ -344,98 +486,108 @@ export function VirtualInlineDiff({ rows, language, useWordDiff, scrollRef, hunk
   const layerRef = useRef<HTMLDivElement>(null);
   const panes = useMemo(() => [paneRef], []);
   const layers = useMemo(() => [layerRef], []);
-  useHorizontalPan(panes, layers, width);
+  const scrollbarRef = useRef<HTMLDivElement>(null);
+  useHorizontalPan(panes, layers, width, scrollbarRef);
+  useStableSelection(rows, scrollRef);
 
   return (
-    <div className="flex items-start">
-      <div
-        className="relative w-[104px] shrink-0 border-r border-border-subtle bg-surface"
-        style={{ height: total }}
-      >
-        {items.map((item) => {
-          const row = rows[item.index];
-          return (
-            <div
-              key={item.key}
-              className={cn(
-                'absolute left-0 flex w-full',
-                row.kind === 'header' ? 'border-y border-border-subtle bg-surface-raised/60' : lineBg(row.kind === 'line' ? row.line.kind : 'context'),
-              )}
-              style={{ top: 0, height: item.size, transform: `translateY(${item.start}px)` }}
-            >
-              {row.kind === 'line' && (
-                <>
-                  <GutterCell text={row.line.oldLineNo?.toString() ?? ''} className="border-r border-border-subtle" />
-                  <GutterCell text={row.line.newLineNo?.toString() ?? ''} className="border-r border-border-subtle" />
-                  <span className={cn('w-6 text-center font-mono text-xs leading-5', marker(row.line.kind).cls)}>
-                    {marker(row.line.kind).char}
-                  </span>
-                </>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      <div ref={paneRef} data-diff-pane="new" className="relative min-w-0 flex-1 cursor-text overflow-hidden" style={{ height: total }}>
-        <div aria-hidden className="pointer-events-none absolute inset-0">
+    <div className="relative flex flex-col">
+      <div className="flex items-start">
+        <div
+          className="relative w-[104px] shrink-0 border-r border-border-subtle bg-surface"
+          style={{ height: total }}
+        >
           {items.map((item) => {
             const row = rows[item.index];
             return (
               <div
                 key={item.key}
+                data-change-active={rowInRange(item.index, activeRows) || undefined}
                 className={cn(
-                  'absolute left-0 w-full',
-                  row.kind === 'header'
-                    ? 'border-y border-border-subtle bg-surface-raised/60'
-                    : lineBg(row.kind === 'line' ? row.line.kind : 'context'),
+                  'absolute left-0 flex w-full',
+                  row.kind === 'header' ? 'border-y border-border-subtle bg-surface-raised/60' : lineBg(row.kind === 'line' ? row.line.kind : 'context'),
+                  rowInRange(item.index, activeRows) && ACTIVE_CHANGE_CLASS,
                 )}
                 style={{ top: 0, height: item.size, transform: `translateY(${item.start}px)` }}
-              />
-            );
-          })}
-        </div>
-        <div ref={layerRef} data-diff-layer className="absolute inset-y-0 left-0" style={{ width, minWidth: '100%', tabSize: 4 }}>
-          {items.map((item) => {
-            const row = rows[item.index];
-            if (row.kind !== 'line') return null;
-            return (
-              <div
-                key={item.key}
-                className="absolute left-0"
-                style={{ top: 0, height: item.size, transform: `translateY(${item.start}px)`, ...ROW_W }}
-                onContextMenu={
-                  onLineContextMenu ? (e) => onLineContextMenu(e, { line: row.line }) : undefined
-                }
               >
-                <LineContent line={row.line} search={search}>
-                  <CodeLine
-                    line={row.line}
-                    pair={row.pair}
-                    language={language}
-                    useWordDiff={useWordDiff}
-                    side={row.line.kind === 'deletion' ? 'old' : 'new'}
-                    wrap={false}
-                  />
-                </LineContent>
+                {row.kind === 'line' && (
+                  <>
+                    <GutterCell text={row.line.oldLineNo?.toString() ?? ''} className="border-r border-border-subtle" />
+                    <GutterCell text={row.line.newLineNo?.toString() ?? ''} className="border-r border-border-subtle" />
+                    <span className={cn('w-6 select-none text-center font-mono text-xs leading-5', marker(row.line.kind).cls)}>
+                      {marker(row.line.kind).char}
+                    </span>
+                  </>
+                )}
               </div>
             );
           })}
         </div>
-        {items.map((item) => {
-          const row = rows[item.index];
-          if (row.kind !== 'header') return null;
-          return (
-            <div
-              key={item.key}
-              className="absolute left-0 w-full"
-              style={{ top: 0, height: item.size, transform: `translateY(${item.start}px)` }}
-            >
-              <HeaderContent header={row.header} hunkIndex={row.hunkIndex} hunkActions={hunkActions} />
-            </div>
-          );
-        })}
+
+        <div ref={paneRef} data-diff-pane="new" className="relative min-w-0 flex-1 cursor-text overflow-hidden" style={{ height: total }}>
+          <div aria-hidden className="pointer-events-none absolute inset-0">
+            {items.map((item) => {
+              const row = rows[item.index];
+              return (
+                <div
+                  key={item.key}
+                  className={cn(
+                    'absolute left-0 w-full',
+                    row.kind === 'header'
+                      ? 'border-y border-border-subtle bg-surface-raised/60'
+                      : lineBg(row.kind === 'line' ? row.line.kind : 'context'),
+                  )}
+                  style={{ top: 0, height: item.size, transform: `translateY(${item.start}px)` }}
+                />
+              );
+            })}
+          </div>
+          <div ref={layerRef} data-diff-layer className="absolute inset-y-0 left-0" style={{ width, minWidth: '100%', tabSize: 4, willChange: 'transform' }}>
+            <SelectionSentinel edge="start" />
+            {items.map((item) => {
+              const row = rows[item.index];
+              if (row.kind !== 'line') return null;
+              return (
+                <div
+                  key={item.key}
+                  data-diff-row={item.index}
+                  className="absolute left-0"
+                  style={{ top: 0, height: item.size, transform: `translateY(${item.start}px)`, ...ROW_W }}
+                  onContextMenu={
+                    onLineContextMenu ? (e) => onLineContextMenu(e, { line: row.line }) : undefined
+                  }
+                >
+                  <LineContent line={row.line} search={search}>
+                    <CodeLine
+                      line={row.line}
+                      pair={row.pair}
+                      language={language}
+                      useWordDiff={useWordDiff}
+                      side={row.line.kind === 'deletion' ? 'old' : 'new'}
+                      wrap={false}
+                    />
+                  </LineContent>
+                </div>
+              );
+            })}
+            <SelectionSentinel edge="end" />
+          </div>
+          {items.map((item) => {
+            const row = rows[item.index];
+            if (row.kind !== 'header') return null;
+            return (
+              <div
+                key={item.key}
+                className="absolute left-0 w-full"
+                style={{ top: 0, height: item.size, transform: `translateY(${item.start}px)` }}
+              >
+                <HeaderContent header={row.header} hunkIndex={row.hunkIndex} hunkActions={hunkActions} />
+              </div>
+            );
+          })}
+        </div>
       </div>
+      <HorizontalScrollbar scrollbarRef={scrollbarRef} />
     </div>
   );
 }
@@ -453,6 +605,7 @@ function SplitHalf({
   paneRef,
   layerRef,
   search,
+  activeRows,
 }: CommonProps & {
   items: ReturnType<ReturnType<typeof useDiffVirtualizer>['getVirtualItems']>;
   total: number;
@@ -475,10 +628,12 @@ function SplitHalf({
         {items.map((item) => {
           const row = rows[item.index];
           const line = row.kind === 'pair' ? (side === 'old' ? row.left : row.right) : null;
+          const active = side === 'old' && rowInRange(item.index, activeRows);
           return (
             <div
               key={item.key}
-              className={cn('absolute left-0 w-full', bgOf(row))}
+              data-change-active={active || undefined}
+              className={cn('absolute left-0 w-full', bgOf(row), active && ACTIVE_CHANGE_CLASS)}
               style={{ top: 0, height: item.size, transform: `translateY(${item.start}px)` }}
             >
               {line && (
@@ -501,7 +656,8 @@ function SplitHalf({
             );
           })}
         </div>
-        <div ref={layerRef} data-diff-layer className="absolute inset-y-0 left-0" style={{ width, minWidth: '100%', tabSize: 4 }}>
+        <div ref={layerRef} data-diff-layer className="absolute inset-y-0 left-0" style={{ width, minWidth: '100%', tabSize: 4, willChange: 'transform' }}>
+          <SelectionSentinel edge="start" />
           {items.map((item) => {
             const row = rows[item.index];
             const line = row.kind === 'pair' ? (side === 'old' ? row.left : row.right) : null;
@@ -522,6 +678,7 @@ function SplitHalf({
             return (
               <div
                 key={item.key}
+                data-diff-row={item.index}
                 className="absolute left-0"
                 style={{ top: 0, height: item.size, transform: `translateY(${item.start}px)`, ...ROW_W }}
                 onContextMenu={
@@ -541,6 +698,7 @@ function SplitHalf({
               </div>
             );
           })}
+          <SelectionSentinel edge="end" />
         </div>
         {items.map((item) => {
           const row = rows[item.index];
@@ -575,12 +733,17 @@ export function VirtualSplitDiff(props: CommonProps) {
 
   const width = useMemo(() => contentWidth(rowContents(props.rows)), [props.rows]);
 
-  useHorizontalPan(panes, layers, width);
+  const scrollbarRef = useRef<HTMLDivElement>(null);
+  useHorizontalPan(panes, layers, width, scrollbarRef);
+  useStableSelection(props.rows, props.scrollRef);
 
   return (
-    <div className="flex items-start">
-      <SplitHalf {...props} items={items} total={total} width={width} side="old" paneRef={paneL} layerRef={layerL} />
-      <SplitHalf {...props} items={items} total={total} width={width} side="new" paneRef={paneR} layerRef={layerR} />
+    <div className="relative flex flex-col">
+      <div className="flex items-start">
+        <SplitHalf {...props} items={items} total={total} width={width} side="old" paneRef={paneL} layerRef={layerL} />
+        <SplitHalf {...props} items={items} total={total} width={width} side="new" paneRef={paneR} layerRef={layerR} />
+      </div>
+      <HorizontalScrollbar scrollbarRef={scrollbarRef} />
     </div>
   );
 }

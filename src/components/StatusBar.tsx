@@ -9,13 +9,13 @@ import {
   Hint,
   cn,
 } from '@darkmagicstudios/design-system';
-import { appVersion, openExternal } from '@/core/ipc';
+import { appVersion, ipc, openExternal } from '@/core/ipc';
 import { useForge } from '@/features/forge/store';
 import { useRepo } from '@/features/repository/store';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { capCount, currentPullRequestUrl, timeAgo } from '@/shared/utils';
-import { AI_PROVIDER_PRESETS, CLI_AGENTS, forgeNoun, pickForgeRemote } from '@darkmagicstudios/core';
+import { AI_PROVIDER_PRESETS, CLI_AGENTS, forgeNoun, parseRemote, pickForgeRemote } from '@darkmagicstudios/core';
 
 const ZOOM_LEVELS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
 
@@ -66,7 +66,30 @@ export function StatusBar() {
   const changes = status?.files.length ?? 0;
   const branch = repo?.isDetached ? `detached @ ${repo.headOid?.slice(0, 8) ?? '?'}` : repo?.headBranch;
   const headUpstream = branches.find((b) => !b.isRemote && b.isHead)?.upstream ?? null;
-  const prUrl = currentPullRequestUrl(repo, pickForgeRemote(remotes, headUpstream)?.url);
+  const pickedRemote = pickForgeRemote(remotes, headUpstream);
+  const [forgeAccountProvider, setForgeAccountProvider] = useState<string | null>(null);
+  useEffect(() => {
+    const url = pickedRemote?.url;
+    if (!url) {
+      setForgeAccountProvider(null);
+      return;
+    }
+    void ipc
+      .accountList()
+      .then((accounts) => {
+        const parsed = parseRemote(url);
+        if (!parsed) {
+          setForgeAccountProvider(null);
+          return;
+        }
+        const stripHost = (host: string) => host.toLowerCase().split(':')[0];
+        const host = stripHost(parsed.host);
+        const matched = accounts.find((account) => stripHost(account.host) === host);
+        setForgeAccountProvider(matched?.provider ?? null);
+      })
+      .catch(() => setForgeAccountProvider(null));
+  }, [pickedRemote?.url]);
+  const prUrl = currentPullRequestUrl(repo, pickedRemote?.url, forgeAccountProvider);
   const forgeRepoPath = useForge((s) => s.repoPath);
   const forgeRemote = useForge((s) => s.remote);
   const forgeAccount = useForge((s) => s.hasAccount);

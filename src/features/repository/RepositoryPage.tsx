@@ -4,7 +4,7 @@ import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { useRepo } from './store';
-import { activateRepoTab, closeRepo, cycleRepoTab } from './repoActions';
+import { activateRepoJumpSlot, closeRepo, cycleRepoTab } from './repoActions';
 import { useGraph } from '@/features/graph/store';
 import { sidebarVisible, useUi } from '@/features/ui/store';
 import { RepoTabs } from '@/components/RepoTabs';
@@ -435,7 +435,7 @@ export function RepositoryPage() {
         handler: (event: KeyboardEvent) => {
           const active = document.activeElement as HTMLElement | null;
           if (active?.closest?.('.terminal-host, .xterm')) return;
-          activateRepoTab(Number(event.key) - 1);
+          activateRepoJumpSlot(Number(event.key));
         },
       },
       {
@@ -458,7 +458,7 @@ export function RepositoryPage() {
       },
       {
         id: 'repo.settings',
-        handler: () => useUi.getState().openDialog('settings'),
+        handler: () => useUi.getState().openDialog('settings', { section: 'appearance', focusSearch: true }),
       },
       {
         id: 'repo.escape',

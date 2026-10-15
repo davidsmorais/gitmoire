@@ -162,6 +162,7 @@ export interface ClonePreset {
 
 export interface SettingsPreset {
   section: 'appearance' | 'git' | 'worktrees' | 'accounts' | 'ai' | 'linear' | 'shortcuts' | 'hooks' | 'actions' | 'updates';
+  focusSearch?: boolean;
 }
 
 export type DialogContext =
@@ -189,6 +190,7 @@ interface UiState {
   resetPending: ResetPending | null;
   diffView: DiffViewMode;
   wordDiff: boolean;
+  ignoreWhitespace: boolean;
   fullFileDiff: boolean;
   wrapLines: boolean;
   selectedFile: { path: string; staged: boolean } | null;
@@ -201,6 +203,8 @@ interface UiState {
   conflictFile: string | null;
   repoTabs: string[];
   worktreeTabs: string[];
+  worktreeMainPaths: Record<string, string>;
+  collapsedRepoTabGroups: Record<string, boolean>;
   fileTree: boolean;
   fileFilterOpen: boolean;
   fileFilterFocusSeq: number;
@@ -227,6 +231,7 @@ interface UiState {
   setResetPending: (pending: ResetPending | null) => void;
   setDiffView: (mode: DiffViewMode) => void;
   setWordDiff: (on: boolean) => void;
+  setIgnoreWhitespace: (on: boolean) => void;
   setFullFileDiff: (on: boolean) => void;
   setWrapLines: (on: boolean) => void;
   selectFile: (file: { path: string; staged: boolean } | null) => void;
@@ -251,7 +256,8 @@ interface UiState {
   addRepoTab: (path: string) => void;
   closeRepoTab: (path: string) => void;
   moveRepoTab: (from: string, to: string) => void;
-  markWorktreeTab: (path: string, isWorktree: boolean) => void;
+  markWorktreeTab: (path: string, isWorktree: boolean, mainPath?: string | null) => void;
+  toggleRepoTabGroupCollapsed: (groupId: string) => void;
   setSidebarSection: (id: string, open: boolean) => void;
   collapseSidebarSections: (ids: readonly string[]) => void;
   setSidebarElement: (element: keyof SidebarElementsVisibility, on: boolean) => void;
@@ -308,6 +314,7 @@ export const useUi = create<UiState>()(
   resetPending: null,
   diffView: 'inline',
   wordDiff: true,
+  ignoreWhitespace: false,
   fullFileDiff: false,
   wrapLines: false,
   selectedFile: null,
@@ -320,6 +327,8 @@ export const useUi = create<UiState>()(
   conflictFile: null,
   repoTabs: [],
   worktreeTabs: [],
+  worktreeMainPaths: {},
+  collapsedRepoTabGroups: {},
   fileTree: false,
   fileFilterOpen: false,
   fileFilterFocusSeq: 0,
@@ -358,6 +367,7 @@ export const useUi = create<UiState>()(
   setResetPending: (resetPending) => set({ resetPending }),
   setDiffView: (diffView) => set({ diffView }),
   setWordDiff: (wordDiff) => set({ wordDiff }),
+  setIgnoreWhitespace: (ignoreWhitespace) => set({ ignoreWhitespace }),
   setFullFileDiff: (fullFileDiff) => set({ fullFileDiff }),
   setWrapLines: (wrapLines) => set({ wrapLines }),
   selectFile: (selectedFile) => set({ selectedFile }),
@@ -564,14 +574,25 @@ export const useUi = create<UiState>()(
       repoTabs.splice(toIdx, 0, from);
       return { repoTabs };
     }),
-  markWorktreeTab: (path, isWorktree) =>
+  markWorktreeTab: (path, isWorktree, mainPath = null) =>
     set((s) => {
       const has = s.worktreeTabs.includes(path);
-      if (has === isWorktree) return s;
+      const worktreeMainPaths = { ...s.worktreeMainPaths };
+      if (isWorktree && mainPath) worktreeMainPaths[path] = mainPath;
+      else delete worktreeMainPaths[path];
+      if (has === isWorktree && worktreeMainPaths[path] === s.worktreeMainPaths[path]) return s;
       return {
         worktreeTabs: isWorktree ? [...s.worktreeTabs, path] : s.worktreeTabs.filter((t) => t !== path),
+        worktreeMainPaths,
       };
     }),
+  toggleRepoTabGroupCollapsed: (groupId) =>
+    set((s) => ({
+      collapsedRepoTabGroups: {
+        ...s.collapsedRepoTabGroups,
+        [groupId]: !s.collapsedRepoTabGroups[groupId],
+      },
+    })),
   setSidebarSection: (id, open) =>
     set((s) => (s.sidebarSections[id] === open ? s : { sidebarSections: { ...s.sidebarSections, [id]: open } })),
   collapseSidebarSections: (ids) =>
@@ -625,10 +646,13 @@ export const useUi = create<UiState>()(
         sidebarOpen: state.sidebarOpen,
         diffView: state.diffView,
         wordDiff: state.wordDiff,
+        ignoreWhitespace: state.ignoreWhitespace,
         fullFileDiff: state.fullFileDiff,
         wrapLines: state.wrapLines,
         repoTabs: state.repoTabs,
         worktreeTabs: state.worktreeTabs,
+        worktreeMainPaths: state.worktreeMainPaths,
+        collapsedRepoTabGroups: state.collapsedRepoTabGroups,
         fileTree: state.fileTree,
         sidebarSections: state.sidebarSections,
         sidebarElements: state.sidebarElements,

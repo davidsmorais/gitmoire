@@ -104,6 +104,28 @@ describe('cli agent specs', () => {
     expect(withModel.at(-1)).toBe('-p');
     expect(withModel.join(' ')).toBe('--output-format text --model gemini-3.1-pro-high -p');
   });
+
+  it('cursor runs in print mode with trust and text output', () => {
+    expect(CLI_AGENTS.cursor.binary).toBe('agent');
+    expect(CLI_AGENTS.cursor.promptVia).toBe('arg');
+    expect(CLI_AGENTS.cursor.args('')).toEqual(['-p', '--trust', '--output-format', 'text']);
+    expect(CLI_AGENTS.cursor.args('auto')).toContain('--model');
+  });
+});
+
+describe('cliAgentProvider cursor', () => {
+  it('appends the prompt after print-mode flags', async () => {
+    const calls: CliRunRequest[] = [];
+    const provider = cliAgentProvider(
+      config({ cliAgent: 'cursor', cliPath: '/usr/local/bin/agent' }),
+      runner({ stdout: 'feat: ok' }, calls),
+    );
+    await provider.complete({ messages: [{ role: 'user', content: 'summarize diff' }] });
+    expect(calls[0].program).toBe('/usr/local/bin/agent');
+    expect(calls[0].args.slice(0, 4)).toEqual(['-p', '--trust', '--output-format', 'text']);
+    expect(calls[0].args.at(-1)).toBe('summarize diff');
+    expect(calls[0].stdin).toBe('');
+  });
 });
 
 describe('cleanCliOutput / composeCliPrompt', () => {

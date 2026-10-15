@@ -68,6 +68,7 @@ export function HooksSettings() {
   return (
     <div className="flex flex-col gap-4">
       <SettingCard
+        settingId="hooks-run"
         title="Run hooks on commit"
         description="When off (default), gitmoire commits through libgit2 and no hooks run. Turn on to commit with the git CLI so pre-commit and commit-msg run — a failing hook stops the commit and shows its output."
       >
@@ -85,6 +86,7 @@ export function HooksSettings() {
       </SettingCard>
 
       <SettingCard
+        settingId="hooks-list"
         title="Hooks"
         description="Files in the hooks directory (core.hooksPath aware). Disabling renames the file to .disabled — nothing is deleted."
       >

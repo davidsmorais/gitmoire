@@ -40,6 +40,17 @@ export function errorMessage(error: unknown): string {
   return message ?? String(error);
 }
 
+export function errorDetail(error: unknown): string | null {
+  const detail = (error as { detail?: string } | null)?.detail;
+  return detail?.trim() ? detail.trim() : null;
+}
+
 export function failToast(label: string, error: unknown): void {
-  toast.error(`${label} failed — the spell fizzled: ${errorMessage(error)}`);
+  const message = errorMessage(error);
+  const detail = errorDetail(error);
+  if (detail && detail !== message) {
+    toast.error(`${label} failed — ${message}`, { description: detail });
+    return;
+  }
+  toast.error(`${label} failed — the spell fizzled: ${message}`);
 }

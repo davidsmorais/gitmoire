@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
 import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, FastForward, Filter, FolderTree, GitBranchPlus, Pencil, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
 import type { CommitInfo, RefInfo } from '@darkmagicstudios/core';
-import { editMessageBlocker } from '@darkmagicstudios/core';
+import { editMessageBlocker, editMessagePublishedHint } from '@darkmagicstudios/core';
 import {
   Button,
   DropdownMenu,
@@ -592,6 +592,9 @@ export function CommitGraph() {
   })();
 
   const menuEditBlocker = menu ? editMessageBlocker(menu.commit) : null;
+  const menuEditHint = menu
+    ? (menuEditBlocker ?? editMessagePublishedHint(menu.commit) ?? undefined)
+    : undefined;
 
   const bisectMarkHere = useCallback(
     (commit: CommitInfo, action: 'good' | 'bad') => {
@@ -1133,7 +1136,7 @@ export function CommitGraph() {
             )}
             <DropdownMenuItem
               disabled={menuEditBlocker !== null}
-              title={menuEditBlocker ?? undefined}
+              title={menuEditHint}
               onClick={() => openDialog('editCommitMessage', { oid: menu.commit.oid })}
             >
               <Pencil /> <ShortcutLabel text="Edit message…" shortcutKey="e" />

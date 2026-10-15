@@ -7,13 +7,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, AppResult};
 
-const AGENTS: &[(&str, &str, &str)] = &[
-    ("claude", "Claude Code", "claude"),
-    ("codex", "Codex CLI", "codex"),
-    ("gemini", "Gemini CLI", "gemini"),
-    ("opencode", "OpenCode", "opencode"),
-    ("antigravity", "Antigravity CLI", "agy"),
-    ("cursor", "Cursor Agent", "cursor-agent"),
+const AGENTS: &[(&str, &str, &[&str])] = &[
+    ("claude", "Claude Code", &["claude"]),
+    ("codex", "Codex CLI", &["codex"]),
+    ("gemini", "Gemini CLI", &["gemini"]),
+    ("opencode", "OpenCode", &["opencode"]),
+    ("antigravity", "Antigravity CLI", &["agy"]),
+    ("cursor", "Cursor CLI", &["cursor-agent", "agent"]),
 ];
 
 const OUTPUT_FILE_PLACEHOLDER: &str = "{OUTPUT_FILE}";
@@ -111,6 +111,11 @@ pub(crate) fn search_path(extra: Option<&Path>) -> std::ffi::OsString {
         if let Some(appdata) = std::env::var_os("APPDATA") {
             push(&mut dirs, PathBuf::from(appdata).join("npm"));
         }
+        if let Some(local_appdata) = std::env::var_os("LOCALAPPDATA") {
+            let local_appdata = PathBuf::from(local_appdata);
+            push(&mut dirs, local_appdata.join("Microsoft/WinGet/Links"));
+            push(&mut dirs, local_appdata.join("cursor-agent"));
+        }
     }
     std::env::join_paths(dirs).unwrap_or_default()
 }
@@ -121,7 +126,38 @@ fn is_supported(program: &str) -> bool {
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_lowercase();
-    AGENTS.iter().any(|(_, _, bin)| *bin == stem)
+    AGENTS
+        .iter()
+        .any(|(_, _, bins)| bins.contains(&stem.as_str()))
+}
+
+#[cfg(windows)]
+fn cursor_node_launch(path: &Path) -> Option<(PathBuf, Vec<String>)> {
+    let stem = path.file_stem()?.to_str()?.to_lowercase();
+    if stem != "agent" && stem != "cursor-agent" {
+        return None;
+    }
+    let dir = path.parent()?;
+    let node = dir.join("node.exe");
+    let index = dir.join("index.js");
+    if node.is_file() && index.is_file() {
+        return Some((
+            node,
+            vec![index.to_string_lossy().into_owned()],
+        ));
+    }
+    None
+}
+
+fn launch_command(program: &str, args: &[String]) -> (PathBuf, Vec<String>) {
+    let path = PathBuf::from(program);
+    #[cfg(windows)]
+    if let Some((node, prefix)) = cursor_node_launch(&path) {
+        let mut merged = prefix;
+        merged.extend(args.iter().cloned());
+        return (node, merged);
+    }
+    (path, args.to_vec())
 }
 
 pub(crate) fn capture(mut command: Command, stdin: &str, timeout: Duration) -> AppResult<Captured> {
@@ -249,8 +285,11 @@ pub fn detect() -> Vec<CliAgentInfo> {
     let path_env = search_path(None);
     let cwd = std::env::current_dir().unwrap_or_else(|_| std::env::temp_dir());
     let mut located: Vec<(usize, PathBuf)> = Vec::new();
-    for (index, (_, _, bin)) in AGENTS.iter().enumerate() {
-        if let Ok(path) = which::which_in(bin, Some(&path_env), &cwd) {
+    for (index, (_, _, bins)) in AGENTS.iter().enumerate() {
+        let found = bins
+            .iter()
+            .find_map(|bin| which::which_in(bin, Some(&path_env), &cwd).ok());
+        if let Some(path) = found {
             located.push((index, path));
         }
     }
@@ -260,11 +299,15 @@ pub fn detect() -> Vec<CliAgentInfo> {
             .iter()
             .enumerate()
             .filter(|(index, _)| !located.iter().any(|(i, _)| i == index))
-            .map(|(_, (_, _, bin))| *bin)
+            .flat_map(|(_, (_, _, bins))| bins.iter().copied())
             .collect();
         if !missing.is_empty() {
             for (stem, path) in shell_lookup(&missing) {
-                if let Some(index) = AGENTS.iter().position(|(_, _, bin)| *bin == stem) {
+                let agent = AGENTS
+                    .iter()
+                    .position(|(_, _, bins)| bins.contains(&stem.as_str()))
+                    .filter(|index| !located.iter().any(|(i, _)| i == index));
+                if let Some(index) = agent {
                     located.push((index, path));
                 }
             }
@@ -316,10 +359,11 @@ pub fn run(request: CliRunRequest) -> AppResult<CliRunResult> {
         })
         .collect();
 
-    let program_dir = Path::new(&request.program).parent().map(Path::to_path_buf);
-    let mut command = crate::proc::hidden(&request.program);
+    let (program, launch_args) = launch_command(&request.program, &args);
+    let program_dir = program.parent().map(Path::to_path_buf);
+    let mut command = crate::proc::hidden(&program);
     command
-        .args(&args)
+        .args(&launch_args)
         .current_dir(std::env::temp_dir())
         .env("PATH", search_path(program_dir.as_deref()))
         .env("NO_COLOR", "1")
@@ -370,6 +414,17 @@ mod tests {
             timeout_secs: Some(5),
         });
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn accepts_cursor_cli_under_both_of_its_names() {
+        assert!(is_supported("agent"));
+        assert!(is_supported("/home/u/.local/bin/cursor-agent"));
+        #[cfg(windows)]
+        assert!(is_supported(
+            r"C:\Users\u\AppData\Local\cursor-agent\agent.exe"
+        ));
+        assert!(!is_supported("cursor"));
     }
 
     #[cfg(unix)]

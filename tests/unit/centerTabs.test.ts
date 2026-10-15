@@ -155,10 +155,10 @@ describe('centerTabs and editorStore', () => {
     expect(languageOf('styles.css')).toBe('css');
     expect(languageOf('index.html')).toBe('xml');
     expect(languageOf('package.json')).toBe('json');
-    expect(languageOf('Cargo.toml')).toBe('yaml');
-    expect(languageOf('Dockerfile')).toBe('bash');
-    expect(languageOf('.gitignore')).toBe('bash');
-    expect(languageOf('.env.local')).toBe('bash');
+    expect(languageOf('Cargo.toml')).toBe('ini');
+    expect(languageOf('Dockerfile')).toBe('dockerfile');
+    expect(languageOf('.gitignore')).toBeNull();
+    expect(languageOf('.env.local')).toBeNull();
     expect(languageOf('unknown.xyz')).toBeNull();
   });
 

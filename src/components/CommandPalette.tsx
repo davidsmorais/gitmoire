@@ -68,6 +68,7 @@ import { abortMergeFlow } from '@/features/repository/merge';
 import { DEFAULT_SIDEBAR_ELEMENTS, SIDEBAR_ELEMENT_LABELS, sidebarVisible, useUi, type SidebarElementsVisibility } from '@/features/ui/store';
 import { SIDEBAR_SECTIONS } from '@/features/sidebar/Sidebar';
 import { applyTheme, effectiveActionsFor, THEMES, themeBase, useSettings, type Theme, type ThemeMeta } from '@/features/settings/store';
+import { closeAllReposInGroup, openAllReposInGroup } from '@/features/repository/repoGroups';
 import { installCliTool } from '@/features/settings/cliTool';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { useUndo } from '@/features/history/undoStore';
@@ -145,6 +146,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   );
   const [detectedAgents, setDetectedAgents] = useState<CliAgentInfo[]>([]);
   const builtinAgents = useSettings((s) => s.builtinAgents);
+  const repositoryGroups = useSettings((s) => s.repositoryGroups);
 
   useEffect(() => {
     if (!paletteOpen) return;
@@ -908,6 +910,31 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             }}
           />
         </Command.Group>
+
+        {repositoryGroups.length > 0 && (
+          <Command.Group heading="Repository groups">
+            {repositoryGroups.flatMap((group) => [
+              <PaletteItem
+                key={`${group.id}-open`}
+                icon={<Layers />}
+                label={`Open all · ${group.name}`}
+                onSelect={() => {
+                  close();
+                  void openAllReposInGroup(group.id);
+                }}
+              />,
+              <PaletteItem
+                key={`${group.id}-close`}
+                icon={<X />}
+                label={`Close all · ${group.name}`}
+                onSelect={() => {
+                  close();
+                  closeAllReposInGroup(group.id);
+                }}
+              />,
+            ])}
+          </Command.Group>
+        )}
 
         {worktrees.some((w) => !w.isCurrent && !w.isMissing) && (
           <Command.Group heading="Switch worktree">

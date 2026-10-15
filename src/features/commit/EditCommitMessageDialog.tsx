@@ -24,6 +24,7 @@ import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { useUi, type DialogContext } from '@/features/ui/store';
 import { useUndo } from '@/features/history/undoStore';
+import { confirmForcePush } from '@/features/repository/syncActions';
 
 const DESCRIPTION_MIN = 72;
 const DESCRIPTION_AUTO_MAX = 260;
@@ -163,6 +164,12 @@ export function EditCommitMessageDialog() {
         closeDialog();
         return;
       }
+      if (current.onRemote) {
+        const repoState = useRepo.getState();
+        const remote = repoState.remotes[0]?.name ?? 'origin';
+        const branch = repoState.repo?.headBranch ?? null;
+        if (!(await confirmForcePush(remote, branch))) return;
+      }
       if (headNow) {
         await useUndo.getState().tracked({
           path,
@@ -185,7 +192,11 @@ export function EditCommitMessageDialog() {
           action: () => ipc.rebaseInteractive(path, parentOid, todo),
         });
       }
-      toast.success('Commit message updated');
+      toast.success(
+        current.onRemote
+          ? 'Commit message updated — force push to update the remote'
+          : 'Commit message updated',
+      );
       closeDialog();
       await useRepo.getState().refresh();
       await useGraph.getState().reload(path);

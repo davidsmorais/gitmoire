@@ -65,8 +65,9 @@ const DEFAULT_BRANCHES = new Set(['main', 'master']);
 export function currentPullRequestUrl(
   repo: { headBranch: string | null; isDetached: boolean } | null,
   remoteUrl: string | undefined,
+  accountProvider?: string | null,
 ): string | null {
   if (!repo || repo.isDetached || !repo.headBranch || !remoteUrl) return null;
   if (DEFAULT_BRANCHES.has(repo.headBranch)) return null;
-  return pullRequestUrl(remoteUrl, repo.headBranch);
+  return pullRequestUrl(remoteUrl, repo.headBranch, accountProvider);
 }

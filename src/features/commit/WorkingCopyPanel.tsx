@@ -764,6 +764,17 @@ export function WorkingCopyPanel() {
   const commit = async (options?: { skipHooks?: boolean }) => {
     if (!summary.trim() && !amend) return;
     if (committingRef.current) return;
+    const stagedCount = allStaged.length;
+    if (!amend && stagedCount === 0 && repo?.state !== 'merge') {
+      const ok = await confirmDialog({
+        title: 'Nothing staged',
+        description: 'Stage changes before committing, or amend the latest commit instead.',
+        confirmLabel: 'Stage all',
+        cancelLabel: 'Cancel',
+      });
+      if (ok) await stageAllChanges();
+      return;
+    }
     const out = buildMessage(message).trim();
     const runHooks = !options?.skipHooks && useSettings.getState().effectiveRunHooks(path);
     committingRef.current = true;
@@ -1654,12 +1665,14 @@ export function WorkingCopyPanel() {
               disabled={
                 committing ||
                 (!summary.trim() && !amend) ||
-                (stagedFiles.length === 0 && !amend && repo?.state !== 'merge')
+                (allStaged.length === 0 && !amend && repo?.state !== 'merge')
               }
               onClick={() => void commit()}
             >
               {committing && <Spinner className="text-primary-foreground" />}
-              {amend ? 'Amend commit' : `Commit${stagedFiles.length > 0 ? ` ${stagedFiles.length} file${stagedFiles.length === 1 ? '' : 's'}` : ''}`}
+              {amend
+                ? 'Amend commit'
+                : `Commit${allStaged.length > 0 ? ` ${allStaged.length} file${allStaged.length === 1 ? '' : 's'}` : ''}`}
             </Button>
           </div>
         </div>

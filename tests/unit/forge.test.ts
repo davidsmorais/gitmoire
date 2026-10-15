@@ -103,6 +103,11 @@ describe('parseForgeRemote', () => {
     expect(parseForgeRemote('git@git.sr.ht:~user/repo')).toBeNull();
     expect(parseForgeRemote('not a url')).toBeNull();
   });
+
+  it('parses GitLab remotes on custom hosts when the connected account is GitLab', () => {
+    const remote = parseForgeRemote('git@git.corp.dev:team/api.git', { accountProvider: 'gitlab-self' });
+    expect(remote).toMatchObject({ kind: 'gitlab', host: 'git.corp.dev', owner: 'team', repo: 'api' });
+  });
 });
 
 describe('createForgeProvider', () => {

@@ -2,7 +2,7 @@ import { memo, useMemo } from 'react';
 import type { DiffHunk, DiffLine, FileDiff } from '@darkmagicstudios/core';
 import { wordDiff, type WordSegment } from '@darkmagicstudios/core';
 import { cn } from '@darkmagicstudios/design-system';
-import { highlightLineState, supportsBlockComments } from '@/shared/highlight';
+import { embeddedDiffLanguages, highlightLineState, supportsBlockComments } from '@/shared/highlight';
 
 const WRAP_LINE_LIMIT = 3000;
 
@@ -47,7 +47,11 @@ export function pairHunkLines(hunk: DiffHunk): LinePair[] {
 const COMMENT_STATE_LINE_CAP = 4000;
 export const COMMENT_STATE_EAGER_LINES = 300;
 const commentStates = new WeakMap<DiffLine, boolean>();
+const lineLanguages = new WeakMap<DiffLine, string>();
 const preparedDiffs = new WeakMap<FileDiff, string | null>();
+
+export const lineLanguage = (line: DiffLine, language: string | null): string | null =>
+  lineLanguages.get(line) ?? language;
 
 export function diffLineTotal(diff: FileDiff): number {
   let total = 0;
@@ -56,28 +60,38 @@ export function diffLineTotal(diff: FileDiff): number {
 }
 
 export function prepareCommentStates(diff: FileDiff, language: string | null): void {
-  if (!supportsBlockComments(language) || preparedDiffs.get(diff) === language) return;
+  if (preparedDiffs.get(diff) === language) return;
   preparedDiffs.set(diff, language);
   let total = 0;
   for (const hunk of diff.hunks) total += hunk.lines.length;
   if (total > COMMENT_STATE_LINE_CAP) return;
+  const overrides = embeddedDiffLanguages(diff.hunks, language);
+  if (overrides) for (const [line, lang] of overrides) lineLanguages.set(line, lang);
+  if (!supportsBlockComments(language) && !overrides) return;
   for (const hunk of diff.hunks) {
     let oldState = false;
     let newState = false;
+    let previous = language;
     for (const line of hunk.lines) {
+      const lang = lineLanguage(line, language);
+      if (lang !== previous) {
+        oldState = false;
+        newState = false;
+        previous = lang;
+      }
       if (line.kind === 'deletion') {
         commentStates.set(line, oldState);
-        oldState = highlightLineState(line.content, language, oldState).endsInComment;
+        oldState = highlightLineState(line.content, lang, oldState).endsInComment;
       } else if (line.kind === 'addition') {
         commentStates.set(line, newState);
-        newState = highlightLineState(line.content, language, newState).endsInComment;
+        newState = highlightLineState(line.content, lang, newState).endsInComment;
       } else {
         commentStates.set(line, newState);
-        const endsNew: boolean = highlightLineState(line.content, language, newState).endsInComment;
+        const endsNew: boolean = highlightLineState(line.content, lang, newState).endsInComment;
         const endsOld: boolean =
           oldState === newState
             ? endsNew
-            : highlightLineState(line.content, language, oldState).endsInComment;
+            : highlightLineState(line.content, lang, oldState).endsInComment;
         newState = endsNew;
         oldState = endsOld;
       }
@@ -122,11 +136,12 @@ export const CodeLine = memo(function CodeLine({
 }) {
   const html = useMemo(() => {
     const inComment = startsInComment(line);
+    const lang = lineLanguage(line, language);
     if (useWordDiff && pair && line.kind !== 'context' && pair.content !== line.content) {
       const diff = side === 'old' ? wordDiff(line.content, pair.content) : wordDiff(pair.content, line.content);
-      return segmentsToHtml(side === 'old' ? diff.old : diff.new, language, side, inComment);
+      return segmentsToHtml(side === 'old' ? diff.old : diff.new, lang, side, inComment);
     }
-    return highlightLineState(line.content, language, inComment).html;
+    return highlightLineState(line.content, lang, inComment).html;
   }, [line, pair, language, useWordDiff, side]);
 
   return (

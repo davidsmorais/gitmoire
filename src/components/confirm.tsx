@@ -17,6 +17,7 @@ export interface ConfirmOptions {
   description: string;
   path?: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   destructive?: boolean;
   doNotShowAgain?: {
     label?: string;
@@ -116,7 +117,7 @@ export function ConfirmHost() {
         )}
         <DialogFooter className="flex-wrap">
           <Button variant="ghost" onClick={() => dismiss(false)}>
-            Cancel
+            {request?.cancelLabel ?? 'Cancel'}
           </Button>
           <Button
             ref={confirmRef}

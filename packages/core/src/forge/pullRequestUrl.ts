@@ -1,6 +1,10 @@
-import { parseRemote } from './remote';
+import { gitlabAccountProvider, parseRemote } from './remote';
 
-export function pullRequestUrl(remoteUrl: string, branch: string): string | null {
+export function pullRequestUrl(
+  remoteUrl: string,
+  branch: string,
+  accountProvider?: string | null,
+): string | null {
   if (!branch) return null;
   const remote = parseRemote(remoteUrl);
   if (!remote) return null;
@@ -28,6 +32,11 @@ export function pullRequestUrl(remoteUrl: string, branch: string): string | null
   }
   if (hostname.includes('github')) {
     return `${base}/compare/${encoded}?expand=1`;
+  }
+  if (gitlabAccountProvider(accountProvider)) {
+    const segments = remote.path.split('/').filter(Boolean);
+    if (segments.length < 2) return null;
+    return `${base}/-/merge_requests/new?merge_request%5Bsource_branch%5D=${encoded}`;
   }
   return null;
 }

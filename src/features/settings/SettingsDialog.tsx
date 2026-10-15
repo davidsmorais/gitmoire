@@ -1,5 +1,5 @@
 import { failToast } from '@/shared/copy';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Check,
@@ -20,6 +20,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Search,
   Smile,
   Sparkles,
   SquareTerminal,
@@ -91,6 +92,7 @@ import { AccountsTab, providerIcon } from './AccountsTab';
 import { OmarchyThemeOption } from './OmarchyThemeOption';
 import { OmarchyAccentOption } from './OmarchyAccentOption';
 import { Field, SettingCard, SettingEmpty, SettingRow } from './SettingCard';
+import { RepoJumpShortcutsCard } from './RepoJumpShortcutsCard';
 import { HooksSettings } from './HooksSettings';
 import { ActionsSettings } from '@/features/actions/ActionsSettings';
 import { UpdatesSettings } from '@/features/updater/UpdatesSettings';
@@ -110,6 +112,7 @@ import {
   styleForAgent,
 } from '@/features/agents/agentStyle';
 import { useAgents } from '@/features/agents/store';
+import { filterSettingHits } from './settingsSearch';
 
 type SectionId = 'appearance' | 'git' | 'worktrees' | 'hooks' | 'actions' | 'accounts' | 'ai' | 'linear' | 'updates' | 'shortcuts';
 
@@ -2244,6 +2247,54 @@ export function SettingsDialog() {
   const [profileEmail, setProfileEmail] = useState('');
   const [hostAccounts, setHostAccounts] = useState<HostingAccount[]>([]);
   const [addingProfile, setAddingProfile] = useState(false);
+  const [settingsQuery, setSettingsQuery] = useState('');
+  const [flashHitId, setFlashHitId] = useState<string | null>(null);
+  const settingsSearchRef = useRef<HTMLInputElement>(null);
+  const settingHits = useMemo(() => filterSettingHits(settingsQuery), [settingsQuery]);
+  const visibleSections = useMemo(() => {
+    const query = settingsQuery.trim();
+    if (!query) return SECTIONS;
+    const allowed = new Set(settingHits.map((hit) => hit.section));
+    return SECTIONS.filter((entry) => allowed.has(entry.id));
+  }, [settingHits, settingsQuery]);
+
+  useEffect(() => {
+    if (!open) {
+      setSettingsQuery('');
+      setFlashHitId(null);
+      return;
+    }
+    if (
+      dialogContext &&
+      typeof dialogContext === 'object' &&
+      'focusSearch' in dialogContext &&
+      dialogContext.focusSearch
+    ) {
+      requestAnimationFrame(() => settingsSearchRef.current?.focus());
+    }
+  }, [open, dialogContext]);
+
+  useEffect(() => {
+    if (!flashHitId) return;
+    const timer = window.setTimeout(() => setFlashHitId(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [flashHitId]);
+
+  useEffect(() => {
+    if (!open || settingsQuery.trim().length === 0) return;
+    if (visibleSections.some((entry) => entry.id === section)) return;
+    if (visibleSections[0]) setSection(visibleSections[0].id);
+  }, [open, section, settingsQuery, visibleSections]);
+
+  const jumpToFirstSettingHit = () => {
+    const first = settingHits[0];
+    if (!first) return;
+    setSection(first.section as SectionId);
+    setFlashHitId(first.id);
+    requestAnimationFrame(() => {
+      document.querySelector(`[data-setting-id="${first.id}"]`)?.scrollIntoView({ block: 'center' });
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -2353,16 +2404,49 @@ export function SettingsDialog() {
 
   return (
     <>
-    <Dialog open={open} onOpenChange={(o) => !o && closeDialog()}>
-      <DialogContent className="max-w-3xl overflow-hidden p-0">
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) return;
+        setSettingsQuery('');
+        closeDialog();
+      }}
+    >
+      <DialogContent className="max-w-4xl overflow-hidden p-0">
         <DialogTitle className="sr-only">Settings</DialogTitle>
-        <div className="flex h-[560px] max-h-[80vh]">
+        <div className="flex h-[min(680px,82vh)] max-h-[82vh]">
           <nav className="flex w-52 shrink-0 flex-col border-r border-border-subtle bg-surface">
             <p className="px-4 pb-2 pt-4 text-xs font-semibold uppercase tracking-wide text-faint">
               Settings
             </p>
+            <div className="px-3 pb-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
+                <Input
+                  ref={settingsSearchRef}
+                  value={settingsQuery}
+                  onChange={(e) => setSettingsQuery(e.target.value)}
+                  placeholder="Find a setting…"
+                  aria-label="Find a setting"
+                  className="h-8 pl-8 text-xs"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (settingsQuery.trim()) setSettingsQuery('');
+                      else closeDialog();
+                      return;
+                    }
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      jumpToFirstSettingHit();
+                    }
+                  }}
+                />
+              </div>
+            </div>
             <div className="flex-1 px-2">
-              {SECTIONS.map(({ id, label, icon: Icon }) => (
+              {visibleSections.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
                   onClick={() => setSection(id)}
@@ -2393,10 +2477,12 @@ export function SettingsDialog() {
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto p-6">
               {section === 'appearance' && (
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-4" data-settings-section="appearance">
                   <SettingCard
+                    settingId="theme"
                     title="Theme"
                     description="Dark Magic palettes — surfaces and syntax colors follow the theme. Omarchy mirrors your current Omarchy Linux theme and updates when it changes."
+                    className={cn(flashHitId === 'theme' && 'ring-2 ring-primary/60')}
                   >
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                       <OmarchyThemeOption />
@@ -2525,10 +2611,12 @@ export function SettingsDialog() {
               )}
 
               {section === 'git' && (
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-4" data-settings-section="git">
                   <SettingCard
+                    settingId="auto-fetch"
                     title="Auto fetch"
                     description="Fetch from the first remote in the background so teammates' commits show up by themselves. Failures stay silent."
+                    className={cn(flashHitId === 'auto-fetch' && 'ring-2 ring-primary/60')}
                     action={
                       <Select
                         value={String(settings.autoFetchMinutes)}
@@ -2908,12 +2996,15 @@ export function SettingsDialog() {
               {section === 'linear' && <LinearSettings />}
 
               {section === 'shortcuts' && (
-                <SettingCard
-                  title="Keyboard shortcuts"
-                  description={`Press ? anywhere for the keys that work on this screen, or ${modKey()}+K for every shortcut.`}
-                >
-                  <KeymapList bindings={KEYMAP} />
-                </SettingCard>
+                <div className="space-y-4">
+                  <SettingCard
+                    title="Keyboard shortcuts"
+                    description={`Press ? anywhere for the keys that work on this screen, or ${modKey()}+K for every shortcut.`}
+                  >
+                    <KeymapList bindings={KEYMAP} />
+                  </SettingCard>
+                  <RepoJumpShortcutsCard />
+                </div>
               )}
             </div>
           </div>

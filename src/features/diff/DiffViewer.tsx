@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { DiffHunk, DiffLine, FileDiff } from '@darkmagicstudios/core';
+import { imageMimeFor } from '@darkmagicstudios/core';
 import { cn } from '@darkmagicstudios/design-system';
 import { useUi } from '@/features/ui/store';
 import { languageOf } from '@/shared/highlight';
@@ -14,7 +15,8 @@ import {
   wrapUnavailable,
   type SearchRanges,
 } from './diffShared';
-import { flattenDiff, VirtualInlineDiff, VirtualSplitDiff, type LineMenuInfo } from './VirtualDiff';
+import { rowInRange, type RowRange } from './DiffMinimap';
+import { ACTIVE_CHANGE_CLASS, flattenDiff, VirtualInlineDiff, VirtualSplitDiff, type LineMenuInfo } from './VirtualDiff';
 
 interface HunkProps {
   hunk: DiffHunk;
@@ -22,6 +24,13 @@ interface HunkProps {
   useWordDiff: boolean;
   actions?: React.ReactNode;
   search?: SearchRanges;
+  wrap?: boolean;
+  rowOffset?: number;
+  activeRows?: RowRange;
+}
+
+function activeRow(rowOffset: number | undefined, i: number, activeRows: RowRange | undefined): boolean {
+  return rowOffset !== undefined && rowInRange(rowOffset + i, activeRows);
 }
 
 function searchTint(line: DiffLine | null, search?: SearchRanges): React.CSSProperties | undefined {
@@ -36,6 +45,7 @@ function isCurrent(line: DiffLine | null, search?: SearchRanges): true | undefin
 }
 
 function HunkHeader({ hunk, actions }: { hunk: DiffHunk; actions?: React.ReactNode }) {
+  if (!hunk.header) return null;
   return (
     <div className="sticky left-0 flex items-center gap-2 border-y border-border-subtle bg-surface-raised/60 px-3 py-1">
       <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-info">{hunk.header}</span>
@@ -44,7 +54,7 @@ function HunkHeader({ hunk, actions }: { hunk: DiffHunk; actions?: React.ReactNo
   );
 }
 
-function WrappedInlineHunk({ hunk, language, useWordDiff, actions, search }: HunkProps) {
+function WrappedInlineHunk({ hunk, language, useWordDiff, actions, search, wrap = true, rowOffset, activeRows }: HunkProps) {
   const pairs = useMemo(() => pairHunkLines(hunk), [hunk]);
   const counterpart = useMemo(() => {
     const map = new Map();
@@ -63,9 +73,10 @@ function WrappedInlineHunk({ hunk, language, useWordDiff, actions, search }: Hun
       {hunk.lines.map((line, i) => (
         <div
           key={i}
-          className={cn('flex', lineBg(line.kind))}
+          className={cn('flex', lineBg(line.kind), activeRow(rowOffset, i, activeRows) && ACTIVE_CHANGE_CLASS)}
           style={searchTint(line, search)}
           data-search-current={isCurrent(line, search)}
+          data-change-active={activeRow(rowOffset, i, activeRows) || undefined}
         >
           <span className="w-10 shrink-0 select-none border-r border-border-subtle pr-1.5 text-right font-mono text-[10px] leading-5 text-faint">
             {gutter(line.oldLineNo)}
@@ -89,7 +100,7 @@ function WrappedInlineHunk({ hunk, language, useWordDiff, actions, search }: Hun
               language={language}
               useWordDiff={useWordDiff}
               side={line.kind === 'deletion' ? 'old' : 'new'}
-              wrap
+              wrap={wrap}
             />
           </div>
         </div>
@@ -98,7 +109,7 @@ function WrappedInlineHunk({ hunk, language, useWordDiff, actions, search }: Hun
   );
 }
 
-function WrappedSplitHunk({ hunk, language, useWordDiff, actions, search }: HunkProps) {
+function WrappedSplitHunk({ hunk, language, useWordDiff, actions, search, wrap = true, rowOffset, activeRows }: HunkProps) {
   const pairs = useMemo(() => pairHunkLines(hunk), [hunk]);
   return (
     <div>
@@ -109,9 +120,11 @@ function WrappedSplitHunk({ hunk, language, useWordDiff, actions, search }: Hunk
             className={cn(
               'flex w-1/2 border-r border-border-subtle',
               pair.left ? lineBg(pair.left.kind === 'context' ? 'context' : 'deletion') : 'bg-surface-raised/40',
+              activeRow(rowOffset, i, activeRows) && ACTIVE_CHANGE_CLASS,
             )}
             style={searchTint(pair.left, search)}
             data-search-current={isCurrent(pair.left, search)}
+            data-change-active={activeRow(rowOffset, i, activeRows) || undefined}
           >
             <span className="w-10 shrink-0 select-none border-r border-border-subtle pr-1.5 text-right font-mono text-[10px] leading-5 text-faint">
               {pair.left ? gutter(pair.left.oldLineNo) : ''}
@@ -124,7 +137,7 @@ function WrappedSplitHunk({ hunk, language, useWordDiff, actions, search }: Hunk
                   language={language}
                   useWordDiff={useWordDiff}
                   side="old"
-                  wrap
+                  wrap={wrap}
                 />
               ) : (
                 <span data-diff-blank aria-hidden className="text-transparent">
@@ -152,7 +165,7 @@ function WrappedSplitHunk({ hunk, language, useWordDiff, actions, search }: Hunk
                   language={language}
                   useWordDiff={useWordDiff}
                   side="new"
-                  wrap
+                  wrap={wrap}
                 />
               ) : (
                 <span data-diff-blank aria-hidden className="text-transparent">
@@ -168,7 +181,10 @@ function WrappedSplitHunk({ hunk, language, useWordDiff, actions, search }: Hunk
 }
 
 function ImageDiff({ diff }: { diff: FileDiff }) {
-  const mime = diff.path.endsWith('.svg') ? 'image/svg+xml' : 'image/png';
+  if (!diff.oldImage && !diff.newImage) {
+    return <p className="w-full py-8 text-center text-sm text-faint">Image contents unavailable</p>;
+  }
+  const mime = imageMimeFor(diff.path) ?? 'application/octet-stream';
   return (
     <div className="flex gap-4 p-4">
       {diff.oldImage && (
@@ -183,9 +199,6 @@ function ImageDiff({ diff }: { diff: FileDiff }) {
           <figcaption className="mt-2 text-xs text-success">After</figcaption>
         </figure>
       )}
-      {!diff.oldImage && !diff.newImage && (
-        <p className="w-full py-8 text-center text-sm text-faint">Image contents unavailable</p>
-      )}
     </div>
   );
 }
@@ -196,12 +209,14 @@ export function DiffViewer({
   hunkActions,
   onLineContextMenu,
   search,
+  activeRows,
 }: {
   diff: FileDiff;
   scrollRef?: React.RefObject<HTMLDivElement>;
   hunkActions?: (hunkIndex: number) => React.ReactNode;
   onLineContextMenu?: (event: React.MouseEvent, info: LineMenuInfo) => void;
   search?: SearchRanges;
+  activeRows?: RowRange;
 }) {
   const diffView = useUi((s) => s.diffView);
   const useWord = useUi((s) => s.wordDiff);
@@ -249,6 +264,7 @@ export function DiffViewer({
       hunkActions,
       onLineContextMenu,
       search,
+      activeRows,
     };
     return (
       <Fragment key={commentsVersion}>
@@ -257,15 +273,21 @@ export function DiffViewer({
     );
   }
 
+  let rowOffset = 0;
   return (
-    <div key={commentsVersion}>
+    <div key={commentsVersion} className={cn(!wrap && 'min-w-max')}>
       {diff.hunks.map((hunk, i) => {
+        const firstRow = rowOffset + (hunk.header ? 1 : 0);
+        rowOffset = firstRow + (split ? pairHunkLines(hunk).length : hunk.lines.length);
         const props: HunkProps = {
           hunk,
           language,
           useWordDiff: useWord,
           actions: hunkActions?.(i),
           search,
+          wrap,
+          rowOffset: activeRows ? firstRow : undefined,
+          activeRows,
         };
         return split ? <WrappedSplitHunk key={i} {...props} /> : <WrappedInlineHunk key={i} {...props} />;
       })}

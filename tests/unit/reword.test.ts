@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildRewordTodo, editMessageBlocker, type CommitInfo } from '@darkmagicstudios/core';
+import {
+  buildRewordTodo,
+  editMessageBlocker,
+  editMessagePublishedHint,
+  type CommitInfo,
+} from '@darkmagicstudios/core';
 
 const sig = { name: 'Test', email: 't@example.com', time: 0 };
 
@@ -74,9 +79,10 @@ describe('buildRewordTodo', () => {
 });
 
 describe('editMessageBlocker', () => {
-  it('blocks a commit whose history is published', () => {
-    expect(editMessageBlocker(commit('c1', ['base'], { onRemote: true }))).toBe(
-      'Published commits keep their message',
+  it('allows a published commit with a force-push hint elsewhere', () => {
+    expect(editMessageBlocker(commit('c1', ['base'], { onRemote: true }))).toBeNull();
+    expect(editMessagePublishedHint(commit('c1', ['base'], { onRemote: true }))).toContain(
+      'force push',
     );
   });
 
@@ -99,11 +105,11 @@ describe('editMessageBlocker', () => {
     expect(editMessageBlocker(commit('c1', ['base']))).toBeNull();
   });
 
-  it('prefers the published reason over every other blocker', () => {
+  it('prefers the stash reason over merge and published flags', () => {
     const stashRef = { kind: 'stash' as const, name: 'stash@{0}', shorthand: 'WIP' };
     expect(
       editMessageBlocker(commit('c1', ['p1', 'p2'], { onRemote: true, refs: [stashRef] })),
-    ).toBe('Published commits keep their message');
+    ).toBe('Stash entries keep their message');
   });
 
   it('prefers the stash reason over the merge reason', () => {

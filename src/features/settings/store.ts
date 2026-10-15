@@ -18,6 +18,14 @@ import { ipc, isTauri } from '@/core/ipc';
 import { hslToHex, rgbToHsl } from './logoAccent';
 import { OMARCHY_ACCENT_ID, applyOmarchyTheme, clearOmarchyVars, fetchOmarchyTheme, getCachedOmarchy } from './omarchy';
 import { applyGraphColors, resolveGraphColors, type GraphPresetId } from './graphColors';
+import {
+  REPOSITORY_GROUP_MAX,
+  type RepoGroupColorId,
+  type RepositoryGroupDef,
+  sanitizeRepoGroupAssignments,
+  sanitizeRepoJumpShortcuts,
+  sanitizeRepositoryGroups,
+} from '@/features/repository/repoGroups';
 
 export type Theme =
   | 'dark-magic'
@@ -694,6 +702,9 @@ interface SettingsState {
   builtinAgents: Record<string, BuiltinAgentOverride>;
   customActions: CustomAction[];
   repoCustomActions: Record<string, CustomAction[]>;
+  repositoryGroups: RepositoryGroupDef[];
+  repoGroupAssignments: Record<string, string>;
+  repoJumpShortcuts: Record<string, number>;
   runHooksOverrides: Record<string, boolean>;
   ai: AiConfig;
   aiProfiles: Partial<Record<AiProviderKind, AiProfile>>;
@@ -755,6 +766,11 @@ interface SettingsState {
   removeCustomAction: (id: string) => void;
   setRepoCustomActions: (repoPath: string, actions: CustomAction[] | null) => void;
   effectiveActions: (repoPath: string | null) => CustomAction[];
+  addRepositoryGroup: (name: string, colorId?: RepoGroupColorId) => string;
+  updateRepositoryGroup: (id: string, patch: Partial<Omit<RepositoryGroupDef, 'id'>>) => void;
+  removeRepositoryGroup: (id: string) => void;
+  setRepoGroupAssignment: (repoPath: string, groupId: string | null) => void;
+  setRepoJumpShortcut: (repoPath: string, slot: number | null) => void;
   setRepoRunHooks: (repoPath: string, value: boolean | null) => void;
   effectiveRunHooks: (repoPath: string | null) => boolean;
   addProfile: (profile: Omit<IdentityProfile, 'id'>) => void;
@@ -865,6 +881,9 @@ export const useSettings = create<SettingsState>()(
       builtinAgents: {},
       customActions: [],
       repoCustomActions: {},
+      repositoryGroups: [],
+      repoGroupAssignments: {},
+      repoJumpShortcuts: {},
       runHooksOverrides: {},
       ai: { provider: 'ollama', apiKey: '', model: 'llama3.1', baseUrl: '' },
       aiProfiles: {},
@@ -1083,6 +1102,63 @@ export const useSettings = create<SettingsState>()(
         const s = get();
         return effectiveActionsFor(s.customActions, s.repoCustomActions, repoPath);
       },
+      addRepositoryGroup: (name, colorId = '0') => {
+        const trimmed = name.trim();
+        const id = crypto.randomUUID();
+        set((s) => ({
+          repositoryGroups: [
+            ...s.repositoryGroups,
+            { id, name: trimmed || 'Group', colorId },
+          ].slice(0, REPOSITORY_GROUP_MAX),
+        }));
+        return id;
+      },
+      updateRepositoryGroup: (id, patch) =>
+        set((s) => ({
+          repositoryGroups: s.repositoryGroups.map((group) => {
+            if (group.id !== id) return group;
+            const nextColor = patch.colorId;
+            const colorId =
+              nextColor && (['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const).includes(
+                nextColor,
+              )
+                ? nextColor
+                : group.colorId;
+            return {
+              ...group,
+              name: patch.name !== undefined ? patch.name.trim() || group.name : group.name,
+              colorId,
+            };
+          }),
+        })),
+      removeRepositoryGroup: (id) =>
+        set((s) => {
+          const assignments = { ...s.repoGroupAssignments };
+          for (const [path, gid] of Object.entries(assignments)) {
+            if (gid === id) delete assignments[path];
+          }
+          return {
+            repositoryGroups: s.repositoryGroups.filter((group) => group.id !== id),
+            repoGroupAssignments: assignments,
+          };
+        }),
+      setRepoGroupAssignment: (repoPath, groupId) =>
+        set((s) => {
+          const assignments = { ...s.repoGroupAssignments };
+          if (!groupId) delete assignments[repoPath];
+          else assignments[repoPath] = groupId;
+          return { repoGroupAssignments: assignments };
+        }),
+      setRepoJumpShortcut: (repoPath, slot) =>
+        set((s) => {
+          const shortcuts = { ...s.repoJumpShortcuts };
+          for (const [path, value] of Object.entries(shortcuts)) {
+            if (value === slot) delete shortcuts[path];
+          }
+          if (!slot) delete shortcuts[repoPath];
+          else shortcuts[repoPath] = slot;
+          return { repoJumpShortcuts: shortcuts };
+        }),
       setRepoRunHooks: (repoPath, value) => {
         const overrides = { ...get().runHooksOverrides };
         if (value === null) delete overrides[repoPath];
@@ -1247,6 +1323,9 @@ export const useSettings = create<SettingsState>()(
           builtinAgents: sanitizeBuiltinAgentOverrides(stored.builtinAgents),
           customActions: sanitizeCustomActions(stored.customActions),
           repoCustomActions: sanitizeRepoCustomActions(stored.repoCustomActions),
+          repositoryGroups: sanitizeRepositoryGroups(stored.repositoryGroups),
+          repoGroupAssignments: sanitizeRepoGroupAssignments(stored.repoGroupAssignments),
+          repoJumpShortcuts: sanitizeRepoJumpShortcuts(stored.repoJumpShortcuts),
           runHooksOverrides: sanitizeLogoAccentOverrides(stored.runHooksOverrides),
           commitPrefixes: stored.commitPrefixes ?? [],
           commitPrefixTemplate: stored.commitPrefixTemplate ?? '',

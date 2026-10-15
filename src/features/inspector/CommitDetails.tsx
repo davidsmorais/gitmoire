@@ -24,7 +24,7 @@ import {
   UserRoundSearch,
 } from 'lucide-react';
 import type { CommitFileInfo, CommitInfo, FileDiff } from '@darkmagicstudios/core';
-import { aiCapabilities, editMessageBlocker, filterFiles } from '@darkmagicstudios/core';
+import { aiCapabilities, editMessageBlocker, editMessagePublishedHint, filterFiles } from '@darkmagicstudios/core';
 import {
   Badge,
   Button,
@@ -303,6 +303,7 @@ export function CommitDetails({
 
   const [fileMenu, setFileMenu] = useState<{ x: number; y: number; file: CommitFileInfo } | null>(null);
   const editMessageLocked = editMessageBlocker(commit);
+  const editMessageHint = editMessageLocked ?? editMessagePublishedHint(commit) ?? 'Edit commit message';
   const requestEditMessage = () => {
     if (editMessageLocked) return;
     openDialog('editCommitMessage', { oid: commit.oid });
@@ -477,12 +478,12 @@ export function CommitDetails({
         <div className="flex items-start gap-1.5">
           <h2
             onDoubleClick={requestEditMessage}
-            title={editMessageLocked ? undefined : 'Double-click to edit the message'}
+            title={editMessageLocked ? undefined : editMessageHint}
             className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground [overflow-wrap:anywhere]"
           >
             {commit.summary}
           </h2>
-          <Hint label={editMessageLocked ?? 'Edit commit message'}>
+          <Hint label={editMessageHint}>
             <Button
               variant="ghost"
               size="icon-sm"

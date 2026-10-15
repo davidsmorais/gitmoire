@@ -2,7 +2,7 @@ import { failToast, DONE } from '@/shared/copy';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Columns2, Copy, FileText, GitMerge, History, Minus, Plus, RotateCcw, Rows3, TextSelect, Trash2, UserRoundSearch, WholeWord, WrapText, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, GitMerge, History, Minus, Plus, RotateCcw, TextSelect, Trash2, UserRoundSearch, X } from 'lucide-react';
 import type { CommitFileInfo, FileDiff } from '@darkmagicstudios/core';
 import { hasCommittedHistory } from '@darkmagicstudios/core';
 import {
@@ -33,7 +33,8 @@ import { stableHunkId, wrapUnavailable } from './diffShared';
 import { useDiffFind } from './diffSearch';
 import { useDiffSelectAll } from './diffCopy';
 import { changeBlocks, DiffMinimap, scrollToFraction } from './DiffMinimap';
-import { jumpToChange, registerChangeJump } from './changeJump';
+import { ChangeNavButtons, registerChangeJump, useChangeJump } from './changeNav';
+import { DiffViewControls, MenuNote } from './DiffViewControls';
 
 export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   const repo = useRepo((s) => s.repo);
@@ -46,14 +47,9 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   const hasTabs = useUi((s) => s.centerTabs.length > 0);
   const openFileHistory = useUi((s) => s.openFileHistory);
   const openBlame = useUi((s) => s.openBlame);
-  const diffView = useUi((s) => s.diffView);
-  const setDiffView = useUi((s) => s.setDiffView);
-  const wordDiff = useUi((s) => s.wordDiff);
-  const setWordDiff = useUi((s) => s.setWordDiff);
+  const ignoreWhitespace = useUi((s) => s.ignoreWhitespace);
   const fullFileDiff = useUi((s) => s.fullFileDiff);
-  const setFullFileDiff = useUi((s) => s.setFullFileDiff);
-  const wrapLines = useUi((s) => s.wrapLines);
-  const setWrapLines = useUi((s) => s.setWrapLines);
+  const diffView = useUi((s) => s.diffView);
   const [diff, setDiff] = useState<FileDiff | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -168,6 +164,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
 
   const goFileRef = useRef(goFile);
   goFileRef.current = goFile;
+
   const jumpChangeRef = useRef<(direction: 1 | -1) => void>(() => {});
 
   useShortcuts(
@@ -196,6 +193,13 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
     () => (diff && !diff.isBinary && !diff.isImage ? changeBlocks(diff, diffView) : []),
     [diff, diffView],
   );
+  const { jump: jumpChange, active: activeChange } = useChangeJump(blocks, scrollRef, {
+    arrowKeys: true,
+    ready: !!diff && !loading,
+  });
+  jumpChangeRef.current = jumpChange;
+  useEffect(() => registerChangeJump((direction) => jumpChangeRef.current(direction)), []);
+  const activeRows = activeChange !== null ? blocks[activeChange] : undefined;
 
   const autoJumpKey = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -217,10 +221,6 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diff, loading, blocks]);
 
-  const jumpChange = (direction: 1 | -1) => jumpToChange(scrollRef.current, blocks, direction);
-  jumpChangeRef.current = jumpChange;
-  useEffect(() => registerChangeJump((direction) => jumpChangeRef.current(direction)), []);
-
   const statusEntry = isWorkingCopy
     ? status?.files.find((f) => f.path === target.path)
     : undefined;
@@ -233,7 +233,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
     if (!path) return;
     let cancelled = false;
     const seq = ++requestSeq.current;
-    const key = `${path}|${target.path}|${target.oid ?? ''}|${target.staged ?? false}|${fullFileDiff}|${uncapped}|${reloadToken}`;
+    const key = `${path}|${target.path}|${target.oid ?? ''}|${target.staged ?? false}|${fullFileDiff}|${ignoreWhitespace}|${uncapped}|${reloadToken}`;
     if (loadedKey.current !== key) setLoading(true);
     const context = fullFileDiff ? 10_000_000 : undefined;
     const load = async (): Promise<FileDiff | null> => {
@@ -245,6 +245,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
           target.oldPath ?? null,
           context,
           uncapped,
+          ignoreWhitespace,
         );
         const untouched =
           result.hunks.length === 0 &&
@@ -254,7 +255,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
           !result.isImage;
         return untouched ? null : result;
       }
-      return ipc.diffFile(path, target.path, target.staged ?? false, context, uncapped);
+      return ipc.diffFile(path, target.path, target.staged ?? false, context, uncapped, ignoreWhitespace);
     };
     void load()
       .then((result) => {
@@ -278,7 +279,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, target.path, target.oid, target.staged, fullFileDiff, uncapped, reloadToken, statusSignature]);
+  }, [path, target.path, target.oid, target.staged, fullFileDiff, ignoreWhitespace, uncapped, reloadToken, statusSignature]);
 
   const runStage = async (op: () => Promise<unknown>, label: string) => {
     try {
@@ -383,70 +384,10 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
           </span>
         )}
         <Separator orientation="vertical" className="mx-1 h-4" />
-        <Hint label="Inline diff">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Inline diff"
-            className={cn(diffView === 'inline' && 'bg-surface-raised text-foreground')}
-            onClick={() => setDiffView('inline')}
-          >
-            <Rows3 className="size-3.5" />
-          </Button>
-        </Hint>
-        <Hint label="Side-by-side diff">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Side-by-side diff"
-            className={cn(diffView === 'split' && 'bg-surface-raised text-foreground')}
-            onClick={() => setDiffView('split')}
-          >
-            <Columns2 className="size-3.5" />
-          </Button>
-        </Hint>
-        <Hint label={wordDiff ? 'Word diff on' : 'Word diff off'}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Toggle word diff"
-            className={cn(wordDiff && 'bg-surface-raised text-primary')}
-            onClick={() => setWordDiff(!wordDiff)}
-          >
-            <WholeWord className="size-3.5" />
-          </Button>
-        </Hint>
-        <Hint
-          label={
-            textDiff && wrapUnavailable(textDiff)
-              ? 'Wrapping is off for large files to keep scrolling smooth'
-              : wrapLines
-                ? 'Lines wrapped — click for horizontal scroll'
-                : 'Wrap long lines'
-          }
-        >
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Toggle line wrapping"
-            disabled={!!textDiff && wrapUnavailable(textDiff)}
-            className={cn(wrapLines && 'bg-surface-raised text-primary')}
-            onClick={() => setWrapLines(!wrapLines)}
-          >
-            <WrapText className="size-3.5" />
-          </Button>
-        </Hint>
-        <Hint label={fullFileDiff ? 'Whole file shown — click for changes only' : 'Show whole file'}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Toggle whole file view"
-            className={cn(fullFileDiff && 'bg-surface-raised text-primary')}
-            onClick={() => setFullFileDiff(!fullFileDiff)}
-          >
-            <FileText className="size-3.5" />
-          </Button>
-        </Hint>
+        <DiffViewControls
+          wrapDisabled={!!textDiff && wrapUnavailable(textDiff)}
+          notes={ignoreWhitespace ? <MenuNote>Staging is off: these hunks are not the patch git would apply.</MenuNote> : undefined}
+        />
         <Hint label="File history">
           <Button
             variant="ghost"
@@ -476,36 +417,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
             <UserRoundSearch className="size-3.5" />
           </Button>
         </Hint>
-        {blocks.length > 0 && (
-          <>
-            <Separator orientation="vertical" className="mx-1 h-4" />
-            <Hint
-              label={
-                <span className="flex items-center gap-1">
-                  Previous change <Kbd>P</Kbd>
-                </span>
-              }
-            >
-              <Button variant="ghost" size="icon-sm" aria-label="Previous change" onClick={() => jumpChange(-1)}>
-                <ChevronUp className="size-4" />
-              </Button>
-            </Hint>
-            <Hint
-              label={
-                <span className="flex items-center gap-1">
-                  Next change <Kbd>N</Kbd>
-                </span>
-              }
-            >
-              <Button variant="ghost" size="icon-sm" aria-label="Next change" onClick={() => jumpChange(1)}>
-                <ChevronDown className="size-4" />
-              </Button>
-            </Hint>
-            <span className="text-[10px] text-faint">
-              {blocks.length} change{blocks.length === 1 ? '' : 's'}
-            </span>
-          </>
-        )}
+        <ChangeNavButtons blocks={blocks} active={activeChange} onJump={jumpChange} />
         {siblings.length > 1 && fileIndex >= 0 && (
           <>
             <Separator orientation="vertical" className="mx-1 h-4" />
@@ -684,6 +596,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
             diff={diff}
             scrollRef={scrollRef}
             search={search}
+            activeRows={activeRows}
             onLineContextMenu={(e, info) => {
               e.preventDefault();
               setLineMenu({
@@ -695,7 +608,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
               });
             }}
             hunkActions={
-              isWorkingCopy && !fullFileDiff
+              isWorkingCopy && !fullFileDiff && !ignoreWhitespace
                 ? (hunkIndex) => {
                     if (pickMode && pickEligible && textDiff) {
                       const hunk = textDiff.hunks[hunkIndex];
@@ -777,7 +690,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
             <span style={{ position: 'fixed', left: lineMenu.x, top: lineMenu.y }} />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="bottom" onCloseAutoFocus={(e) => e.preventDefault()}>
-            {isWorkingCopy && lineMenu.info.line.kind !== 'context' && (
+            {isWorkingCopy && !ignoreWhitespace && lineMenu.info.line.kind !== 'context' && (
               <>
                 {target.staged ? (
                   <DropdownMenuItem

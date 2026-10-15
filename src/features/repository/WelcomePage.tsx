@@ -49,6 +49,8 @@ import { groupDiscoveries, logoFromMap, useProjects } from '@/features/home/proj
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { isMac, timeAgo } from '@/shared/utils';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
+import { RepoGroupAssignSubmenu, RepoJumpShortcutSubmenu } from '@/components/RepoGroupMenus';
+import { RepositoryGroupsPanel } from '@/features/repository/RepositoryGroupsPanel';
 
 const SettingsDialog = lazyDialog(
   () => import('@/features/settings/SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
@@ -318,6 +320,10 @@ export function WelcomePage() {
               <span className="block text-xs text-muted">From a remote URL</span>
             </span>
           </button>
+        </div>
+
+        <div className="mb-4">
+          <RepositoryGroupsPanel onOpenRepo={(path) => void openRepository(path)} missing={missing} />
         </div>
 
         <div className="mb-4 rounded-lg border border-border bg-surface shadow-soft">
@@ -675,6 +681,8 @@ export function WelcomePage() {
                 <DropdownMenuItem onClick={() => copyPath(menu.repo.path)}>
                   <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
                 </DropdownMenuItem>
+                <RepoGroupAssignSubmenu repoPath={menu.repo.path} />
+                <RepoJumpShortcutSubmenu repoPath={menu.repo.path} />
                 <DropdownMenuSeparator />
                 <DropdownMenuItem destructive onClick={() => void removeRecent(menu.repo.path)}>
                   {missing.has(menu.repo.path) ? <Trash2 /> : <X />}{' '}
@@ -723,6 +731,8 @@ export function WelcomePage() {
                     <Trash2 /> <ShortcutLabel text="Clear logo" shortcutKey="l" />
                   </DropdownMenuItem>
                 )}
+                <RepoGroupAssignSubmenu repoPath={menu.repo.path} />
+                <RepoJumpShortcutSubmenu repoPath={menu.repo.path} />
               </>
             )}
             {menu.kind === 'directory' && (

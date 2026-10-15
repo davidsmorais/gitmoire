@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   createForgeProvider,
   parseForgeRemote,
+  parseRemote,
   pickForgeRemote,
   type ForgeProvider,
   type ForgeRemote,
@@ -132,7 +133,19 @@ export const useForge = create<ForgeState>((set, get) => ({
     }
     const path = repo.path;
     const key = `${path}|${origin.url}`;
-    const remote = parseForgeRemote(origin.url);
+    let remote = parseForgeRemote(origin.url);
+    if (!remote) {
+      try {
+        const accounts = await ipc.accountList();
+        const parsed = parseRemote(origin.url);
+        const matched = parsed
+          ? accounts.find((account) => hostMatches(account.host, parsed.host))
+          : undefined;
+        remote = parseForgeRemote(origin.url, { accountProvider: matched?.provider ?? null });
+      } catch {
+        remote = null;
+      }
+    }
     const provider = remote ? forgeProviderFor(path, remote) : null;
 
     if (!remote || !provider) {

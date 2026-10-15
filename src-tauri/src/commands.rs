@@ -755,6 +755,7 @@ pub async fn diff_file(
     staged: bool,
     contextLines: Option<u32>,
     uncapped: Option<bool>,
+    ignoreWhitespace: Option<bool>,
 ) -> AppResult<FileDiff> {
     blocking(move || {
         diff::file_diff_opts(
@@ -763,6 +764,7 @@ pub async fn diff_file(
             staged,
             contextLines.unwrap_or(3),
             uncapped.unwrap_or(false),
+            ignoreWhitespace.unwrap_or(false),
         )
     })
     .await
@@ -790,6 +792,7 @@ pub async fn diff_commit_file(
     oldPath: Option<String>,
     contextLines: Option<u32>,
     uncapped: Option<bool>,
+    ignoreWhitespace: Option<bool>,
 ) -> AppResult<FileDiff> {
     blocking(move || {
         diff::commit_file_diff_opts(
@@ -799,6 +802,7 @@ pub async fn diff_commit_file(
             oldPath.as_deref(),
             contextLines.unwrap_or(3),
             uncapped.unwrap_or(false),
+            ignoreWhitespace.unwrap_or(false),
         )
     })
     .await
