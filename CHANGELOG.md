@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.10.0] — 2026-10-15
+
 ### 🚀 Major Features
 
 - **Linear issues live in the sidebar.** Connect a Linear workspace
@@ -79,8 +82,6 @@ All notable changes to gitmoire are documented here. The format follows
 - **Cursor CLI detection follows upstream.** The `agent` binary joins
   `cursor-agent` as a known launcher with trust and output flags, plus
   Windows WinGet and install-dir lookup and node.exe relaunch.
-
-
 ## [0.9.2] — 2026-10-12
 
 ### 🚀 Major Features
