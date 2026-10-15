@@ -3,7 +3,7 @@ import { failToast, errorMessage, EMPTY, DONE } from '@/shared/copy';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
-import { AlertTriangle, Archive, Code, Copy, ExternalLink, FolderOpen, History, Layers, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { AlertTriangle, Archive, Code, Copy, ExternalLink, Folder, FolderOpen, History, Layers, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { BatchCommit, FileStatus, WorkUnitFile } from '@darkmagicstudios/core';
 import { aiCapabilities, applyCommitPrefix, buildStagedReviewSignature, filterFiles, hasCommittedHistory, hashText, PROJECT_REVIEW_FILE, joinCommitMessage, renderCommitPrefix, splitCommitMessage } from '@darkmagicstudios/core';
 import {
@@ -49,7 +49,17 @@ import { FileIcon } from '@/components/FileIcon';
 import { RunesLoader } from '@/components/RunesLoader';
 import { FileExplorer } from '@/features/inspector/FileExplorer';
 import { InspectorSection } from '@/features/inspector/InspectorSection';
-import { FileTree, treeIndent as sharedTreeIndent, FileTreeFoldButton, INITIAL_FOLD, nextFold, type FileTreeFold, type FileTreeFoldState, type FileTreeFolderInfo } from '@/components/FileTree';
+import {
+  FileTree,
+  FolderStageGutter,
+  treeIndent as sharedTreeIndent,
+  FileTreeFoldButton,
+  INITIAL_FOLD,
+  nextFold,
+  type FileTreeFold,
+  type FileTreeFoldState,
+  type FileTreeFolderInfo,
+} from '@/components/FileTree';
 import { basename, dirname, isMac, modKey } from '@/shared/utils';
 
 function statusBadge(kind: string | null) {
@@ -1001,17 +1011,41 @@ export function WorkingCopyPanel() {
     />
   );
 
+  const folderUnder = (folderPath: string, filePath: string) =>
+    filePath === folderPath || filePath.startsWith(`${folderPath}/`);
+
+  const unstagedFolderChecked = (folder: FileTreeFolderInfo<FileStatus>): boolean | 'indeterminate' => {
+    const inTree = folder.items.length;
+    if (inTree === 0) return false;
+    const allChanged = files.filter((f) => folderUnder(folder.path, f.path) && (f.staged || f.unstaged));
+    const stagedOnly = allChanged.filter((f) => f.staged && !f.unstaged).length;
+    const withUnstaged = allChanged.filter((f) => f.unstaged && f.unstaged !== 'conflicted').length;
+    if (withUnstaged === 0 && stagedOnly > 0) return true;
+    if (stagedOnly > 0 && withUnstaged > 0) return 'indeterminate';
+    return false;
+  };
+
+  const renderUnstagedFolderGutter = (folder: FileTreeFolderInfo<FileStatus>) => {
+    const paths = folder.items.map((f) => f.path);
+    if (paths.length === 0) return <Folder className="size-3 shrink-0" />;
+    const checked = unstagedFolderChecked(folder);
+    return (
+      <FolderStageGutter
+        checked={checked}
+        ariaLabel={checked === true ? `Unstage all in ${folder.path}` : `Stage all in ${folder.path}`}
+        onCheckedChange={() => void stageMany(paths, checked === true)}
+      />
+    );
+  };
+
+  const unstagedFolderRowClass = (folder: FileTreeFolderInfo<FileStatus>) =>
+    unstagedFolderChecked(folder) === true ? 'bg-primary/5 text-foreground' : undefined;
+
   const renderUnstagedFolderActions = (folder: FileTreeFolderInfo<FileStatus>) => {
     const paths = folder.items.map((f) => f.path);
     if (paths.length === 0) return null;
     return (
       <span className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/folder:opacity-100">
-        <Checkbox
-          checked={false}
-          aria-label={`Stage all in ${folder.path}`}
-          onCheckedChange={() => void stageMany(paths, false)}
-          onClick={(e) => e.stopPropagation()}
-        />
         <Hint label={`Discard changes in ${folder.path}`}>
           <Button
             variant="ghost"
@@ -1030,17 +1064,25 @@ export function WorkingCopyPanel() {
     );
   };
 
+  const renderStagedFolderGutter = (folder: FileTreeFolderInfo<FileStatus>) => {
+    const paths = folder.items.map((f) => f.path);
+    if (paths.length === 0) return <Folder className="size-3 shrink-0" />;
+    return (
+      <FolderStageGutter
+        checked
+        ariaLabel={`Unstage all in ${folder.path}`}
+        onCheckedChange={() => void stageMany(paths, true)}
+      />
+    );
+  };
+
+  const stagedFolderRowClass = () => 'bg-primary/5 text-foreground';
+
   const renderStagedFolderActions = (folder: FileTreeFolderInfo<FileStatus>) => {
     const paths = folder.items.map((f) => f.path);
     if (paths.length === 0) return null;
     return (
       <span className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/folder:opacity-100">
-        <Checkbox
-          checked
-          aria-label={`Unstage all in ${folder.path}`}
-          onCheckedChange={() => void stageMany(paths, true)}
-          onClick={(e) => e.stopPropagation()}
-        />
         <Hint label={`Discard staged changes in ${folder.path}`}>
           <Button
             variant="ghost"
@@ -1181,7 +1223,9 @@ export function WorkingCopyPanel() {
             items={unstagedFiles}
             pathOf={fileStatusPath}
             renderFile={renderUnstaged}
+            renderFolderGutter={renderUnstagedFolderGutter}
             renderFolderActions={renderUnstagedFolderActions}
+            folderRowClassName={unstagedFolderRowClass}
             fold={unstagedFold}
             onFoldState={setUnstagedFoldState}
           />
@@ -1243,7 +1287,9 @@ export function WorkingCopyPanel() {
             items={stagedFiles}
             pathOf={fileStatusPath}
             renderFile={renderStaged}
+            renderFolderGutter={renderStagedFolderGutter}
             renderFolderActions={renderStagedFolderActions}
+            folderRowClassName={stagedFolderRowClass}
             fold={stagedFold}
             onFoldState={setStagedFoldState}
           />

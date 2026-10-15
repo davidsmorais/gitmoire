@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder } from 'lucide-react';
-import { Button, Hint, cn } from '@darkmagicstudios/design-system';
+import { Button, Checkbox, Hint, cn } from '@darkmagicstudios/design-system';
 
 interface TreeFolder<T> {
   name: string;
@@ -67,6 +67,43 @@ export interface FileTreeFolderInfo<T> {
   items: T[];
 }
 
+export function FolderStageGutter({
+  checked,
+  ariaLabel,
+  onCheckedChange,
+}: {
+  checked: boolean | 'indeterminate';
+  ariaLabel: string;
+  onCheckedChange: () => void;
+}) {
+  const staged = checked === true;
+  const showCheckbox = staged || checked === 'indeterminate';
+  return (
+    <span
+      className="relative flex size-4 shrink-0 items-center justify-center"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <Folder
+        className={cn(
+          'absolute size-3 text-muted transition-opacity',
+          showCheckbox ? 'pointer-events-none opacity-0' : 'opacity-100 group-hover/folder:opacity-0',
+        )}
+      />
+      <Checkbox
+        className={cn(
+          'size-4 transition-opacity',
+          showCheckbox ? 'opacity-100' : 'pointer-events-none opacity-0 group-hover/folder:pointer-events-auto group-hover/folder:opacity-100',
+        )}
+        checked={checked}
+        aria-label={ariaLabel}
+        onCheckedChange={onCheckedChange}
+        onClick={(e) => e.stopPropagation()}
+      />
+    </span>
+  );
+}
+
 function collectDescendants<T>(folder: TreeFolder<T>): T[] {
   const out: T[] = [...folder.files];
   for (const child of folder.folders) out.push(...collectDescendants(child));
@@ -79,21 +116,35 @@ function TreeLevel<T>({
   collapsed,
   onToggle,
   renderFile,
+  renderFolderGutter,
   renderFolderActions,
+  folderRowClassName,
 }: {
   folder: TreeFolder<T>;
   depth: number;
   collapsed: Set<string>;
   onToggle: (path: string) => void;
   renderFile: (item: T, depth: number) => React.ReactNode;
+  renderFolderGutter?: (folder: FileTreeFolderInfo<T>, depth: number) => React.ReactNode;
   renderFolderActions?: (folder: FileTreeFolderInfo<T>, depth: number) => React.ReactNode;
+  folderRowClassName?: (folder: FileTreeFolderInfo<T>, depth: number) => string | undefined;
 }) {
   return (
     <>
-      {folder.folders.map((child) => (
+      {folder.folders.map((child) => {
+        const info: FileTreeFolderInfo<T> = {
+          name: child.name,
+          path: child.path,
+          count: child.count,
+          items: collectDescendants(child),
+        };
+        return (
         <div key={child.path}>
           <div
-            className="group/folder flex w-full items-center gap-1 rounded-md pr-1 text-xs text-muted hover:bg-surface-raised"
+            className={cn(
+              'group/folder flex w-full items-center gap-1 rounded-md pr-1 text-xs text-muted hover:bg-surface-raised',
+              folderRowClassName?.(info, depth),
+            )}
             style={{ paddingLeft: 8 + depth * 14 }}
           >
             <button
@@ -105,16 +156,13 @@ function TreeLevel<T>({
               <ChevronRight
                 className={cn('size-3 shrink-0 transition-transform', !collapsed.has(child.path) && 'rotate-90')}
               />
-              <Folder className="size-3 shrink-0" />
+              {renderFolderGutter ? renderFolderGutter(info, depth) : <Folder className="size-3 shrink-0" />}
               <span className="min-w-0 flex-1 truncate text-left font-medium">{child.name}</span>
               <span className="shrink-0 text-[10px] text-faint">{child.count}</span>
             </button>
             {renderFolderActions ? (
               <span className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
-                {renderFolderActions(
-                  { name: child.name, path: child.path, count: child.count, items: collectDescendants(child) },
-                  depth,
-                )}
+                {renderFolderActions(info, depth)}
               </span>
             ) : null}
           </div>
@@ -125,11 +173,14 @@ function TreeLevel<T>({
               collapsed={collapsed}
               onToggle={onToggle}
               renderFile={renderFile}
+              renderFolderGutter={renderFolderGutter}
               renderFolderActions={renderFolderActions}
+              folderRowClassName={folderRowClassName}
             />
           )}
         </div>
-      ))}
+        );
+      })}
       {folder.files.map((item) => renderFile(item, depth))}
     </>
   );
@@ -192,7 +243,9 @@ export function FileTree<T>({
   items,
   pathOf,
   renderFile,
+  renderFolderGutter,
   renderFolderActions,
+  folderRowClassName,
   fold,
   onFoldState,
   defaultCollapsed = false,
@@ -200,7 +253,9 @@ export function FileTree<T>({
   items: T[];
   pathOf: (item: T) => string;
   renderFile: (item: T, depth: number) => React.ReactNode;
+  renderFolderGutter?: (folder: FileTreeFolderInfo<T>, depth: number) => React.ReactNode;
   renderFolderActions?: (folder: FileTreeFolderInfo<T>, depth: number) => React.ReactNode;
+  folderRowClassName?: (folder: FileTreeFolderInfo<T>, depth: number) => string | undefined;
   fold?: FileTreeFold;
   onFoldState?: (state: FileTreeFoldState) => void;
   defaultCollapsed?: boolean;
@@ -240,7 +295,9 @@ export function FileTree<T>({
       collapsed={collapsedSet}
       onToggle={onToggle}
       renderFile={renderFile}
+      renderFolderGutter={renderFolderGutter}
       renderFolderActions={renderFolderActions}
+      folderRowClassName={folderRowClassName}
     />
   );
 }
