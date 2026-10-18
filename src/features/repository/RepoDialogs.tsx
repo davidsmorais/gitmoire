@@ -19,6 +19,7 @@ import { ipc, type OpOutcome } from '@/core/ipc';
 import { toastOutcome } from '@/shared/toastOutcome';
 import { useRepo } from './store';
 import { OpenRepoDialog } from './OpenRepoDialog';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 import {
   useUi,
   type MergePickerDirection,
@@ -489,7 +490,19 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
       </Dialog>
 
       <Dialog open={dialog === 'reset'} onOpenChange={(o) => !o && closeDialog()}>
-        <DialogContent>
+        <DialogContent
+          onKeyDown={(e) => {
+            const target = e.target as HTMLElement | null;
+            const tag = target?.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) return;
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            const key = e.key.toLowerCase();
+            if (key === 'h') setResetMode('hard');
+            else if (key === 'm') setResetMode('mixed');
+            else if (key === 's') setResetMode('soft');
+            else if (key === 'escape') closeDialog();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Reset branch</DialogTitle>
             <DialogDescription>
@@ -505,6 +518,7 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  aria-keyshortcuts={mode.value[0]}
                   onClick={() => setResetMode(mode.value)}
                   className={cn(
                     'flex flex-col gap-0.5 rounded-md border px-3 py-2 text-left',
@@ -517,7 +531,7 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
                       mode.value === 'hard' ? 'text-danger' : 'text-foreground',
                     )}
                   >
-                    {mode.label}
+                    <ShortcutLabel text={mode.label} shortcutKey={mode.value[0]} />
                     {mode.value === 'hard' && <Badge tone="danger">Destructive</Badge>}
                   </span>
                   <span className="text-xs text-muted">{mode.copy}</span>

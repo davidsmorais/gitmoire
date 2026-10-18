@@ -6,6 +6,32 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🚀 Major Features
+
+- **Forge and Linear issues share one Settings home.** Settings renames Linear
+  to Issues and puts forge issue visibility next to the Linear API key and
+  project mapping. Assigned-to-you ordering uses assignees plus the viewer
+  login, and forge issues get the same agent handoff as Linear — copy the
+  agent prompt or spin up a worktree with an editable starting prompt.
+
+### ✨ Enhancements
+
+- **Reset mode picker answers to single keys.** With the reset dialog open,
+  `H` picks hard, `M` picks mixed, `S` picks soft, and `Esc` closes it —
+  `R` arms the reset from the graph as before.
+
+- **Custom agents and custom commands split summon paths.** Custom agents open
+  the agents pane on `Alt+Shift+1…9`; custom commands launch in a new
+  terminal tab and stay in the palette. A menu beside Yolo offers quick
+  launches for both.
+
+- **Rebases and merges resume when conflicts are gone.** The conflict resolver
+  continues an in-progress rebase or merge once the index is clean, using
+  engine merge continuation and sequencer follow-through in the UI.
+
+- **Stage whole folders from the working copy tree.** The folder row gains a
+  hover gutter checkbox that stages or unstages every file under that folder
+  instead of a trailing one-off control.
 
 ## [0.10.0] — 2026-10-15
 
