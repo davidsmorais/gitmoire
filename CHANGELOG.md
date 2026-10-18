@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.10.1] — 2026-10-18
+
 ### 🚀 Major Features
 
 - **Forge and Linear issues share one Settings home.** Settings renames Linear
@@ -32,7 +35,6 @@ All notable changes to gitmoire are documented here. The format follows
 - **Stage whole folders from the working copy tree.** The folder row gains a
   hover gutter checkbox that stages or unstages every file under that folder
   instead of a trailing one-off control.
-
 ## [0.10.0] — 2026-10-15
 
 ### 🚀 Major Features
