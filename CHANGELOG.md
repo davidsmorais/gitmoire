@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.11.0] — 2026-10-19
+
 ### 🚀 Major Features
 
 - **Quick commits turn repeat messages into one keystroke.** Save any
@@ -21,8 +24,6 @@ All notable changes to gitmoire are documented here. The format follows
   message style move out of Git and AI into a new Incantations section
   alongside the quick-commits manager, and the old Incantations
   shortcut reference becomes Keyboard shortcuts.
-
-
 ## [0.10.1] — 2026-10-18
 
 ### 🚀 Major Features
