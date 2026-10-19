@@ -1,8 +1,8 @@
 import { memo } from 'react';
-import { BODY_ANCHORS, PARTS } from './parts';
-import { partColors } from './palette';
-import { describeWizardAvatar } from './sanitize';
-import { DRAW_ORDER, type WizardAvatar as WizardAvatarData } from './types';
+import { BODY_ANCHORS, PARTS } from './parts.js';
+import { partColors } from './palette.js';
+import { describeWizardAvatar } from './avatar.js';
+import { DRAW_ORDER, type WizardAvatar as WizardAvatarData } from './types.js';
 
 export interface WizardAvatarProps {
   avatar: WizardAvatarData;
@@ -35,5 +35,8 @@ function WizardAvatarImpl({ avatar, size = 64, title, className }: WizardAvatarP
     </svg>
   );
 }
+
+/** The avatar data shape; same name as the component so one import covers both. */
+export type WizardAvatar = WizardAvatarData;
 
 export const WizardAvatar = memo(WizardAvatarImpl);

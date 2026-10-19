@@ -9,7 +9,7 @@ import type {
   PartColors,
   PartKey,
   StaffId,
-} from './types';
+} from './types.js';
 
 export type PartRenderer = (c: PartColors, a: BodyAnchor) => ReactElement;
 
