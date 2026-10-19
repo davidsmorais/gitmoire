@@ -18,6 +18,7 @@ import {
   Textarea,
 } from '@darkmagicstudios/design-system';
 import { useRepo } from '@/features/repository/store';
+import { extractQuickCommitFields } from '@darkmagicstudios/core';
 import {
   QUICK_COMMIT_MAX,
   effectiveQuickCommitsFor,
@@ -38,6 +39,7 @@ function QuickCommitEditor({
   const [summary, setSummary] = useState(initial.summary);
   const [body, setBody] = useState(initial.body);
   const valid = summary.trim().length > 0;
+  const fields = extractQuickCommitFields(summary, body);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -65,6 +67,11 @@ function QuickCommitEditor({
               rows={3}
             />
           </Field>
+          <p className="text-[11px] leading-relaxed text-faint">
+            Use {"{{ticket}}"} for an input asked at apply time. Empty inputs drop their
+            brackets. {"{{branch}}, {{author}}, {{date}}"} fill in automatically.
+            {fields.length > 0 ? ` Inputs: ${fields.map((field) => `{{${field}}}`).join(', ')}` : ''}
+          </p>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
@@ -141,7 +148,7 @@ export function QuickCommitsCard() {
     <SettingCard
       settingId="quick-commits"
       title="Quick commits"
-      description="Reusable summaries saved from the commit box. Global entries appear in every repository."
+      description="Reusable summaries saved from the commit box. Global entries appear in every repository. Use {{name}} for inputs asked when the quick commit is applied."
     >
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-4 rounded-md border border-border-subtle bg-surface-raised/40 px-2.5 py-1.5">
@@ -194,6 +201,14 @@ export function QuickCommitsCard() {
                       {commit.body}
                     </span>
                   ) : null}
+                  {(() => {
+                    const fields = extractQuickCommitFields(commit.summary, commit.body);
+                    return fields.length > 0 ? (
+                      <span className="block truncate font-mono text-[11px] text-primary">
+                        {fields.map((field) => `{{${field}}}`).join(' ')}
+                      </span>
+                    ) : null;
+                  })()}
                 </span>
                 {commit.usageCount > 0 && (
                   <span className="shrink-0 text-[11px] text-faint">

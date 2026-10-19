@@ -75,8 +75,9 @@ import { openInEditor, preferredEditor, useEditors } from '@/features/settings/e
 import { useUndo } from '@/features/history/undoStore';
 import { useAiWork } from '@/features/ai/workStore';
 import { ensureRepoProfile } from '@/features/settings/profiles';
-import { joinCommitMessage } from '@darkmagicstudios/core';
+import { fillQuickCommit, hasQuickCommitFields, joinCommitMessage } from '@darkmagicstudios/core';
 import { HookFailedDialog } from '@/components/HookFailedDialog';
+import { QuickCommitFillDialog } from '@/features/commit/QuickCommitFillDialog';
 import { useBisect } from '@/features/bisect/store';
 import { useReflog } from '@/features/reflog/store';
 import { useGraph } from '@/features/graph/store';
@@ -166,6 +167,10 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
     return quickCommits.filter((c) => `${c.summary}\n${c.body}`.toLowerCase().includes(q));
   }, [mode, quickCommits, search]);
   const [hookFailure, setHookFailure] = useState<{ output: string; item: ScopedQuickCommit } | null>(null);
+  const [fillItem, setFillItem] = useState<ScopedQuickCommit | null>(null);
+  const profiles = useSettings((s) => s.profiles);
+  const profileId = useRepo((s) => s.profileId);
+  const fieldHistory = useSettings((s) => s.quickCommitFieldHistory);
 
   useEffect(() => {
     if (!paletteOpen) return;
@@ -385,12 +390,62 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   };
 
   const runQuickCommit = (item: ScopedQuickCommit) => {
+    if (hasQuickCommitFields(item.summary, item.body)) {
+      close();
+      setFillItem(item);
+      return;
+    }
     close();
     void (async () => {
       try {
         await applyQuickCommit(path, item, onRefresh);
       } catch (error) {
         failQuickCommit(item, error);
+      }
+    })();
+  };
+
+  const fillInitialValues = useMemo(() => {
+    if (!fillItem) return {};
+    const branch =
+      branches.find((entry) => entry.isHead && !entry.isRemote)?.name ??
+      repo?.headBranch ??
+      '';
+    const author =
+      profiles.find((entry) => entry.id === profileId)?.name ?? profiles[0]?.name ?? '';
+    const builtins: Record<string, string> = {
+      branch,
+      author,
+      date: new Date().toISOString().slice(0, 10),
+    };
+    const initial: Record<string, string> = {};
+    for (const text of [fillItem.summary, fillItem.body]) {
+      const matches = text.matchAll(/\{\{\s*([A-Za-z0-9_][A-Za-z0-9_.-]*)\s*\}\}/g);
+      for (const match of matches) {
+        const field = match[1].toLowerCase();
+        if (field in initial) continue;
+        initial[field] = fieldHistory[field]?.[0] ?? builtins[field] ?? '';
+      }
+    }
+    return initial;
+  }, [fillItem, branches, repo?.headBranch, profiles, profileId, fieldHistory]);
+
+  const submitFill = (values: Record<string, string>) => {
+    const target = fillItem;
+    setFillItem(null);
+    if (!target || !path) return;
+    const filled = fillQuickCommit(target.summary, target.body, values);
+    const filledItem: ScopedQuickCommit = {
+      ...target,
+      summary: filled.summary,
+      body: filled.body,
+    };
+    void (async () => {
+      try {
+        await applyQuickCommit(path, filledItem, onRefresh);
+        useSettings.getState().recordQuickCommitFieldValues(values);
+      } catch (error) {
+        failQuickCommit(filledItem, error);
       }
     })();
   };
@@ -1229,6 +1284,15 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
       onSkip={() => retryQuickCommit(true)}
       onClose={() => setHookFailure(null)}
     />
+    {fillItem && (
+      <QuickCommitFillDialog
+        item={fillItem}
+        initialValues={fillInitialValues}
+        history={fieldHistory}
+        onClose={() => setFillItem(null)}
+        onSubmit={submitFill}
+      />
+    )}
     </>
   );
 }

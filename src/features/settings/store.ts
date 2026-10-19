@@ -580,6 +580,10 @@ export function effectiveRunHooksFor(
 
 export const QUICK_COMMIT_MAX = 50;
 
+export const QUICK_COMMIT_FIELD_HISTORY_MAX = 5;
+
+export const QUICK_COMMIT_FIELD_MAX = 30;
+
 export interface QuickCommit {
   id: string;
   summary: string;
@@ -621,6 +625,23 @@ export function sanitizeRepoQuickCommits(value: unknown): Record<string, QuickCo
   for (const [repoPath, entry] of Object.entries(value as Record<string, unknown>)) {
     const commits = sanitizeQuickCommits(entry);
     if (commits.length > 0) result[repoPath] = commits;
+  }
+  return result;
+}
+
+export function sanitizeQuickCommitFieldHistory(value: unknown): Record<string, string[]> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const result: Record<string, string[]> = {};
+  for (const [rawKey, entry] of Object.entries(value as Record<string, unknown>)) {
+    const key = rawKey.trim().toLowerCase();
+    if (!key || !Array.isArray(entry)) continue;
+    const values = entry
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0)
+      .slice(0, QUICK_COMMIT_FIELD_HISTORY_MAX);
+    if (values.length > 0) result[key] = values;
+    if (Object.keys(result).length >= QUICK_COMMIT_FIELD_MAX) break;
   }
   return result;
 }
@@ -755,6 +776,7 @@ interface SettingsState {
   repoCustomActions: Record<string, CustomAction[]>;
   quickCommits: QuickCommit[];
   repoQuickCommits: Record<string, QuickCommit[]>;
+  quickCommitFieldHistory: Record<string, string[]>;
   repositoryGroups: RepositoryGroupDef[];
   repoGroupAssignments: Record<string, string>;
   repoJumpShortcuts: Record<string, number>;
@@ -831,6 +853,7 @@ interface SettingsState {
   setQuickCommits: (commits: QuickCommit[]) => void;
   setRepoQuickCommits: (repoPath: string, commits: QuickCommit[] | null) => void;
   effectiveQuickCommits: (repoPath: string | null) => ScopedQuickCommit[];
+  recordQuickCommitFieldValues: (values: Record<string, string>) => void;
   addRepositoryGroup: (name: string, colorId?: RepoGroupColorId) => string;
   updateRepositoryGroup: (id: string, patch: Partial<Omit<RepositoryGroupDef, 'id'>>) => void;
   removeRepositoryGroup: (id: string) => void;
@@ -949,6 +972,7 @@ export const useSettings = create<SettingsState>()(
       repoCustomActions: {},
       quickCommits: [],
       repoQuickCommits: {},
+      quickCommitFieldHistory: {},
       repositoryGroups: [],
       repoGroupAssignments: {},
       repoJumpShortcuts: {},
@@ -1255,6 +1279,23 @@ export const useSettings = create<SettingsState>()(
         const s = get();
         return effectiveQuickCommitsFor(s.quickCommits, s.repoQuickCommits, repoPath);
       },
+      recordQuickCommitFieldValues: (values) => {
+        const history = { ...get().quickCommitFieldHistory };
+        for (const [rawKey, rawValue] of Object.entries(values)) {
+          const key = rawKey.trim().toLowerCase();
+          const value = (rawValue ?? '').trim();
+          if (!key || !value) continue;
+          const existing = history[key] ?? [];
+          history[key] = [value, ...existing.filter((item) => item !== value)].slice(
+            0,
+            QUICK_COMMIT_FIELD_HISTORY_MAX,
+          );
+        }
+        const keys = Object.keys(history).slice(-QUICK_COMMIT_FIELD_MAX);
+        const trimmed: Record<string, string[]> = {};
+        for (const key of keys) trimmed[key] = history[key];
+        set({ quickCommitFieldHistory: trimmed });
+      },
       addRepositoryGroup: (name, colorId = '0') => {
         const trimmed = name.trim();
         const id = crypto.randomUUID();
@@ -1478,6 +1519,9 @@ export const useSettings = create<SettingsState>()(
           repoCustomActions: sanitizeRepoCustomActions(stored.repoCustomActions),
           quickCommits: sanitizeQuickCommits(stored.quickCommits),
           repoQuickCommits: sanitizeRepoQuickCommits(stored.repoQuickCommits),
+          quickCommitFieldHistory: sanitizeQuickCommitFieldHistory(
+            (stored as { quickCommitFieldHistory?: unknown }).quickCommitFieldHistory,
+          ),
           repositoryGroups: sanitizeRepositoryGroups(stored.repositoryGroups),
           repoGroupAssignments: sanitizeRepoGroupAssignments(stored.repoGroupAssignments),
           repoJumpShortcuts: sanitizeRepoJumpShortcuts(stored.repoJumpShortcuts),

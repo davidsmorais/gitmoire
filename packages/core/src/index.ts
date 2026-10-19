@@ -2,6 +2,7 @@ export * from './git/types';
 export * from './git/worktree';
 export * from './git/commitMessage';
 export * from './git/commitPrefix';
+export * from './git/quickCommitTemplate';
 export * from './git/gitmoji';
 export * from './git/reword';
 export * from './git/fileFilter';
