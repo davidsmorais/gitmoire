@@ -15,6 +15,28 @@ All notable changes to gitmoire are documented here. The format follows
   beside the version in the status bar and Settings → Updates reopen the
   notes any time.
 
+### ✨ Enhancements
+
+- **The home page keeps window controls in the corner.** Settings and the
+  minimize/maximize/close buttons sit fixed in the top-right corner of the
+  window (traffic lights stay top-left on macOS) above a full-width drag
+  strip, so they no longer scroll away with the content.
+
+- **Drag repositories straight into groups.** Project and recent rows are
+  draggable, group cards highlight on hover, and dropping assigns the repo
+  with a toast. Group entries drag between groups too.
+
+- **Every repo row shares one full context menu.** Recents, projects, and
+  group entries all get Open, Reveal, Copy path, Set/Change/Clear logo,
+  group assignment, jump shortcut, and Remove from group/recents where
+  applicable. Recent rows show logos, and group headers gain Open all,
+  Group colour, and Remove.
+
+- **Project logos go beyond image files.** The picker adds a Gitmoire icon
+  tab and an icon-library tab, each with preset and custom colours saved
+  as sharp SVG logos, alongside the existing From file and From
+  repository options.
+
 ## [0.11.0] — 2026-10-19
 
 ### 🚀 Major Features

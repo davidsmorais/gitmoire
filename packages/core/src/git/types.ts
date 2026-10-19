@@ -261,7 +261,7 @@ export interface DiscoveredRepo {
   directoryPath: string;
 }
 
-export type RepoLogoSource = 'file' | 'repo';
+export type RepoLogoSource = 'file' | 'repo' | 'gitmoire' | 'icon';
 
 export interface RepoLogo {
   repoPath: string;

@@ -26,8 +26,6 @@ export function RepoGroupAssignSubmenu({ repoPath }: { repoPath: string }) {
   const worktreeMainPaths = useUi((s) => s.worktreeMainPaths);
   const current = groupIdForPath(repoPath, assignments, worktreeMainPaths);
 
-  if (groups.length === 0) return null;
-
   return (
     <>
       <DropdownMenuSeparator />
@@ -36,20 +34,28 @@ export function RepoGroupAssignSubmenu({ repoPath }: { repoPath: string }) {
           <Layers /> Repository group
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
-          <DropdownMenuItem onClick={() => assignRepoToGroup(repoPath, null)}>
-            {!current ? <Check className="text-primary" /> : <span className="size-4" />}
-            No group
-          </DropdownMenuItem>
-          {groups.map((group) => (
-            <DropdownMenuItem key={group.id} onClick={() => assignRepoToGroup(repoPath, group.id)}>
-              {current === group.id ? (
-                <Check className="text-primary" />
-              ) : (
-                <span className="size-4 shrink-0 rounded-full" style={groupColorStyle(group.colorId)} />
-              )}
-              <span className="min-w-0 truncate">{group.name}</span>
+          {groups.length === 0 ? (
+            <DropdownMenuItem disabled>
+              <span className="text-xs text-faint">No groups yet. Create one above.</span>
             </DropdownMenuItem>
-          ))}
+          ) : (
+            <>
+              <DropdownMenuItem onClick={() => assignRepoToGroup(repoPath, null)}>
+                {!current ? <Check className="text-primary" /> : <span className="size-4" />}
+                No group
+              </DropdownMenuItem>
+              {groups.map((group) => (
+                <DropdownMenuItem key={group.id} onClick={() => assignRepoToGroup(repoPath, group.id)}>
+                  {current === group.id ? (
+                    <Check className="text-primary" />
+                  ) : (
+                    <span className="size-4 shrink-0 rounded-full" style={groupColorStyle(group.colorId)} />
+                  )}
+                  <span className="min-w-0 truncate">{group.name}</span>
+                </DropdownMenuItem>
+              ))}
+            </>
+          )}
         </DropdownMenuSubContent>
       </DropdownMenuSub>
     </>

@@ -11,13 +11,11 @@ import {
   FolderPlus,
   FolderTree,
   GitBranchPlus,
-  ImagePlus,
   MoreHorizontal,
   RefreshCw,
   Search,
   Settings,
   Trash2,
-  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -49,7 +47,7 @@ import { groupDiscoveries, logoFromMap, useProjects } from '@/features/home/proj
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { isMac, timeAgo } from '@/shared/utils';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
-import { RepoGroupAssignSubmenu, RepoJumpShortcutSubmenu } from '@/components/RepoGroupMenus';
+import { HomeRepoMenuItems, HOME_REPO_DND_TYPE } from './HomeRepoMenu';
 import { RepositoryGroupsPanel } from '@/features/repository/RepositoryGroupsPanel';
 
 const SettingsDialog = lazyDialog(
@@ -70,7 +68,7 @@ type HomeMenu = MenuEntry & { x: number; y: number };
 
 export function WelcomePage() {
   const navigate = useNavigate();
-  const { recents, open, opening, loadRecents } = useRepo();
+  const { recents, open, opening } = useRepo();
   const openDialog = useUi((s) => s.openDialog);
   const worktreeTabs = useUi((s) => s.worktreeTabs);
   const directories = useProjects((s) => s.directories);
@@ -213,11 +211,6 @@ export function WelcomePage() {
     if (dir) await openRepository(dir);
   };
 
-  const removeRecent = async (path: string) => {
-    await ipc.removeRecent(path);
-    await loadRecents();
-  };
-
   const addProjectDirectory = async () => {
     const dir = await pickDirectory('Add a project directory');
     if (!dir) return;
@@ -235,15 +228,6 @@ export function WelcomePage() {
       toast.success('Project directory removed');
     } catch (error) {
       toast.error(`Could not remove directory: ${(error as { message?: string }).message ?? error}`);
-    }
-  };
-
-  const clearLogo = async (repoPath: string) => {
-    try {
-      await useProjects.getState().clearLogo(repoPath);
-      toast.success('Logo cleared');
-    } catch (error) {
-      toast.error(`Could not clear logo: ${(error as { message?: string }).message ?? error}`);
     }
   };
 
@@ -267,6 +251,12 @@ export function WelcomePage() {
 
   const openMenuAt = (x: number, y: number, entry: MenuEntry) => setMenu({ ...entry, x, y });
 
+  const beginRepoDrag = (e: React.DragEvent, path: string) => {
+    e.dataTransfer.setData(HOME_REPO_DND_TYPE, path);
+    e.dataTransfer.setData('text/plain', path);
+    e.dataTransfer.effectAllowed = 'copy';
+  };
+
   return (
     <motion.div
       className="relative flex h-full justify-center overflow-y-auto p-8"
@@ -275,23 +265,24 @@ export function WelcomePage() {
       transition={{ duration: 0.3 }}
     >
       <TemplePattern className="[mask-image:radial-gradient(ellipse_at_center,transparent_30%,black_75%)]" />
-      {isMac && <WindowControls className="absolute left-4 top-3 z-10" />}
+      <div data-tauri-drag-region className="fixed inset-x-0 top-0 z-30 h-12" />
+      <div className="fixed right-3 top-2 z-40 flex items-center gap-1">
+        <Hint label="Settings">
+          <Button variant="ghost" size="icon" onClick={() => openDialog('settings')} aria-label="Settings">
+            <Settings />
+          </Button>
+        </Hint>
+        {!isMac && <WindowControls />}
+      </div>
+      {isMac && <WindowControls className="fixed left-4 top-3 z-40" />}
       <div className="relative m-auto w-full max-w-3xl">
-        <div data-tauri-drag-region className="mb-10 flex items-center gap-4">
+        <div className="mb-10 flex items-center gap-4">
           <div className="text-foreground">
             <Logo size={56} />
           </div>
           <div>
             <Wordmark size={24} />
             <p className="text-sm text-muted">{TAGLINE}</p>
-          </div>
-          <div className="ml-auto flex items-center gap-1">
-            <Hint label="Settings">
-              <Button variant="ghost" size="icon" onClick={() => openDialog('settings')} aria-label="Settings">
-                <Settings />
-              </Button>
-            </Hint>
-            {!isMac && <WindowControls />}
           </div>
         </div>
 
@@ -323,7 +314,11 @@ export function WelcomePage() {
         </div>
 
         <div className="mb-4">
-          <RepositoryGroupsPanel onOpenRepo={(path) => void openRepository(path)} missing={missing} />
+          <RepositoryGroupsPanel
+            onOpenRepo={(path) => void openRepository(path)}
+            onSetLogo={(repo) => setLogoRepo(repo)}
+            missing={missing}
+          />
         </div>
 
         <div className="mb-4 rounded-lg border border-border bg-surface shadow-soft">
@@ -436,6 +431,10 @@ export function WelcomePage() {
                             role="button"
                             tabIndex={0}
                             aria-current={active || undefined}
+                            draggable={!gone}
+                            onDragStart={(e) => {
+                              if (!gone) beginRepoDrag(e, repo.path);
+                            }}
                             className={cn(
                               'group ml-4 flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors',
                               gone ? 'cursor-default' : 'cursor-pointer hover:bg-surface-raised',
@@ -560,6 +559,7 @@ export function WelcomePage() {
               filteredRecents.map((repo) => {
                 const gone = missing.has(repo.path);
                 const isWorktree = worktreeTabs.includes(repo.path);
+                const logo = logoFromMap(logos, repo.path);
                 const index = navIndex.get(repo.path);
                 const active = activePath !== undefined && activePath === repo.path;
                 return (
@@ -568,6 +568,10 @@ export function WelcomePage() {
                     role="button"
                     tabIndex={0}
                     aria-current={active || undefined}
+                    draggable={!gone}
+                    onDragStart={(e) => {
+                      if (!gone) beginRepoDrag(e, repo.path);
+                    }}
                     className={cn(
                       'group flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors',
                       gone ? 'cursor-default' : 'cursor-pointer hover:bg-surface-raised',
@@ -587,11 +591,17 @@ export function WelcomePage() {
                   >
                     <span
                       className={cn(
-                        'flex size-8 shrink-0 items-center justify-center rounded-md',
+                        'flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md',
                         gone ? 'bg-surface-raised text-faint' : 'bg-primary/10 text-primary',
                       )}
                     >
-                      {isWorktree ? <FolderTree className="size-4" /> : <FolderGit2 className="size-4" />}
+                      {logo ? (
+                        <img src={logo} alt="" className="size-8 object-cover" />
+                      ) : isWorktree ? (
+                        <FolderTree className="size-4" />
+                      ) : (
+                        <FolderGit2 className="size-4" />
+                      )}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col leading-tight">
                       <span className="flex items-center gap-2">
@@ -657,83 +667,22 @@ export function WelcomePage() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="bottom">
             {menu.kind === 'recent' && (
-              <>
-                <DropdownMenuLabel className="max-w-72 truncate font-mono">
-                  {shortenHome(menu.repo.path)}
-                </DropdownMenuLabel>
-                <DropdownMenuItem
-                  disabled={missing.has(menu.repo.path)}
-                  onClick={() => void openRepository(menu.repo.path)}
-                >
-                  <FolderGit2 /> <ShortcutLabel text="Open" shortcutKey="o" />
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={missing.has(menu.repo.path)}
-                  onClick={() => void ipc.revealPath(menu.repo.path)}
-                >
-                  <FolderOpen />{' '}
-                  {isMac ? (
-                    <ShortcutLabel text="Reveal in Finder" shortcutKey="v" />
-                  ) : (
-                    <ShortcutLabel text="Show in file manager" shortcutKey="w" />
-                  )}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => copyPath(menu.repo.path)}>
-                  <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
-                </DropdownMenuItem>
-                <RepoGroupAssignSubmenu repoPath={menu.repo.path} />
-                <RepoJumpShortcutSubmenu repoPath={menu.repo.path} />
-                <DropdownMenuSeparator />
-                <DropdownMenuItem destructive onClick={() => void removeRecent(menu.repo.path)}>
-                  {missing.has(menu.repo.path) ? <Trash2 /> : <X />}{' '}
-                  <ShortcutLabel text="Remove from recents" shortcutKey="r" />
-                </DropdownMenuItem>
-              </>
+              <HomeRepoMenuItems
+                repoPath={menu.repo.path}
+                repoName={menu.repo.name}
+                missing={missing.has(menu.repo.path)}
+                onOpen={(path) => void openRepository(path)}
+                onSetLogo={(repo) => setLogoRepo(repo)}
+              />
             )}
             {menu.kind === 'discovered' && (
-              <>
-                <DropdownMenuLabel className="max-w-72 truncate font-mono">
-                  {shortenHome(menu.repo.path)}
-                </DropdownMenuLabel>
-                <DropdownMenuItem
-                  disabled={missing.has(menu.repo.path)}
-                  onClick={() => void openRepository(menu.repo.path)}
-                >
-                  <FolderGit2 /> <ShortcutLabel text="Open" shortcutKey="o" />
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={missing.has(menu.repo.path)}
-                  onClick={() => void ipc.revealPath(menu.repo.path)}
-                >
-                  <FolderOpen />{' '}
-                  {isMac ? (
-                    <ShortcutLabel text="Reveal in Finder" shortcutKey="v" />
-                  ) : (
-                    <ShortcutLabel text="Show in file manager" shortcutKey="w" />
-                  )}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => copyPath(menu.repo.path)}>
-                  <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => setLogoRepo({ path: menu.repo.path, name: menu.repo.name })}
-                >
-                  <ImagePlus />{' '}
-                  {logoFromMap(logos, menu.repo.path) ? (
-                    <ShortcutLabel text="Change logo…" shortcutKey="h" />
-                  ) : (
-                    <ShortcutLabel text="Set logo…" shortcutKey="s" />
-                  )}
-                </DropdownMenuItem>
-                {logoFromMap(logos, menu.repo.path) && (
-                  <DropdownMenuItem destructive onClick={() => void clearLogo(menu.repo.path)}>
-                    <Trash2 /> <ShortcutLabel text="Clear logo" shortcutKey="l" />
-                  </DropdownMenuItem>
-                )}
-                <RepoGroupAssignSubmenu repoPath={menu.repo.path} />
-                <RepoJumpShortcutSubmenu repoPath={menu.repo.path} />
-              </>
+              <HomeRepoMenuItems
+                repoPath={menu.repo.path}
+                repoName={menu.repo.name}
+                missing={missing.has(menu.repo.path)}
+                onOpen={(path) => void openRepository(path)}
+                onSetLogo={(repo) => setLogoRepo(repo)}
+              />
             )}
             {menu.kind === 'directory' && (
               <>
