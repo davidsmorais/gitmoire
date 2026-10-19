@@ -46,7 +46,7 @@
   "dependencies": {
     "@darkmagicstudios/core": "workspace:*",
     "@darkmagicstudios/design-system": "workspace:*",
-    "@davidsmorais/dark-magic-avatars": "workspace:*",
+    "@dsmorais/dark-magic-avatars": "workspace:*",
     "@fontsource-variable/inter": "^5.1.0",
     "@fontsource/jetbrains-mono": "^5.1.1",
     "@tanstack/react-virtual": "^3.10.9",

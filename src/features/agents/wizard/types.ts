@@ -21,4 +21,4 @@ export {
   type PartKey,
   type StaffId,
   type WizardAvatar,
-} from '@davidsmorais/dark-magic-avatars';
+} from '@dsmorais/dark-magic-avatars';
