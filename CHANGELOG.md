@@ -6,6 +6,22 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🚀 Major Features
+
+- **Quick commits turn repeat messages into one keystroke.** Save any
+  summary plus description from the commit box as a reusable quick
+  commit, then hit `Alt+P` to open a searchable palette that stages
+  everything and commits immediately. Libraries can be global or
+  per-repo, most-used entries float to the top, and every apply is
+  undo-tracked with hook and merge/rebase guards.
+
+### ✨ Enhancements
+
+- **Commit message presets share one Settings home.** Prefix lists and
+  message style move out of Git and AI into a new Incantations section
+  alongside the quick-commits manager, and the old Incantations
+  shortcut reference becomes Keyboard shortcuts.
+
 
 ## [0.10.1] — 2026-10-18
 
