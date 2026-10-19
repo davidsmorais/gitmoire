@@ -85,6 +85,8 @@ import { useForge } from '@/features/forge/store';
 import { forgeNoun, pickForgeRemote, remoteWebUrl } from '@darkmagicstudios/core';
 import type { CliAgentInfo } from '@darkmagicstudios/core';
 import { resolveAgentStyle } from '@/features/agents/agentStyle';
+import { AgentIcon } from '@/features/agents/AgentIcon';
+import type { WizardAvatar } from '@/features/agents/wizard/types';
 import { useAgents } from '@/features/agents/store';
 import { formatCombo } from '@/shared/keymap';
 import { runCustomAction } from '@/features/actions/run';
@@ -326,6 +328,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
     commandId?: string;
     color?: string;
     icon?: string;
+    avatar?: WizardAvatar;
   }) => {
     if (!repo) return;
     close();
@@ -991,7 +994,15 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             return (
               <PaletteItem
                 key={`detected:${agent.id}`}
-                icon={<AgentGlyph color={style.color} glyph={style.icon} />}
+                icon={
+                  <AgentIcon
+                    color={style.color}
+                    icon={style.icon}
+                    avatar={style.avatar}
+                    commandId={`detected:${agent.id}`}
+                    className="size-5 rounded text-[12px]"
+                  />
+                }
                 label={agent.label}
                 keys={shortcut ? formatCombo(shortcut) : undefined}
                 onSelect={() =>
@@ -1002,6 +1013,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
                     commandId: `detected:${agent.id}`,
                     color: style.color,
                     icon: style.icon,
+                    avatar: style.avatar,
                   })
                 }
               />
@@ -1367,18 +1379,6 @@ function BisectPaletteItems({ path, onDone }: { path: string; onDone: () => void
       )}
       <PaletteItem icon={<RotateCcw />} label="Bisect: reset" onSelect={reset} />
     </>
-  );
-}
-
-function AgentGlyph({ color, glyph }: { color: string; glyph: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="flex size-5 items-center justify-center rounded text-[12px] leading-none"
-      style={{ backgroundColor: `${color}26`, color }}
-    >
-      {glyph}
-    </span>
   );
 }
 

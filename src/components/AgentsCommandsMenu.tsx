@@ -10,6 +10,7 @@ import {
   Hint,
 } from '@darkmagicstudios/design-system';
 import { DEFAULT_AGENT_STYLE } from '@/features/agents/agentStyle';
+import { AgentIcon } from '@/features/agents/AgentIcon';
 import { summonCustomCommand } from '@/features/agents/useAgentSummon';
 import { runCustomAction } from '@/features/actions/run';
 import { useRepo } from '@/features/repository/store';
@@ -45,16 +46,12 @@ export function AgentsCommandsMenu() {
               const name = command.name.trim() || command.program;
               return (
                 <DropdownMenuItem key={command.id} onClick={() => summonCustomCommand(command.id)}>
-                  <span
-                    aria-hidden
-                    className="flex size-5 shrink-0 items-center justify-center rounded text-xs leading-none"
-                    style={{
-                      backgroundColor: `${command.color || DEFAULT_AGENT_STYLE.color}26`,
-                      color: command.color || DEFAULT_AGENT_STYLE.color,
-                    }}
-                  >
-                    {command.icon || DEFAULT_AGENT_STYLE.icon}
-                  </span>
+                  <AgentIcon
+                    color={command.color || DEFAULT_AGENT_STYLE.color}
+                    icon={command.icon || DEFAULT_AGENT_STYLE.icon}
+                    avatar={command.avatar}
+                    className="size-5 rounded text-xs"
+                  />
                   <span className="min-w-0 truncate">{name}</span>
                 </DropdownMenuItem>
               );

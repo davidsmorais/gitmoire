@@ -1,6 +1,9 @@
+import type { WizardAvatar } from './wizard/types';
+
 export interface AgentStyle {
   color: string;
   icon: string;
+  avatar?: WizardAvatar;
 }
 
 export const KNOWN_AGENT_STYLES: Record<string, AgentStyle> = {
@@ -25,13 +28,15 @@ export function styleForAgent(id: string | null | undefined): AgentStyle {
 
 export function resolveAgentStyle(
   id: string | null | undefined,
-  override?: { color?: string; icon?: string } | null,
+  override?: { color?: string; icon?: string; avatar?: WizardAvatar } | null,
 ): AgentStyle {
   const base = styleForAgent(id);
-  return {
+  const style: AgentStyle = {
     color: override?.color?.trim() || base.color,
     icon: override?.icon?.trim() || base.icon,
   };
+  if (override?.avatar) style.avatar = override.avatar;
+  return style;
 }
 
 export const AGENT_ICON_CHOICES: string[] = [

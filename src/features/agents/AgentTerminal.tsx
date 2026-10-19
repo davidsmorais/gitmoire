@@ -20,6 +20,7 @@ import { createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal }
 import { agentSessions, killAgentSession, type AgentSession } from './sessions';
 import { agentTabAction, useAgents, type AgentTab } from './store';
 import { DEFAULT_AGENT_STYLE } from './agentStyle';
+import { AgentIcon } from './AgentIcon';
 
 function focusSession(session: AgentSession): void {
   requestAnimationFrame(() => {
@@ -222,13 +223,13 @@ export function AgentTerminal() {
                 )}
                 style={isActive ? { boxShadow: `inset 2px 0 0 ${color}` } : undefined}
               >
-                <span
-                  aria-hidden="true"
-                  className="flex size-5 shrink-0 items-center justify-center rounded text-[11px] leading-none"
-                  style={{ backgroundColor: `${color}26`, color }}
-                >
-                  {icon}
-                </span>
+                <AgentIcon
+                  color={color}
+                  icon={icon}
+                  avatar={tab.avatar}
+                  commandId={tab.commandId}
+                  className="size-5 rounded text-[11px]"
+                />
                 <button
                   className="min-w-0 flex-1 truncate text-left"
                   onClick={() => setActive(tab.id)}
@@ -315,15 +316,13 @@ export function AgentTerminal() {
               onClick={() => repoPath && resumeRecent(repoPath, recent)}
               className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-raised/40 p-2.5 text-left transition-colors hover:border-border"
             >
-              <span
-                className="flex size-7 shrink-0 items-center justify-center rounded-md text-sm leading-none"
-                style={{
-                  backgroundColor: `${(recent.color || DEFAULT_AGENT_STYLE.color)}26`,
-                  color: recent.color || DEFAULT_AGENT_STYLE.color,
-                }}
-              >
-                {recent.icon || recent.name.trim().charAt(0).toUpperCase() || '›'}
-              </span>
+              <AgentIcon
+                color={recent.color || DEFAULT_AGENT_STYLE.color}
+                icon={recent.icon || recent.name.trim().charAt(0).toUpperCase() || '›'}
+                avatar={recent.avatar}
+                commandId={recent.commandId}
+                className="size-7 rounded-md text-sm"
+              />
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate text-sm font-medium text-foreground">{recent.name}</span>
                 <span className="block truncate font-mono text-[11px] text-faint">

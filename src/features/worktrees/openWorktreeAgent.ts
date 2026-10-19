@@ -33,6 +33,7 @@ export async function openWorktreeCli(worktree: WorktreeInfo, initialPrompt?: st
     commandId: `detected:${agent.id}`,
     color: style.color,
     icon: style.icon,
+    avatar: style.avatar,
     initialPrompt,
   });
   toast.success(`Opened ${agent.label} in ${worktree.name}`);

@@ -27,6 +27,9 @@ import {
   sanitizeRepositoryGroups,
 } from '@/features/repository/repoGroups';
 import { sanitizeSummonShortcut } from '@/shared/summonShortcut';
+import { sanitizeWizardAvatar } from '@/features/agents/wizard/sanitize';
+import type { WizardAvatar } from '@/features/agents/wizard/types';
+import { demoBuiltinAgentAvatars } from '@/features/agents/wizard/demoAvatars';
 
 export type Theme =
   | 'dark-magic'
@@ -453,6 +456,7 @@ export interface AgentCommand {
   color: string;
   icon: string;
   shortcut: string;
+  avatar?: WizardAvatar;
 }
 
 export function splitCommandLine(input: string): string[] {
@@ -463,20 +467,25 @@ export function sanitizeAgentCommands(value: unknown): AgentCommand[] {
   if (!Array.isArray(value)) return [];
   return (value as unknown[])
     .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
-    .map((item) => ({
-      id: typeof item.id === 'string' ? item.id : crypto.randomUUID(),
-      name: typeof item.name === 'string' ? item.name : '',
-      program: typeof item.program === 'string' ? item.program : '',
-      args: Array.isArray(item.args)
-        ? (item.args as unknown[]).filter((arg): arg is string => typeof arg === 'string')
-        : [],
-      color:
-        typeof item.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(item.color.trim())
-          ? item.color.trim()
-          : '',
-      icon: typeof item.icon === 'string' ? Array.from(item.icon.trim()).slice(0, 4).join('') : '',
-      shortcut: sanitizeSummonShortcut(item.shortcut),
-    }))
+    .map((item) => {
+      const command: AgentCommand = {
+        id: typeof item.id === 'string' ? item.id : crypto.randomUUID(),
+        name: typeof item.name === 'string' ? item.name : '',
+        program: typeof item.program === 'string' ? item.program : '',
+        args: Array.isArray(item.args)
+          ? (item.args as unknown[]).filter((arg): arg is string => typeof arg === 'string')
+          : [],
+        color:
+          typeof item.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(item.color.trim())
+            ? item.color.trim()
+            : '',
+        icon: typeof item.icon === 'string' ? Array.from(item.icon.trim()).slice(0, 4).join('') : '',
+        shortcut: sanitizeSummonShortcut(item.shortcut),
+      };
+      const avatar = sanitizeWizardAvatar(item.avatar);
+      if (avatar) command.avatar = avatar;
+      return command;
+    })
     .filter((command) => command.program.trim().length > 0)
     .slice(0, AGENT_COMMAND_MAX);
 }
@@ -485,6 +494,7 @@ export interface BuiltinAgentOverride {
   color: string;
   icon: string;
   shortcut: string;
+  avatar?: WizardAvatar;
 }
 
 export function sanitizeBuiltinAgentOverrides(value: unknown): Record<string, BuiltinAgentOverride> {
@@ -500,7 +510,9 @@ export function sanitizeBuiltinAgentOverrides(value: unknown): Record<string, Bu
     const icon =
       typeof rec.icon === 'string' ? Array.from(rec.icon.trim()).slice(0, 4).join('') : '';
     const shortcut = sanitizeSummonShortcut(rec.shortcut);
-    if (color || icon || shortcut) result[id] = { color, icon, shortcut };
+    const avatar = sanitizeWizardAvatar(rec.avatar);
+    if (avatar) result[id] = { color, icon, shortcut, avatar };
+    else if (color || icon || shortcut) result[id] = { color, icon, shortcut };
   }
   return result;
 }
@@ -1143,7 +1155,12 @@ export const useSettings = create<SettingsState>()(
         set((s) => ({ agentCommands: s.agentCommands.filter((c) => c.id !== id) })),
       updateAgentCommand: (id, patch) =>
         set((s) => ({
-          agentCommands: s.agentCommands.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+          agentCommands: s.agentCommands.map((c) => {
+            if (c.id !== id) return c;
+            const next = { ...c, ...patch };
+            if (!next.avatar) delete next.avatar;
+            return next;
+          }),
         })),
       setAgentCommands: (commands) =>
         set({ agentCommands: commands.slice(0, AGENT_COMMAND_MAX) }),
@@ -1151,7 +1168,8 @@ export const useSettings = create<SettingsState>()(
         set((s) => {
           const prev = s.builtinAgents[id] ?? { color: '', icon: '', shortcut: '' };
           const next = { ...prev, ...patch };
-          if (!next.color && !next.icon && !next.shortcut) {
+          if (!next.avatar) delete next.avatar;
+          if (!next.color && !next.icon && !next.shortcut && !next.avatar) {
             const builtinAgents = { ...s.builtinAgents };
             delete builtinAgents[id];
             return { builtinAgents };
@@ -1514,7 +1532,10 @@ export const useSettings = create<SettingsState>()(
             atomic: { ...current.aiStyle.atomic, ...(stored.aiStyle?.atomic ?? {}) },
           },
           agentCommands: sanitizeAgentCommands(stored.agentCommands),
-          builtinAgents: sanitizeBuiltinAgentOverrides(stored.builtinAgents),
+          builtinAgents:
+            stored.builtinAgents === undefined && !isTauri()
+              ? demoBuiltinAgentAvatars()
+              : sanitizeBuiltinAgentOverrides(stored.builtinAgents),
           customActions: sanitizeCustomActions(stored.customActions),
           repoCustomActions: sanitizeRepoCustomActions(stored.repoCustomActions),
           quickCommits: sanitizeQuickCommits(stored.quickCommits),

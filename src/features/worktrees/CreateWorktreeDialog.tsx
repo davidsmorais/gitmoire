@@ -242,6 +242,7 @@ export function CreateWorktreeDialog() {
               commandId: `detected:${agent.id}`,
               color: style.color,
               icon: style.icon,
+              avatar: style.avatar,
               initialPrompt: issuePrompt,
             });
           }

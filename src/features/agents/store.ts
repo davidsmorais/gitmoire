@@ -3,6 +3,8 @@ import { persist } from 'zustand/middleware';
 import type { CliAgentInfo } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
 import { killAgentSession } from './sessions';
+import { sanitizeWizardAvatar } from './wizard/sanitize';
+import type { WizardAvatar } from './wizard/types';
 
 export interface AgentTab {
   id: string;
@@ -13,6 +15,7 @@ export interface AgentTab {
   commandId?: string;
   color?: string;
   icon?: string;
+  avatar?: WizardAvatar;
   needsAttention?: boolean;
   initialPrompt?: string;
 }
@@ -24,6 +27,7 @@ export interface AgentLaunch {
   commandId?: string;
   color?: string;
   icon?: string;
+  avatar?: WizardAvatar;
   initialPrompt?: string;
 }
 
@@ -34,6 +38,7 @@ export interface AgentRecent {
   commandId?: string;
   color?: string;
   icon?: string;
+  avatar?: WizardAvatar;
   repoPath: string;
   closedAt: number;
 }
@@ -48,7 +53,7 @@ function sameLaunch(a: Pick<AgentTab, 'program' | 'args' | 'commandId'>, b: Agen
   return argsA.length === argsB.length && argsA.every((arg, i) => arg === argsB[i]);
 }
 
-function pushRecent(recents: AgentRecent[], tab: Pick<AgentTab, 'name' | 'program' | 'args' | 'commandId' | 'color' | 'icon' | 'repoPath'>): AgentRecent[] {
+function pushRecent(recents: AgentRecent[], tab: Pick<AgentTab, 'name' | 'program' | 'args' | 'commandId' | 'color' | 'icon' | 'avatar' | 'repoPath'>): AgentRecent[] {
   const entry: AgentRecent = {
     name: tab.name,
     program: tab.program,
@@ -59,6 +64,7 @@ function pushRecent(recents: AgentRecent[], tab: Pick<AgentTab, 'name' | 'progra
     repoPath: tab.repoPath,
     closedAt: Date.now(),
   };
+  if (tab.avatar) entry.avatar = tab.avatar;
   const filtered = recents.filter(
     (r) =>
       !(
@@ -69,6 +75,16 @@ function pushRecent(recents: AgentRecent[], tab: Pick<AgentTab, 'name' | 'progra
       ),
   );
   return [entry, ...filtered].slice(0, RECENT_MAX);
+}
+
+export function sanitizeRecentAvatars(value: unknown): AgentRecent[] {
+  if (!Array.isArray(value)) return [];
+  return (value as AgentRecent[]).map((recent) => {
+    if (!recent || typeof recent !== 'object' || !('avatar' in recent)) return recent;
+    const { avatar, ...rest } = recent;
+    const clean = sanitizeWizardAvatar(avatar);
+    return clean ? { ...rest, avatar: clean } : rest;
+  });
 }
 
 interface AgentsState {
@@ -128,6 +144,7 @@ export const useAgents = create<AgentsState>()(
               commandId: launch.commandId,
               color: launch.color,
               icon: launch.icon,
+              ...(launch.avatar ? { avatar: launch.avatar } : {}),
               needsAttention: false,
               initialPrompt: launch.initialPrompt,
             },
@@ -255,6 +272,7 @@ export const useAgents = create<AgentsState>()(
           commandId: recent.commandId,
           color: recent.color,
           icon: recent.icon,
+          ...(recent.avatar ? { avatar: recent.avatar } : {}),
         }),
       consumeInitialPrompt: (id) => {
         const tab = get().tabs.find((t) => t.id === id);
@@ -273,6 +291,7 @@ export const useAgents = create<AgentsState>()(
       merge: (persisted, current) => ({
         ...current,
         ...(persisted as Partial<AgentsState>),
+        recents: sanitizeRecentAvatars((persisted as Partial<AgentsState> | undefined)?.recents),
         tabs: [],
         activeId: null,
         detected: [],

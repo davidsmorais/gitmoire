@@ -19,6 +19,7 @@ function launchForBuiltIn(agentId: string, program: string, label: string): Agen
     commandId: `detected:${agentId}`,
     color: style.color,
     icon: style.icon,
+    ...(style.avatar ? { avatar: style.avatar } : {}),
   };
 }
 
@@ -33,6 +34,7 @@ export function summonCustomCommand(commandId: string): boolean {
     commandId: `custom:${command.id}`,
     color: command.color || undefined,
     icon: command.icon || undefined,
+    ...(command.avatar ? { avatar: command.avatar } : {}),
   };
   useAgents.getState().focusOrOpenAgent(repoPath, launch);
   return true;

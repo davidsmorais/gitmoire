@@ -16,6 +16,7 @@ import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { useAgents, type AgentLaunch } from './store';
 import { DEFAULT_AGENT_STYLE, resolveAgentStyle } from './agentStyle';
+import { AgentIcon } from './AgentIcon';
 import { summonShortcutLabel } from '@/shared/summonShortcut';
 
 export function AddAgentDialog() {
@@ -51,6 +52,7 @@ export function AddAgentDialog() {
       commandId: `detected:${agent.id}`,
       color: style.color,
       icon: style.icon,
+      avatar: style.avatar,
       shortcut: builtinAgents[agent.id]?.shortcut ?? '',
     };
   });
@@ -63,6 +65,7 @@ export function AddAgentDialog() {
     commandId: `custom:${command.id}`,
     color: command.color || DEFAULT_AGENT_STYLE.color,
     icon: command.icon || DEFAULT_AGENT_STYLE.icon,
+    avatar: command.avatar,
     shortcut: command.shortcut,
   }));
 
@@ -97,12 +100,13 @@ export function AddAgentDialog() {
               disabled={!repoPath}
               className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-raised/40 p-3 text-left transition-colors hover:border-border disabled:opacity-50"
             >
-              <span
-                className="flex size-8 shrink-0 items-center justify-center rounded-md text-base leading-none"
-                style={{ backgroundColor: `${option.color}26`, color: option.color }}
-              >
-                {option.icon}
-              </span>
+              <AgentIcon
+                color={option.color}
+                icon={option.icon}
+                avatar={option.avatar}
+                commandId={option.commandId}
+                className="size-8 rounded-md text-base"
+              />
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="flex items-center gap-2 text-sm font-medium text-foreground">
                   <span className="truncate">{option.name}</span>
@@ -150,12 +154,13 @@ export function AddAgentDialog() {
               disabled={!repoPath}
               className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-raised/40 p-3 text-left transition-colors hover:border-border disabled:opacity-50"
             >
-              <span
-                className="flex size-8 shrink-0 items-center justify-center rounded-md text-base leading-none"
-                style={{ backgroundColor: `${option.color}26`, color: option.color }}
-              >
-                {option.icon}
-              </span>
+              <AgentIcon
+                color={option.color}
+                icon={option.icon}
+                avatar={option.avatar}
+                commandId={option.commandId}
+                className="size-8 rounded-md text-base"
+              />
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="flex items-center gap-2 text-sm font-medium text-foreground">
                   <span className="truncate">{option.name}</span>

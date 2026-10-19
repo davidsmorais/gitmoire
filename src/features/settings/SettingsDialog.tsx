@@ -112,6 +112,8 @@ import {
   resolveAgentStyle,
   styleForAgent,
 } from '@/features/agents/agentStyle';
+import { AgentIcon } from '@/features/agents/AgentIcon';
+import { AgentAvatarEditor } from '@/features/agents/wizard/AgentAvatarEditor';
 import { useAgents } from '@/features/agents/store';
 import { QuickCommitsCard } from './QuickCommitsSettings';
 import { filterSettingHits } from './settingsSearch';
@@ -501,13 +503,12 @@ function AgentCommandsCard() {
               className="flex flex-col gap-2.5 rounded-md border border-border-subtle bg-surface-raised/40 px-3 py-2.5"
             >
               <div className="flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className="flex size-7 shrink-0 items-center justify-center rounded-md text-sm leading-none"
-                  style={{ backgroundColor: `${color}26`, color }}
-                >
-                  {icon}
-                </span>
+                <AgentIcon
+                  color={color}
+                  icon={icon}
+                  avatar={command.avatar}
+                  className="size-7 rounded-md text-sm"
+                />
                 <div className="min-w-0 flex-1 leading-tight">
                   <p className="truncate text-sm text-foreground">{command.name}</p>
                   <p className="truncate font-mono text-[11px] text-faint">
@@ -568,6 +569,12 @@ function AgentCommandsCard() {
                     </button>
                   ))}
                 </div>
+                <AgentAvatarEditor
+                  seed={command.id}
+                  name={command.name.trim() || command.program}
+                  avatar={command.avatar}
+                  onChange={(avatar) => updateAgentCommand(command.id, { avatar })}
+                />
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] text-muted">Summon shortcut</span>
                   <Select
@@ -668,18 +675,17 @@ function BuiltinAgentsCard() {
               className="flex flex-col gap-2.5 rounded-md border border-border-subtle bg-surface-raised/40 px-3 py-2.5"
             >
               <div className="flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className="flex size-7 shrink-0 items-center justify-center rounded-md text-sm leading-none"
-                  style={{ backgroundColor: `${style.color}26`, color: style.color }}
-                >
-                  {style.icon}
-                </span>
+                <AgentIcon
+                  color={style.color}
+                  icon={style.icon}
+                  avatar={style.avatar}
+                  className="size-7 rounded-md text-sm"
+                />
                 <div className="min-w-0 flex-1 leading-tight">
                   <p className="truncate text-sm text-foreground">{baseLabel[id] ?? id}</p>
                   <p className="truncate font-mono text-[11px] text-faint">{`detected:${id}`}</p>
                 </div>
-                {(override.color || override.icon || override.shortcut) && (
+                {(override.color || override.icon || override.shortcut || override.avatar) && (
                   <Button variant="ghost" size="sm" onClick={() => resetBuiltinAgent(id)}>
                     <RotateCcw className="size-3.5" /> Reset
                   </Button>
@@ -730,6 +736,12 @@ function BuiltinAgentsCard() {
                     </button>
                   ))}
                 </div>
+                <AgentAvatarEditor
+                  seed={id}
+                  name={baseLabel[id] ?? id}
+                  avatar={override.avatar}
+                  onChange={(avatar) => setBuiltinAgent(id, { avatar })}
+                />
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] text-muted">Summon shortcut</span>
                   <Select
