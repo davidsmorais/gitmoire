@@ -3,7 +3,7 @@ import { failToast, errorMessage, EMPTY, DONE } from '@/shared/copy';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
-import { AlertTriangle, Archive, Code, Copy, ExternalLink, Folder, FolderOpen, History, Layers, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { AlertTriangle, Archive, BookmarkPlus, Code, Copy, ExternalLink, Folder, FolderOpen, History, Layers, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { BatchCommit, FileStatus, WorkUnitFile } from '@darkmagicstudios/core';
 import { aiCapabilities, applyCommitPrefix, buildStagedReviewSignature, filterFiles, hasCommittedHistory, hashText, PROJECT_REVIEW_FILE, joinCommitMessage, renderCommitPrefix, splitCommitMessage } from '@darkmagicstudios/core';
 import {
@@ -767,6 +767,26 @@ export function WorkingCopyPanel() {
 
   const stopReview = () => {
     if (path) useAiWork.getState().stopReview(path);
+  };
+
+  const saveQuickCommit = () => {
+    const trimmedSummary = summary.trim();
+    if (!trimmedSummary) return;
+    if (amend || repo?.state === 'merge' || repo?.state === 'rebase' || conflicts.length > 0) {
+      toast.warning('Save is blocked while amending, merging, rebasing, or resolving conflicts');
+      return;
+    }
+    const trimmedBody = body.trim();
+    const duplicate = useSettings
+      .getState()
+      .effectiveQuickCommits(repo?.path ?? null)
+      .some((entry) => entry.summary === trimmedSummary && entry.body === trimmedBody);
+    if (duplicate) {
+      toast.info('Quick commit already saved');
+      return;
+    }
+    useSettings.getState().addQuickCommit(trimmedSummary, trimmedBody, null);
+    toast.success('Saved quick commit');
   };
 
   const committingRef = useRef(false);
@@ -1692,6 +1712,24 @@ export function WorkingCopyPanel() {
                   <SearchCheck className="size-3 text-primary" />
                 )}
                 Review
+              </Button>
+            </Hint>
+            <Hint label="Save the summary and description as a reusable quick commit">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={
+                  committing ||
+                  !summary.trim() ||
+                  amend ||
+                  repo?.state === 'merge' ||
+                  repo?.state === 'rebase' ||
+                  conflicts.length > 0
+                }
+                onClick={saveQuickCommit}
+              >
+                <BookmarkPlus className="size-3 text-primary" />
+                Save quick commit
               </Button>
             </Hint>
             {repo?.state === 'merge' && (

@@ -578,6 +578,64 @@ export function effectiveRunHooksFor(
   return false;
 }
 
+export const QUICK_COMMIT_MAX = 50;
+
+export interface QuickCommit {
+  id: string;
+  summary: string;
+  body: string;
+  createdAt: number;
+  usageCount: number;
+}
+
+export type QuickCommitScope = 'global' | 'repo';
+
+export type ScopedQuickCommit = QuickCommit & { scope: QuickCommitScope };
+
+export function sanitizeQuickCommits(value: unknown): QuickCommit[] {
+  if (!Array.isArray(value)) return [];
+  return (value as unknown[])
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+    .map((item): QuickCommit => ({
+      id: typeof item.id === 'string' && item.id.length > 0 ? item.id : crypto.randomUUID(),
+      summary: typeof item.summary === 'string' ? item.summary.trim() : '',
+      body: typeof item.body === 'string' ? item.body.trim() : '',
+      createdAt:
+        typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+          ? item.createdAt
+          : Date.now(),
+      usageCount:
+        typeof item.usageCount === 'number' &&
+        Number.isFinite(item.usageCount) &&
+        item.usageCount > 0
+          ? Math.floor(item.usageCount)
+          : 0,
+    }))
+    .filter((commit) => commit.summary.length > 0)
+    .slice(-QUICK_COMMIT_MAX);
+}
+
+export function sanitizeRepoQuickCommits(value: unknown): Record<string, QuickCommit[]> {
+  if (!value || typeof value !== 'object') return {};
+  const result: Record<string, QuickCommit[]> = {};
+  for (const [repoPath, entry] of Object.entries(value as Record<string, unknown>)) {
+    const commits = sanitizeQuickCommits(entry);
+    if (commits.length > 0) result[repoPath] = commits;
+  }
+  return result;
+}
+
+export function effectiveQuickCommitsFor(
+  global: QuickCommit[],
+  perRepo: Record<string, QuickCommit[]>,
+  repoPath: string | null,
+): ScopedQuickCommit[] {
+  const scopedGlobal = global.map((commit): ScopedQuickCommit => ({ ...commit, scope: 'global' }));
+  const repo = repoPath ? (perRepo[repoPath] ?? []) : [];
+  const scopedRepo = repo.map((commit): ScopedQuickCommit => ({ ...commit, scope: 'repo' }));
+  return [...scopedGlobal, ...scopedRepo];
+}
+
 export const ZOOM_MIN = 0.5;
 export const ZOOM_MAX = 2;
 export const ZOOM_STEP = 0.1;
@@ -695,6 +753,8 @@ interface SettingsState {
   builtinAgents: Record<string, BuiltinAgentOverride>;
   customActions: CustomAction[];
   repoCustomActions: Record<string, CustomAction[]>;
+  quickCommits: QuickCommit[];
+  repoQuickCommits: Record<string, QuickCommit[]>;
   repositoryGroups: RepositoryGroupDef[];
   repoGroupAssignments: Record<string, string>;
   repoJumpShortcuts: Record<string, number>;
@@ -760,6 +820,17 @@ interface SettingsState {
   removeCustomAction: (id: string) => void;
   setRepoCustomActions: (repoPath: string, actions: CustomAction[] | null) => void;
   effectiveActions: (repoPath: string | null) => CustomAction[];
+  addQuickCommit: (summary: string, body: string, repoPath: string | null) => string;
+  updateQuickCommit: (
+    id: string,
+    patch: Partial<Omit<QuickCommit, 'id' | 'createdAt'>>,
+    repoPath: string | null,
+  ) => void;
+  removeQuickCommit: (id: string, repoPath: string | null) => void;
+  bumpQuickCommitUsage: (id: string, repoPath: string | null) => void;
+  setQuickCommits: (commits: QuickCommit[]) => void;
+  setRepoQuickCommits: (repoPath: string, commits: QuickCommit[] | null) => void;
+  effectiveQuickCommits: (repoPath: string | null) => ScopedQuickCommit[];
   addRepositoryGroup: (name: string, colorId?: RepoGroupColorId) => string;
   updateRepositoryGroup: (id: string, patch: Partial<Omit<RepositoryGroupDef, 'id'>>) => void;
   removeRepositoryGroup: (id: string) => void;
@@ -876,6 +947,8 @@ export const useSettings = create<SettingsState>()(
       builtinAgents: {},
       customActions: [],
       repoCustomActions: {},
+      quickCommits: [],
+      repoQuickCommits: {},
       repositoryGroups: [],
       repoGroupAssignments: {},
       repoJumpShortcuts: {},
@@ -1098,6 +1171,90 @@ export const useSettings = create<SettingsState>()(
         const s = get();
         return effectiveActionsFor(s.customActions, s.repoCustomActions, repoPath);
       },
+      addQuickCommit: (summary, body, repoPath) => {
+        const trimmedSummary = summary.trim();
+        if (trimmedSummary.length === 0) return '';
+        const commit: QuickCommit = {
+          id: crypto.randomUUID(),
+          summary: trimmedSummary,
+          body: body.trim(),
+          createdAt: Date.now(),
+          usageCount: 0,
+        };
+        if (repoPath) {
+          const repoQuickCommits = { ...get().repoQuickCommits };
+          repoQuickCommits[repoPath] = [...(repoQuickCommits[repoPath] ?? []), commit].slice(
+            -QUICK_COMMIT_MAX,
+          );
+          set({ repoQuickCommits });
+        } else {
+          set((s) => ({ quickCommits: [...s.quickCommits, commit].slice(-QUICK_COMMIT_MAX) }));
+        }
+        return commit.id;
+      },
+      updateQuickCommit: (id, patch, repoPath) => {
+        const apply = (commits: QuickCommit[]): QuickCommit[] =>
+          sanitizeQuickCommits(
+            commits.map((commit) =>
+              commit.id === id
+                ? {
+                    ...commit,
+                    ...patch,
+                    id: commit.id,
+                    createdAt: commit.createdAt,
+                  }
+                : commit,
+            ),
+          );
+        if (repoPath) {
+          const repoQuickCommits = { ...get().repoQuickCommits };
+          const current = repoQuickCommits[repoPath] ?? [];
+          if (!current.some((commit) => commit.id === id)) return;
+          const next = apply(current);
+          if (next.length === 0) delete repoQuickCommits[repoPath];
+          else repoQuickCommits[repoPath] = next;
+          set({ repoQuickCommits });
+        } else {
+          set((s) => ({ quickCommits: apply(s.quickCommits) }));
+        }
+      },
+      removeQuickCommit: (id, repoPath) => {
+        if (repoPath) {
+          const repoQuickCommits = { ...get().repoQuickCommits };
+          const next = (repoQuickCommits[repoPath] ?? []).filter((commit) => commit.id !== id);
+          if (next.length === 0) delete repoQuickCommits[repoPath];
+          else repoQuickCommits[repoPath] = next;
+          set({ repoQuickCommits });
+        } else {
+          set((s) => ({ quickCommits: s.quickCommits.filter((commit) => commit.id !== id) }));
+        }
+      },
+      bumpQuickCommitUsage: (id, repoPath) => {
+        const bump = (commits: QuickCommit[]): QuickCommit[] =>
+          commits.map((commit) =>
+            commit.id === id ? { ...commit, usageCount: commit.usageCount + 1 } : commit,
+          );
+        if (repoPath) {
+          const repoQuickCommits = { ...get().repoQuickCommits };
+          const current = repoQuickCommits[repoPath] ?? [];
+          if (!current.some((commit) => commit.id === id)) return;
+          repoQuickCommits[repoPath] = bump(current);
+          set({ repoQuickCommits });
+        } else {
+          set((s) => ({ quickCommits: bump(s.quickCommits) }));
+        }
+      },
+      setQuickCommits: (commits) => set({ quickCommits: sanitizeQuickCommits(commits) }),
+      setRepoQuickCommits: (repoPath, commits) => {
+        const repoQuickCommits = { ...get().repoQuickCommits };
+        if (commits === null || commits.length === 0) delete repoQuickCommits[repoPath];
+        else repoQuickCommits[repoPath] = sanitizeQuickCommits(commits);
+        set({ repoQuickCommits });
+      },
+      effectiveQuickCommits: (repoPath) => {
+        const s = get();
+        return effectiveQuickCommitsFor(s.quickCommits, s.repoQuickCommits, repoPath);
+      },
       addRepositoryGroup: (name, colorId = '0') => {
         const trimmed = name.trim();
         const id = crypto.randomUUID();
@@ -1319,6 +1476,8 @@ export const useSettings = create<SettingsState>()(
           builtinAgents: sanitizeBuiltinAgentOverrides(stored.builtinAgents),
           customActions: sanitizeCustomActions(stored.customActions),
           repoCustomActions: sanitizeRepoCustomActions(stored.repoCustomActions),
+          quickCommits: sanitizeQuickCommits(stored.quickCommits),
+          repoQuickCommits: sanitizeRepoQuickCommits(stored.repoQuickCommits),
           repositoryGroups: sanitizeRepositoryGroups(stored.repositoryGroups),
           repoGroupAssignments: sanitizeRepoGroupAssignments(stored.repoGroupAssignments),
           repoJumpShortcuts: sanitizeRepoJumpShortcuts(stored.repoJumpShortcuts),

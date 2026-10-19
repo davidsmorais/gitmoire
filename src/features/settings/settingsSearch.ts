@@ -1,6 +1,7 @@
 export type SettingsSectionId =
   | 'appearance'
   | 'git'
+  | 'incantations'
   | 'worktrees'
   | 'hooks'
   | 'actions'
@@ -28,8 +29,9 @@ export const SETTING_SEARCH_HITS: SettingSearchHit[] = [
   { id: 'auto-fetch', section: 'git', text: 'auto fetch interval pull remote refresh' },
   { id: 'git-identity', section: 'git', text: 'git identity user name email author committer' },
   { id: 'profiles', section: 'git', text: 'identity profiles linked accounts' },
-  { id: 'commit-prefix', section: 'git', text: 'commit prefix conventional commits emoji gitmoji' },
-  { id: 'commit-style', section: 'git', text: 'commit message style ai tone' },
+  { id: 'commit-prefix', section: 'incantations', text: 'commit prefix conventional commits emoji gitmoji' },
+  { id: 'commit-style', section: 'incantations', text: 'commit message style ai tone' },
+  { id: 'quick-commits', section: 'incantations', text: 'quick commits reusable saved summaries library apply' },
   { id: 'ssh', section: 'git', text: 'ssh key agent id_ed25519 authentication' },
   { id: 'credential-helper', section: 'git', text: 'credential helper git config' },
   { id: 'preferred-editor', section: 'git', text: 'external editor vscode cursor zed open' },

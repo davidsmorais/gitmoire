@@ -500,6 +500,7 @@ export function RepositoryPage() {
       { id: 'git.discard', handler: () => { if (!suspended()) void requestDiscardAllUnstaged(); } },
       { id: 'git.commitBox', handler: () => { if (!suspended()) toggleCommitFocus(); } },
       { id: 'git.atomicCommits', handler: () => { if (!suspended()) atomicCommitShortcut.current?.(); } },
+      { id: 'repo.quickCommits', handler: () => { if (!suspended()) openPalette('quickCommits'); } },
       { id: 'git.amend', handler: () => { if (!suspended()) toggleAmend(); } },
       {
         id: 'git.abortOperation',

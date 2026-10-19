@@ -2,7 +2,7 @@ import { isMac, modKey } from './utils';
 
 /**
  * Every keyboard binding in the app, declared once. Components bind handlers by
- * id through `useShortcuts`; Settings → Incantations and the `?` overlay render
+ * id through `useShortcuts`; Settings → Keyboard shortcuts and the `?` overlay render
  * from this list, so a key can't exist without showing up in the reference.
  *
  * `scope` is where the binding is live: `app` everywhere, `home` on the welcome
@@ -115,6 +115,7 @@ export const KEYMAP = [
   { id: 'git.discard', keys: ['d'], label: 'Discard unstaged changes', scope: 'repo', group: 'Git' },
   { id: 'git.commitBox', keys: ['c'], label: 'Focus the commit message box', scope: 'repo', group: 'Git' },
   { id: 'git.atomicCommits', keys: ['mod+shift+a'], label: 'Split changes into atomic commits with AI', scope: 'repo', group: 'Git' },
+  { id: 'repo.quickCommits', keys: ['alt+p'], label: 'Quick commits', scope: 'repo', group: 'Git' },
   { id: 'git.amend', keys: ['e'], label: 'Toggle amend', scope: 'repo', group: 'Git' },
   { id: 'git.abortOperation', keys: ['ctrl+c'], label: 'Abort merge, rebase, or amend', scope: 'repo', group: 'Git' },
   { id: 'git.yoloAmend', keys: ['y'], label: 'Amend HEAD, skipping hooks', scope: 'repo', group: 'Git' },

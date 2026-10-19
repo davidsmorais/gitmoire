@@ -29,6 +29,7 @@ import {
   User,
   UserRound,
   UsersRound,
+  WandSparkles,
   Webhook,
   Wifi,
   X,
@@ -112,10 +113,11 @@ import {
   styleForAgent,
 } from '@/features/agents/agentStyle';
 import { useAgents } from '@/features/agents/store';
+import { QuickCommitsCard } from './QuickCommitsSettings';
 import { filterSettingHits } from './settingsSearch';
 import { summonShortcutLabel } from '@/shared/summonShortcut';
 
-type SectionId = 'appearance' | 'git' | 'worktrees' | 'hooks' | 'actions' | 'accounts' | 'ai' | 'issues' | 'updates' | 'shortcuts';
+type SectionId = 'appearance' | 'git' | 'incantations' | 'worktrees' | 'hooks' | 'actions' | 'accounts' | 'ai' | 'issues' | 'updates' | 'shortcuts';
 
 const SECTIONS: Array<{
   id: SectionId;
@@ -124,7 +126,8 @@ const SECTIONS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'appearance', label: 'Glamour', description: 'Theme, accent color, graph colors, fonts, zoom, motion and startup', icon: Palette },
-  { id: 'git', label: 'Git', description: 'Auto fetch, pull requests, command line, commit prefixes, identity and profiles', icon: User },
+  { id: 'git', label: 'Git', description: 'Auto fetch, pull requests, command line, identity and profiles', icon: User },
+  { id: 'incantations', label: 'Incantations', description: 'Commit message presets — prefixes, style and quick commits', icon: WandSparkles },
   { id: 'worktrees', label: 'Worktrees', description: 'Default location, setup script, and cleanup for linked worktrees', icon: FolderOpen },
   { id: 'hooks', label: 'Hooks', description: 'Inspect and toggle git hooks, and run them on commit', icon: Webhook },
   { id: 'actions', label: 'Commands', description: 'Custom commands that open a terminal tab or run in the background, with palette and summon shortcuts', icon: Zap },
@@ -132,7 +135,7 @@ const SECTIONS: Array<{
   { id: 'ai', label: 'AI Assistant', description: 'Provider, connection and message style', icon: Sparkles },
   { id: 'issues', label: 'Issues', description: 'GitHub issues visibility, Linear API key and the Linear project mapped to each repository', icon: CircleDot },
   { id: 'updates', label: 'Updates', description: 'Automatic checks against the releases repo', icon: RefreshCw },
-  { id: 'shortcuts', label: 'Incantations', description: 'Keyboard reference', icon: Keyboard },
+  { id: 'shortcuts', label: 'Keyboard shortcuts', description: 'Every shortcut, by screen', icon: Keyboard },
 ];
 
 function SshCard() {
@@ -828,6 +831,7 @@ function CommitPrefixCard() {
 
   return (
     <SettingCard
+      settingId="commit-prefix"
       title="Commit prefix lists"
       description={`Up to ${COMMIT_PREFIX_MAX} lists you pick from the commit box. Focusing the commit box opens the first list — type to search it, Esc skips to the next list, and typing a value that doesn't exist offers to add it. Choosing a value advances to the next list, then to the summary. A template shapes how the picked values are combined.`}
       action={
@@ -988,6 +992,7 @@ function CommitStyleCard() {
 
   return (
     <SettingCard
+      settingId="commit-style"
       title="Commit message style"
       description={COMMIT_STYLE_PRESETS[commit.preset].description}
       action={
@@ -2652,8 +2657,6 @@ export function SettingsDialog() {
 
                   <EditorCard />
 
-                  <CommitPrefixCard />
-
                   <SettingCard
                     title={repo ? 'Identity for this repository' : 'Global identity'}
                     description={
@@ -2879,6 +2882,14 @@ export function SettingsDialog() {
                 </div>
               )}
 
+              {section === 'incantations' && (
+                <div className="flex flex-col gap-4" data-settings-section="incantations">
+                  <CommitPrefixCard />
+                  <CommitStyleCard />
+                  <QuickCommitsCard />
+                </div>
+              )}
+
               {section === 'worktrees' && (
                 <div className="flex flex-col gap-4">
                   <WorktreeLocationCard />
@@ -2987,7 +2998,6 @@ export function SettingsDialog() {
                   </SettingCard>
                   <AgentCommandsCard />
                   <BuiltinAgentsCard />
-                  <CommitStyleCard />
                   <ReviewStyleCard />
                   <AtomicCommitsCard />
                 </div>

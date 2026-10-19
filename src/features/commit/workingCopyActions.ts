@@ -1,8 +1,12 @@
+import { joinCommitMessage } from '@darkmagicstudios/core';
 import { failToast } from '@/shared/copy';
 import { toast } from 'sonner';
 import { ipc } from '@/core/ipc';
 import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
+import { useAiWork } from '@/features/ai/workStore';
+import { useSettings } from '@/features/settings/store';
+import { ensureRepoProfile } from '@/features/settings/profiles';
 import { useUi } from '@/features/ui/store';
 import { useUndo } from '@/features/history/undoStore';
 import { useCommitDraft } from '@/features/commit/draftStore';
@@ -94,6 +98,77 @@ export function toggleAmend(): void {
   const amending = useCommitDraft.getState().amendFor === path;
   useCommitDraft.getState().setAmend(path, !amending);
   if (!amending) void populateAmendMessage(path);
+}
+
+export async function applyQuickCommit(
+  repoPath: string | null,
+  quickCommit: { summary: string; body: string; id?: string; scope?: 'global' | 'repo' },
+  onRefresh: () => Promise<void>,
+): Promise<void> {
+  if (!repoPath) {
+    toast.error('No repository open — open a repository to apply a quick commit');
+    return;
+  }
+  const trimmedSummary = quickCommit.summary.trim();
+  if (!trimmedSummary) {
+    toast.error('Quick commit has no summary — nothing to commit');
+    return;
+  }
+  const current = useRepo.getState();
+  let repoState = current.repo?.path === repoPath ? (current.repo?.state ?? 'clean') : 'clean';
+  let conflictPaths = current.repo?.path === repoPath ? current.conflicts : [];
+  let fileCount = current.repo?.path === repoPath ? (current.status?.files.length ?? 0) : 0;
+  if (current.repo?.path !== repoPath) {
+    try {
+      const [info, status, conflicts] = await Promise.all([
+        ipc.repoInfo(repoPath),
+        ipc.status(repoPath),
+        ipc.conflicts(repoPath),
+      ]);
+      repoState = info.state;
+      conflictPaths = conflicts;
+      fileCount = status.files.length;
+    } catch (error) {
+      failToast('Quick commit', error);
+      return;
+    }
+  }
+  if (repoState === 'merge' || repoState === 'rebase') {
+    toast.warning(`Quick commit blocked while the repository is ${repoState}`);
+    return;
+  }
+  if (conflictPaths.length > 0) {
+    toast.warning('Resolve conflicts before applying a quick commit');
+    return;
+  }
+  if (fileCount === 0) {
+    toast.info('Working tree clean — nothing to commit');
+    return;
+  }
+  try {
+    await ensureRepoProfile(repoPath);
+    await ipc.stageAll(repoPath);
+    const text = joinCommitMessage(trimmedSummary, quickCommit.body.trim());
+    const runHooks = useSettings.getState().effectiveRunHooks(repoPath);
+    const firstLine = trimmedSummary.slice(0, 50);
+    await useUndo.getState().tracked({
+      path: repoPath,
+      kind: 'commit',
+      label: `Quick commit "${firstLine}"`,
+      action: () => ipc.commit(repoPath, text, runHooks),
+    });
+    toast.success('Committed with quick commit');
+    if (quickCommit.id) {
+      useSettings
+        .getState()
+        .bumpQuickCommitUsage(quickCommit.id, quickCommit.scope === 'repo' ? repoPath : null);
+    }
+    useAiWork.getState().setReview(repoPath, null);
+    await onRefresh();
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code === 'hook_failed') throw error;
+    failToast('Quick commit', error);
+  }
 }
 
 export async function yoloAmend(onRefresh: () => Promise<void>): Promise<void> {

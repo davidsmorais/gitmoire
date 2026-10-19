@@ -1,4 +1,4 @@
-import { failToast } from '@/shared/copy';
+import { failToast, errorMessage } from '@/shared/copy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Command } from 'cmdk';
@@ -49,7 +49,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { Kbd, Spinner } from '@darkmagicstudios/design-system';
+import { Kbd, Spinner, Badge } from '@darkmagicstudios/design-system';
 import { ipc, openExternal, pickDirectory, quitApp } from '@/core/ipc';
 import { FileIcon } from '@/components/FileIcon';
 import { confirmDialog } from '@/components/confirm';
@@ -60,6 +60,7 @@ import {
   toggleAmend,
   toggleCommitFocus,
   yoloAmend,
+  applyQuickCommit,
 } from '@/features/commit/workingCopyActions';
 import { fetchAllRemotes, pullDefault, pushDefault, requestMergePicker, requestResetArm } from '@/features/repository/syncActions';
 import { atomicCommitShortcut } from '@/features/commit/WorkingCopyPanel';
@@ -67,11 +68,15 @@ import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { DEFAULT_SIDEBAR_ELEMENTS, SIDEBAR_ELEMENT_LABELS, sidebarVisible, useUi, type SidebarElementsVisibility } from '@/features/ui/store';
 import { SIDEBAR_SECTIONS } from '@/features/sidebar/Sidebar';
-import { applyTheme, effectiveActionsFor, THEMES, themeBase, useSettings, type Theme, type ThemeMeta } from '@/features/settings/store';
+import { applyTheme, effectiveActionsFor, THEMES, themeBase, useSettings, type Theme, type ThemeMeta, type ScopedQuickCommit } from '@/features/settings/store';
 import { closeAllReposInGroup, openAllReposInGroup } from '@/features/repository/repoGroups';
 import { installCliTool } from '@/features/settings/cliTool';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { useUndo } from '@/features/history/undoStore';
+import { useAiWork } from '@/features/ai/workStore';
+import { ensureRepoProfile } from '@/features/settings/profiles';
+import { joinCommitMessage } from '@darkmagicstudios/core';
+import { HookFailedDialog } from '@/components/HookFailedDialog';
 import { useBisect } from '@/features/bisect/store';
 import { useReflog } from '@/features/reflog/store';
 import { useGraph } from '@/features/graph/store';
@@ -146,6 +151,21 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   const [detectedAgents, setDetectedAgents] = useState<CliAgentInfo[]>([]);
   const builtinAgents = useSettings((s) => s.builtinAgents);
   const repositoryGroups = useSettings((s) => s.repositoryGroups);
+  const effectiveQuickCommits = useSettings((s) => s.effectiveQuickCommits);
+  const quickCommits = useMemo(
+    () =>
+      effectiveQuickCommits(path || null)
+        .slice()
+        .sort((a, b) => b.usageCount - a.usageCount || b.createdAt - a.createdAt),
+    [effectiveQuickCommits, path],
+  );
+  const visibleQuickCommits = useMemo(() => {
+    if (mode !== 'quickCommits') return [];
+    const q = search.trim().toLowerCase();
+    if (!q) return quickCommits;
+    return quickCommits.filter((c) => `${c.summary}\n${c.body}`.toLowerCase().includes(q));
+  }, [mode, quickCommits, search]);
+  const [hookFailure, setHookFailure] = useState<{ output: string; item: ScopedQuickCommit } | null>(null);
 
   useEffect(() => {
     if (!paletteOpen) return;
@@ -356,6 +376,55 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
     });
   };
 
+  const failQuickCommit = (item: ScopedQuickCommit, error: unknown) => {
+    if ((error as { code?: string } | null)?.code === 'hook_failed') {
+      setHookFailure({ output: errorMessage(error), item });
+    } else {
+      failToast('Quick commit', error);
+    }
+  };
+
+  const runQuickCommit = (item: ScopedQuickCommit) => {
+    close();
+    void (async () => {
+      try {
+        await applyQuickCommit(path, item, onRefresh);
+      } catch (error) {
+        failQuickCommit(item, error);
+      }
+    })();
+  };
+
+  const retryQuickCommit = (skipHooks: boolean) => {
+    const item = hookFailure?.item;
+    setHookFailure(null);
+    if (!item || !path) return;
+    void (async () => {
+      try {
+        if (skipHooks) {
+          await ensureRepoProfile(path);
+          await ipc.stageAll(path);
+          const text = joinCommitMessage(item.summary.trim(), item.body.trim());
+          const firstLine = item.summary.trim().slice(0, 50);
+          await useUndo.getState().tracked({
+            path,
+            kind: 'commit',
+            label: `Quick commit "${firstLine}"`,
+            action: () => ipc.commit(path, text, false),
+          });
+          toast.success('Committed with quick commit');
+          useSettings.getState().bumpQuickCommitUsage(item.id, item.scope === 'repo' ? path : null);
+          useAiWork.getState().setReview(path, null);
+          await onRefresh();
+        } else {
+          await applyQuickCommit(path, item, onRefresh);
+        }
+      } catch (error) {
+        failQuickCommit(item, error);
+      }
+    })();
+  };
+
   const openRepository = () => {
     close();
     void (async () => {
@@ -427,6 +496,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   };
 
   return (
+    <>
     <Command.Dialog
       open={paletteOpen}
       onOpenChange={handleOpenChange}
@@ -447,9 +517,18 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
                 ? 'Search files to open…'
                 : mode === 'theme'
                   ? 'Search themes…'
-                  : 'Type a command, branch name, or @ for files…'
+                  : mode === 'quickCommits'
+                    ? 'Search quick commits…'
+                    : 'Type a command, branch name, or @ for files…'
         }
         onKeyDown={(e) => {
+          if (mode === 'quickCommits' && e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            setMode('commands');
+            setSearch('');
+            return;
+          }
           if (mode === 'theme') {
             if (e.key === 'ArrowDown') {
               e.preventDefault();
@@ -477,8 +556,42 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
         className="h-11 w-full border-b border-border-subtle bg-transparent px-4 text-sm text-foreground outline-none placeholder:text-faint"
       />
       <Command.List className="max-h-80 overflow-y-auto p-1.5 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-faint">
-        {!(mode !== 'commands' && (filesLoading || filesError)) && (
+        {mode !== 'quickCommits' && !(mode !== 'commands' && (filesLoading || filesError)) && (
           <Command.Empty className="py-8 text-center text-sm text-faint">No results.</Command.Empty>
+        )}
+
+        {mode === 'quickCommits' && quickCommits.length === 0 && (
+          <div className="py-8 text-center text-sm text-faint">
+            No quick commits yet — save one from the commit panel.
+          </div>
+        )}
+        {mode === 'quickCommits' && quickCommits.length > 0 && visibleQuickCommits.length === 0 && (
+          <div className="py-8 text-center text-sm text-faint">No quick commits match.</div>
+        )}
+        {mode === 'quickCommits' && visibleQuickCommits.length > 0 && (
+          <Command.Group heading="Quick commits">
+            {visibleQuickCommits.map((item) => (
+              <Command.Item
+                key={`${item.scope}:${item.id}`}
+                value={`${item.summary} ${item.body}`}
+                onSelect={() => runQuickCommit(item)}
+                className="flex cursor-default select-none items-center gap-2.5 rounded-md px-2 py-2 text-sm text-foreground data-[selected=true]:bg-primary/10 data-[selected=true]:shadow-[inset_2px_0_0_hsl(var(--primary))] [&_svg]:size-4"
+              >
+                <span className="flex shrink-0 items-center text-muted">
+                  <Zap />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-medium">{item.summary}</span>
+                  {item.body.trim() && (
+                    <span className="truncate text-xs text-faint">{item.body.trim().split('\n')[0]}</span>
+                  )}
+                </span>
+                <Badge tone={item.scope === 'repo' ? 'primary' : 'neutral'}>
+                  {item.scope === 'repo' ? 'Repo' : 'Global'}
+                </Badge>
+              </Command.Item>
+            ))}
+          </Command.Group>
         )}
 
         {mode === 'openFile' && openFilesLoading && (
@@ -608,6 +721,15 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             onSelect={() => {
               close();
               void yoloAmend(onRefresh);
+            }}
+          />
+          <PaletteItem
+            icon={<Zap />}
+            label="Quick commits…"
+            keys={formatCombo('alt+p')}
+            onSelect={() => {
+              setMode('quickCommits');
+              setSearch('');
             }}
           />
           <PaletteItem
@@ -1100,6 +1222,14 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
         )}
       </Command.List>
     </Command.Dialog>
+    <HookFailedDialog
+      open={hookFailure !== null}
+      output={hookFailure?.output ?? ''}
+      onRetry={() => retryQuickCommit(false)}
+      onSkip={() => retryQuickCommit(true)}
+      onClose={() => setHookFailure(null)}
+    />
+    </>
   );
 }
 

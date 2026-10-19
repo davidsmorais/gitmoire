@@ -80,7 +80,7 @@ export type DialogKind =
   | 'addAgent'
   | null;
 
-export type PaletteMode = 'commands' | 'fileHistory' | 'blame' | 'openFile' | 'theme';
+export type PaletteMode = 'commands' | 'fileHistory' | 'blame' | 'openFile' | 'theme' | 'quickCommits';
 
 export interface ResetPending {
   mode: 'soft' | 'mixed' | 'hard';
@@ -162,7 +162,7 @@ export interface ClonePreset {
 }
 
 export interface SettingsPreset {
-  section: 'appearance' | 'git' | 'worktrees' | 'accounts' | 'ai' | 'issues' | 'linear' | 'shortcuts' | 'hooks' | 'actions' | 'updates';
+  section: 'appearance' | 'git' | 'incantations' | 'worktrees' | 'accounts' | 'ai' | 'issues' | 'linear' | 'shortcuts' | 'hooks' | 'actions' | 'updates';
   focusSearch?: boolean;
 }
 

@@ -7,7 +7,7 @@
 
 gitmoire uses a multi-agent harness configured with the Silicon Valley cast. Subagents are discovered natively from `.agents/agents/<slug>/agent.md`.
 
-| Agent | Slug | Role | Core Responsibility | Key Tools / Skills |
+| Agent | Slug | Role | Core Responsibility | Key Tools / Skills |dsfa
 | :--- | :--- | :--- | :--- | :--- |
 | **Jared** | `jared` | Orchestrator | Maintains battle plans (`.hocus/_potions/*.md`), tracks task dependencies, and delegates discrete work packages to subagents with exact context. | `invoke_subagent`, `send_message`, `/jared-orchestrate` |
 | **Richard** | `richard` | Planner | System architecture, algorithmic correctness, drafting comprehensive battle plans, ensuring clean separation between Rust engine and TypeScript domain. | `view_file`, `write_to_file`, `/richard-draft-potion` |
