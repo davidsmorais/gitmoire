@@ -6,6 +6,14 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🚀 Major Features
+
+- **The app tells you what just landed.** Every update opens a What's new
+  dialog with the current version's release notes highlighted up top and
+  earlier releases below, so the changelog comes to you. A Do not show
+  again checkbox silences the auto-popup for good, and CHANGELOG buttons
+  beside the version in the status bar and Settings → Updates reopen the
+  notes any time.
 
 ## [0.11.0] — 2026-10-19
 

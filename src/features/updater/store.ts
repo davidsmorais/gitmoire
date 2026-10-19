@@ -25,11 +25,17 @@ interface UpdaterState {
   error: string | null;
   lastCheckedAt: number | null;
   dialogOpen: boolean;
+  lastSeenVersion: string | null;
+  whatsNewDisabled: boolean;
+  whatsNewOpen: boolean;
   setAutoCheck: (on: boolean) => void;
   setCheckIntervalHours: (hours: number) => void;
   skipVersion: (version: string) => void;
   clearSkippedVersion: () => void;
   setDialogOpen: (open: boolean) => void;
+  setWhatsNewOpen: (open: boolean) => void;
+  setWhatsNewDisabled: (disabled: boolean) => void;
+  markWhatsNewSeen: (version: string) => void;
   patch: (patch: Partial<UpdaterState>) => void;
   resetTransient: () => void;
 }
@@ -72,12 +78,18 @@ export const useUpdater = create<UpdaterState>()(
       error: null,
       lastCheckedAt: null,
       dialogOpen: false,
+      lastSeenVersion: null,
+      whatsNewDisabled: false,
+      whatsNewOpen: false,
       setAutoCheck: (autoCheck) => set({ autoCheck }),
       setCheckIntervalHours: (checkIntervalHours) =>
         set({ checkIntervalHours: Math.min(72, Math.max(1, checkIntervalHours)) }),
       skipVersion: (version) => set({ skippedVersion: version, dialogOpen: false, status: 'idle' }),
       clearSkippedVersion: () => set({ skippedVersion: null }),
       setDialogOpen: (dialogOpen) => set({ dialogOpen }),
+      setWhatsNewOpen: (whatsNewOpen) => set({ whatsNewOpen }),
+      setWhatsNewDisabled: (whatsNewDisabled) => set({ whatsNewDisabled }),
+      markWhatsNewSeen: (lastSeenVersion) => set({ lastSeenVersion }),
       patch: (patch) => set(patch),
       resetTransient: () => set({ ...TRANSIENT_RESET }),
     }),
@@ -87,6 +99,8 @@ export const useUpdater = create<UpdaterState>()(
         autoCheck: state.autoCheck,
         checkIntervalHours: state.checkIntervalHours,
         skippedVersion: state.skippedVersion,
+        lastSeenVersion: state.lastSeenVersion,
+        whatsNewDisabled: state.whatsNewDisabled,
       }),
     },
   ),

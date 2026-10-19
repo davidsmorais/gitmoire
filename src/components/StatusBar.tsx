@@ -10,6 +10,7 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { appVersion, ipc, openExternal } from '@/core/ipc';
+import { openWhatsNew } from '@/features/updater/WhatsNewDialog';
 import { useForge } from '@/features/forge/store';
 import { useRepo } from '@/features/repository/store';
 import { useSettings } from '@/features/settings/store';
@@ -218,6 +219,15 @@ export function StatusBar() {
           }}
         >
           {version ? `v${version}` : 'gitmoire'}
+        </button>
+      </Hint>
+      <Hint label="What's new in this version">
+        <button
+          type="button"
+          className="rounded px-1 font-medium hover:bg-surface-raised hover:text-foreground"
+          onClick={() => openWhatsNew()}
+        >
+          CHANGELOG
         </button>
       </Hint>
     </footer>

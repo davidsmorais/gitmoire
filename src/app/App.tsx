@@ -33,6 +33,7 @@ import { KeymapOverlay } from '@/components/KeymapOverlay';
 import { ipc, isTauri, listen, quitApp, type CliRequest } from '@/core/ipc';
 import { useOmarchySync } from '@/features/settings/useOmarchySync';
 import { UpdateDialog } from '@/features/updater/UpdateDialog';
+import { WhatsNewDialog } from '@/features/updater/WhatsNewDialog';
 
 function Shell() {
   const [splash, setSplash] = useState(true);
@@ -329,6 +330,7 @@ export function App() {
       <ConfirmHost />
       <ProfilePromptHost />
       <UpdateDialog />
+      <WhatsNewDialog />
       <Toaster
         position="bottom-left"
         theme={themeBase(theme)}

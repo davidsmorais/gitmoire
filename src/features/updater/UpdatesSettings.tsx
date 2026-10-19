@@ -4,6 +4,7 @@ import { Button, Spinner, Switch } from '@darkmagicstudios/design-system';
 import { appVersion, isTauri, openExternal } from '@/core/ipc';
 import { Field, SettingCard, SettingRow } from '@/features/settings/SettingCard';
 import { RELEASES_PAGE_URL } from './releases';
+import { openWhatsNew } from './WhatsNewDialog';
 import { useUpdater } from './store';
 import { checkForUpdates, refreshAutoUpdaterInterval } from './check';
 
@@ -87,6 +88,14 @@ export function UpdatesSettings() {
           </Field>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border-subtle pt-3 text-xs text-muted">
             <span>{version ? `Installed v${version}` : 'Installed version unknown'}</span>
+            <span aria-hidden>·</span>
+            <button
+              type="button"
+              className="font-medium text-primary hover:underline"
+              onClick={() => openWhatsNew()}
+            >
+              CHANGELOG
+            </button>
             <span aria-hidden>·</span>
             <span>
               {lastCheckedAt
