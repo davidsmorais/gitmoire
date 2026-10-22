@@ -453,6 +453,8 @@ export const demoWorktrees: WorktreeInfo[] = [
   },
 ];
 
+export const demoWorktreeEnvFiles: string[] = ['.env', '.env.local'];
+
 export const demoWorktreeFiles: string[] = [
   '.gitignore',
   'README.md',

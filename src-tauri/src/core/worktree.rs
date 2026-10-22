@@ -369,6 +369,78 @@ pub fn remove(path: &str, name: &str, force: bool) -> AppResult<()> {
     Ok(())
 }
 
+fn is_env_like(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.to_lowercase().contains(".env"))
+}
+
+fn main_workdir_buf(path: &str) -> AppResult<PathBuf> {
+    let main = open_main(path)?;
+    main.workdir()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| AppError::other("bare repositories have no working tree"))
+}
+
+pub fn env_files(path: &str) -> AppResult<Vec<String>> {
+    let main = open_main(path)?;
+    let mut opts = StatusOptions::new();
+    opts.include_untracked(true)
+        .include_ignored(true)
+        .recurse_untracked_dirs(true)
+        .exclude_submodules(true);
+    let statuses = main.statuses(Some(&mut opts))?;
+    let mut result = Vec::new();
+    for entry in statuses.iter() {
+        if !entry.status().is_ignored() {
+            continue;
+        }
+        let Some(rel) = entry.path() else {
+            continue;
+        };
+        if !is_env_like(Path::new(rel)) {
+            continue;
+        }
+        if main
+            .workdir()
+            .is_some_and(|workdir| workdir.join(rel).is_file())
+        {
+            result.push(rel.to_string());
+        }
+    }
+    result.sort();
+    Ok(result)
+}
+
+pub fn copy_env_files(path: &str, worktree_path: &str) -> AppResult<Vec<String>> {
+    let main_dir = main_workdir_buf(path)?;
+    let dest_root = Path::new(worktree_path);
+    if !dest_root.is_dir() {
+        return Err(AppError::other("worktree folder does not exist"));
+    }
+    const MAX_FILES: usize = 100;
+    const MAX_BYTES: u64 = 5 * 1024 * 1024;
+    let mut copied = Vec::new();
+    for rel in env_files(path)?.into_iter().take(MAX_FILES) {
+        let rel_path = Path::new(&rel);
+        if rel.is_empty() || rel_path.is_absolute() {
+            continue;
+        }
+        let source = main_dir.join(rel_path);
+        match source.symlink_metadata() {
+            Ok(meta) if meta.is_file() && meta.len() <= MAX_BYTES => {}
+            _ => continue,
+        }
+        let dest = dest_root.join(rel_path);
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::copy(&source, &dest)?;
+        copied.push(rel);
+    }
+    Ok(copied)
+}
+
 pub fn run_setup(path: &str, script: &str) -> AppResult<String> {
     let script = script.trim();
     if script.is_empty() {

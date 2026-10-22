@@ -754,6 +754,16 @@ pub async fn worktree_run_setup(path: String, script: String) -> AppResult<Strin
 }
 
 #[tauri::command]
+pub async fn worktree_env_files(path: String) -> AppResult<Vec<String>> {
+    blocking(move || worktree::env_files(&path)).await
+}
+
+#[tauri::command]
+pub async fn worktree_copy_env(path: String, worktreePath: String) -> AppResult<Vec<String>> {
+    blocking(move || worktree::copy_env_files(&path, &worktreePath)).await
+}
+
+#[tauri::command]
 pub async fn diff_file(
     path: String,
     file: String,

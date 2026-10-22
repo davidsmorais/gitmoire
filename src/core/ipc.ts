@@ -673,6 +673,20 @@ export const ipc = {
     }
     return invoke('worktree_run_setup', { path, script });
   },
+  async worktreeEnvFiles(path: string): Promise<string[]> {
+    if (!isTauri()) {
+      await delay(120);
+      return demo.demoWorktreeEnvFiles;
+    }
+    return invoke('worktree_env_files', { path });
+  },
+  async worktreeCopyEnv(path: string, worktreePath: string): Promise<string[]> {
+    if (!isTauri()) {
+      await delay(200);
+      return demo.demoWorktreeEnvFiles;
+    }
+    return invoke('worktree_copy_env', { path, worktreePath });
+  },
 
   async diffFile(
     path: string,

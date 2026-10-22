@@ -37,6 +37,11 @@ All notable changes to gitmoire are documented here. The format follows
   as sharp SVG logos, alongside the existing From file and From
   repository options.
 
+- **New worktrees copy ignored environment files.** The worktree dialog
+  lists ignored `.env` files from the main folder with a Copy
+  environment files checkbox, so secrets and local config carry over
+  without ever being committed.
+
 ## [0.11.0] — 2026-10-19
 
 ### 🚀 Major Features

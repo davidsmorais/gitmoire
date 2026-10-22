@@ -84,6 +84,9 @@ export function CreateWorktreeDialog() {
   const [directory, setDirectory] = useState('');
   const [openAfter, setOpenAfter] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [envFiles, setEnvFiles] = useState<string[]>([]);
+  const [envLoading, setEnvLoading] = useState(false);
+  const [copyEnv, setCopyEnv] = useState(true);
   const [linearIssueId, setLinearIssueId] = useState<string | null>(null);
   const [forgeIssueNumber, setForgeIssueNumber] = useState<number | null>(null);
   const directoryTouched = useRef(false);
@@ -154,6 +157,24 @@ export function CreateWorktreeDialog() {
   }, [open, preset?.branch, preset?.oid, preset?.linearIssueId, preset?.forgeIssueNumber, linearMappedProject?.id]);
 
   useEffect(() => {
+    if (!open || !mainPath) {
+      setEnvFiles([]);
+      return;
+    }
+    setEnvLoading(true);
+    ipc
+      .worktreeEnvFiles(mainPath)
+      .then(
+        (files) => {
+          setEnvFiles(files);
+          setCopyEnv(files.length > 0);
+        },
+        () => setEnvFiles([]),
+      )
+      .finally(() => setEnvLoading(false));
+  }, [open, mainPath]);
+
+  useEffect(() => {
     if (!open || mode !== 'new' || !linearIssue) return;
     const suggestion = suggestLinearBranchName(linearIssue);
     const previous = linearSuggestion.current;
@@ -204,6 +225,20 @@ export function CreateWorktreeDialog() {
         base: mode === 'new' ? baseOid : null,
       });
       setWorktreeRoot(parentDirectory(created));
+      let copiedEnv: string[] = [];
+      if (copyEnv && envFiles.length > 0 && mainPath) {
+        try {
+          copiedEnv = await ipc.worktreeCopyEnv(mainPath, created);
+        } catch (error) {
+          toast.warning('Worktree created, environment files were not copied', {
+            description: `The folder and branch are ready — copy them manually. ${(error as { message?: string }).message ?? error}`,
+          });
+        }
+      }
+      const envSummary =
+        copiedEnv.length > 0
+          ? `Copied ${copiedEnv.length === 1 ? 'environment file' : 'environment files'}: ${copiedEnv.slice(0, 4).join(', ')}${copiedEnv.length > 4 ? '…' : ''}`
+          : null;
       const setupScript = useSettings.getState().effectiveWorktreeSetupScript(mainPath).trim();
       if (setupScript) {
         toast.info(`Running setup in ${basename(created)}…`, {
@@ -212,7 +247,9 @@ export function CreateWorktreeDialog() {
         try {
           const output = await ipc.worktreeRunSetup(created, setupScript);
           toast.success(`Worktree ready · ${basename(created)}`, {
-            description: output.trim() ? output.trim().slice(0, 300) : 'Setup script finished.',
+            description: [envSummary, output.trim() ? output.trim().slice(0, 300) : 'Setup script finished.']
+              .filter(Boolean)
+              .join('\n'),
           });
         } catch (error) {
           toast.error(`Worktree created, setup failed: ${(error as { message?: string }).message ?? error}`, {
@@ -222,6 +259,7 @@ export function CreateWorktreeDialog() {
       } else {
         toast.success(`Worktree ready · ${basename(created)}`, {
           description:
+            envSummary ??
             'Ignored files such as node_modules are not copied. Set a setup script in Settings → Worktrees to install them automatically.',
         });
       }
@@ -363,6 +401,21 @@ export function CreateWorktreeDialog() {
             <Checkbox checked={openAfter} onCheckedChange={(v) => setOpenAfter(v === true)} />
             Open it in a new tab
           </label>
+          {!envLoading && envFiles.length > 0 && (
+            <label className="flex cursor-pointer items-start gap-2 text-xs text-muted">
+              <Checkbox checked={copyEnv} onCheckedChange={(v) => setCopyEnv(v === true)} />
+              <span>
+                Copy environment files
+                <span className="block text-[11px] text-faint [overflow-wrap:anywhere]">
+                  {envFiles.length === 1 ? '1 ignored file' : `${envFiles.length} ignored files`} (
+                  {envFiles.length <= 3
+                    ? envFiles.join(', ')
+                    : `${envFiles.slice(0, 3).join(', ')} +${envFiles.length - 3} more`}
+                  ) copied from the main folder into the new worktree. Never committed.
+                </span>
+              </span>
+            </label>
+          )}
           {forgeIssues.length > 0 && mode === 'new' && (
             <div className="flex flex-col gap-1.5 text-xs text-muted">
               <span>

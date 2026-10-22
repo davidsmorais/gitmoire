@@ -71,8 +71,9 @@ pub mod test_api {
     pub use crate::core::types::RebaseTodoEntry;
     pub use crate::core::types::WorktreeAddRequest;
     pub use crate::core::worktree::{
-        add as worktree_add, list as worktree_list, prune as worktree_prune,
-        remove as worktree_remove, run_setup as worktree_run_setup,
+        add as worktree_add, copy_env_files as worktree_copy_env, env_files as worktree_env_files,
+        list as worktree_list, prune as worktree_prune, remove as worktree_remove,
+        run_setup as worktree_run_setup,
     };
 }
 
@@ -225,6 +226,8 @@ pub fn run() {
             commands::worktree_remove,
             commands::worktree_prune,
             commands::worktree_run_setup,
+            commands::worktree_env_files,
+            commands::worktree_copy_env,
             commands::diff_file,
             commands::diff_commit,
             commands::diff_commit_files,

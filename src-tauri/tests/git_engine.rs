@@ -3011,6 +3011,63 @@ fn checkout_refuses_a_branch_held_by_another_worktree() {
 }
 
 #[test]
+fn worktree_env_files_lists_only_ignored_env_files() {
+    let repo = TempRepo::new();
+    repo.write(".gitignore", ".env\n.env.local\nSECRET_KEY\n");
+    repo.write("tracked.txt", "tracked\n");
+    commit_all(&repo, "base");
+    repo.write(".env", "TOKEN=abc\n");
+    repo.write(".env.local", "LOCAL=1\n");
+    repo.write("SECRET_KEY", "shh\n");
+    repo.write("notes.txt", "hello\n");
+
+    let files = core::worktree_env_files(repo.path()).unwrap();
+    assert_eq!(files, vec![".env".to_string(), ".env.local".to_string()]);
+}
+
+#[test]
+fn worktree_copy_env_files_into_new_worktree() {
+    let repo = TempRepo::new();
+    repo.write(".gitignore", ".env*\n");
+    repo.write("app.txt", "app\n");
+    commit_all(&repo, "base");
+    repo.write(".env", "TOKEN=abc\n");
+    repo.write("config/.env.production", "PROD=1\n");
+    let (dir, _cleanup) = worktree_target(&repo, "envcopy");
+
+    let created = add_worktree(&repo, &dir, "env-branch", true);
+    let copied = core::worktree_copy_env(repo.path(), &created).unwrap();
+    assert_eq!(
+        copied,
+        vec![".env".to_string(), "config/.env.production".to_string()]
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join(".env")).unwrap(),
+        "TOKEN=abc\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("config/.env.production")).unwrap(),
+        "PROD=1\n"
+    );
+}
+
+#[test]
+fn worktree_copy_env_skips_tracked_files_and_missing_folders() {
+    let repo = TempRepo::new();
+    repo.write(".env", "TOKEN=abc\n");
+    commit_all(&repo, "base");
+
+    let (dir, _cleanup) = worktree_target(&repo, "envtracked");
+    let created = add_worktree(&repo, &dir, "env-tracked", true);
+    let copied = core::worktree_copy_env(repo.path(), &created).unwrap();
+    assert!(copied.is_empty());
+
+    let err = core::worktree_copy_env(repo.path(), dir.join("nope").to_str().unwrap())
+        .expect_err("copying into a missing folder must fail");
+    assert!(err.to_string().contains("does not exist"), "{err}");
+}
+
+#[test]
 fn worktree_remove_refuses_dirty_trees_unless_forced() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");
