@@ -15,6 +15,18 @@ All notable changes to gitmoire are documented here. The format follows
   beside the version in the status bar and Settings → Updates reopen the
   notes any time.
 
+- **Quick commits fill in the blanks.** Summaries and bodies accept
+  `{{field}}` placeholders — applying one opens a fill-inputs dialog
+  with live preview, `{{branch}}`, `{{author}}` and `{{date}}` prefilled,
+  your last values remembered per field, and empty values dropping
+  their bracket group.
+
+- **Agents get wizard avatars.** Every agent can wear a hand-drawn SVG
+  wizard — body, hat, eyes, mouth, staff and cape, each with six
+  variants plus none — built in Settings → AI with live preview,
+  keyboard pickers, swatches, randomize and reset, or an emoji
+  fallback. Demo mode seeds Claude and Cursor with wizards.
+
 ### ✨ Enhancements
 
 - **The home page keeps window controls in the corner.** Settings and the
@@ -45,6 +57,17 @@ All notable changes to gitmoire are documented here. The format follows
 - **Closing a worktree tab offers cleanup.** Closing asks whether to
   also remove the worktree folder and, when safe, delete its branch,
   with explicit handling for dirty trees and missing folders.
+
+### 🐛 Fixes
+
+- **Shortcuts work on international layouts.** `Alt+letter` bindings
+  now match the physical key, so macOS Option layouts that report a
+  symbol (e.g. `π` for `Alt+P`) still trigger, and AltGr
+  (`Ctrl+Alt`) counts as `Alt` instead of blocking the binding.
+
+- **Folder stage checkboxes respond.** The folder row toggle is no
+  longer a button swallowing the gutter checkbox, so clicking it
+  stages or unstages the whole folder as intended.
 
 ## [0.11.0] — 2026-10-19
 
