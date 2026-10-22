@@ -6,9 +6,6 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
-
-## [0.12.0] — 2026-10-22
-
 ### 🚀 Major Features
 
 - **The app tells you what just landed.** Every update opens a What's new
@@ -71,6 +68,12 @@ All notable changes to gitmoire are documented here. The format follows
 - **Folder stage checkboxes respond.** The folder row toggle is no
   longer a button swallowing the gutter checkbox, so clicking it
   stages or unstages the whole folder as intended.
+
+- **Terminal stops swallowing app shortcuts.** `Ctrl+W`,
+  `Ctrl+Shift+D`, pane navigation and tab-switch keys pressed inside
+  the embedded terminal reach the app again, and closing the last
+  pane collapses the panel instead of leaving it empty.
+
 ## [0.11.0] — 2026-10-19
 
 ### 🚀 Major Features
