@@ -1951,7 +1951,7 @@ function WorktreeSetupScriptCard() {
   };
   return (
     <SettingCard
-      title="Install script"
+      title="Setup script"
       description="Runs inside every new worktree right after creation (GITMOIRE_WORKTREE is set). Use it for pnpm install, toolchains, or secrets."
       action={
         <span className="flex gap-2">
@@ -1991,7 +1991,7 @@ function WorktreeSetupScriptOverrideCard() {
   if (!repo || !mainPath) {
     return (
       <SettingCard
-        title="This repository's script"
+        title="This repository's setup script"
         description="Open a repository to set a setup script just for it. Linked worktrees inherit the owning repository's hook."
       />
     );
@@ -2003,8 +2003,8 @@ function WorktreeSetupScriptOverrideCard() {
   };
   return (
     <SettingCard
-      title="This repository's script"
-      description={`Overrides the global install script for ${repo.name}. Linked worktrees inherit this hook by the owning repository's path.`}
+      title="This repository's setup script"
+      description={`Overrides the global setup script for ${repo.name}. Linked worktrees inherit this hook by the owning repository's path.`}
       action={
         <span className="flex gap-2">
           {override !== null && (
