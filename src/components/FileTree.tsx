@@ -83,6 +83,7 @@ export function FolderStageGutter({
       className="relative flex size-4 shrink-0 items-center justify-center"
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
     >
       <Folder
         className={cn(
@@ -147,11 +148,19 @@ function TreeLevel<T>({
             )}
             style={{ paddingLeft: 8 + depth * 14 }}
           >
-            <button
-              type="button"
-              className="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-left"
+            <div
+              role="button"
+              tabIndex={0}
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40"
               onClick={() => onToggle(child.path)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onToggle(child.path);
+                }
+              }}
               aria-label={`${collapsed.has(child.path) ? 'Expand' : 'Collapse'} folder ${child.path}`}
+              aria-expanded={!collapsed.has(child.path)}
             >
               <ChevronRight
                 className={cn('size-3 shrink-0 transition-transform', !collapsed.has(child.path) && 'rotate-90')}
@@ -159,7 +168,7 @@ function TreeLevel<T>({
               {renderFolderGutter ? renderFolderGutter(info, depth) : <Folder className="size-3 shrink-0" />}
               <span className="min-w-0 flex-1 truncate text-left font-medium">{child.name}</span>
               <span className="shrink-0 text-[10px] text-faint">{child.count}</span>
-            </button>
+            </div>
             {renderFolderActions ? (
               <span className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
                 {renderFolderActions(info, depth)}
