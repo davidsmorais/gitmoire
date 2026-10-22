@@ -1091,7 +1091,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
                 label={`Close all · ${group.name}`}
                 onSelect={() => {
                   close();
-                  closeAllReposInGroup(group.id);
+                  void closeAllReposInGroup(group.id);
                 }}
               />,
             ])}

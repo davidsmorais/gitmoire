@@ -4,7 +4,7 @@ import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { useRepo } from './store';
-import { activateRepoJumpSlot, closeRepo, cycleRepoTab } from './repoActions';
+import { activateRepoJumpSlot, cycleRepoTab, requestCloseRepo } from './repoActions';
 import { useGraph } from '@/features/graph/store';
 import { sidebarVisible, useUi } from '@/features/ui/store';
 import { RepoTabs } from '@/components/RepoTabs';
@@ -314,7 +314,7 @@ export function RepositoryPage() {
       return;
     }
     const path = useRepo.getState().repo?.path;
-    if (path && ui.centerTabs.length === 0) closeRepo(path);
+    if (path && ui.centerTabs.length === 0) void requestCloseRepo(path);
   }, []);
 
   const shortcuts = useMemo<Shortcut[]>(

@@ -16,7 +16,7 @@ import { WindowControls } from '@/components/WindowControls';
 import { RepoGroupAssignSubmenu, RepoJumpShortcutSubmenu } from '@/components/RepoGroupMenus';
 import { pickDirectory } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
-import { activateRepo, closeRepo } from '@/features/repository/repoActions';
+import { activateRepo, requestCloseRepo } from '@/features/repository/repoActions';
 import {
   UNGROUPED_TAB_GROUP,
   assignRepoToGroup,
@@ -208,7 +208,7 @@ export function RepoTabs() {
   }, [modName]);
 
   const activate = (path: string) => activateRepo(path);
-  const close = (path: string) => closeRepo(path);
+  const close = (path: string) => void requestCloseRepo(path);
 
   const addNew = () => {
     void (async () => {

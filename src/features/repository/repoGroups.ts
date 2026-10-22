@@ -3,7 +3,7 @@ import { useProjects } from '@/features/home/projectsStore';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { useRepo } from '@/features/repository/store';
-import { closeRepo } from '@/features/repository/repoActions';
+import { requestCloseRepo } from '@/features/repository/repoActions';
 
 export const REPO_GROUP_COLOR_IDS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 export type RepoGroupColorId = (typeof REPO_GROUP_COLOR_IDS)[number];
@@ -182,7 +182,7 @@ export async function openAllReposInGroup(groupId: string): Promise<void> {
   }
 }
 
-export function closeAllReposInGroup(groupId: string): void {
+export async function closeAllReposInGroup(groupId: string): Promise<void> {
   const settings = useSettings.getState();
   const ui = useUi.getState();
   const paths = reposMatchingGroup(
@@ -191,7 +191,7 @@ export function closeAllReposInGroup(groupId: string): void {
     settings.repoGroupAssignments,
     ui.worktreeMainPaths,
   );
-  for (const path of paths) closeRepo(path);
+  for (const path of paths) await requestCloseRepo(path);
 }
 
 export function modJumpLabel(slot: number): string {

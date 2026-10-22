@@ -42,6 +42,10 @@ All notable changes to gitmoire are documented here. The format follows
   environment files checkbox, so secrets and local config carry over
   without ever being committed.
 
+- **Closing a worktree tab offers cleanup.** Closing asks whether to
+  also remove the worktree folder and, when safe, delete its branch,
+  with explicit handling for dirty trees and missing folders.
+
 ## [0.11.0] — 2026-10-19
 
 ### 🚀 Major Features

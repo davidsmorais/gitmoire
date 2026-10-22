@@ -45,7 +45,7 @@ export function RepoGroupsToolbarMenu() {
               <DropdownMenuItem onClick={() => void openAllReposInGroup(group.id)}>
                 <FolderGit2 /> Open all in group
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => closeAllReposInGroup(group.id)}>
+              <DropdownMenuItem onClick={() => void closeAllReposInGroup(group.id)}>
                 <X /> Close all in group
               </DropdownMenuItem>
             </DropdownMenuSubContent>

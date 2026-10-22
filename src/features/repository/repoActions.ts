@@ -1,4 +1,7 @@
 import { toast } from 'sonner';
+import { ipc } from '@/core/ipc';
+import { confirmDialog } from '@/components/confirm';
+import { failToast } from '@/shared/copy';
 import { useRepo } from './store';
 import { useUi } from '@/features/ui/store';
 import { useSettings } from '@/features/settings/store';
@@ -52,4 +55,109 @@ export function closeRepo(path: string): void {
   const fallback = remaining[remaining.length - 1];
   if (fallback) activateRepo(fallback);
   else repo.close();
+}
+
+export async function requestCloseRepo(path: string): Promise<void> {
+  const ui = useUi.getState();
+  const repoState = useRepo.getState();
+  const current = repoState.repo;
+  const isWorktreeTab =
+    ui.worktreeTabs.includes(path) || (current?.path === path && current.isWorktree);
+  if (!isWorktreeTab) {
+    closeRepo(path);
+    return;
+  }
+  const mainPath =
+    ui.worktreeMainPaths[path] ?? (current?.path === path ? current.mainPath : null) ?? null;
+  let entry: { name: string; branch: string | null; isDetached: boolean; isMissing: boolean; isDirty: boolean | null; isMerged: boolean } | null = null;
+  try {
+    const list = await ipc.worktrees(mainPath ?? path);
+    entry = list.find((w) => w.path === path && !w.isMain) ?? null;
+  } catch {
+    entry = null;
+  }
+  const name = entry?.name ?? path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  const branch = entry?.branch ?? null;
+  const isDetached = entry?.isDetached ?? false;
+  const isMissing = entry?.isMissing ?? false;
+  const isMerged = entry?.isMerged ?? false;
+  const dirty = current?.path === path
+    ? (repoState.status ? repoState.status.files.length > 0 : (entry?.isDirty === true))
+    : entry?.isDirty === true;
+  closeRepo(path);
+  const removalBase = mainPath ?? path;
+  if (isMissing) {
+    const forget = await confirmDialog({
+      title: `Also forget worktree "${name}"?`,
+      description: 'The folder is already missing. Forgetting removes it from the worktree list.',
+      path,
+      confirmLabel: 'Forget worktree',
+      cancelLabel: 'Keep entry',
+      destructive: true,
+    });
+    if (!forget) return;
+    try {
+      await ipc.worktreeRemove(removalBase, name, false);
+      toast.success(`Forgot ${name}`);
+      await refreshAfterWorktreeChange();
+    } catch (error) {
+      failToast('Forget worktree', error);
+    }
+    return;
+  }
+  const branchNote = branch && !isDetached
+    ? ` The branch ${branch} and its commits stay unless you delete it too.`
+    : ' Commits stay in the repository.';
+  const remove = await confirmDialog({
+    title: `Also remove worktree "${name}"?`,
+    description: dirty
+      ? `The tab is closed. Removing deletes the folder and everything in it, including uncommitted changes.${branchNote}`
+      : `The tab is closed. The folder stays unless you remove it.${branchNote}`,
+    path,
+    confirmLabel: dirty ? 'Delete changes and remove' : 'Remove worktree',
+    cancelLabel: 'Keep folder',
+    destructive: true,
+  });
+  if (!remove) return;
+  try {
+    await ipc.worktreeRemove(removalBase, name, dirty);
+    toast.success(`Removed worktree ${name}`);
+  } catch (error) {
+    failToast('Remove worktree', error);
+    return;
+  }
+  await refreshAfterWorktreeChange();
+  if (!branch || isDetached) return;
+  const branchBase = mainPath ?? useRepo.getState().repo?.path ?? null;
+  if (!branchBase) return;
+  const deleteBranch = await confirmDialog({
+    title: `Also delete branch "${branch}"?`,
+    description: isMerged
+      ? `The worktree folder is gone. ${branch} is merged, so deleting the branch is safe.`
+      : `The worktree folder is gone. Commits on ${branch} become unreachable unless merged.`,
+    confirmLabel: 'Delete branch',
+    cancelLabel: 'Keep branch',
+    destructive: true,
+  });
+  if (!deleteBranch) return;
+  try {
+    await ipc.deleteBranch(branchBase, branch, false);
+    toast.success(`Deleted branch ${branch}`);
+  } catch (error) {
+    failToast(`Worktree removed, but deleting ${branch}`, error);
+  }
+  await refreshAfterWorktreeChange();
+}
+
+async function refreshAfterWorktreeChange(): Promise<void> {
+  try {
+    await useRepo.getState().refresh();
+    const currentPath = useRepo.getState().repo?.path;
+    if (currentPath) {
+      const { useGraph } = await import('@/features/graph/store');
+      await useGraph.getState().reload(currentPath);
+    }
+  } catch {
+    return;
+  }
 }
