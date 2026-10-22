@@ -18,9 +18,15 @@ export function matches(event: KeyboardEvent, combo: string): boolean {
   const needAlt = parts.includes('alt');
 
   const eventKey = event.key.toLowerCase();
-  const codeDigit = /^Digit([0-9])$/.exec(event.code ?? '');
+  const code = event.code ?? '';
+  const codeDigit = /^Digit([0-9])$/.exec(code);
   const effectiveKey =
     codeDigit && codeDigit[1] === key && /^[0-9]$/.test(key) ? key : eventKey;
+  const codeLetter = /^Key([A-Z])$/.exec(code);
+  const physicalLetter =
+    codeLetter && /^[a-z]$/.test(key) && codeLetter[1].toLowerCase() === key
+      ? key
+      : null;
   const isTabKey =
     key === 'tab' &&
     (eventKey === 'tab' ||
@@ -38,7 +44,8 @@ export function matches(event: KeyboardEvent, combo: string): boolean {
     const mod = event.metaKey || event.ctrlKey;
     if (!mod) return false;
   } else {
-    if (event.ctrlKey || event.metaKey) return false;
+    if (event.metaKey) return false;
+    if (event.ctrlKey && !(needAlt && event.altKey)) return false;
   }
 
   // Symbols like ? : { } already need Shift on most layouts, so the key itself is
@@ -49,6 +56,7 @@ export function matches(event: KeyboardEvent, combo: string): boolean {
 
   if (key === '=' && eventKey === '+') return true;
   if (isTabKey) return true;
+  if (physicalLetter) return true;
   return effectiveKey === key;
 }
 

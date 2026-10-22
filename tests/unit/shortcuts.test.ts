@@ -46,6 +46,19 @@ describe('matches: shifted symbols', () => {
     expect(matches(key('1', { altKey: true }), 'alt+1')).toBe(true);
     expect(matches(key('1', {}), 'alt+1')).toBe(false);
   });
+
+  it('binds alt+letters by physical key when Option reports a symbol', () => {
+    expect(matches(key('π', { altKey: true, code: 'KeyP' }), 'alt+p')).toBe(true);
+    expect(matches(key('å', { altKey: true, code: 'KeyA' }), 'alt+a')).toBe(true);
+    expect(matches(key('π', { altKey: true, code: 'KeyP' }), 'alt+a')).toBe(false);
+    expect(matches(key('p', { altKey: true, code: 'KeyP' }), 'alt+p')).toBe(true);
+    expect(matches(key('p', { code: 'KeyP' }), 'alt+p')).toBe(false);
+  });
+
+  it('treats AltGr (ctrl+alt) as alt for alt+letter bindings', () => {
+    expect(matches(key('p', { altKey: true, ctrlKey: true, code: 'KeyP' }), 'alt+p')).toBe(true);
+    expect(matches(key('p', { altKey: true, ctrlKey: true, code: 'KeyP' }), 'p')).toBe(false);
+  });
 });
 
 describe('matches: repository and change navigation', () => {
