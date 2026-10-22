@@ -200,7 +200,7 @@ pub fn scan(base: &Path) -> AppResult<Vec<DiscoveredRepo>> {
 }
 
 pub fn repo_images(path: &str) -> AppResult<Vec<String>> {
-    let files = super::repo::list_worktree_files(path)?;
+    let files = super::repo::list_worktree_files(path, false)?;
     Ok(files
         .into_iter()
         .filter(|file| super::diff::is_image_path(file))

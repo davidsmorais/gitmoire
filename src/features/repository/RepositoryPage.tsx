@@ -470,6 +470,13 @@ export function RepositoryPage() {
             ui.setResetPending(null);
             return;
           }
+          if (ui.dialog || ui.paletteOpen) return;
+          if (useGraph.getState().selectedOid) {
+            ui.closeCenterDiff();
+            useGraph.getState().select(null);
+            ui.focusInspector();
+            return;
+          }
           if (ui.conflictFile) return;
           if (ui.centerEditor) editorCloseShortcut.current?.();
           else if (ui.activeCenterTabId !== 'graph') ui.closeCenterTab(ui.activeCenterTabId);

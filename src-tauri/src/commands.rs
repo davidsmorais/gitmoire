@@ -401,8 +401,12 @@ pub async fn repo_files(path: String) -> AppResult<Vec<String>> {
 }
 
 #[tauri::command]
-pub async fn repo_worktree_files(path: String) -> AppResult<Vec<String>> {
-    blocking(move || repo::list_worktree_files(&path)).await
+pub async fn repo_worktree_files(
+    path: String,
+    includeIgnored: Option<bool>,
+) -> AppResult<Vec<String>> {
+    let include_ignored = includeIgnored.unwrap_or(false);
+    blocking(move || repo::list_worktree_files(&path, include_ignored)).await
 }
 
 #[tauri::command]

@@ -3547,11 +3547,15 @@ fn worktree_files_lists_tracked_and_untracked_but_skips_ignored_and_nested_repos
     repo.write("vendor/lib/.git", "gitdir: ../.git/modules/lib\n");
     repo.write("vendor/lib/code.rs", "// vendored\n");
 
-    let files = core::list_worktree_files(repo.path()).unwrap();
+    let files = core::list_worktree_files(repo.path(), false).unwrap();
     assert_eq!(
         files,
         vec![".gitignore", "README.md", "src/main.rs", "src/untracked.rs",]
     );
+    let with_ignored = core::list_worktree_files(repo.path(), true).unwrap();
+    assert!(with_ignored.contains(&"ignored.txt".to_string()));
+    assert!(with_ignored.contains(&"build/out.bin".to_string()));
+    assert!(!with_ignored.iter().any(|f| f.starts_with("vendor/lib/")));
 }
 
 struct TempDir {

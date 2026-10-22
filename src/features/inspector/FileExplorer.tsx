@@ -6,6 +6,8 @@ import {
   Code,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   FolderOpen,
   History,
   Pencil,
@@ -53,6 +55,8 @@ export function FileExplorer() {
   const refreshStatus = useRepo((s) => s.refreshStatus);
   const open = useUi((s) => s.inspectorSections.files ?? true);
   const focusSeq = useUi((s) => s.fileExplorerFocusSeq);
+  const showIgnoredFiles = useUi((s) => s.showIgnoredFiles);
+  const setShowIgnoredFiles = useUi((s) => s.setShowIgnoredFiles);
   const editorId = useSettings((s) => s.editorId);
   const { editors } = useEditors();
   const editor = preferredEditor(editors, editorId);
@@ -75,7 +79,7 @@ export function FileExplorer() {
     const token = ++requestRef.current;
     setError(null);
     void ipc
-      .repoWorktreeFiles(repoPath)
+      .repoWorktreeFiles(repoPath, showIgnoredFiles)
       .then((list) => {
         if (requestRef.current !== token) return;
         setFiles(list);
@@ -85,7 +89,7 @@ export function FileExplorer() {
         setFiles([]);
         setError(String((err as { message?: string }).message ?? err));
       });
-  }, [repoPath, explorerVersion, reloadSeq, open]);
+  }, [repoPath, explorerVersion, reloadSeq, open, showIgnoredFiles]);
 
   useEffect(() => {
     if (focusSeq === 0 || focusSeq === consumedFileExplorerFocus) return;
@@ -154,6 +158,18 @@ export function FileExplorer() {
       onToggle={() => useUi.getState().setInspectorSection('files', !open)}
       actions={
         <span className="flex items-center">
+          <Hint label={showIgnoredFiles ? 'Hide ignored files' : 'Show ignored files'}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={showIgnoredFiles ? 'Hide ignored files' : 'Show ignored files'}
+              aria-pressed={showIgnoredFiles}
+              className={showIgnoredFiles ? 'bg-surface-raised text-foreground' : undefined}
+              onClick={() => setShowIgnoredFiles(!showIgnoredFiles)}
+            >
+              {showIgnoredFiles ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+            </Button>
+          </Hint>
           <Hint label="Refresh files">
             <Button
               variant="ghost"

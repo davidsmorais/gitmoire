@@ -209,6 +209,7 @@ interface UiState {
   fileTree: boolean;
   fileFilterOpen: boolean;
   fileFilterFocusSeq: number;
+  showIgnoredFiles: boolean;
   inspectorFocusSeq: number;
   graphFocusSeq: number;
   commitFocusSeq: number;
@@ -272,7 +273,8 @@ interface UiState {
   setGraphColumn: (column: keyof GraphColumns, on: boolean) => void;
   setGraphTail: (on: boolean) => void;
   setFileTree: (on: boolean) => void;
-  setFileFilterOpen: (on: boolean) => void;
+  setFileFilterOpen: (open: boolean) => void;
+  setShowIgnoredFiles: (on: boolean) => void;
   focusInspector: () => void;
   focusGraph: () => void;
   focusCommit: () => void;
@@ -333,6 +335,7 @@ export const useUi = create<UiState>()(
   fileTree: false,
   fileFilterOpen: false,
   fileFilterFocusSeq: 0,
+  showIgnoredFiles: false,
   inspectorFocusSeq: 0,
   graphFocusSeq: 0,
   commitFocusSeq: 0,
@@ -626,6 +629,7 @@ export const useUi = create<UiState>()(
     set((s) => ({ graphColumns: { ...s.graphColumns, [column]: on } })),
   setGraphTail: (graphTail) => set({ graphTail }),
   setFileTree: (fileTree) => set({ fileTree }),
+  setShowIgnoredFiles: (showIgnoredFiles) => set({ showIgnoredFiles }),
   focusInspector: () => set((s) => ({ inspectorFocusSeq: s.inspectorFocusSeq + 1 })),
   focusGraph: () => set((s) => ({ graphFocusSeq: s.graphFocusSeq + 1 })),
   focusCommit: () => set((s) => ({ commitFocusSeq: s.commitFocusSeq + 1 })),
@@ -655,6 +659,7 @@ export const useUi = create<UiState>()(
         worktreeMainPaths: state.worktreeMainPaths,
         collapsedRepoTabGroups: state.collapsedRepoTabGroups,
         fileTree: state.fileTree,
+        showIgnoredFiles: state.showIgnoredFiles,
         sidebarSections: state.sidebarSections,
         sidebarElements: state.sidebarElements,
         inspectorOpen: state.inspectorOpen,

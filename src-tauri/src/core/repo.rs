@@ -233,6 +233,7 @@ fn collect_worktree_files(
     root: &Path,
     dir: &Path,
     out: &mut Vec<String>,
+    include_ignored: bool,
 ) -> AppResult<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
@@ -243,14 +244,14 @@ fn collect_worktree_files(
         let file_type = entry.file_type()?;
         let full = entry.path();
         let rel = full.strip_prefix(root).unwrap_or(&full);
-        if repo.status_should_ignore(rel).unwrap_or(false) {
+        if !include_ignored && repo.status_should_ignore(rel).unwrap_or(false) {
             continue;
         }
         if file_type.is_dir() {
             if full.join(".git").exists() {
                 continue;
             }
-            collect_worktree_files(repo, root, &full, out)?;
+            collect_worktree_files(repo, root, &full, out, include_ignored)?;
         } else if file_type.is_file() {
             out.push(rel.to_string_lossy().replace('\\', "/"));
         }
@@ -258,14 +259,14 @@ fn collect_worktree_files(
     Ok(())
 }
 
-pub fn list_worktree_files(path: &str) -> AppResult<Vec<String>> {
+pub fn list_worktree_files(path: &str, include_ignored: bool) -> AppResult<Vec<String>> {
     let repo = open(path)?;
     let workdir = repo
         .workdir()
         .ok_or_else(|| AppError::other("repository has no working directory"))?
         .to_path_buf();
     let mut files = Vec::new();
-    collect_worktree_files(&repo, &workdir, &workdir, &mut files)?;
+    collect_worktree_files(&repo, &workdir, &workdir, &mut files, include_ignored)?;
     files.sort();
     Ok(files)
 }

@@ -364,9 +364,12 @@ export const ipc = {
     }
     return invoke('repo_files', { path });
   },
-  async repoWorktreeFiles(path: string): Promise<string[]> {
-    if (!isTauri()) return demo.demoWorktreeFiles;
-    return invoke('repo_worktree_files', { path });
+  async repoWorktreeFiles(path: string, includeIgnored = false): Promise<string[]> {
+    if (!isTauri()) {
+      if (!includeIgnored) return demo.demoWorktreeFiles;
+      return [...demo.demoWorktreeFiles, ...demo.demoWorktreeIgnoredFiles].sort();
+    }
+    return invoke('repo_worktree_files', { path, includeIgnored });
   },
 
   async branches(path: string): Promise<BranchInfo[]> {

@@ -79,7 +79,7 @@ export const KEYMAP = [
   { id: 'repo.commit', keys: ['mod+enter'], label: 'Commit staged changes', scope: 'repo', group: 'General' },
   { id: 'repo.save', keys: ['mod+s'], label: 'Save (file editor)', scope: 'repo', group: 'General' },
   { id: 'repo.close', keys: ['mod+w'], label: 'Close tab, or the repository tab when no files are open', scope: 'repo', group: 'General' },
-  { id: 'repo.escape', keys: ['escape'], label: 'Cancel reset, or close the open tab', scope: 'repo', group: 'General' },
+  { id: 'repo.escape', keys: ['escape'], label: 'Cancel reset, close the open commit, or close the open tab', scope: 'repo', group: 'General' },
 
   { id: 'repo.toggleTerminal', keys: ['mod+`'], label: 'Toggle terminal', scope: 'repo', group: 'Panels' },
   { id: 'repo.toggleSidebar', keys: ['mod+b'], label: 'Toggle sidebar', scope: 'repo', group: 'Panels' },
