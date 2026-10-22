@@ -7,8 +7,6 @@ All notable changes to gitmoire are documented here. The format follows
 ## [Unreleased]
 
 
-## [0.12.1] — 2026-10-22
-
 ### 🚀 Major Features
 
 - **The app tells you what just landed.** Every update opens a What's new
@@ -60,6 +58,14 @@ All notable changes to gitmoire are documented here. The format follows
 - **Closing a worktree tab offers cleanup.** Closing asks whether to
   also remove the worktree folder and, when safe, delete its branch,
   with explicit handling for dirty trees and missing folders.
+
+- **Esc returns to the working copy.** Pressing Esc with a commit open
+  clears the graph selection, closes the center diff, and focuses the
+  inspector on the working copy.
+
+- **The file explorer shows ignored files on demand.** A toggle next to
+  Refresh reveals ignored files that are normally hidden, remembered
+  across sessions.
 
 ### 🐛 Fixes
 
