@@ -7,6 +7,8 @@ All notable changes to gitmoire are documented here. The format follows
 ## [Unreleased]
 
 
+## [0.12.2] — 2026-10-22
+
 ### 🚀 Major Features
 
 - **The app tells you what just landed.** Every update opens a What's new
