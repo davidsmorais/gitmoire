@@ -251,7 +251,9 @@ export function TerminalPanel() {
 
   const closeActivePane = useCallback((): boolean => {
     if (!focusInTerminalPane()) return false;
-    return closePaneById(activePane);
+    if (closePaneById(activePane)) return true;
+    useUi.getState().toggleTerminal();
+    return true;
   }, [closePaneById, activePane]);
 
   const focusPane = useCallback(

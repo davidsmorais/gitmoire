@@ -74,17 +74,25 @@ export function createXtermSession(): XtermSession {
       else terminal.paste(sequence);
       return false;
     }
+    const keyLower = event.key.toLowerCase();
+    if (event.ctrlKey && !event.metaKey && !event.altKey && keyLower === 'w') {
+      return false;
+    }
+    if (event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey && keyLower === 'd') {
+      return false;
+    }
+    if (event.ctrlKey && !event.metaKey && !event.altKey && (event.key === '[' || event.key === ']')) {
+      return false;
+    }
+    if (
+      event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      (keyLower === 'tab' || keyLower === 'pagedown' || keyLower === 'pageup')
+    ) {
+      return false;
+    }
     if (!event.ctrlKey || !event.shiftKey) {
-      if (
-        event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey &&
-        !event.shiftKey &&
-        terminalPaneNavHijack.current &&
-        (event.key === '[' || event.key === ']' || event.key.toLowerCase() === 'w')
-      ) {
-        return false;
-      }
       return true;
     }
     const key = event.key.toLowerCase();
