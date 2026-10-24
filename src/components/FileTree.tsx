@@ -87,8 +87,8 @@ export function FolderStageGutter({
     >
       <Folder
         className={cn(
-          'absolute size-3 text-muted transition-opacity',
-          showCheckbox ? 'pointer-events-none opacity-0' : 'opacity-100 group-hover/folder:opacity-0',
+          'pointer-events-none absolute size-3 text-muted transition-opacity',
+          showCheckbox ? 'opacity-0' : 'opacity-100 group-hover/folder:opacity-0',
         )}
       />
       <Checkbox
