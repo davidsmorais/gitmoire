@@ -770,12 +770,13 @@ export function WorkingCopyPanel() {
   };
 
   const saveQuickCommit = () => {
-    const trimmedSummary = summary.trim();
-    if (!trimmedSummary) return;
+    if (!summary.trim()) return;
     if (amend || repo?.state === 'merge' || repo?.state === 'rebase' || conflicts.length > 0) {
       toast.warning('Save is blocked while amending, merging, rebasing, or resolving conflicts');
       return;
     }
+    const trimmedSummary = effectiveSummary.trim();
+    if (!trimmedSummary) return;
     const trimmedBody = body.trim();
     const duplicate = useSettings
       .getState()
