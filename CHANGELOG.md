@@ -6,6 +6,23 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.3] — 2026-10-24
+
+### ✨ Enhancements
+
+- **Quick commits save the full prefixed message.** Saving a quick
+  commit now stores the summary with the active commit prefixes
+  applied, so reusing it restores exactly what would have been
+  committed.
+
+### 🐛 Fixes
+
+- **Folder stage checkbox receives clicks after the hover reveal.**
+  The decorative folder icon faded out on hover but kept swallowing
+  pointer hits over the gutter checkbox, so staging an unchecked
+  folder never fired once the fade settled. The icon is now
+  non-interactive in both states.
+
 
 ## [0.12.2] — 2026-10-22
 
