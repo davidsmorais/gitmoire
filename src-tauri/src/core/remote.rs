@@ -641,10 +641,7 @@ pub(crate) fn rejection_error(
         format!("{kind} {name} ({reason})")
     };
     let detail = rejected.iter().map(describe).collect::<Vec<_>>().join("\n");
-    crate::error::AppError::detailed(
-        format!("{remote_name} rejected your push"),
-        detail,
-    )
+    crate::error::AppError::detailed(format!("{remote_name} rejected your push"), detail)
 }
 
 fn tracking_ref_matches(repo: &Repository, remote_name: &str, branch_name: &str) -> bool {
@@ -940,9 +937,7 @@ mod tests {
         );
         assert_eq!(
             error.detail(),
-            Some(
-                "tag v1.0 (already exists)\nbranch main (non-fast-forward)".to_string()
-            )
+            Some("tag v1.0 (already exists)\nbranch main (non-fast-forward)".to_string())
         );
     }
 

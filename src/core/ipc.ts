@@ -758,15 +758,20 @@ export const ipc = {
     return invoke('conflict_list', { path });
   },
   async conflictRead(path: string, file: string): Promise<ConflictFile> {
-    if (!isTauri()) return { path: file, content: demo.demoConflictFile(file), hasMarkers: true };
+    if (!isTauri()) return demo.demoConflictRead(file);
     return invoke('conflict_read', { path, file });
   },
-  async conflictResolve(path: string, file: string, content: string): Promise<void> {
+  async conflictResolve(
+    path: string,
+    file: string,
+    content: string,
+    contentBase64?: string | null,
+  ): Promise<void> {
     if (!isTauri()) {
       demo.resolveDemoConflict(file);
       return;
     }
-    return invoke('conflict_resolve', { path, file, content });
+    return invoke('conflict_resolve', { path, file, content, contentBase64: contentBase64 ?? null });
   },
 
   async bisectState(path: string): Promise<BisectState> {

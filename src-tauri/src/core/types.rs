@@ -253,6 +253,13 @@ pub struct ConflictFile {
     pub path: String,
     pub content: String,
     pub has_markers: bool,
+    pub is_image: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub incoming_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_image: Option<String>,
 }
 
 #[derive(Serialize)]

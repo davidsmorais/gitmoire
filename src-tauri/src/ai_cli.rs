@@ -141,10 +141,7 @@ fn cursor_node_launch(path: &Path) -> Option<(PathBuf, Vec<String>)> {
     let node = dir.join("node.exe");
     let index = dir.join("index.js");
     if node.is_file() && index.is_file() {
-        return Some((
-            node,
-            vec![index.to_string_lossy().into_owned()],
-        ));
+        return Some((node, vec![index.to_string_lossy().into_owned()]));
     }
     None
 }

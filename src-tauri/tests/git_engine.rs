@@ -164,6 +164,44 @@ fn branch_create_checkout_merge_ff_and_normal() {
 }
 
 #[test]
+fn merge_image_conflict_read_and_resolve() {
+    let repo = TempRepo::new();
+    std::fs::create_dir_all(repo.dir.join("imgs")).unwrap();
+    repo.write("imgs/logo.webp", "webp-bytes-base");
+    commit_all(&repo, "base");
+
+    core::branch_create(repo.path(), "other", None, true).unwrap();
+    std::fs::write(repo.dir.join("imgs/logo.webp"), b"webp-bytes-other").unwrap();
+    commit_all(&repo, "other");
+
+    core::checkout_branch(repo.path(), "master").unwrap();
+    std::fs::write(repo.dir.join("imgs/logo.webp"), b"webp-bytes-master").unwrap();
+    commit_all(&repo, "master");
+
+    let outcome = core::merge(repo.path(), "other", false).unwrap();
+    assert_eq!(outcome.status, "conflicts");
+
+    let file = core::conflict_read(repo.path(), "imgs/logo.webp").unwrap();
+    assert!(file.is_image);
+    assert!(file.current_image.is_some());
+    assert!(file.incoming_image.is_some());
+
+    let keep = file.incoming_image.clone().unwrap();
+    core::conflict_resolve_bytes(
+        repo.path(),
+        "imgs/logo.webp",
+        &base64::Engine::decode(&base64::engine::general_purpose::STANDARD, keep.as_bytes())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(core::conflict_list(repo.path()).unwrap().len(), 0);
+    assert_eq!(
+        std::fs::read(repo.dir.join("imgs/logo.webp")).unwrap(),
+        b"webp-bytes-other".as_slice()
+    );
+}
+
+#[test]
 fn merge_conflict_detect_and_resolve() {
     let repo = TempRepo::new();
     repo.write("a.txt", "line\n");

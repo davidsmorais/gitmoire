@@ -324,7 +324,12 @@ pub fn commit_diff(path: &str, oid: &str, context_lines: u32) -> AppResult<Vec<F
     commit_diff_opts(path, oid, context_lines, false)
 }
 
-pub fn commit_diff_opts(path: &str, oid: &str, context_lines: u32, ignore_whitespace: bool) -> AppResult<Vec<FileDiff>> {
+pub fn commit_diff_opts(
+    path: &str,
+    oid: &str,
+    context_lines: u32,
+    ignore_whitespace: bool,
+) -> AppResult<Vec<FileDiff>> {
     let repo = super::repo::open(path)?;
     let diff = commit_tree_diff(&repo, oid, None, None, context_lines, ignore_whitespace)?;
     let count = diff.deltas().len();
@@ -396,7 +401,14 @@ pub fn commit_file_diff_opts(
     ignore_whitespace: bool,
 ) -> AppResult<FileDiff> {
     let repo = super::repo::open(path)?;
-    let diff = commit_tree_diff(&repo, oid, Some(file), old_path, context_lines, ignore_whitespace)?;
+    let diff = commit_tree_diff(
+        &repo,
+        oid,
+        Some(file),
+        old_path,
+        context_lines,
+        ignore_whitespace,
+    )?;
     let count = diff.deltas().len();
     for i in 0..count {
         let delta = diff

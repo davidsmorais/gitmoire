@@ -189,6 +189,10 @@ export interface ConflictFile {
   path: string;
   content: string;
   hasMarkers: boolean;
+  isImage: boolean;
+  currentImage?: string | null;
+  incomingImage?: string | null;
+  baseImage?: string | null;
 }
 
 export interface HistoryQuery {

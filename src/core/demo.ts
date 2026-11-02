@@ -37,6 +37,7 @@ import type {
   HistoryPosition,
   HistorySearch,
   HistorySearchQuery,
+  ConflictFile,
 } from '@darkmagicstudios/core';
 
 const AUTHORS = [
@@ -744,6 +745,31 @@ export function demoConflicts(): string[] {
 
 export function demoConflictFile(file: string): string {
   return DEMO_CONFLICT_FILES.get(file) ?? '';
+}
+
+const DEMO_PNG_1X1 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+export function demoConflictRead(file: string): ConflictFile {
+  const lower = file.toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|bmp|ico|svg|avif)$/.test(lower)) {
+    return {
+      path: file,
+      content: '',
+      hasMarkers: false,
+      isImage: true,
+      currentImage: DEMO_PNG_1X1,
+      incomingImage: DEMO_PNG_1X1,
+      baseImage: null,
+    };
+  }
+  const content = DEMO_CONFLICT_FILES.get(file) ?? '';
+  return {
+    path: file,
+    content,
+    hasMarkers: content.includes('<<<<<<<'),
+    isImage: false,
+  };
 }
 
 export function resolveDemoConflict(file: string): void {

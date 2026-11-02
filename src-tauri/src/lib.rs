@@ -34,6 +34,7 @@ pub mod test_api {
     pub use crate::core::commit::{amend, amend_message, commit, merge_message, revert};
     pub use crate::core::conflict::{
         list as conflict_list, read as conflict_read, resolve as conflict_resolve,
+        resolve_bytes as conflict_resolve_bytes,
     };
     pub use crate::core::diff::{
         commit_file_diff, commit_file_diff_opts, commit_files, file_diff, file_diff_opts,

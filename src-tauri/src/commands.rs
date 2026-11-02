@@ -856,8 +856,25 @@ pub async fn conflict_read(path: String, file: String) -> AppResult<ConflictFile
 }
 
 #[tauri::command]
-pub async fn conflict_resolve(path: String, file: String, content: String) -> AppResult<()> {
-    blocking(move || conflict::resolve(&path, &file, &content)).await
+pub async fn conflict_resolve(
+    path: String,
+    file: String,
+    content: String,
+    content_base64: Option<String>,
+) -> AppResult<()> {
+    blocking(move || {
+        if let Some(encoded) = content_base64 {
+            let bytes = base64::Engine::decode(
+                &base64::engine::general_purpose::STANDARD,
+                encoded.as_bytes(),
+            )
+            .map_err(|_| crate::error::AppError::other("invalid base64 image data"))?;
+            conflict::resolve_bytes(&path, &file, &bytes)
+        } else {
+            conflict::resolve(&path, &file, &content)
+        }
+    })
+    .await
 }
 
 #[tauri::command]

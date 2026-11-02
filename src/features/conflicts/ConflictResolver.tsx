@@ -38,6 +38,7 @@ import { aiConfigured, getAiProvider } from '@/features/ai/client';
 import { AiText } from '@/features/ai/AiText';
 import { RunesLoader } from '@/components/RunesLoader';
 import { confirmDialog } from '@/components/confirm';
+import { ImageConflictResolver, type ImageConflictData } from '@/features/conflicts/ImageConflictResolver';
 
 type Side = 'current' | 'incoming';
 
@@ -205,6 +206,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
   useEffect(() => {
     overlayRef.current?.focus({ preventScroll: true });
   }, []);
+  const [imageConflict, setImageConflict] = useState<ImageConflictData | null>(null);
   const [blocks, setBlocks] = useState<Block[] | null>(null);
   const [picks, setPicks] = useState<Map<number, Pick[]>>(new Map());
   const [manualText, setManualText] = useState<string | null>(null);
@@ -244,6 +246,16 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
       .conflictRead(path, file)
       .then((cf) => {
         if (cancelled) return;
+        if (cf.isImage) {
+          setImageConflict({
+            currentImage: cf.currentImage ?? null,
+            incomingImage: cf.incomingImage ?? null,
+            baseImage: cf.baseImage ?? null,
+          });
+          setBlocks(null);
+          return;
+        }
+        setImageConflict(null);
         setBlocks(parseConflicts(cf.content));
         setPicks(new Map());
         setManualText(null);
@@ -1402,6 +1414,10 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
       : resolvedCount === total
         ? 'Ready to mark resolved. Click any result line to edit it by hand.'
         : 'Pick lines from A and B above. Click any result line to edit it by hand.';
+
+  if (imageConflict) {
+    return <ImageConflictResolver file={file} data={imageConflict} onResolved={onResolved} />;
+  }
 
   return (
     <motion.div
