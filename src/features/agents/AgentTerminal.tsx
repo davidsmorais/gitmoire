@@ -84,9 +84,7 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): voi
         window.setTimeout(pastePrompt, 5000);
       }
       const exitUnlisten = await listen(`term-exit-${id}`, () => {
-        session.exited = true;
-        terminal.writeln('\r\n[process exited]');
-        useAgents.getState().markNeedsAttention(tab.id);
+        useAgents.getState().closeAgent(tab.id);
       });
       if (session.killed) {
         exitUnlisten();
