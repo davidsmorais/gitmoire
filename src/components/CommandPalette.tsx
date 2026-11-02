@@ -68,7 +68,7 @@ import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { DEFAULT_SIDEBAR_ELEMENTS, SIDEBAR_ELEMENT_LABELS, sidebarVisible, useUi, type SidebarElementsVisibility } from '@/features/ui/store';
 import { SIDEBAR_SECTIONS } from '@/features/sidebar/Sidebar';
-import { applyTheme, effectiveActionsFor, THEMES, themeBase, useSettings, type Theme, type ThemeMeta, type ScopedQuickCommit } from '@/features/settings/store';
+import { applyTheme, effectiveActionsFor, repoActionsKey, THEMES, themeBase, useSettings, type Theme, type ThemeMeta, type ScopedQuickCommit } from '@/features/settings/store';
 import { closeAllReposInGroup, openAllReposInGroup } from '@/features/repository/repoGroups';
 import { installCliTool } from '@/features/settings/cliTool';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
@@ -148,8 +148,8 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   const globalActions = useSettings((s) => s.customActions);
   const repoCustomActions = useSettings((s) => s.repoCustomActions);
   const customActions = useMemo(
-    () => effectiveActionsFor(globalActions, repoCustomActions, path || null),
-    [globalActions, repoCustomActions, path],
+    () => effectiveActionsFor(globalActions, repoCustomActions, repoActionsKey(repo)),
+    [globalActions, repoCustomActions, repo],
   );
   const [detectedAgents, setDetectedAgents] = useState<CliAgentInfo[]>([]);
   const builtinAgents = useSettings((s) => s.builtinAgents);

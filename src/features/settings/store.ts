@@ -580,6 +580,13 @@ export function effectiveActionsFor(
   return [...global.filter((action) => !overrideIds.has(action.id)), ...overrides];
 }
 
+export function repoActionsKey(
+  repo: { path: string; mainPath?: string | null } | null | undefined,
+): string | null {
+  if (!repo) return null;
+  return repo.mainPath ?? repo.path ?? null;
+}
+
 export function effectiveRunHooksFor(
   overrides: Record<string, boolean>,
   repoPath: string | null,

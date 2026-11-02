@@ -14,14 +14,14 @@ import { AgentIcon } from '@/features/agents/AgentIcon';
 import { summonCustomCommand } from '@/features/agents/useAgentSummon';
 import { runCustomAction } from '@/features/actions/run';
 import { useRepo } from '@/features/repository/store';
-import { effectiveActionsFor, useSettings } from '@/features/settings/store';
+import { effectiveActionsFor, repoActionsKey, useSettings } from '@/features/settings/store';
 
 export function AgentsCommandsMenu() {
   const repo = useRepo((s) => s.repo);
   const agentCommands = useSettings((s) => s.agentCommands);
   const globalActions = useSettings((s) => s.customActions);
   const repoCustomActions = useSettings((s) => s.repoCustomActions);
-  const path = repo?.path ?? null;
+  const path = repoActionsKey(repo);
   const customActions = effectiveActionsFor(globalActions, repoCustomActions, path);
   const hasAgents = agentCommands.length > 0;
   const hasCommands = customActions.length > 0;
