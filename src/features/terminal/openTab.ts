@@ -3,6 +3,6 @@ import { queueTerminalTab, terminalOpenTabAction, type TerminalSpawnRequest } fr
 
 export function openTerminalTab(repoPath: string, request: TerminalSpawnRequest): void {
   if (!useUi.getState().terminalOpen) useUi.setState({ terminalOpen: true });
-  if (terminalOpenTabAction.current) terminalOpenTabAction.current(request);
+  if (terminalOpenTabAction.current) terminalOpenTabAction.current(repoPath, request);
   else queueTerminalTab(repoPath, request);
 }

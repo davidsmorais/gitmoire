@@ -217,19 +217,23 @@ export function TerminalPanel() {
     }
   }, [terminalFont]);
 
+  const addPaneForRepo = useCallback((targetRepoPath: string, spawn?: TerminalSpawnRequest) => {
+    const id = `pane-${crypto.randomUUID().slice(0, 8)}`;
+    if (spawn) stageTerminalSpawn(targetRepoPath, id, spawn);
+    const next = [...panesForRepo(targetRepoPath), id];
+    setPanesForRepo(targetRepoPath, next);
+    if (targetRepoPath === useRepo.getState().repo?.path) {
+      setPanes(next);
+      setActivePane(id);
+    }
+  }, []);
+
   const addPane = useCallback(
     (spawn?: TerminalSpawnRequest) => {
       if (!repoPath) return;
-      const id = `pane-${crypto.randomUUID().slice(0, 8)}`;
-      if (spawn) stageTerminalSpawn(repoPath, id, spawn);
-      setPanes((current) => {
-        const next = [...current, id];
-        setPanesForRepo(repoPath, next);
-        return next;
-      });
-      setActivePane(id);
+      addPaneForRepo(repoPath, spawn);
     },
-    [repoPath],
+    [repoPath, addPaneForRepo],
   );
 
   const split = useCallback(() => addPane(), [addPane]);
@@ -273,7 +277,7 @@ export function TerminalPanel() {
 
   useEffect(() => {
     terminalSplitAction.current = split;
-    terminalOpenTabAction.current = (request) => addPane(request);
+    terminalOpenTabAction.current = (targetRepoPath, request) => addPaneForRepo(targetRepoPath, request);
     const queued = drainQueuedTerminalTab(repoPath ?? '');
     if (queued) addPane(queued);
     terminalClosePaneAction.current = closeActivePane;
@@ -285,7 +289,7 @@ export function TerminalPanel() {
       terminalFocusPaneAction.current = null;
       terminalPaneNavHijack.current = false;
     };
-  }, [split, addPane, closeActivePane, focusPane, repoPath]);
+  }, [split, addPane, addPaneForRepo, closeActivePane, focusPane, repoPath]);
 
   function sessionForMenu() {
     return repoPath ? (sessions.get(paneKeyFor(repoPath, menu?.paneId ?? '')) ?? null) : null;
