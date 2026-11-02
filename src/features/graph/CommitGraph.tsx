@@ -245,6 +245,14 @@ export function CommitGraph() {
 
   const laneWidth = laneWidthFor(maxLane);
   const gutterWidth = gutterWidthFor(maxLane, laneWidth);
+  const headWipAnchor = useMemo(() => {
+    const idx = commits.findIndex((c) => c.isHead);
+    if (idx < 0) return { lane: 0, passing: [], directlyBelow: false };
+    const headRow = rows[idx];
+    if (!headRow) return { lane: 0, passing: [], directlyBelow: false };
+    const passing = idx === 0 ? headRow.passing : (rows[0]?.passing ?? []);
+    return { lane: headRow.node.lane, passing, directlyBelow: idx === 0 };
+  }, [commits, rows, version]);
   const filtersActive = Boolean(filters.branch);
 
   const moveSelection = useCallback(
@@ -821,7 +829,14 @@ export function CommitGraph() {
         {!graphColumns.message && <span className="min-w-0 flex-1" />}
       </div>
       <div ref={scrollRef} tabIndex={-1} className="relative z-[1] min-h-0 flex-1 overflow-y-auto bg-transparent outline-none" role="table" aria-label="Commits">
-        <WipRow gutterWidth={gutterWidth} showRefs={graphColumns.refs} />
+        <WipRow
+          gutterWidth={gutterWidth}
+          laneWidth={laneWidth}
+          headLane={headWipAnchor.lane}
+          passing={headWipAnchor.passing}
+          headDirectlyBelow={headWipAnchor.directlyBelow}
+          showRefs={graphColumns.refs}
+        />
         {rows.length === 0 && !loading ? (
           error ? (
             <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-sm text-danger">
