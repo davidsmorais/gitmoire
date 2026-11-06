@@ -153,6 +153,7 @@ export const KEYMAP = [
 
   { id: 'diff.prevFile', keys: ['['], label: 'Previous file', scope: 'diff', group: 'Diff' },
   { id: 'diff.nextFile', keys: [']'], label: 'Next file', scope: 'diff', group: 'Diff' },
+  { id: 'diff.openFile', keys: ['e'], label: 'Open the current file in the editor', scope: 'diff', group: 'Diff' },
   { id: 'diff.prevChange', keys: ['p'], label: 'Previous change', scope: 'diff', group: 'Diff' },
   { id: 'diff.nextChange', keys: ['n', 'arrowright'], label: 'Next change', scope: 'diff', group: 'Diff' },
   { id: 'diff.find', keys: ['mod+f'], label: 'Find in diff', scope: 'diff', group: 'Diff', reference: true },

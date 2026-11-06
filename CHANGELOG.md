@@ -6,6 +6,13 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Open the file behind a diff without leaving it.** The diff header now
+  offers Open file in editor (or `E`), which loads the working-tree version
+  of the file into the in-app editor so reviewed changes can be fixed in
+  place.
+
 ## [0.12.3] — 2026-10-24
 
 ### ✨ Enhancements

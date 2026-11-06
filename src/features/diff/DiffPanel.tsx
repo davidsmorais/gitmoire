@@ -2,7 +2,7 @@ import { failToast, DONE } from '@/shared/copy';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Check, ChevronLeft, ChevronRight, Copy, GitMerge, History, Minus, Plus, RotateCcw, TextSelect, Trash2, UserRoundSearch, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, GitMerge, History, Minus, Pencil, Plus, RotateCcw, TextSelect, Trash2, UserRoundSearch, X } from 'lucide-react';
 import type { CommitFileInfo, FileDiff } from '@darkmagicstudios/core';
 import { hasCommittedHistory } from '@darkmagicstudios/core';
 import {
@@ -47,6 +47,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   const hasTabs = useUi((s) => s.centerTabs.length > 0);
   const openFileHistory = useUi((s) => s.openFileHistory);
   const openBlame = useUi((s) => s.openBlame);
+  const openEditor = useUi((s) => s.openEditor);
   const ignoreWhitespace = useUi((s) => s.ignoreWhitespace);
   const fullFileDiff = useUi((s) => s.fullFileDiff);
   const diffView = useUi((s) => s.diffView);
@@ -165,6 +166,13 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   const goFileRef = useRef(goFile);
   goFileRef.current = goFile;
 
+  const openFileForEdit = () => {
+    openEditor(target.path);
+  };
+
+  const openFileRef = useRef(openFileForEdit);
+  openFileRef.current = openFileForEdit;
+
   const jumpChangeRef = useRef<(direction: 1 | -1) => void>(() => {});
 
   useShortcuts(
@@ -172,6 +180,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
       () => [
         { id: 'diff.prevFile', handler: () => goFileRef.current(-1), skipInInput: true },
         { id: 'diff.nextFile', handler: () => goFileRef.current(1), skipInInput: true },
+        { id: 'diff.openFile', handler: () => void openFileRef.current(), skipInInput: true },
         { id: 'diff.prevChange', handler: () => jumpChangeRef.current(-1), skipInInput: true },
         { id: 'diff.nextChange', handler: () => jumpChangeRef.current(1), skipInInput: true },
       ],
@@ -388,6 +397,22 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
           wrapDisabled={!!textDiff && wrapUnavailable(textDiff)}
           notes={ignoreWhitespace ? <MenuNote>Staging is off: these hunks are not the patch git would apply.</MenuNote> : undefined}
         />
+        <Hint
+          label={
+            <span className="flex items-center gap-1">
+              Open file in editor <Kbd>E</Kbd>
+            </span>
+          }
+        >
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Open file in editor"
+            onClick={openFileForEdit}
+          >
+            <Pencil className="size-3.5" />
+          </Button>
+        </Hint>
         <Hint label="File history">
           <Button
             variant="ghost"
