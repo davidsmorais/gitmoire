@@ -15,6 +15,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   Sparkles,
   WandSparkles,
   X,
@@ -38,7 +39,17 @@ import { aiConfigured, getAiProvider } from '@/features/ai/client';
 import { AiText } from '@/features/ai/AiText';
 import { RunesLoader } from '@/components/RunesLoader';
 import { confirmDialog } from '@/components/confirm';
+import { FindBar } from '@/components/FindBar';
+import type { SearchRange } from '@/features/diff/diffShared';
 import { ImageConflictResolver, type ImageConflictData } from '@/features/conflicts/ImageConflictResolver';
+import {
+  buildSearchRanges,
+  findConflictMatches,
+  HighlightedText,
+  type ConflictArea,
+  type ConflictMatch,
+  type ConflictSearchRow,
+} from '@/features/conflicts/conflictSearch';
 
 type Side = 'current' | 'incoming';
 
@@ -85,6 +96,13 @@ interface Suggestion {
 }
 
 const CONFIDENCE_TONE = { high: 'success', medium: 'primary', low: 'neutral' } as const;
+
+const FIND_AREA_LABEL: Record<ConflictArea, string> = {
+  current: 'A',
+  incoming: 'B',
+  both: 'A/B',
+  result: 'Result',
+};
 
 function unresolvedPreview(block: ConflictBlock): string[] {
   if (block.base && block.base.length > 0) return block.base;
@@ -236,6 +254,11 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
   const topListRef = useRef<HTMLDivElement>(null);
   const outputScrollRef = useRef<HTMLDivElement>(null);
   const outputListRef = useRef<HTMLDivElement>(null);
+  const findInputRef = useRef<HTMLInputElement>(null);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [findCase, setFindCase] = useState(false);
+  const [findCurrent, setFindCurrent] = useState(0);
 
   const path = repo?.path ?? '';
   const repoState = repo?.state;
@@ -246,6 +269,9 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
       .conflictRead(path, file)
       .then((cf) => {
         if (cancelled) return;
+        setFindOpen(false);
+        setFindQuery('');
+        setFindCurrent(0);
         if (cf.isImage) {
           setImageConflict({
             currentImage: cf.currentImage ?? null,
@@ -373,6 +399,91 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
     });
     return { rows, blockRow };
   }, [blocks, picks, blockEdits, editingBlock, outputStarts, suggestions]);
+
+  const searchRows = useMemo<ConflictSearchRow[]>(() => {
+    const rows: ConflictSearchRow[] = [];
+    paneModel.rows.forEach((row, index) => {
+      if (row.kind === 'text') {
+        const key = `t${row.block}:${row.li}`;
+        rows.push({
+          row: index,
+          rowKey: key,
+          texts: [{ area: 'both', text: row.text, rangeKey: key }],
+        });
+        return;
+      }
+      if (row.kind !== 'conflict' || !blocks) return;
+      const block = blocks[row.block];
+      if (block.kind !== 'conflict') return;
+      const texts: ConflictSearchRow['texts'] = [];
+      if (row.li < block.current.length) {
+        texts.push({
+          area: 'current',
+          text: block.current[row.li],
+          rangeKey: `c${row.block}:${row.li}`,
+        });
+      }
+      if (row.li < block.incoming.length) {
+        texts.push({
+          area: 'incoming',
+          text: block.incoming[row.li],
+          rangeKey: `i${row.block}:${row.li}`,
+        });
+      }
+      rows.push({ row: index, rowKey: `c${row.block}:${row.li}`, texts });
+    });
+    if (manualText === null) {
+      outputModel.rows.forEach((row, index) => {
+        if (
+          row.kind !== 'text' &&
+          row.kind !== 'unresolved' &&
+          row.kind !== 'suggested' &&
+          row.kind !== 'pick' &&
+          row.kind !== 'edited'
+        ) {
+          return;
+        }
+        rows.push({
+          row: index,
+          rowKey: row.key,
+          texts: [{ area: 'result', text: row.text, rangeKey: `result:${row.key}` }],
+        });
+      });
+    }
+    return rows;
+  }, [paneModel, blocks, outputModel, manualText]);
+
+  const findMatches = useMemo(
+    () => (findOpen ? findConflictMatches(searchRows, findQuery, findCase) : []),
+    [findOpen, searchRows, findQuery, findCase],
+  );
+  const findIndex = findMatches.length > 0 ? findCurrent % findMatches.length : 0;
+  const findRanges = useMemo(
+    () => buildSearchRanges(findMatches, findIndex),
+    [findMatches, findIndex],
+  );
+  const activeMatch = findMatches[findIndex];
+  const activeMatchKey = activeMatch
+    ? `${activeMatch.area}:${activeMatch.rowKey}:${activeMatch.start}:${activeMatch.end}`
+    : '';
+
+  useEffect(() => {
+    setFindCurrent(0);
+  }, [findQuery, findCase]);
+
+  useEffect(() => {
+    if (imageConflict) return;
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        event.stopPropagation();
+        setFindOpen(true);
+        requestAnimationFrame(() => findInputRef.current?.select());
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [imageConflict]);
 
   const topMargin = useOffsetTop(topListRef);
   const outputMargin = useOffsetTop(outputListRef);
@@ -668,6 +779,36 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
     }
   };
 
+  const scrollSearchMatch = (match: ConflictMatch) => {
+    if (match.area === 'result') {
+      if (manualText !== null) return;
+      if (virtualized) {
+        outputVirtualizer.scrollToIndex(match.row, { align: 'center' });
+      } else {
+        outputScrollRef.current
+          ?.querySelector(`[data-cf-row="${match.rowKey}"]`)
+          ?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+      }
+      return;
+    }
+    if (virtualized) {
+      topVirtualizer.scrollToIndex(match.row, { align: 'center' });
+    } else {
+      topScrollRef.current
+        ?.querySelector(`[data-cf-row="${match.rowKey}"]`)
+        ?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+    }
+  };
+
+  useEffect(() => {
+    if (!findOpen || !activeMatchKey) return;
+    const match = findMatches[findIndex];
+    if (!match) return;
+    const id = requestAnimationFrame(() => scrollSearchMatch(match));
+    return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [findOpen, activeMatchKey]);
+
   useEffect(() => {
     if (lastTouched === null) return;
     scrollOutputToBlock(lastTouched);
@@ -930,6 +1071,12 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
       e.stopPropagation();
       return;
     }
+    if (e.key === 'Escape' && findOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      setFindOpen(false);
+      return;
+    }
     if (editable) return;
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -1062,7 +1209,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
     );
   };
 
-  const renderUnresolvedLine = (index: number, text: string, lineNo: number, first: boolean) => (
+  const renderUnresolvedLine = (index: number, text: string, lineNo: number, first: boolean, ranges?: SearchRange[]) => (
     <div
       data-line={lineNo - (outputStarts.get(index) ?? 1)}
       className="flex cursor-text items-start gap-2 border-l-2 border-danger bg-danger/5 px-2 transition-colors hover:bg-danger/10"
@@ -1075,7 +1222,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
       <LineNo n={lineNo} />
       <span className="w-3.5 shrink-0" />
       <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-xs italic leading-5 text-faint">
-        {text || ' '}
+        <HighlightedText text={text} ranges={ranges} />
       </pre>
       {first && (
         <span className="shrink-0 select-none whitespace-nowrap pl-3 text-[10px] font-medium leading-5 text-danger/80">
@@ -1085,14 +1232,14 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
     </div>
   );
 
-  const renderSuggestedLine = (index: number, text: string, lineNo: number, first: boolean) => (
+  const renderSuggestedLine = (index: number, text: string, lineNo: number, first: boolean, ranges?: SearchRange[]) => (
     <div className="flex items-start gap-2 border-l-2 border-dashed border-primary/60 bg-primary/5 px-2">
       <LineNo n={lineNo} />
       <span className="flex w-4 shrink-0 justify-center pt-1.5">
         <span className="h-2.5 w-0.5 rounded-full bg-primary" />
       </span>
       <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-5">
-        {text || ' '}
+        <HighlightedText text={text} ranges={ranges} />
       </pre>
       {first && (
         <span className="flex shrink-0 items-center gap-1 py-0.5">
@@ -1141,6 +1288,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
   };
 
   const renderOutputRow = (row: OutputRow) => {
+    const ranges = findRanges.get(`result:${row.key}`);
     switch (row.kind) {
       case 'text':
         return (
@@ -1148,16 +1296,16 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
             <LineNo n={row.lineNo} />
             <span className="w-4 shrink-0" />
             <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-muted">
-              {row.text || ' '}
+              <HighlightedText text={row.text} ranges={ranges} />
             </pre>
           </div>
         );
       case 'editor':
         return renderBlockEditor(row.block);
       case 'unresolved':
-        return renderUnresolvedLine(row.block, row.text, row.lineNo, row.first);
+        return renderUnresolvedLine(row.block, row.text, row.lineNo, row.first, ranges);
       case 'suggested':
-        return renderSuggestedLine(row.block, row.text, row.lineNo, row.first);
+        return renderSuggestedLine(row.block, row.text, row.lineNo, row.first, ranges);
       case 'suggest-note':
         return renderSuggestNote(row.block);
       case 'deleted':
@@ -1177,7 +1325,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
               <Pencil className="size-3 text-primary" />
             </span>
             <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-5">
-              {row.text || ' '}
+              <HighlightedText text={row.text} ranges={ranges} />
             </pre>
             {row.first && renderRevertAction(row.block)}
           </div>
@@ -1200,7 +1348,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
               <span className={cn('h-2.5 w-0.5 rounded-full', row.side === 'current' ? 'bg-info' : 'bg-success')} />
             </span>
             <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-5">
-              {row.text || ' '}
+              <HighlightedText text={row.text} ranges={ranges} />
             </pre>
           </div>
         );
@@ -1261,6 +1409,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
       side === 'current' ? 'border-l-2 border-r border-border-subtle border-l-info/60' : 'border-l-2 border-l-success/60';
     const start = paneModel.lineStart.get(index);
     const first = start ? (side === 'current' ? start.a : start.b) : null;
+    const ranges = findRanges.get(`${side === 'current' ? 'c' : 'i'}${index}:${li}`);
     if (lines.length === 0) {
       return (
         <div className={cn('min-w-0', paneCls)}>
@@ -1296,31 +1445,34 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
           {renderLineControl(index, side, li, lines.length)}
           <LineNo n={first === null ? null : first + li} />
           <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-5">
-            {lines[li] || ' '}
+            <HighlightedText text={lines[li]} ranges={ranges} />
           </pre>
         </div>
       </div>
     );
   };
 
-  const renderTextPair = (block: number, li: number, text: string) => (
-    <div className="grid grid-cols-2">
-      <div className="flex min-w-0 items-start gap-2 border-r border-border-subtle px-3">
-        <span className="mt-1 w-4 shrink-0" />
-        <LineNo n={(paneModel.lineStart.get(block)?.a ?? 1) + li} />
-        <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-faint">
-          {text || ' '}
-        </pre>
+  const renderTextPair = (block: number, li: number, text: string) => {
+    const ranges = findRanges.get(`t${block}:${li}`);
+    return (
+      <div className="grid grid-cols-2">
+        <div className="flex min-w-0 items-start gap-2 border-r border-border-subtle px-3">
+          <span className="mt-1 w-4 shrink-0" />
+          <LineNo n={(paneModel.lineStart.get(block)?.a ?? 1) + li} />
+          <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-faint">
+            <HighlightedText text={text} ranges={ranges} />
+          </pre>
+        </div>
+        <div className="flex min-w-0 items-start gap-2 px-3">
+          <span className="mt-1 w-4 shrink-0" />
+          <LineNo n={(paneModel.lineStart.get(block)?.b ?? 1) + li} />
+          <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-faint">
+            <HighlightedText text={text} ranges={ranges} />
+          </pre>
+        </div>
       </div>
-      <div className="flex min-w-0 items-start gap-2 px-3">
-        <span className="mt-1 w-4 shrink-0" />
-        <LineNo n={(paneModel.lineStart.get(block)?.b ?? 1) + li} />
-        <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-faint">
-          {text || ' '}
-        </pre>
-      </div>
-    </div>
-  );
+    );
+  };
 
   const renderPaneRow = (row: PaneRow) => {
     if (!blocks) return null;
@@ -1491,6 +1643,26 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
         <div className="ml-auto flex items-center gap-2">
           <Hint
             label={
+              <span className="flex items-center gap-1">
+                Find in current, incoming and result <Kbd>{modKey()}F</Kbd>
+              </span>
+            }
+          >
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Find in current, incoming and result"
+              className={cn(findOpen && 'bg-surface-raised text-primary')}
+              onClick={() => {
+                setFindOpen(true);
+                requestAnimationFrame(() => findInputRef.current?.select());
+              }}
+            >
+              <Search className="size-4" />
+            </Button>
+          </Hint>
+          <Hint
+            label={
               manualHasMarkers || (manualText === null && blockEditsHaveMarkers) ? (
                 'Remove the remaining <<<<<<< markers from the result first'
               ) : !canSave ? (
@@ -1516,6 +1688,30 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
           </Hint>
         </div>
       </header>
+
+      {findOpen && (
+        <FindBar
+          className="right-4 top-[3.75rem] z-30"
+          inputRef={findInputRef}
+          query={findQuery}
+          onQueryChange={setFindQuery}
+          caseSensitive={findCase}
+          onToggleCase={() => setFindCase((value) => !value)}
+          current={findIndex}
+          total={findMatches.length}
+          onPrev={() =>
+            findMatches.length > 0 &&
+            setFindCurrent((value) => (value - 1 + findMatches.length) % findMatches.length)
+          }
+          onNext={() =>
+            findMatches.length > 0 &&
+            setFindCurrent((value) => (value + 1) % findMatches.length)
+          }
+          onClose={() => setFindOpen(false)}
+          placeholder="Find in A, B and result…"
+          scope={findMatches[findIndex] ? FIND_AREA_LABEL[findMatches[findIndex].area] : undefined}
+        />
+      )}
 
       {!blocks ? (
         <div className="flex flex-1 items-center justify-center">
@@ -1558,6 +1754,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
                       key={item.key}
                       ref={topVirtualizer.measureElement}
                       data-index={item.index}
+                      data-cf-row={paneRowKey(paneModel.rows[item.index])}
                       className="absolute left-0 w-full"
                       style={{ transform: `translateY(${item.start - topMargin}px)` }}
                     >
@@ -1568,7 +1765,11 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
               ) : (
                 <div ref={topListRef}>
                   {paneModel.rows.map((row) => (
-                    <div key={paneRowKey(row)} ref={row.kind === 'header' ? registerBlock(row.block) : undefined}>
+                    <div
+                      key={paneRowKey(row)}
+                      data-cf-row={paneRowKey(row)}
+                      ref={row.kind === 'header' ? registerBlock(row.block) : undefined}
+                    >
                       {renderPaneRow(row)}
                     </div>
                   ))}
@@ -1732,6 +1933,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
                         key={item.key}
                         ref={outputVirtualizer.measureElement}
                         data-index={item.index}
+                        data-cf-row={outputModel.rows[item.index].key}
                         className="absolute left-0 w-full"
                         style={{ transform: `translateY(${item.start - outputMargin}px)` }}
                       >
@@ -1744,6 +1946,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
                     {outputModel.rows.map((row, i) => (
                       <div
                         key={row.key}
+                        data-cf-row={row.key}
                         ref={
                           row.kind !== 'text' && outputModel.blockRow.get(row.block) === i
                             ? registerOutputBlock(row.block)

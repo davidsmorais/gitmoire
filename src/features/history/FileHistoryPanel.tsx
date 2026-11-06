@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Copy, GitCommitHorizontal, History, Pencil, TextSelect, UserRoundSearch, X } from 'lucide-react';
+import { Copy, GitCommitHorizontal, History, Pencil, Search, TextSelect, UserRoundSearch, X } from 'lucide-react';
 import type { CommitInfo, FileDiff } from '@darkmagicstudios/core';
 import {
   Badge,
@@ -22,7 +22,7 @@ import { ipc } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { useUi } from '@/features/ui/store';
-import { timeAgo } from '@/shared/utils';
+import { modKey, timeAgo } from '@/shared/utils';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { captureSelectionRanges, useKeepSelection } from '@/shared/useKeepSelection';
@@ -95,7 +95,7 @@ export function FileHistoryPanel({ file }: { file: string }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const listScrollRef = useRef<HTMLDivElement>(null);
   const textDiff = diff && !diff.isBinary && !diff.isImage ? diff : null;
-  const { findBar, search } = useDiffFind(textDiff, scrollRef);
+  const { findBar, search, openFind, findOpen } = useDiffFind(textDiff, scrollRef);
   const blocks = useMemo(() => (textDiff ? changeBlocks(textDiff, diffView) : []), [textDiff, diffView]);
   const { jump: jumpChange, active: activeChange } = useChangeJump(blocks, scrollRef, {
     arrowKeys: pane === 'diff',
@@ -286,6 +286,24 @@ export function FileHistoryPanel({ file }: { file: string }) {
         {pane === 'diff' && (
           <>
         <DiffViewControls wrapDisabled={!!textDiff && wrapUnavailable(textDiff)} />
+        <Hint
+          label={
+            <span className="flex items-center gap-1">
+              Find in diff <Kbd>{modKey()}F</Kbd>
+            </span>
+          }
+        >
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Find in diff"
+            disabled={!textDiff}
+            className={cn(findOpen && 'bg-surface-raised text-primary')}
+            onClick={openFind}
+          >
+            <Search className="size-3.5" />
+          </Button>
+        </Hint>
         <ChangeNavButtons blocks={blocks} active={activeChange} onJump={jumpChange} />
           </>
         )}

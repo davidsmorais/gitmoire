@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CaseSensitive, ChevronDown, ChevronUp, X } from 'lucide-react';
 import type { DiffLine, FileDiff } from '@darkmagicstudios/core';
-import { Button, Hint, Kbd, cn } from '@darkmagicstudios/design-system';
+import { FindBar } from '@/components/FindBar';
+import { findTextMatches } from '@/shared/findText';
 import { useUi } from '@/features/ui/store';
 import type { SearchRange, SearchRanges } from './diffShared';
 import { flattenDiff, HEADER_H, LINE_H } from './VirtualDiff';
@@ -16,14 +16,10 @@ interface DiffMatch {
 function findMatches(diff: FileDiff, query: string, caseSensitive: boolean): DiffMatch[] {
   if (!query) return [];
   const matches: DiffMatch[] = [];
-  const q = caseSensitive ? query : query.toLowerCase();
   for (const hunk of diff.hunks) {
     for (const line of hunk.lines) {
-      const hay = caseSensitive ? line.content : line.content.toLowerCase();
-      let idx = hay.indexOf(q);
-      while (idx !== -1) {
-        matches.push({ line, start: idx, end: idx + query.length });
-        idx = hay.indexOf(q, idx + Math.max(query.length, 1));
+      for (const match of findTextMatches(line.content, query, caseSensitive)) {
+        matches.push({ line, ...match });
       }
     }
   }
@@ -66,7 +62,7 @@ export function useDiffFind(diff: FileDiff | null, scrollRef: React.RefObject<HT
     if (!el) return;
     if (wrapLines) {
       requestAnimationFrame(() => {
-        el.querySelector('[data-search-current="true"]')?.scrollIntoView({ block: 'center' });
+        el.querySelector('[data-search-mark="current"]')?.scrollIntoView({ block: 'center' });
       });
       return;
     }
@@ -97,13 +93,18 @@ export function useDiffFind(diff: FileDiff | null, scrollRef: React.RefObject<HT
     requestAnimationFrame(() => requestAnimationFrame(revealHorizontally));
   }, [open, matches, bounded, diff, diffView, wrapLines, scrollRef]);
 
+  const openFind = () => {
+    if (!diff) return;
+    setOpen(true);
+    requestAnimationFrame(() => inputRef.current?.select());
+  };
+
   useEffect(() => {
     if (!diff) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
-        setOpen(true);
-        requestAnimationFrame(() => inputRef.current?.select());
+        openFind();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -115,65 +116,23 @@ export function useDiffFind(diff: FileDiff | null, scrollRef: React.RefObject<HT
   const close = () => setOpen(false);
 
   const findBar = open ? (
-    <div className="absolute right-6 top-2 z-20 flex items-center gap-1 rounded-md border border-border bg-surface-overlay py-1 pl-2 pr-1 shadow-soft">
-      <input
-        ref={inputRef}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.stopPropagation();
-            close();
-          } else if (e.key === 'Enter') {
-            e.preventDefault();
-            if (e.shiftKey) prev();
-            else next();
-          }
-        }}
-        placeholder="Find in diff…"
-        autoFocus
-        spellCheck={false}
-        className="w-44 bg-transparent text-xs text-foreground outline-none placeholder:text-faint"
-      />
-      <span className="shrink-0 whitespace-nowrap px-1 text-[10px] tabular-nums text-muted">
-        {query ? (matches.length > 0 ? `${bounded + 1} of ${matches.length}` : 'No results') : ''}
-      </span>
-      <Hint label="Match case">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Match case"
-          className={cn('size-6', caseSensitive && 'bg-surface-raised text-primary')}
-          onClick={() => setCaseSensitive((v) => !v)}
-        >
-          <CaseSensitive className="size-3.5" />
-        </Button>
-      </Hint>
-      <Hint label="Previous match (⇧↩)">
-        <Button variant="ghost" size="icon-sm" aria-label="Previous match" className="size-6" disabled={matches.length === 0} onClick={prev}>
-          <ChevronUp className="size-3.5" />
-        </Button>
-      </Hint>
-      <Hint label="Next match (↩)">
-        <Button variant="ghost" size="icon-sm" aria-label="Next match" className="size-6" disabled={matches.length === 0} onClick={next}>
-          <ChevronDown className="size-3.5" />
-        </Button>
-      </Hint>
-      <Hint
-        label={
-          <span className="flex items-center gap-1">
-            Close <Kbd>Esc</Kbd>
-          </span>
-        }
-      >
-        <Button variant="ghost" size="icon-sm" aria-label="Close search" className="size-6" onClick={close}>
-          <X className="size-3.5" />
-        </Button>
-      </Hint>
-    </div>
+    <FindBar
+      className="right-6 top-2"
+      inputRef={inputRef}
+      query={query}
+      onQueryChange={setQuery}
+      caseSensitive={caseSensitive}
+      onToggleCase={() => setCaseSensitive((v) => !v)}
+      current={bounded}
+      total={matches.length}
+      onPrev={prev}
+      onNext={next}
+      onClose={close}
+      placeholder="Find in diff…"
+    />
   ) : null;
 
-  return { findBar, search };
+  return { findBar, search, openFind, findOpen: open };
 }
 
 export type { SearchRange, SearchRanges };

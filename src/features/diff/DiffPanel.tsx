@@ -2,7 +2,7 @@ import { failToast, DONE } from '@/shared/copy';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Check, ChevronLeft, ChevronRight, Copy, GitMerge, History, Minus, Pencil, Plus, RotateCcw, TextSelect, Trash2, UserRoundSearch, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, GitMerge, History, Minus, Pencil, Plus, RotateCcw, Search, TextSelect, Trash2, UserRoundSearch, X } from 'lucide-react';
 import type { CommitFileInfo, FileDiff } from '@darkmagicstudios/core';
 import { hasCommittedHistory } from '@darkmagicstudios/core';
 import {
@@ -25,6 +25,7 @@ import { ShortcutLabel } from '@/components/ShortcutLabel';
 import type { LineMenuInfo } from './VirtualDiff';
 import { ipc } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
+import { modKey } from '@/shared/utils';
 import { useShortcuts } from '@/shared/useShortcuts';
 import { captureSelectionRanges, useKeepSelection } from '@/shared/useKeepSelection';
 import { useUi, type CenterDiffTarget } from '@/features/ui/store';
@@ -70,7 +71,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   } | null>(null);
   useKeepSelection(lineMenu?.ranges ?? null);
   const textDiff = diff && !diff.isBinary && !diff.isImage ? diff : null;
-  const { findBar, search } = useDiffFind(textDiff, scrollRef);
+  const { findBar, search, openFind, findOpen } = useDiffFind(textDiff, scrollRef);
   const { selectAllOverlay, selectSide } = useDiffSelectAll(textDiff, scrollRef);
 
   const path = repo?.path ?? '';
@@ -397,6 +398,24 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
           wrapDisabled={!!textDiff && wrapUnavailable(textDiff)}
           notes={ignoreWhitespace ? <MenuNote>Staging is off: these hunks are not the patch git would apply.</MenuNote> : undefined}
         />
+        <Hint
+          label={
+            <span className="flex items-center gap-1">
+              Find in diff <Kbd>{modKey()}F</Kbd>
+            </span>
+          }
+        >
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Find in diff"
+            disabled={!textDiff}
+            className={cn(findOpen && 'bg-surface-raised text-primary')}
+            onClick={openFind}
+          >
+            <Search className="size-3.5" />
+          </Button>
+        </Hint>
         <Hint
           label={
             <span className="flex items-center gap-1">

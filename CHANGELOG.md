@@ -13,6 +13,13 @@ All notable changes to gitmoire are documented here. The format follows
   of the file into the in-app editor so reviewed changes can be fixed in
   place.
 
+- **Find anything in a diff or a conflict without leaving the pane.**
+  `Cmd/Ctrl+F` opens a find bar in the diff view, file history and conflict
+  resolver. It counts matches, toggles case matching, and steps through the
+  results with Enter or Shift+Enter. In a conflict it searches current,
+  incoming and result together, and labels which side the active match came
+  from.
+
 ## [0.12.3] — 2026-10-24
 
 ### ✨ Enhancements
