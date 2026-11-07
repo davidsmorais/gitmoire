@@ -3,7 +3,7 @@ import { failToast, errorMessage, EMPTY, DONE } from '@/shared/copy';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
-import { AlertTriangle, Archive, BookmarkPlus, Code, Copy, ExternalLink, Folder, FolderOpen, History, Layers, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { AlertTriangle, Archive, BookmarkPlus, Code, Copy, ExternalLink, EyeOff, Folder, FolderOpen, History, Layers, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { BatchCommit, FileStatus, WorkUnitFile } from '@darkmagicstudios/core';
 import { aiCapabilities, applyCommitPrefix, buildStagedReviewSignature, filterFiles, hasCommittedHistory, hashText, PROJECT_REVIEW_FILE, joinCommitMessage, renderCommitPrefix, splitCommitMessage } from '@darkmagicstudios/core';
 import {
@@ -41,6 +41,7 @@ import { AtomicCommitsDialog } from './AtomicCommitsDialog';
 import { HookFailedDialog } from '@/components/HookFailedDialog';
 import { populateAmendMessage, requestDiscardAllUnstaged, stageAllChanges } from './workingCopyActions';
 import { confirmDialog } from '@/components/confirm';
+import { addToGitignore, ignoreChoicesFor } from './ignoreActions';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { FileFilterInput } from '@/components/FileFilterInput';
@@ -1463,6 +1464,16 @@ export function WorkingCopyPanel() {
             >
               <Copy /> Copy absolute path
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {ignoreChoicesFor(fileMenu.file.path).map((choice, index) => (
+              <DropdownMenuItem
+                key={choice.pattern}
+                onClick={() => void addToGitignore(path, choice, refreshStatus)}
+              >
+                <EyeOff />{' '}
+                {index === 0 ? <ShortcutLabel text={choice.label} shortcutKey="i" /> : <span className="max-w-64 truncate">{choice.label}</span>}
+              </DropdownMenuItem>
+            ))}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               destructive

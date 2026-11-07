@@ -294,6 +294,18 @@ export const ipc = {
     if (!isTauri()) return;
     return invoke('reveal_path', { path: target });
   },
+  async ignoreAppend(path: string, pattern: string): Promise<boolean> {
+    if (!isTauri()) return true;
+    return invoke('ignore_append', { path, pattern });
+  },
+  async ignoreTracked(path: string, files: string[]): Promise<string[]> {
+    if (!isTauri()) return [];
+    return invoke('ignore_tracked', { path, files });
+  },
+  async ignoreUntrack(path: string, files: string[]): Promise<number> {
+    if (!isTauri()) return 0;
+    return invoke('ignore_untrack', { path, files });
+  },
   async deleteFile(path: string, file: string): Promise<void> {
     if (!isTauri()) return;
     return invoke('delete_file', { path, file });

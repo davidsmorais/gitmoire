@@ -299,6 +299,21 @@ pub async fn reveal_path(path: String) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub async fn ignore_append(path: String, pattern: String) -> AppResult<bool> {
+    blocking(move || crate::core::ignore::append(&path, &pattern)).await
+}
+
+#[tauri::command]
+pub async fn ignore_tracked(path: String, files: Vec<String>) -> AppResult<Vec<String>> {
+    blocking(move || crate::core::ignore::tracked_paths(&path, &files)).await
+}
+
+#[tauri::command]
+pub async fn ignore_untrack(path: String, files: Vec<String>) -> AppResult<u32> {
+    blocking(move || crate::core::ignore::untrack(&path, &files)).await
+}
+
+#[tauri::command]
 pub async fn delete_file(path: String, file: String) -> AppResult<()> {
     blocking(move || {
         let full = std::path::Path::new(&path).join(&file);

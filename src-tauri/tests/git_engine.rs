@@ -4535,3 +4535,39 @@ fn on_remote_handles_many_remote_branches_and_partially_published_branches() {
 
     let _ = std::fs::remove_dir_all(&origin);
 }
+
+#[test]
+fn ignore_append_dedupes_and_untrack_keeps_the_file() {
+    let repo = TempRepo::new();
+    repo.write("keep.txt", "k\n");
+    repo.write("build/out.bin", "b\n");
+    commit_all(&repo, "init");
+
+    assert!(core::ignore_append(repo.path(), "/build/").unwrap());
+    assert!(!core::ignore_append(repo.path(), "/build/").unwrap());
+    assert_eq!(repo.read(".gitignore"), "/build/\n");
+
+    let tracked = core::ignore_tracked(
+        repo.path(),
+        &["build/".to_string(), "keep.txt".to_string(), "nope.txt".to_string()],
+    )
+    .unwrap();
+    assert_eq!(tracked, vec!["build/".to_string(), "keep.txt".to_string()]);
+
+    let removed = core::ignore_untrack(repo.path(), &["build/".to_string()]).unwrap();
+    assert_eq!(removed, 1);
+    assert_eq!(repo.read("build/out.bin"), "b\n");
+    let status = core::status(repo.path()).unwrap();
+    let entry = status.files.iter().find(|f| f.path == "build/out.bin").unwrap();
+    assert_eq!(entry.staged.as_deref(), Some("deleted"));
+    assert!(entry.unstaged.is_none());
+}
+
+#[test]
+fn ignore_append_adds_a_newline_before_the_pattern() {
+    let repo = TempRepo::new();
+    repo.write(".gitignore", "dist");
+    assert!(core::ignore_append(repo.path(), "*.log").unwrap());
+    assert_eq!(repo.read(".gitignore"), "dist\n*.log\n");
+    assert!(core::ignore_append(repo.path(), "a\nb").is_err());
+}

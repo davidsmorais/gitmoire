@@ -46,6 +46,9 @@ pub mod test_api {
         single as history_commit,
     };
     pub use crate::core::hooks::{hook_read, hook_set_enabled, hooks_list};
+    pub use crate::core::ignore::{
+        append as ignore_append, tracked_paths as ignore_tracked, untrack as ignore_untrack,
+    };
     pub use crate::core::misc::{
         stash_create, stash_files, stash_list, stash_pop, stash_rename, stash_restore_files,
         tag_create, tag_delete, tag_list,
@@ -181,6 +184,9 @@ pub fn run() {
             commands::reveal_path,
             commands::paths_exist,
             commands::delete_file,
+            commands::ignore_append,
+            commands::ignore_tracked,
+            commands::ignore_untrack,
             commands::commit_create,
             commands::commit_amend,
             commands::commit_amend_message,
