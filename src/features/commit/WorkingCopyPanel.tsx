@@ -83,6 +83,8 @@ function statusBadge(kind: string | null) {
 }
 
 const EMPTY_HISTORY: string[] = [];
+
+const firstLine = (text: string) => splitCommitMessage(text).summary;
 const FileRow = memo(function FileRow({
   file,
   staged,
@@ -1703,8 +1705,7 @@ export function WorkingCopyPanel() {
                         summaryRef.current?.focus();
                       }}
                     >
-                      <span className="max-w-80 truncate font-mono text-xs">{entry.split('
-')[0]}</span>
+                      <span className="max-w-80 truncate font-mono text-xs">{firstLine(entry)}</span>
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
