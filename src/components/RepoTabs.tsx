@@ -263,16 +263,7 @@ export function RepoTabs() {
       className="glass-chrome flex h-9 shrink-0 items-end gap-0.5 border-b border-border-subtle px-2"
     >
       {isMac && <WindowControls className="mr-1.5 shrink-0 self-center" />}
-      <div
-        ref={stripRef}
-        data-tauri-drag-region
-        className="scrollbar-none flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto"
-        onWheel={(e) => {
-          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-            e.currentTarget.scrollLeft += e.deltaY;
-          }
-        }}
-      >
+      <div className="flex shrink-0 items-end gap-0.5 border-r border-border-subtle/60 pr-1">
         <button
           type="button"
           role="tab"
@@ -308,6 +299,17 @@ export function RepoTabs() {
             </span>
           )}
         </button>
+      </div>
+      <div
+        ref={stripRef}
+        data-tauri-drag-region
+        className="scrollbar-none flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto"
+        onWheel={(e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            e.currentTarget.scrollLeft += e.deltaY;
+          }
+        }}
+      >
         {segments.map((segment) => {
           const collapsed = !!collapsedGroups[segment.groupId];
           const showGroupChrome = repositoryGroups.length > 0 && segment.groupId !== UNGROUPED_TAB_GROUP;

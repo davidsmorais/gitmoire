@@ -13,7 +13,10 @@ import {
   UNGROUPED_TAB_GROUP,
 } from '@/features/repository/repoGroups';
 import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
+import { MiniCommitGraph } from '@/features/graph/MiniCommitGraph';
+import { activateRepo } from '@/features/repository/repoActions';
 import { useAgents } from './store';
+import { AgentsSidebarSessions } from './AgentsSidebarSessions';
 
 type ListState = WorktreeInfo[] | 'loading' | 'error';
 
@@ -98,7 +101,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
   return (
     <aside
       className={cn(
-        'flex min-h-0 w-72 shrink-0 flex-col border-r border-border-subtle bg-surface/40',
+        'flex h-full min-h-0 w-full flex-col bg-surface/40',
         className,
       )}
     >
@@ -208,7 +211,15 @@ export function AgentsSidebar({ className }: { className?: string }) {
             );
           })}
       </div>
-      <div className="border-t border-border-subtle p-2">
+      <AgentsSidebarSessions />
+      <MiniCommitGraph
+        repoPath={launchPath}
+        className="h-52 shrink-0 border-t border-border-subtle"
+        onOpenCommit={() => {
+          if (launchPath) void activateRepo(launchPath);
+        }}
+      />
+      <div className="shrink-0 border-t border-border-subtle p-2">
         <Hint label="Start an agent in the selected folder">
           <Button
             variant="secondary"

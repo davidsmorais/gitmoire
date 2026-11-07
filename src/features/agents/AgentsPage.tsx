@@ -1,13 +1,19 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef } from 'react';
+import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels';
 import { RepoTabs } from '@/components/RepoTabs';
 import { CommandPalette } from '@/components/CommandPalette';
 import { StatusBar } from '@/components/StatusBar';
 import { AgentsSidebar } from './AgentsSidebar';
 import { requestNotificationPermissionOnce } from './notify';
+import { sidebarVisible, useUi } from '@/features/ui/store';
+import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
+import { cn } from '@darkmagicstudios/design-system';
 
 const AgentTerminal = lazy(() =>
   import('./AgentTerminal').then((m) => ({ default: m.AgentTerminal })),
 );
+
+const SIDEBAR_DEFAULT_SIZE = 18;
 
 function focusAgentsTerminalHost(): void {
   const ta = document.querySelector(
@@ -22,6 +28,29 @@ function focusAgentsTerminalHost(): void {
 }
 
 export function AgentsPage() {
+  const toggleSidebar = useUi((s) => s.toggleSidebar);
+  const sidebarOpen = useUi(sidebarVisible);
+  const sidebarPanel = useRef<ImperativePanelHandle>(null);
+  const sidebarDragging = useRef(false);
+  const showSidebarRef = useRef(sidebarOpen);
+  showSidebarRef.current = sidebarOpen;
+
+  const shortcuts = useMemo<Shortcut[]>(
+    () => [{ id: 'repo.toggleSidebar', handler: () => toggleSidebar() }],
+    [toggleSidebar],
+  );
+  useShortcuts(shortcuts);
+
+  useEffect(() => {
+    const panel = sidebarPanel.current;
+    if (!panel) return;
+    if (sidebarOpen) {
+      if (panel.isCollapsed()) panel.expand(SIDEBAR_DEFAULT_SIZE);
+    } else if (!panel.isCollapsed()) {
+      panel.collapse();
+    }
+  }, [sidebarOpen]);
+
   useEffect(() => {
     void requestNotificationPermissionOnce();
   }, []);
@@ -30,19 +59,60 @@ export function AgentsPage() {
     requestAnimationFrame(() => focusAgentsTerminalHost());
   }, []);
 
+  const showSidebar = sidebarOpen;
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <RepoTabs />
-      <div className="flex min-h-0 flex-1">
-        <AgentsSidebar />
-        <div className="relative min-h-0 min-w-0 flex-1">
-          <Suspense
-            fallback={<div className="flex h-full items-center justify-center bg-background text-xs text-muted">Loading…</div>}
-          >
-            <AgentTerminal />
-          </Suspense>
-        </div>
-      </div>
+      <PanelGroup direction="horizontal" autoSaveId="gitmoire-agents-main" className="min-h-0 flex-1">
+        <Panel
+          ref={sidebarPanel}
+          id="agents-sidebar"
+          order={1}
+          defaultSize={SIDEBAR_DEFAULT_SIZE}
+          minSize={13}
+          maxSize={30}
+          collapsible
+          collapsedSize={0}
+          onCollapse={() => {
+            if (sidebarDragging.current) {
+              const ui = useUi.getState();
+              if (ui.sidebarOpen && !ui.sidebarHiddenForDiff) ui.setSidebarOpen(false);
+              return;
+            }
+            if (showSidebarRef.current) {
+              requestAnimationFrame(() => {
+                const panel = sidebarPanel.current;
+                if (panel && showSidebarRef.current && panel.isCollapsed()) panel.expand(SIDEBAR_DEFAULT_SIZE);
+              });
+            }
+          }}
+          onExpand={() => {
+            if (!sidebarDragging.current) return;
+            const ui = useUi.getState();
+            if (!ui.sidebarOpen && !ui.sidebarHiddenForDiff) ui.setSidebarOpen(true);
+          }}
+        >
+          {showSidebar && <AgentsSidebar />}
+        </Panel>
+        <PanelResizeHandle
+          className={cn('w-px bg-border-subtle', !showSidebar && 'hidden')}
+          onDragging={(dragging) => {
+            sidebarDragging.current = dragging;
+          }}
+        />
+        <Panel id="agents-main" order={2} minSize={40}>
+          <div className="relative flex h-full min-h-0 min-w-0 flex-col">
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center bg-background text-xs text-muted">Loading…</div>
+              }
+            >
+              <AgentTerminal />
+            </Suspense>
+          </div>
+        </Panel>
+      </PanelGroup>
       <StatusBar />
       <CommandPalette onRefresh={async () => undefined} />
     </div>

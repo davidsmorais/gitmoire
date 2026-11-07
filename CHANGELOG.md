@@ -11,7 +11,9 @@ All notable changes to gitmoire are documented here. The format follows
 - **Agents live on their own tab.** Open Agents from Home with the same tab
   strip as repositories, or press Alt+A from anywhere. The sidebar lists
   project repositories and linked worktrees by group; sessions run in one pane
-  with toasts when a tool rings the bell or exits.
+  with toasts when a tool rings the bell or exits. Home and Agents stay pinned
+  in the tab strip; the Agents sidebar collapses with ⌘/Ctrl+B and shows
+  running sessions plus a mini commit graph for the selected folder.
 
 - **Open the file behind a diff without leaving it.** The diff header now
   offers Open file in editor (or `E`), which loads the working-tree version
