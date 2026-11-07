@@ -42,6 +42,10 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### 🐛 Fixes
 
+- **Home tab strip stays clear of the drag band.** The pinned Home and Agents
+  chips sit above the frameless drag region; window controls line up with the
+  tab bar and the redundant open-repository control is hidden on Welcome.
+
 - **Home no longer shows two sets of window controls.** The draggable chrome
   on Welcome keeps a single close/minimize/maximize cluster.
 
