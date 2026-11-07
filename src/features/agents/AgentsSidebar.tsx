@@ -378,6 +378,22 @@ export function AgentsSidebar({ className }: { className?: string }) {
 
       <AgentsSidebarSection
         className="shrink-0"
+        icon={<Sparkles className="size-3.5 shrink-0" />}
+        title="Installed"
+        count={detectedCount}
+        open={installedOpen}
+        onToggle={() => setInventorySection('installed', !installedOpen)}
+        action={
+          detectingAgents && detectedCount === 0 ? (
+            <Spinner className="mr-2 size-3.5 shrink-0 text-primary" />
+          ) : undefined
+        }
+      >
+        <AgentsSidebarDetected />
+      </AgentsSidebarSection>
+
+      <AgentsSidebarSection
+        className="shrink-0"
         icon={<Bot className="size-3.5 shrink-0" />}
         title="Agents"
         count={agentTabCount}
