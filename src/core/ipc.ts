@@ -37,7 +37,7 @@ import type {
   WorktreeAddRequest,
   WorktreeInfo,
 } from '@darkmagicstudios/core';
-import type { CompareResult, FileBlame, PatchSummary } from '@darkmagicstudios/core';
+import type { CompareResult, DirListing, FileBlame, PatchSummary } from '@darkmagicstudios/core';
 import type {
   OrchestraMessage,
   OrchestraSend,
@@ -434,6 +434,14 @@ Subject: [PATCH] demo
       return ['src/main.ts', 'src/app/App.tsx', 'src/graph/layout.ts', 'README.md', 'package.json'];
     }
     return invoke('repo_files', { path });
+  },
+  async repoIgnoredDirs(path: string): Promise<string[]> {
+    if (!isTauri()) return demo.demoIgnoredDirs;
+    return invoke('repo_ignored_dirs', { path });
+  },
+  async repoDirEntries(path: string, dir: string): Promise<DirListing> {
+    if (!isTauri()) return demo.demoDirListing(dir);
+    return invoke('repo_dir_entries', { path, dir });
   },
   async repoWorktreeFiles(path: string, includeIgnored = false): Promise<string[]> {
     if (!isTauri()) {

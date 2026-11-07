@@ -456,11 +456,27 @@ export const demoWorktrees: WorktreeInfo[] = [
 
 export const demoWorktreeEnvFiles: string[] = ['.env', '.env.local'];
 
-export const demoWorktreeIgnoredFiles: string[] = [
-  'node_modules/.cache/babel-loader.json',
-  'dist/bundle.js',
-  '.env',
-];
+export const demoWorktreeIgnoredFiles: string[] = ['.env'];
+
+export const demoIgnoredDirs: string[] = ['dist', 'node_modules'];
+
+const demoIgnoredTree: Record<string, Array<{ name: string; isDir: boolean }>> = {
+  dist: [
+    { name: 'assets', isDir: true },
+    { name: 'bundle.js', isDir: false },
+  ],
+  'dist/assets': [{ name: 'logo.svg', isDir: false }],
+  node_modules: [
+    { name: '.cache', isDir: true },
+    { name: 'react', isDir: true },
+  ],
+  'node_modules/.cache': [{ name: 'babel-loader.json', isDir: false }],
+  'node_modules/react': [{ name: 'package.json', isDir: false }],
+};
+
+export function demoDirListing(dir: string): { entries: Array<{ name: string; isDir: boolean }>; truncated: boolean } {
+  return { entries: demoIgnoredTree[dir] ?? [], truncated: false };
+}
 
 export const demoWorktreeFiles: string[] = [
   '.gitignore',

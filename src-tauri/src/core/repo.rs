@@ -244,7 +244,8 @@ fn collect_worktree_files(
         let file_type = entry.file_type()?;
         let full = entry.path();
         let rel = full.strip_prefix(root).unwrap_or(&full);
-        if !include_ignored && repo.status_should_ignore(rel).unwrap_or(false) {
+        let ignored = repo.status_should_ignore(rel).unwrap_or(false);
+        if ignored && (!include_ignored || file_type.is_dir()) {
             continue;
         }
         if file_type.is_dir() {
@@ -257,6 +258,99 @@ fn collect_worktree_files(
         }
     }
     Ok(())
+}
+
+fn collect_ignored_dirs(
+    repo: &Repository,
+    root: &Path,
+    dir: &Path,
+    out: &mut Vec<String>,
+) -> AppResult<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_name() == OsStr::new(".git") || !entry.file_type()?.is_dir() {
+            continue;
+        }
+        let full = entry.path();
+        let rel = full.strip_prefix(root).unwrap_or(&full);
+        if repo.status_should_ignore(rel).unwrap_or(false) {
+            out.push(rel.to_string_lossy().replace('\\', "/"));
+            continue;
+        }
+        if full.join(".git").exists() {
+            continue;
+        }
+        collect_ignored_dirs(repo, root, &full, out)?;
+    }
+    Ok(())
+}
+
+pub fn list_ignored_dirs(path: &str) -> AppResult<Vec<String>> {
+    let repo = open(path)?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| AppError::other("repository has no working directory"))?
+        .to_path_buf();
+    let mut dirs = Vec::new();
+    collect_ignored_dirs(&repo, &workdir, &workdir, &mut dirs)?;
+    dirs.sort();
+    Ok(dirs)
+}
+
+const DIR_ENTRY_CAP: usize = 5000;
+
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DirEntryInfo {
+    pub name: String,
+    pub is_dir: bool,
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct DirListing {
+    pub entries: Vec<DirEntryInfo>,
+    pub truncated: bool,
+}
+
+pub fn list_dir_entries(path: &str, rel_dir: &str) -> AppResult<DirListing> {
+    let repo = open(path)?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| AppError::other("repository has no working directory"))?
+        .to_path_buf();
+    let rel = Path::new(rel_dir);
+    if rel.is_absolute()
+        || rel
+            .components()
+            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err(AppError::other("invalid folder path"));
+    }
+    let mut entries = Vec::new();
+    let mut truncated = false;
+    for entry in fs::read_dir(workdir.join(rel))? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name == ".git" {
+            continue;
+        }
+        if entries.len() >= DIR_ENTRY_CAP {
+            truncated = true;
+            break;
+        }
+        let file_type = entry.file_type()?;
+        entries.push(DirEntryInfo {
+            name,
+            is_dir: file_type.is_dir(),
+        });
+    }
+    entries.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    Ok(DirListing { entries, truncated })
 }
 
 pub fn list_worktree_files(path: &str, include_ignored: bool) -> AppResult<Vec<String>> {

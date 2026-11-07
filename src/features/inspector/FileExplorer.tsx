@@ -44,6 +44,7 @@ import { useSettings } from '@/features/settings/store';
 import { basename, isMac } from '@/shared/utils';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { InspectorSection } from './InspectorSection';
+import { IgnoredFolders } from './IgnoredFolders';
 
 let consumedFileExplorerFocus = 0;
 
@@ -62,6 +63,7 @@ export function FileExplorer() {
   const editor = preferredEditor(editors, editorId);
 
   const [files, setFiles] = useState<string[] | null>(null);
+  const [ignoredDirs, setIgnoredDirs] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [reloadSeq, setReloadSeq] = useState(0);
   const [fold, setFold] = useState<FileTreeFold>(INITIAL_FOLD);
@@ -78,6 +80,18 @@ export function FileExplorer() {
     if (!open) return;
     const token = ++requestRef.current;
     setError(null);
+    if (showIgnoredFiles) {
+      void ipc
+        .repoIgnoredDirs(repoPath)
+        .then((dirs) => {
+          if (requestRef.current === token) setIgnoredDirs(dirs);
+        })
+        .catch(() => {
+          if (requestRef.current === token) setIgnoredDirs([]);
+        });
+    } else {
+      setIgnoredDirs([]);
+    }
     void ipc
       .repoWorktreeFiles(repoPath, showIgnoredFiles)
       .then((list) => {
@@ -211,17 +225,32 @@ export function FileExplorer() {
           </div>
         ) : error !== null ? (
           <p className="px-2 py-2 text-xs text-danger [overflow-wrap:anywhere]">{error}</p>
-        ) : files.length === 0 ? (
+        ) : files.length === 0 && ignoredDirs.length === 0 ? (
           <p className="px-2 py-2 text-xs text-faint">No files.</p>
         ) : (
-          <FileTree
-            items={files}
-            pathOf={nodePath}
-            renderFile={renderFile}
-            fold={fold}
-            onFoldState={setFoldState}
-            defaultCollapsed
-          />
+          <>
+            {files.length > 0 && (
+              <FileTree
+                items={files}
+                pathOf={nodePath}
+                renderFile={renderFile}
+                fold={fold}
+                onFoldState={setFoldState}
+                defaultCollapsed
+              />
+            )}
+            {showIgnoredFiles && (
+              <IgnoredFolders
+                repoPath={repoPath}
+                folders={ignoredDirs}
+                reloadKey={reloadSeq + explorerVersion}
+                onContextMenu={(e, file) => {
+                  e.preventDefault();
+                  setMenu({ x: e.clientX, y: e.clientY, file });
+                }}
+              />
+            )}
+          </>
         )}
       </div>
 

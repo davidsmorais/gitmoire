@@ -367,3 +367,13 @@ export interface CompareResult {
   behindCount: number;
   files: CommitFileInfo[];
 }
+
+export interface DirEntryInfo {
+  name: string;
+  isDir: boolean;
+}
+
+export interface DirListing {
+  entries: DirEntryInfo[];
+  truncated: boolean;
+}

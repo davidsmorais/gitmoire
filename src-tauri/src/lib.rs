@@ -68,7 +68,7 @@ pub mod test_api {
         add as remote_add, checkout_remote_ref, fetch, list as remote_list, pull, push,
     };
     pub use crate::core::repo::{
-        cleanup_state, discover, info as repo_info, init, list_worktree_files, ref_fingerprint,
+        cleanup_state, discover, info as repo_info, init, list_dir_entries, list_ignored_dirs, list_worktree_files, ref_fingerprint,
         set_config, status,
     };
     pub use crate::core::stage::{
@@ -210,6 +210,8 @@ pub fn run() {
             commands::history_commit,
             commands::history_file,
             commands::repo_files,
+            commands::repo_ignored_dirs,
+            commands::repo_dir_entries,
             commands::repo_worktree_files,
             commands::branch_list,
             commands::branch_create,

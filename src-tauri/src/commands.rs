@@ -473,6 +473,16 @@ pub async fn repo_files(path: String) -> AppResult<Vec<String>> {
 }
 
 #[tauri::command]
+pub async fn repo_ignored_dirs(path: String) -> AppResult<Vec<String>> {
+    blocking(move || repo::list_ignored_dirs(&path)).await
+}
+
+#[tauri::command]
+pub async fn repo_dir_entries(path: String, dir: String) -> AppResult<repo::DirListing> {
+    blocking(move || repo::list_dir_entries(&path, &dir)).await
+}
+
+#[tauri::command]
 pub async fn repo_worktree_files(
     path: String,
     includeIgnored: Option<bool>,

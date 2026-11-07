@@ -3592,8 +3592,35 @@ fn worktree_files_lists_tracked_and_untracked_but_skips_ignored_and_nested_repos
     );
     let with_ignored = core::list_worktree_files(repo.path(), true).unwrap();
     assert!(with_ignored.contains(&"ignored.txt".to_string()));
-    assert!(with_ignored.contains(&"build/out.bin".to_string()));
+    assert!(!with_ignored.iter().any(|f| f.starts_with("build/")));
     assert!(!with_ignored.iter().any(|f| f.starts_with("vendor/lib/")));
+}
+
+#[test]
+fn ignored_dirs_are_listed_shallow_and_expand_one_level_at_a_time() {
+    let repo = TempRepo::new();
+    repo.write(".gitignore", "build/\nnode_modules/\n");
+    repo.write("src/main.rs", "fn main() {}\n");
+    commit_all(&repo, "initial");
+    repo.write("build/out.bin", "cache\n");
+    repo.write("build/deep/inner.bin", "x\n");
+    repo.write("src/node_modules/pkg/index.js", "x\n");
+    repo.write("vendor/lib/.git", "gitdir: ../.git/modules/lib\n");
+
+    let dirs = core::list_ignored_dirs(repo.path()).unwrap();
+    assert_eq!(dirs, vec!["build".to_string(), "src/node_modules".to_string()]);
+
+    let top = core::list_dir_entries(repo.path(), "build").unwrap();
+    let names: Vec<(&str, bool)> = top
+        .entries
+        .iter()
+        .map(|e| (e.name.as_str(), e.is_dir))
+        .collect();
+    assert_eq!(names, vec![("deep", true), ("out.bin", false)]);
+    assert!(!top.truncated);
+
+    assert!(core::list_dir_entries(repo.path(), "../outside").is_err());
+    assert!(core::list_dir_entries(repo.path(), "/etc").is_err());
 }
 
 struct TempDir {
