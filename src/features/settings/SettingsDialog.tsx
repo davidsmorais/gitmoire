@@ -84,7 +84,26 @@ import { useRepo } from '@/features/repository/store';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { LogoPickerDialog } from '@/features/home/LogoPickerDialog';
 import { DEFAULT_SIDEBAR_ELEMENTS, SIDEBAR_ELEMENT_LABELS, useUi, type SidebarElementsVisibility } from '@/features/ui/store';
-import { ACCENTS, DEFAULT_INTERFACE_FONT, DEFAULT_TERMINAL_FONT, INTERFACE_FONT_SIZE_DEFAULT, INTERFACE_FONT_SIZE_MAX, INTERFACE_FONT_SIZE_MIN, STARTUP_TARGETS, THEMES, hexToHslTriplet, splitCommandLine, themeBase, useSettings, ZOOM_MAX, ZOOM_MIN, type IdentityProfile, type StartupTarget } from './store';
+import {
+  ACCENTS,
+  DEFAULT_INTERFACE_FONT,
+  DEFAULT_TERMINAL_FONT,
+  INTERFACE_FONT_SIZE_DEFAULT,
+  INTERFACE_FONT_SIZE_MAX,
+  INTERFACE_FONT_SIZE_MIN,
+  STARTUP_TARGETS,
+  TERMINAL_WALLPAPER_MAX_BLUR_PX,
+  TERMINAL_WALLPAPER_OPACITY_DEFAULT,
+  THEMES,
+  hexToHslTriplet,
+  splitCommandLine,
+  themeBase,
+  useSettings,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  type IdentityProfile,
+  type StartupTarget,
+} from './store';
 import { GRAPH_PRESETS, resolveGraphColors } from './graphColors';
 import { applyProfileToRepo } from './profiles';
 import { installCliTool } from './cliTool';
@@ -490,7 +509,7 @@ function AgentCommandsCard() {
   return (
     <SettingCard
       title="Custom agents"
-      description="Launch any installed tool in the agents panel beside the commit graph. Each entry has its own color, icon, and Alt+Shift+1…9 summon shortcut."
+      description="Launch any installed tool from the Agents tab. Each entry has its own color, icon, and Alt+Shift+1…9 summon shortcut."
     >
       <div className="flex flex-col gap-2">
         {commands.map((command) => {
@@ -1598,7 +1617,7 @@ function GraphColorsCard() {
   return (
     <SettingCard
       title="Git graph colors"
-      description="Lane colors for the commit graph. Presets are tuned for dark and light themes."
+      description="Lane colors for the commit graph. Presets are tuned for dark and light themes; project colors follow the logo and rotate per worktree."
     >
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -1863,6 +1882,132 @@ function TerminalFontCard() {
           <span className="text-muted">Preview: </span>
           <span>git commit -m "feat: dark magic themes" · 0123456789 != === =&gt;</span>
         </div>
+      </div>
+    </SettingCard>
+  );
+}
+
+function TerminalWallpaperCard({ variant }: { variant: 'dock' | 'agent' }) {
+  const settings = useSettings();
+  const [busy, setBusy] = useState(false);
+  const isAgent = variant === 'agent';
+  const wallpaperUrl = isAgent ? settings.agentTerminalWallpaperDataUrl : settings.terminalWallpaperDataUrl;
+  const opacity = isAgent ? settings.agentTerminalWallpaperOpacity : settings.terminalWallpaperOpacity;
+  const blurPx = isAgent ? settings.agentTerminalWallpaperBlurPx : settings.terminalWallpaperBlurPx;
+  const hasWallpaper = wallpaperUrl.trim().length > 0;
+
+  const pickImage = async () => {
+    setBusy(true);
+    try {
+      const path = await pickFile('Choose terminal wallpaper image');
+      if (!path) return;
+      const dataUrl = await ipc.imageDataUrl(path);
+      if (isAgent) settings.setAgentTerminalWallpaperDataUrl(dataUrl);
+      else settings.setTerminalWallpaperDataUrl(dataUrl);
+    } catch (error) {
+      failToast('Wallpaper', error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clear = () => {
+    if (isAgent) {
+      settings.setAgentTerminalWallpaperDataUrl('');
+      settings.setAgentTerminalWallpaperOpacity(TERMINAL_WALLPAPER_OPACITY_DEFAULT);
+      settings.setAgentTerminalWallpaperBlurPx(0);
+    } else {
+      settings.setTerminalWallpaperDataUrl('');
+      settings.setTerminalWallpaperOpacity(TERMINAL_WALLPAPER_OPACITY_DEFAULT);
+      settings.setTerminalWallpaperBlurPx(0);
+    }
+  };
+
+  const setOpacity = (v: number) =>
+    isAgent ? settings.setAgentTerminalWallpaperOpacity(v) : settings.setTerminalWallpaperOpacity(v);
+  const setBlur = (v: number) =>
+    isAgent ? settings.setAgentTerminalWallpaperBlurPx(v) : settings.setTerminalWallpaperBlurPx(v);
+
+  return (
+    <SettingCard
+      title={isAgent ? 'Agent terminal wallpaper' : 'Terminal wallpaper'}
+      description={
+        isAgent
+          ? 'Background image behind the Agents terminal. Separate from the dock terminal. Lower opacity or raise blur to keep text readable.'
+          : 'Background image behind the repository terminal (bottom dock). Lower opacity or raise blur to keep text readable.'
+      }
+      action={
+        hasWallpaper ? (
+          <Button variant="ghost" size="sm" onClick={clear}>
+            Clear
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => void pickImage()}>
+            {busy ? <Spinner /> : <ImagePlus className="size-3.5" />}
+            {busy ? 'Loading…' : 'Choose image…'}
+          </Button>
+          {hasWallpaper && (
+            <span className="text-[11px] text-muted">Stored in settings (data URL)</span>
+          )}
+        </div>
+
+        <div
+          className={cn(
+            'relative overflow-hidden rounded-md border border-border-subtle',
+            !hasWallpaper && 'opacity-50',
+          )}
+        >
+          {hasWallpaper && (
+            <div
+              className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+              style={{
+                backgroundImage: `url(${JSON.stringify(wallpaperUrl)})`,
+                opacity,
+                filter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,
+                transform: blurPx > 0 ? 'scale(1.06)' : undefined,
+              }}
+            />
+          )}
+          <div
+            className={cn(
+              'relative z-10 min-h-[4.5rem] bg-surface p-3 font-mono text-xs',
+              hasWallpaper && 'bg-surface/55',
+            )}
+          >
+            <span className="text-muted">Preview </span>
+            <span className="text-foreground">$ git status</span>
+          </div>
+        </div>
+
+        <Field label={`Wallpaper opacity (${Math.round(opacity * 100)}%)`}>
+          <input
+            type="range"
+            min={5}
+            max={100}
+            step={1}
+            value={Math.round(opacity * 100)}
+            disabled={!hasWallpaper}
+            onChange={(e) => setOpacity(Number(e.target.value) / 100)}
+            className="w-full accent-primary"
+          />
+        </Field>
+
+        <Field label={`Wallpaper blur (${blurPx}px)`}>
+          <input
+            type="range"
+            min={0}
+            max={TERMINAL_WALLPAPER_MAX_BLUR_PX}
+            step={1}
+            value={blurPx}
+            disabled={!hasWallpaper}
+            onChange={(e) => setBlur(Number(e.target.value))}
+            className="w-full accent-primary"
+          />
+        </Field>
       </div>
     </SettingCard>
   );
@@ -2561,6 +2706,8 @@ export function SettingsDialog() {
 
                   <TerminalFontCard />
 
+                  <TerminalWallpaperCard variant="dock" />
+
                   <SettingCard
                     title="Terminal clipboard"
                     description="Ctrl+Shift+C copies the terminal selection, Ctrl+Shift+V pastes the clipboard into the terminal."
@@ -2572,6 +2719,24 @@ export function SettingsDialog() {
                         <Switch
                           checked={settings.terminalCopyOnSelect}
                           onCheckedChange={settings.setTerminalCopyOnSelect}
+                        />
+                      }
+                    />
+                  </SettingCard>
+
+                  <TerminalWallpaperCard variant="agent" />
+
+                  <SettingCard
+                    title="Agent terminal clipboard"
+                    description="Same shortcuts as the dock terminal. This section applies only to the Agents screen terminal."
+                  >
+                    <SettingRow
+                      title="Copy from terminal"
+                      description="Automatically copy agent terminal text to the clipboard as soon as it is selected."
+                      control={
+                        <Switch
+                          checked={settings.agentTerminalCopyOnSelect}
+                          onCheckedChange={settings.setAgentTerminalCopyOnSelect}
                         />
                       }
                     />

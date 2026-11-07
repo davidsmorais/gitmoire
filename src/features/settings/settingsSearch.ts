@@ -23,6 +23,16 @@ export const SETTING_SEARCH_HITS: SettingSearchHit[] = [
   { id: 'graph-colors', section: 'appearance', text: 'graph lane colors preset commit graph' },
   { id: 'interface-font', section: 'appearance', text: 'interface font size typography ui font' },
   { id: 'terminal-font', section: 'appearance', text: 'terminal font xterm monospace' },
+  {
+    id: 'terminal-wallpaper',
+    section: 'appearance',
+    text: 'terminal wallpaper background image opacity blur dock repository',
+  },
+  {
+    id: 'agent-terminal-wallpaper',
+    section: 'appearance',
+    text: 'agent terminal wallpaper agents background opacity blur copy from terminal clipboard',
+  },
   { id: 'zoom-motion', section: 'appearance', text: 'zoom reduce motion animation startup' },
   { id: 'repo-logo', section: 'appearance', text: 'repository logo project icon' },
   { id: 'sidebar-elements', section: 'appearance', text: 'sidebar sections elements visibility branches' },

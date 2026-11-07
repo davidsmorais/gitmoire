@@ -2,7 +2,7 @@ import { toast } from 'sonner';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { useSettings } from '@/features/settings/store';
-import { terminalThemeFromTokens } from './theme';
+import { terminalThemeFromTokens, type TerminalSurfaceVariant } from './theme';
 
 const ALT_ARROW_FINAL: Record<string, string> = {
   ArrowUp: 'A',
@@ -15,6 +15,7 @@ export interface XtermSession {
   terminal: Terminal;
   fit: FitAddon;
   container: HTMLDivElement;
+  variant: TerminalSurfaceVariant;
   termId: number | null;
   unlisteners: Array<() => void>;
   killed: boolean;
@@ -25,7 +26,7 @@ export interface XtermSession {
 
 export const terminalPaneNavHijack = { current: false };
 
-export function createXtermSession(): XtermSession {
+export function createXtermSession(variant: TerminalSurfaceVariant = 'dock'): XtermSession {
   const container = document.createElement('div');
   container.style.width = '100%';
   container.style.height = '100%';
@@ -33,6 +34,7 @@ export function createXtermSession(): XtermSession {
     terminal: null as unknown as Terminal,
     fit: null as unknown as FitAddon,
     container,
+    variant,
     termId: null,
     unlisteners: [],
     killed: false,
@@ -45,14 +47,18 @@ export function createXtermSession(): XtermSession {
     fontSize: 12,
     cursorBlink: true,
     scrollback: 5000,
-    theme: terminalThemeFromTokens(),
+    theme: terminalThemeFromTokens(variant),
   });
   session.terminal = terminal;
   const fit = new FitAddon();
   session.fit = fit;
   terminal.loadAddon(fit);
   terminal.onSelectionChange(() => {
-    if (!useSettings.getState().terminalCopyOnSelect) return;
+    const copyOnSelect =
+      variant === 'agent'
+        ? useSettings.getState().agentTerminalCopyOnSelect
+        : useSettings.getState().terminalCopyOnSelect;
+    if (!copyOnSelect) return;
     if (!terminal.hasSelection()) return;
     const text = terminal.getSelection();
     if (!text) return;
@@ -124,7 +130,7 @@ export function attachSessionToHost(session: XtermSession, host: HTMLElement): (
     session.opened = true;
     session.terminal.open(session.container);
   }
-  session.terminal.options.theme = terminalThemeFromTokens();
+  session.terminal.options.theme = terminalThemeFromTokens(session.variant);
   try {
     session.fit.fit();
   } catch {}

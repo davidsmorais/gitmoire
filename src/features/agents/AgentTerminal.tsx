@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ClipboardPaste, Copy, Eraser, History, Plus, TextSelect, X } from 'lucide-react';
 import {
   Button,
@@ -12,23 +13,28 @@ import {
 } from '@darkmagicstudios/design-system';
 import '@xterm/xterm/css/xterm.css';
 import { ipc, isTauri, listen } from '@/core/ipc';
-import { useRepo } from '@/features/repository/store';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { terminalThemeFromTokens } from '@/features/terminal/theme';
+import { TerminalWallpaperLayer } from '@/features/terminal/TerminalWallpaperLayer';
 import { createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal } from '@/features/terminal/xterm';
 import { agentSessions, killAgentSession, type AgentSession } from './sessions';
-import { agentTabAction, useAgents, type AgentTab } from './store';
+import { useAgents, type AgentTab } from './store';
 import { DEFAULT_AGENT_STYLE } from './agentStyle';
 import { AgentIcon } from './AgentIcon';
+import { notifyAgentAttention, notifyAgentFinished } from './notify';
+import { MenuShortcut } from '@/components/MenuShortcut';
+import { ShortcutLabel } from '@/components/ShortcutLabel';
 
 function focusSession(session: AgentSession): void {
   requestAnimationFrame(() => {
     if (!session.killed) session.terminal.focus();
   });
 }
-import { MenuShortcut } from '@/components/MenuShortcut';
-import { ShortcutLabel } from '@/components/ShortcutLabel';
+
+function basename(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
 
 function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): void {
   const { terminal } = session;
@@ -84,7 +90,7 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): voi
         window.setTimeout(pastePrompt, 5000);
       }
       const exitUnlisten = await listen(`term-exit-${id}`, () => {
-        useAgents.getState().closeAgent(tab.id);
+        useAgents.getState().markExited(tab.id);
       });
       if (session.killed) {
         exitUnlisten();
@@ -105,50 +111,61 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): voi
 }
 
 export function AgentTerminal() {
-  const repoPath = useRepo((s) => s.repo?.path ?? null);
+  const location = useLocation();
   const tabs = useAgents((s) => s.tabs);
   const activeId = useAgents((s) => s.activeId);
+  const launchPath = useAgents((s) => s.launchPath);
   const setActive = useAgents((s) => s.setActive);
   const closeAgent = useAgents((s) => s.closeAgent);
   const recents = useAgents((s) => s.recents);
-  const setPaneOpen = useAgents((s) => s.setPaneOpen);
   const resumeRecent = useAgents((s) => s.resumeRecent);
   const theme = useSettings((s) => s.theme);
   const accent = useSettings((s) => s.accent);
-  const repoLogoAccent = useSettings((s) => s.repoLogoAccent);
-  const repoLogoAccentPath = useSettings((s) => s.repoLogoAccentPath);
   const terminalFont = useSettings((s) => s.terminalFont);
+  const agentTerminalWallpaper = useSettings((s) => s.agentTerminalWallpaperDataUrl);
+  const agentTerminalWallpaperOpacity = useSettings((s) => s.agentTerminalWallpaperOpacity);
+  const agentTerminalWallpaperBlurPx = useSettings((s) => s.agentTerminalWallpaperBlurPx);
   const hostRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; hasSelection: boolean } | null>(null);
+  const prevStatusRef = useRef<Record<string, AgentTab['status']>>({});
 
-  const repoTabs = useMemo(() => tabs.filter((t) => t.repoPath === repoPath), [tabs, repoPath]);
-  const repoRecents = useMemo(
-    () => recents.filter((r) => r.repoPath === repoPath).slice(0, 5),
-    [recents, repoPath],
-  );
+  const pathname = location.pathname;
+  const onAgentsRoute = pathname === '/agents';
+
   const active = useMemo(
-    () => repoTabs.find((t) => t.id === activeId) ?? repoTabs[0] ?? null,
-    [repoTabs, activeId],
+    () => tabs.find((t) => t.id === activeId) ?? tabs[0] ?? null,
+    [tabs, activeId],
   );
 
-  useEffect(() => {
-    agentTabAction.next = () => {
-      if (repoPath) useAgents.getState().cycleAgent(repoPath, 1);
-    };
-    agentTabAction.prev = () => {
-      if (repoPath) useAgents.getState().cycleAgent(repoPath, -1);
-    };
-    agentTabAction.jump = (index: number) => {
-      if (repoPath) useAgents.getState().jumpToAgent(repoPath, index);
-    };
-  }, [repoPath]);
-  const effectiveAccent =
-    repoLogoAccent && repoLogoAccentPath === repoPath ? repoLogoAccent : accent;
+  const filteredRecents = useMemo(() => {
+    const list = launchPath ? recents.filter((r) => r.repoPath === launchPath) : recents;
+    return list.slice(0, 8);
+  }, [recents, launchPath]);
 
   useEffect(() => {
-    const next = terminalThemeFromTokens();
+    const prev = prevStatusRef.current;
+    for (const t of tabs) {
+      const was = prev[t.id];
+      if (t.status === 'attention' && was !== 'attention') {
+        notifyAgentAttention(t, {
+          activeOnAgents: onAgentsRoute && activeId === t.id,
+        });
+      }
+      if (t.status === 'exited' && was !== 'exited') {
+        notifyAgentFinished(t, {
+          activeOnAgents: onAgentsRoute && activeId === t.id,
+        });
+      }
+    }
+    const next: Record<string, AgentTab['status']> = {};
+    for (const t of tabs) next[t.id] = t.status;
+    prevStatusRef.current = next;
+  }, [tabs, onAgentsRoute, activeId]);
+
+  useEffect(() => {
+    const next = terminalThemeFromTokens('agent');
     for (const session of agentSessions.values()) session.terminal.options.theme = next;
-  }, [theme, effectiveAccent]);
+  }, [theme, accent, agentTerminalWallpaper, agentTerminalWallpaperOpacity, agentTerminalWallpaperBlurPx]);
 
   useEffect(() => {
     const font = terminalFont || "'JetBrains Mono', monospace";
@@ -162,7 +179,7 @@ export function AgentTerminal() {
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host || !repoPath || !active) return;
+    if (!host || !active) return;
 
     let session = agentSessions.get(active.id);
     if (session?.exited) {
@@ -171,17 +188,17 @@ export function AgentTerminal() {
     }
     const fresh = !session;
     if (!session) {
-      session = createXtermSession();
+      session = createXtermSession('agent');
       agentSessions.set(active.id, session);
     }
     host.replaceChildren(session.container);
     if (fresh) {
       session.terminal.open(session.container);
       session.fit.fit();
-      spawnAgent(session, repoPath, active);
+      spawnAgent(session, active.repoPath, active);
       focusSession(session);
     } else {
-      session.terminal.options.theme = terminalThemeFromTokens();
+      session.terminal.options.theme = terminalThemeFromTokens('agent');
       session.fit.fit();
       focusSession(session);
     }
@@ -190,34 +207,39 @@ export function AgentTerminal() {
     const observer = new ResizeObserver(() => attached.fit.fit());
     observer.observe(host);
     return () => observer.disconnect();
-  }, [repoPath, active]);
+  }, [active]);
 
   function sessionForMenu() {
     return active ? (agentSessions.get(active.id) ?? null) : null;
   }
 
   return (
-    <div className="glass-panel flex h-full flex-col" data-agent-pane="true">
+    <div className="glass-panel flex h-full min-h-0 flex-col" data-agent-pane="true">
       <div className="glass-bar flex h-8 shrink-0 items-center gap-1 border-b border-border-subtle px-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
-          {repoTabs.map((tab, index) => {
+          {tabs.map((tab, index) => {
             const isActive = active?.id === tab.id;
             const color = tab.color || DEFAULT_AGENT_STYLE.color;
             const icon = tab.icon || tab.name.trim().charAt(0).toUpperCase() || '›';
-            const needsAttention = tab.needsAttention && !isActive;
+            const needsAttention = tab.status === 'attention' && !isActive;
+            const exited = tab.status === 'exited';
+            const titleSuffix =
+              exited ? ' — finished' : needsAttention ? ' — needs attention' : '';
             return (
               <div
                 key={tab.id}
                 role="tab"
                 aria-selected={isActive}
-                title={`${tab.name} — ${tab.program} (Alt+${index + 1})${needsAttention ? ' — needs attention' : ''}`}
+                title={`${tab.name} · ${basename(tab.repoPath)} (Alt+${index + 1})${titleSuffix}`}
                 className={cn(
-                  'group relative flex min-w-0 max-w-48 items-center gap-1.5 rounded-md px-2 py-1 text-xs',
+                  'group relative flex min-w-0 max-w-52 items-center gap-1.5 rounded-md px-2 py-1 text-xs',
                   isActive
                     ? 'bg-surface-raised text-foreground'
                     : needsAttention
                       ? 'bg-warning/15 text-foreground'
-                      : 'text-muted hover:bg-surface-raised/60',
+                      : exited
+                        ? 'bg-muted/20 text-muted'
+                        : 'text-muted hover:bg-surface-raised/60',
                 )}
                 style={isActive ? { boxShadow: `inset 2px 0 0 ${color}` } : undefined}
               >
@@ -233,7 +255,8 @@ export function AgentTerminal() {
                   onClick={() => setActive(tab.id)}
                   title={`${tab.name} — ${tab.program}`}
                 >
-                  {tab.name}
+                  <span className="block truncate">{tab.name}</span>
+                  <span className="block truncate font-mono text-[9px] text-faint">{basename(tab.repoPath)}</span>
                 </button>
                 {needsAttention && (
                   <span
@@ -242,7 +265,7 @@ export function AgentTerminal() {
                     className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning"
                   />
                 )}
-                {repoTabs.length > 1 && index < 9 && !needsAttention && (
+                {tabs.length > 1 && index < 9 && !needsAttention && (
                   <span className="hidden shrink-0 font-mono text-[9px] text-faint group-hover:inline">
                     ⌥{index + 1}
                   </span>
@@ -257,7 +280,7 @@ export function AgentTerminal() {
               </div>
             );
           })}
-          {repoTabs.length === 0 && (
+          {tabs.length === 0 && (
             <span className="truncate px-2 text-xs text-muted">Agents</span>
           )}
         </div>
@@ -272,47 +295,42 @@ export function AgentTerminal() {
             <Plus className="size-3.5" />
           </Button>
         </Hint>
-        {repoTabs.length === 0 && repoPath && (
-          <Hint label="Hide agents pane">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="shrink-0"
-              aria-label="Hide agents pane"
-              onClick={() => setPaneOpen(repoPath, false)}
-            >
-              <X className="size-3.5" />
-            </Button>
-          </Hint>
-        )}
       </div>
       {active ? (
-        <div
-          ref={hostRef}
-          className="terminal-host min-h-0 flex-1"
-          onContextMenu={(e) => {
-            e.preventDefault();
-            const session = sessionForMenu();
-            setMenu({ x: e.clientX, y: e.clientY, hasSelection: session?.terminal.hasSelection() ?? false });
-          }}
-        />
+        <div className="relative min-h-0 flex-1">
+          <TerminalWallpaperLayer variant="agent" />
+          <div
+            ref={hostRef}
+            data-agents-terminal-host
+            className="terminal-host relative z-10 min-h-0 h-full"
+            onContextMenu={(e) => {
+              e.preventDefault();
+              const session = sessionForMenu();
+              setMenu({ x: e.clientX, y: e.clientY, hasSelection: session?.terminal.hasSelection() ?? false });
+            }}
+          />
+        </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
           <p className="text-xs leading-relaxed text-muted">
-            No active agent sessions. Resume a recent one, or start a new session with the + button
-            above.
+            No active agent sessions. Pick a repository or worktree in the sidebar, then start a session with the + button
+            above. Recent sessions for the selected location appear below.
           </p>
-          {repoRecents.length === 0 && (
+          {filteredRecents.length === 0 && (
             <div className="flex items-center gap-2 rounded-md border border-dashed border-border-subtle px-3 py-2 text-[11px] text-faint">
               <History className="size-3.5 shrink-0" />
               Recent agent sessions will appear here after you close a tab.
             </div>
           )}
-          {repoRecents.map((recent, i) => (
+          {filteredRecents.map((recent, i) => (
             <button
               key={`${recent.commandId ?? recent.program}-${recent.closedAt}-${i}`}
-              onClick={() => repoPath && resumeRecent(repoPath, recent)}
-              className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-raised/40 p-2.5 text-left transition-colors hover:border-border"
+              onClick={() => {
+                const path = launchPath ?? recent.repoPath;
+                if (path) void resumeRecent(path, recent);
+              }}
+              disabled={!launchPath && !recent.repoPath}
+              className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-raised/40 p-2.5 text-left transition-colors hover:border-border disabled:opacity-50"
             >
               <AgentIcon
                 color={recent.color || DEFAULT_AGENT_STYLE.color}

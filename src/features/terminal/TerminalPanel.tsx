@@ -42,6 +42,7 @@ import {
   type TerminalSession,
 } from './sessions';
 import { terminalThemeFromTokens } from './theme';
+import { TerminalWallpaperLayer } from './TerminalWallpaperLayer';
 import {
   attachSessionToHost,
   copyTerminalSelection,
@@ -150,7 +151,7 @@ function TerminalPane({
     }
     const fresh = !session;
     if (!session) {
-      session = createXtermSession();
+      session = createXtermSession('dock');
       sessions.set(key, session);
     }
     const detach = attachSessionToHost(session, host);
@@ -187,6 +188,9 @@ export function TerminalPanel() {
   const repoLogoAccent = useSettings((s) => s.repoLogoAccent);
   const repoLogoAccentPath = useSettings((s) => s.repoLogoAccentPath);
   const terminalFont = useSettings((s) => s.terminalFont);
+  const terminalWallpaper = useSettings((s) => s.terminalWallpaperDataUrl);
+  const terminalWallpaperOpacity = useSettings((s) => s.terminalWallpaperOpacity);
+  const terminalWallpaperBlurPx = useSettings((s) => s.terminalWallpaperBlurPx);
   const [panes, setPanes] = useState<string[]>(() =>
     repoPath ? [...panesForRepo(repoPath)] : ['main'],
   );
@@ -203,9 +207,9 @@ export function TerminalPanel() {
   }, [repoPath]);
 
   useEffect(() => {
-    const next = terminalThemeFromTokens();
+    const next = terminalThemeFromTokens('dock');
     for (const session of sessions.values()) session.terminal.options.theme = next;
-  }, [theme, effectiveAccent]);
+  }, [theme, effectiveAccent, terminalWallpaper, terminalWallpaperOpacity, terminalWallpaperBlurPx]);
 
   useEffect(() => {
     const font = terminalFont || "'JetBrains Mono', monospace";
@@ -340,9 +344,10 @@ export function TerminalPanel() {
           </Button>
         </Hint>
       </div>
-      <div className="flex min-h-0 flex-1 flex-row divide-x divide-border-subtle">
+      <div className="relative flex min-h-0 flex-1 flex-row divide-x divide-border-subtle">
+        <TerminalWallpaperLayer variant="dock" />
         {panes.map((paneId) => (
-          <div key={paneId} className="group relative flex min-h-0 min-w-0 flex-1">
+          <div key={paneId} className="group relative z-10 flex min-h-0 min-w-0 flex-1">
             <TerminalPane
               repoPath={repoPath}
               paneId={paneId}

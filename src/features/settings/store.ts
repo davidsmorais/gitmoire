@@ -707,6 +707,30 @@ function defaultProfile(provider: AiProviderKind): AiProfile {
 
 export const DEFAULT_TERMINAL_FONT = "'JetBrains Mono', monospace";
 
+export const TERMINAL_WALLPAPER_OPACITY_DEFAULT = 0.45;
+export const TERMINAL_WALLPAPER_BLUR_DEFAULT = 0;
+export const TERMINAL_WALLPAPER_MAX_BLUR_PX = 24;
+
+export function sanitizeTerminalWallpaperDataUrl(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed.startsWith('data:image/')) return '';
+  if (trimmed.length > 3_000_000) return '';
+  return trimmed;
+}
+
+export function sanitizeTerminalWallpaperOpacity(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return TERMINAL_WALLPAPER_OPACITY_DEFAULT;
+  }
+  return Math.min(1, Math.max(0.05, Math.round(value * 100) / 100));
+}
+
+export function sanitizeTerminalWallpaperBlurPx(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return TERMINAL_WALLPAPER_BLUR_DEFAULT;
+  return Math.min(TERMINAL_WALLPAPER_MAX_BLUR_PX, Math.max(0, Math.round(value)));
+}
+
 export const DEFAULT_INTERFACE_FONT =
   "'Iosevka', 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif";
 export const INTERFACE_FONT_SIZE_DEFAULT = 16;
@@ -769,7 +793,14 @@ interface SettingsState {
   projectGraphPalette: string[] | null;
   projectGraphPalettePath: string | null;
   terminalFont: string;
+  terminalWallpaperDataUrl: string;
+  terminalWallpaperOpacity: number;
+  terminalWallpaperBlurPx: number;
   terminalCopyOnSelect: boolean;
+  agentTerminalWallpaperDataUrl: string;
+  agentTerminalWallpaperOpacity: number;
+  agentTerminalWallpaperBlurPx: number;
+  agentTerminalCopyOnSelect: boolean;
   interfaceFont: string;
   interfaceFontSize: number;
   zoom: number;
@@ -823,7 +854,14 @@ interface SettingsState {
   setProjectGraphPalette: (palette: string[] | null, repoPath: string | null) => void;
   applyEffectiveGraphColors: () => void;
   setTerminalFont: (font: string) => void;
+  setTerminalWallpaperDataUrl: (value: string) => void;
+  setTerminalWallpaperOpacity: (value: number) => void;
+  setTerminalWallpaperBlurPx: (value: number) => void;
   setTerminalCopyOnSelect: (value: boolean) => void;
+  setAgentTerminalWallpaperDataUrl: (value: string) => void;
+  setAgentTerminalWallpaperOpacity: (value: number) => void;
+  setAgentTerminalWallpaperBlurPx: (value: number) => void;
+  setAgentTerminalCopyOnSelect: (value: boolean) => void;
   setInterfaceFont: (font: string) => void;
   setInterfaceFontSize: (size: number) => void;
   setZoom: (zoom: number) => void;
@@ -963,7 +1001,14 @@ export const useSettings = create<SettingsState>()(
       projectGraphPalette: null,
       projectGraphPalettePath: null,
       terminalFont: DEFAULT_TERMINAL_FONT,
+      terminalWallpaperDataUrl: '',
+      terminalWallpaperOpacity: TERMINAL_WALLPAPER_OPACITY_DEFAULT,
+      terminalWallpaperBlurPx: TERMINAL_WALLPAPER_BLUR_DEFAULT,
       terminalCopyOnSelect: false,
+      agentTerminalWallpaperDataUrl: '',
+      agentTerminalWallpaperOpacity: TERMINAL_WALLPAPER_OPACITY_DEFAULT,
+      agentTerminalWallpaperBlurPx: TERMINAL_WALLPAPER_BLUR_DEFAULT,
+      agentTerminalCopyOnSelect: false,
       interfaceFont: DEFAULT_INTERFACE_FONT,
       interfaceFontSize: INTERFACE_FONT_SIZE_DEFAULT,
       zoom: 1,
@@ -1089,7 +1134,22 @@ export const useSettings = create<SettingsState>()(
         applyTerminalFont(terminalFont);
         set({ terminalFont });
       },
+      setTerminalWallpaperDataUrl: (terminalWallpaperDataUrl) =>
+        set({ terminalWallpaperDataUrl: sanitizeTerminalWallpaperDataUrl(terminalWallpaperDataUrl) }),
+      setTerminalWallpaperOpacity: (terminalWallpaperOpacity) =>
+        set({ terminalWallpaperOpacity: sanitizeTerminalWallpaperOpacity(terminalWallpaperOpacity) }),
+      setTerminalWallpaperBlurPx: (terminalWallpaperBlurPx) =>
+        set({ terminalWallpaperBlurPx: sanitizeTerminalWallpaperBlurPx(terminalWallpaperBlurPx) }),
       setTerminalCopyOnSelect: (terminalCopyOnSelect) => set({ terminalCopyOnSelect }),
+      setAgentTerminalWallpaperDataUrl: (agentTerminalWallpaperDataUrl) =>
+        set({
+          agentTerminalWallpaperDataUrl: sanitizeTerminalWallpaperDataUrl(agentTerminalWallpaperDataUrl),
+        }),
+      setAgentTerminalWallpaperOpacity: (agentTerminalWallpaperOpacity) =>
+        set({ agentTerminalWallpaperOpacity: sanitizeTerminalWallpaperOpacity(agentTerminalWallpaperOpacity) }),
+      setAgentTerminalWallpaperBlurPx: (agentTerminalWallpaperBlurPx) =>
+        set({ agentTerminalWallpaperBlurPx: sanitizeTerminalWallpaperBlurPx(agentTerminalWallpaperBlurPx) }),
+      setAgentTerminalCopyOnSelect: (agentTerminalCopyOnSelect) => set({ agentTerminalCopyOnSelect }),
       setInterfaceFont: (interfaceFont) => {
         applyInterfaceFont(interfaceFont);
         set({ interfaceFont });
@@ -1523,7 +1583,26 @@ export const useSettings = create<SettingsState>()(
           projectGraphPalette: null,
           projectGraphPalettePath: null,
           terminalFont: sanitizeTerminalFont(stored.terminalFont),
+          terminalWallpaperDataUrl: sanitizeTerminalWallpaperDataUrl(
+            (stored as { terminalWallpaperDataUrl?: unknown }).terminalWallpaperDataUrl,
+          ),
+          terminalWallpaperOpacity: sanitizeTerminalWallpaperOpacity(
+            (stored as { terminalWallpaperOpacity?: unknown }).terminalWallpaperOpacity,
+          ),
+          terminalWallpaperBlurPx: sanitizeTerminalWallpaperBlurPx(
+            (stored as { terminalWallpaperBlurPx?: unknown }).terminalWallpaperBlurPx,
+          ),
           terminalCopyOnSelect: stored.terminalCopyOnSelect ?? false,
+          agentTerminalWallpaperDataUrl: sanitizeTerminalWallpaperDataUrl(
+            (stored as { agentTerminalWallpaperDataUrl?: unknown }).agentTerminalWallpaperDataUrl,
+          ),
+          agentTerminalWallpaperOpacity: sanitizeTerminalWallpaperOpacity(
+            (stored as { agentTerminalWallpaperOpacity?: unknown }).agentTerminalWallpaperOpacity,
+          ),
+          agentTerminalWallpaperBlurPx: sanitizeTerminalWallpaperBlurPx(
+            (stored as { agentTerminalWallpaperBlurPx?: unknown }).agentTerminalWallpaperBlurPx,
+          ),
+          agentTerminalCopyOnSelect: (stored as { agentTerminalCopyOnSelect?: unknown }).agentTerminalCopyOnSelect === true,
           interfaceFont: sanitizeInterfaceFont(stored.interfaceFont),
           interfaceFontSize: sanitizeInterfaceFontSize(stored.interfaceFontSize),
           ai: {
