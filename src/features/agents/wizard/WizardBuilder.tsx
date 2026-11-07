@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { RotateCcw, Shuffle } from 'lucide-react';
-import { Button, Input, Switch, cn } from '@darkmagicstudios/design-system';
+import { useEffect, useState, type KeyboardEvent } from 'react';
+import { ChevronLeft, ChevronRight, RotateCcw, Shuffle } from 'lucide-react';
+import { Button, Input, cn } from '@darkmagicstudios/design-system';
 import { WIZARD_COLOR_CHOICES, WIZARD_FALLBACK_COLOR, normalizeHexDraft } from './palette';
 import { defaultWizardAvatarFor, randomWizardAvatar } from './sanitize';
 import { WizardAvatar } from './WizardAvatar';
@@ -14,47 +14,28 @@ export interface WizardBuilderProps {
 }
 
 export function WizardBuilder({ value, seed, name, onChange }: WizardBuilderProps) {
-  const switchId = useId();
-  const useEmoji = !value;
+  const [part, setPart] = useState<PartKey>(EDIT_ORDER[0]);
+  if (!value) return null;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-start gap-3">
-        <div className="flex size-32 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface">
-          {value ? (
-            <WizardAvatar avatar={value} size={112} title={`${name} wizard preview`} />
-          ) : (
-            <span className="px-2 text-center text-[11px] text-faint">Emoji icon in use</span>
-          )}
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+      <div className="flex shrink-0 items-center gap-3 sm:w-28 sm:flex-col sm:items-stretch">
+        <div className="flex size-24 shrink-0 items-center justify-center self-center rounded-md border border-border-subtle bg-surface">
+          <WizardAvatar avatar={value} size={84} title={`${name} wizard preview`} />
         </div>
-        <div className="flex min-w-0 flex-col gap-2.5 pt-1">
-          <div className="flex items-center gap-2">
-            <Switch
-              id={switchId}
-              checked={useEmoji}
-              onCheckedChange={(checked) => onChange(checked ? undefined : defaultWizardAvatarFor(seed))}
-            />
-            <label htmlFor={switchId} className="text-xs text-muted">
-              Use emoji instead
-            </label>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            <Button variant="secondary" size="sm" onClick={() => onChange(randomWizardAvatar())}>
-              <Shuffle className="size-3.5" /> Randomize
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => onChange(defaultWizardAvatarFor(seed))}>
-              <RotateCcw className="size-3.5" /> Reset
-            </Button>
-          </div>
+        <div className="flex gap-1.5 sm:flex-col">
+          <Button variant="secondary" size="sm" onClick={() => onChange(randomWizardAvatar())}>
+            <Shuffle className="size-3.5" /> Randomize
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => onChange(defaultWizardAvatarFor(seed))}>
+            <RotateCcw className="size-3.5" /> Reset
+          </Button>
         </div>
       </div>
-      {value && (
-        <div className="flex flex-col gap-2.5">
-          {EDIT_ORDER.map((key) => (
-            <PartRow key={key} part={key} avatar={value} onChange={onChange} />
-          ))}
-        </div>
-      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <PartTabs part={part} avatar={value} onSelect={setPart} />
+        <PartEditor part={part} avatar={value} onChange={onChange} />
+      </div>
     </div>
   );
 }
@@ -63,7 +44,45 @@ function withPart(avatar: WizardAvatarData, key: PartKey, patch: { id?: string; 
   return { ...avatar, [key]: { ...avatar[key], ...patch } } as WizardAvatarData;
 }
 
-function PartRow({
+function PartTabs({
+  part,
+  avatar,
+  onSelect,
+}: {
+  part: PartKey;
+  avatar: WizardAvatarData;
+  onSelect: (part: PartKey) => void;
+}) {
+  return (
+    <div role="tablist" aria-label="Wizard part" className="flex flex-wrap gap-1">
+      {EDIT_ORDER.map((key) => {
+        const active = key === part;
+        const empty = avatar[key].id === 'none';
+        return (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onSelect(key)}
+            className={cn(
+              'rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
+              active
+                ? 'border-primary/60 bg-primary/15 text-foreground'
+                : 'border-border-subtle bg-surface text-muted hover:text-foreground',
+              empty && !active && 'opacity-60',
+            )}
+          >
+            {PART_LABELS[key]}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function PartEditor({
   part,
   avatar,
   onChange,
@@ -72,16 +91,11 @@ function PartRow({
   avatar: WizardAvatarData;
   onChange: (next: WizardAvatarData) => void;
 }) {
-  const labelId = useId();
   const options = part === 'body' ? [...PART_IDS.body] : ['none', ...PART_IDS[part]];
   const current = avatar[part];
   return (
-    <div className="flex flex-col gap-1.5 border-t border-border-subtle pt-2.5">
-      <span id={labelId} className="text-[11px] font-medium text-muted">
-        {PART_LABELS[part]}
-      </span>
-      <VariantPicker
-        labelId={labelId}
+    <div className="flex flex-col gap-2.5">
+      <VariantStepper
         part={part}
         options={options}
         selected={current.id}
@@ -98,66 +112,61 @@ function PartRow({
   );
 }
 
-function VariantPicker({
-  labelId,
+function VariantStepper({
   part,
   options,
   selected,
   avatar,
   onSelect,
 }: {
-  labelId: string;
   part: PartKey;
   options: string[];
   selected: string;
   avatar: WizardAvatarData;
   onSelect: (id: string) => void;
 }) {
-  const refs = useRef<Array<HTMLButtonElement | null>>([]);
-  const selectedIndex = Math.max(0, options.indexOf(selected));
+  const index = Math.max(0, options.indexOf(selected));
+  const step = (delta: number) => onSelect(options[(index + delta + options.length) % options.length]);
 
-  const move = (event: KeyboardEvent<HTMLDivElement>) => {
-    const last = options.length - 1;
-    const step: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-    let next: number | null = null;
-    if (event.key in step) next = (selectedIndex + step[event.key] + options.length) % options.length;
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = last;
-    if (next === null) return;
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') step(1);
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') step(-1);
+    else return;
     event.preventDefault();
-    onSelect(options[next]);
-    refs.current[next]?.focus();
   };
 
   return (
-    <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-1" onKeyDown={move}>
-      {options.map((id, index) => {
-        const checked = index === selectedIndex;
-        return (
-          <button
-            key={id}
-            ref={(el) => {
-              refs.current[index] = el;
-            }}
-            type="button"
-            role="radio"
-            aria-checked={checked}
-            aria-label={`${PART_LABELS[part]}: ${id}`}
-            title={id}
-            tabIndex={checked ? 0 : -1}
-            onClick={() => onSelect(id)}
-            className={cn(
-              'flex size-10 items-center justify-center rounded-md border transition-colors',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
-              checked
-                ? 'border-primary/60 bg-primary/15'
-                : 'border-border-subtle bg-surface hover:bg-surface-raised',
-            )}
-          >
-            <WizardAvatar avatar={withPart(avatar, part, { id })} size={32} title={id} />
-          </button>
-        );
-      })}
+    <div
+      role="group"
+      aria-label={`${PART_LABELS[part]} style`}
+      onKeyDown={onKeyDown}
+      className="flex items-center gap-2"
+    >
+      <Button
+        variant="secondary"
+        size="icon-sm"
+        aria-label={`Previous ${PART_LABELS[part].toLowerCase()}`}
+        onClick={() => step(-1)}
+      >
+        <ChevronLeft className="size-4" />
+      </Button>
+      <div className="flex h-14 min-w-0 flex-1 items-center justify-center gap-3 rounded-md border border-border-subtle bg-surface px-3">
+        <WizardAvatar avatar={withPart(avatar, part, { id: selected })} size={44} title={selected} />
+        <div className="leading-tight" aria-live="polite">
+          <p className="text-xs capitalize text-foreground">{selected.replace(/[-_]/g, ' ')}</p>
+          <p className="font-mono text-[11px] text-faint">
+            {index + 1} / {options.length}
+          </p>
+        </div>
+      </div>
+      <Button
+        variant="secondary"
+        size="icon-sm"
+        aria-label={`Next ${PART_LABELS[part].toLowerCase()}`}
+        onClick={() => step(1)}
+      >
+        <ChevronRight className="size-4" />
+      </Button>
     </div>
   );
 }

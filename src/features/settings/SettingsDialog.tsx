@@ -130,20 +130,16 @@ import { KEYMAP } from '@/shared/keymap';
 import { KeymapList } from '@/components/KeymapList';
 import {
   AGENT_COLOR_CHOICES,
-  AGENT_ICON_CHOICES,
-  AGENT_SHORTCUT_CHOICES,
   DEFAULT_AGENT_STYLE,
   KNOWN_AGENT_IDS,
   resolveAgentStyle,
   styleForAgent,
 } from '@/features/agents/agentStyle';
-import { AgentIcon } from '@/features/agents/AgentIcon';
-import { AgentAvatarEditor } from '@/features/agents/wizard/AgentAvatarEditor';
+import { AgentStyleCard } from '@/features/agents/AgentStyleCard';
 import { useAgents } from '@/features/agents/store';
 import { QuickCommitsCard } from './QuickCommitsSettings';
 import { OrchestrationRolesCard } from '@/features/orchestra/OrchestrationRolesCard';
 import { filterSettingHits } from './settingsSearch';
-import { summonShortcutLabel } from '@/shared/summonShortcut';
 
 type SectionId = 'appearance' | 'git' | 'incantations' | 'worktrees' | 'hooks' | 'actions' | 'accounts' | 'ai' | 'issues' | 'updates' | 'shortcuts';
 
@@ -498,13 +494,11 @@ function AgentCommandsCard() {
     if (!canAdd) return;
     const [program, ...args] = parts;
     const fallback = AGENT_COLOR_CHOICES[commands.length % AGENT_COLOR_CHOICES.length];
-    const fallbackIcon = AGENT_ICON_CHOICES[commands.length % AGENT_ICON_CHOICES.length];
     useSettings.getState().addAgentCommand({
       name: name.trim() || program,
       program,
       args,
       color: fallback,
-      icon: fallbackIcon,
     });
     setName('');
     setCommandDraft('');
@@ -523,113 +517,31 @@ function AgentCommandsCard() {
           const color = command.color || DEFAULT_AGENT_STYLE.color;
           const icon = command.icon || DEFAULT_AGENT_STYLE.icon;
           const clash = command.shortcut ? shortcutTakenBy(command.shortcut, command.id) : undefined;
+          const label = command.name.trim() || command.program;
           return (
-            <div
+            <AgentStyleCard
               key={command.id}
-              className="flex flex-col gap-2.5 rounded-md border border-border-subtle bg-surface-raised/40 px-3 py-2.5"
-            >
-              <div className="flex items-center gap-2">
-                <AgentIcon
-                  color={color}
-                  icon={icon}
-                  avatar={command.avatar}
-                  className="size-7 rounded-md text-sm"
-                />
-                <div className="min-w-0 flex-1 leading-tight">
-                  <p className="truncate text-sm text-foreground">{command.name}</p>
-                  <p className="truncate font-mono text-[11px] text-faint">
-                    {[command.program, ...command.args].join(' ')}
-                  </p>
-                </div>
+              seed={command.id}
+              title={command.name}
+              subtitle={[command.program, ...command.args].join(' ')}
+              color={color}
+              icon={icon}
+              avatar={command.avatar}
+              shortcut={command.shortcut ?? ''}
+              clash={clash ? clash.name.trim() || clash.program : undefined}
+              onStyleChange={(patch) => updateAgentCommand(command.id, patch)}
+              onShortcutChange={(shortcut) => updateAgentCommand(command.id, { shortcut })}
+              trailing={
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Remove ${command.name}`}
+                  aria-label={`Remove ${label}`}
                   onClick={() => useSettings.getState().removeAgentCommand(command.id)}
                 >
                   <Trash2 className="size-3.5" />
                 </Button>
-              </div>
-              <div className="flex flex-col gap-2 border-t border-border-subtle pt-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {AGENT_COLOR_CHOICES.map((choice) => (
-                    <button
-                      key={choice}
-                      title={choice}
-                      aria-label={`Use color ${choice}`}
-                      aria-pressed={command.color === choice}
-                      onClick={() => updateAgentCommand(command.id, { color: choice })}
-                      className={cn(
-                        'size-5 rounded-full border transition-transform hover:scale-110',
-                        command.color === choice
-                          ? 'border-foreground ring-2 ring-foreground/30'
-                          : 'border-border-subtle',
-                      )}
-                      style={{ backgroundColor: choice }}
-                    />
-                  ))}
-                  <Input
-                    value={command.color}
-                    onChange={(e) => updateAgentCommand(command.id, { color: e.target.value })}
-                    placeholder="#8C15F9"
-                    spellCheck={false}
-                    className="h-6 w-20 font-mono text-[11px]"
-                  />
-                </div>
-                <div className="flex flex-wrap items-center gap-1">
-                  {AGENT_ICON_CHOICES.map((choice) => (
-                    <button
-                      key={choice}
-                      title={choice}
-                      aria-label={`Use icon ${choice}`}
-                      aria-pressed={command.icon === choice}
-                      onClick={() => updateAgentCommand(command.id, { icon: choice })}
-                      className={cn(
-                        'flex size-7 items-center justify-center rounded-md text-sm leading-none transition-colors',
-                        command.icon === choice
-                          ? 'bg-primary/15 ring-1 ring-primary/40'
-                          : 'hover:bg-surface-raised',
-                      )}
-                    >
-                      {choice}
-                    </button>
-                  ))}
-                </div>
-                <AgentAvatarEditor
-                  seed={command.id}
-                  name={command.name.trim() || command.program}
-                  avatar={command.avatar}
-                  onChange={(avatar) => updateAgentCommand(command.id, { avatar })}
-                />
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-muted">Summon shortcut</span>
-                  <Select
-                    value={command.shortcut || '__none'}
-                    onValueChange={(value) =>
-                      updateAgentCommand(command.id, {
-                        shortcut: value === '__none' ? '' : value,
-                      })
-                    }
-                  >
-                    <SelectTrigger className="h-7 w-44 font-mono text-[11px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {AGENT_SHORTCUT_CHOICES.map((choice) => (
-                        <SelectItem key={choice || '__none'} value={choice || '__none'}>
-                          {summonShortcutLabel(choice)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {clash && (
-                    <span className="text-[11px] text-warning">
-                      Also used by {clash.name.trim() || clash.program}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
+              }
+            />
           );
         })}
         {commands.length === 0 && <p className="text-[11px] text-faint">No custom agents yet.</p>}
@@ -695,104 +607,34 @@ function BuiltinAgentsCard() {
             cursor: 'Cursor Agent',
           };
           const clash = override.shortcut ? shortcutTakenBy(override.shortcut, id) : undefined;
+          const customized = Boolean(override.color || override.icon || override.shortcut || override.avatar);
           return (
-            <div
+            <AgentStyleCard
               key={id}
-              className="flex flex-col gap-2.5 rounded-md border border-border-subtle bg-surface-raised/40 px-3 py-2.5"
-            >
-              <div className="flex items-center gap-2">
-                <AgentIcon
-                  color={style.color}
-                  icon={style.icon}
-                  avatar={style.avatar}
-                  className="size-7 rounded-md text-sm"
-                />
-                <div className="min-w-0 flex-1 leading-tight">
-                  <p className="truncate text-sm text-foreground">{baseLabel[id] ?? id}</p>
-                  <p className="truncate font-mono text-[11px] text-faint">{`detected:${id}`}</p>
-                </div>
-                {(override.color || override.icon || override.shortcut || override.avatar) && (
-                  <Button variant="ghost" size="sm" onClick={() => resetBuiltinAgent(id)}>
-                    <RotateCcw className="size-3.5" /> Reset
-                  </Button>
-                )}
-              </div>
-              <div className="flex flex-col gap-2 border-t border-border-subtle pt-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {AGENT_COLOR_CHOICES.map((choice) => (
-                    <button
-                      key={choice}
-                      title={choice}
-                      aria-label={`Use color ${choice} for ${id}`}
-                      aria-pressed={override.color === choice}
-                      onClick={() => setBuiltinAgent(id, { color: choice })}
-                      className={cn(
-                        'size-5 rounded-full border transition-transform hover:scale-110',
-                        override.color === choice
-                          ? 'border-foreground ring-2 ring-foreground/30'
-                          : 'border-border-subtle',
-                      )}
-                      style={{ backgroundColor: choice }}
-                    />
-                  ))}
-                  <Input
-                    value={override.color}
-                    onChange={(e) => setBuiltinAgent(id, { color: e.target.value })}
-                    placeholder="#8C15F9"
-                    spellCheck={false}
-                    className="h-6 w-20 font-mono text-[11px]"
-                  />
-                </div>
-                <div className="flex flex-wrap items-center gap-1">
-                  {AGENT_ICON_CHOICES.map((choice) => (
-                    <button
-                      key={choice}
-                      title={choice}
-                      aria-label={`Use icon ${choice} for ${id}`}
-                      aria-pressed={override.icon === choice}
-                      onClick={() => setBuiltinAgent(id, { icon: choice })}
-                      className={cn(
-                        'flex size-7 items-center justify-center rounded-md text-sm leading-none transition-colors',
-                        override.icon === choice
-                          ? 'bg-primary/15 ring-1 ring-primary/40'
-                          : 'hover:bg-surface-raised',
-                      )}
-                    >
-                      {choice}
-                    </button>
-                  ))}
-                </div>
-                <AgentAvatarEditor
-                  seed={id}
-                  name={baseLabel[id] ?? id}
-                  avatar={override.avatar}
-                  onChange={(avatar) => setBuiltinAgent(id, { avatar })}
-                />
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-muted">Summon shortcut</span>
-                  <Select
-                    value={override.shortcut || '__none'}
-                    onValueChange={(value) =>
-                      setBuiltinAgent(id, { shortcut: value === '__none' ? '' : value })
-                    }
+              seed={id}
+              title={baseLabel[id] ?? id}
+              subtitle={`detected:${id}`}
+              color={style.color}
+              icon={style.icon}
+              avatar={style.avatar}
+              shortcut={override.shortcut}
+              clash={clash}
+              onStyleChange={(patch) => setBuiltinAgent(id, patch)}
+              onShortcutChange={(shortcut) => setBuiltinAgent(id, { shortcut })}
+              trailing={
+                customized ? (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Reset ${baseLabel[id] ?? id}`}
+                    title="Reset to default"
+                    onClick={() => resetBuiltinAgent(id)}
                   >
-                    <SelectTrigger className="h-7 w-44 font-mono text-[11px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {AGENT_SHORTCUT_CHOICES.map((choice) => (
-                        <SelectItem key={choice || '__none'} value={choice || '__none'}>
-                          {summonShortcutLabel(choice)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {clash && (
-                    <span className="text-[11px] text-warning">Also used by {clash}</span>
-                  )}
-                </div>
-              </div>
-            </div>
+                    <RotateCcw className="size-3.5" />
+                  </Button>
+                ) : null
+              }
+            />
           );
         })}
       </div>

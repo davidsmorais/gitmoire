@@ -5,6 +5,8 @@ import {
   type RoleChoice,
   type RoleId,
 } from '@/features/orchestra/roles';
+import { seededWizardAvatar } from '@dsmorais/dark-magic-avatars';
+import { DEFAULT_AGENT_STYLE } from '@/features/agents/agentStyle';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
@@ -1245,18 +1247,15 @@ export const useSettings = create<SettingsState>()(
       },
       setEditorId: (editorId) => set({ editorId }),
       addAgentCommand: (command) =>
-        set((s) => ({
-          agentCommands: [
-            ...s.agentCommands,
-            {
-              color: '',
-              icon: '',
-              shortcut: '',
-              ...command,
-              id: crypto.randomUUID(),
-            },
-          ].slice(0, AGENT_COMMAND_MAX),
-        })),
+        set((s) => {
+          const id = crypto.randomUUID();
+          const entry = { color: '', icon: '', shortcut: '', ...command, id };
+          // New agents start as wizards unless the caller picked an emoji.
+          if (!entry.avatar && !entry.icon) {
+            entry.avatar = seededWizardAvatar(id, entry.color || DEFAULT_AGENT_STYLE.color);
+          }
+          return { agentCommands: [...s.agentCommands, entry].slice(0, AGENT_COMMAND_MAX) };
+        }),
       removeAgentCommand: (id) =>
         set((s) => ({ agentCommands: s.agentCommands.filter((c) => c.id !== id) })),
       updateAgentCommand: (id, patch) =>
