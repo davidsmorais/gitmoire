@@ -41,6 +41,8 @@ import { UpdateDialog } from '@/features/updater/UpdateDialog';
 import { WhatsNewDialog } from '@/features/updater/WhatsNewDialog';
 import { useAgentSummonShortcuts } from '@/features/agents/useAgentSummon';
 import { setAgentsNavigate } from '@/features/agents/agentsNavigate';
+import { setRepoNavigate } from '@/features/repository/repoNavigate';
+import { activateRepoJumpSlot, cycleRepoTab } from '@/features/repository/repoActions';
 
 function focusAgentsTerminal(): void {
   const ta = document.querySelector(
@@ -62,7 +64,11 @@ function Shell() {
 
   useEffect(() => {
     setAgentsNavigate(() => navigate('/agents'));
-    return () => setAgentsNavigate(null);
+    setRepoNavigate(() => navigate('/repo'));
+    return () => {
+      setAgentsNavigate(null);
+      setRepoNavigate(null);
+    };
   }, [navigate]);
 
   const appShortcuts = useMemo<Shortcut[]>(
@@ -102,7 +108,27 @@ function Shell() {
     ];
   }, [location.pathname]);
 
-  useShortcuts([...appShortcuts, ...agentRouteShortcuts]);
+  const chromeRepoTabShortcuts = useMemo<Shortcut[]>(() => {
+    const path = location.pathname;
+    if (path !== '/welcome' && path !== '/agents') return [];
+    return [
+      {
+        id: 'repo.switchRepo',
+        allowInInput: true,
+        handler: (event: KeyboardEvent) => {
+          const codeDigit = /^Digit([1-9])$/.exec(event.code ?? '');
+          const numpadDigit = /^Numpad([1-9])$/.exec(event.code ?? '');
+          const keyDigit = /^[1-9]$/.test(event.key) ? event.key : null;
+          const digit = codeDigit?.[1] ?? numpadDigit?.[1] ?? keyDigit;
+          if (digit) activateRepoJumpSlot(Number(digit));
+        },
+      },
+      { id: 'repo.prevRepo', allowInInput: true, handler: () => cycleRepoTab(-1) },
+      { id: 'repo.nextRepo', allowInInput: true, handler: () => cycleRepoTab(1) },
+    ];
+  }, [location.pathname]);
+
+  useShortcuts([...appShortcuts, ...agentRouteShortcuts, ...chromeRepoTabShortcuts]);
   useAgentSummonShortcuts();
 
   useEffect(() => {
@@ -251,7 +277,7 @@ export function syncRepoLogoAccent(
   shiftHex?: (hex: string, degrees: number) => string | null,
 ): () => void {
   const { applyEffectiveAccent, setRepoLogoAccent } = useSettings.getState();
-  setAccentContext({ repoPath, hasLogo: Boolean(logo) });
+  setAccentContext({ repoPath, hasLogo: Boolean(logo), worktreeHue: hueShift });
   applyEffectiveAccent();
   if (!logo || !lockEnabled) {
     setRepoLogoAccent(null, null);

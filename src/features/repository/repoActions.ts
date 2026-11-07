@@ -8,16 +8,23 @@ import { useSettings } from '@/features/settings/store';
 import { pathForJumpSlot } from '@/features/repository/repoGroups';
 import { killTerminalSession } from '@/features/terminal/sessions';
 import { useAgents } from '@/features/agents/store';
+import { navigateToRepo } from '@/features/repository/repoNavigate';
 
 export function activateRepo(path: string): void {
   const repo = useRepo.getState();
-  if (repo.repo?.path === path) return;
-  void repo.open(path).catch((error) => {
-    toast.error(`Could not open: ${(error as { message?: string }).message ?? error}`);
-    useUi.getState().closeRepoTab(path);
-    killTerminalSession(path);
-    useAgents.getState().closeAllForRepo(path);
-  });
+  if (repo.repo?.path === path) {
+    navigateToRepo();
+    return;
+  }
+  void repo
+    .open(path)
+    .then(() => navigateToRepo())
+    .catch((error) => {
+      toast.error(`Could not open: ${(error as { message?: string }).message ?? error}`);
+      useUi.getState().closeRepoTab(path);
+      killTerminalSession(path);
+      useAgents.getState().closeAllForRepo(path);
+    });
 }
 
 export function activateRepoTab(index: number): void {
