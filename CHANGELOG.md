@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.13.0] — 2026-11-07
+
 ### ✨ Enhancements
 
 - **Agent orchestration.** New Orchestrator button on the Agents tab: describe
@@ -101,7 +104,6 @@ All notable changes to gitmoire are documented here. The format follows
 
 - **Home no longer shows two sets of window controls.** The draggable chrome
   on Welcome keeps a single close/minimize/maximize cluster.
-
 ## [0.12.3] — 2026-10-24
 
 ### ✨ Enhancements
