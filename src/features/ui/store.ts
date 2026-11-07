@@ -118,6 +118,7 @@ export interface InteractiveRebasePreset {
   baseOid: string;
   squashOids?: string[];
   dropOids?: string[];
+  autosquash?: boolean;
 }
 
 export interface EditCommitMessagePreset {

@@ -72,6 +72,7 @@ export function CommitGraph() {
   const worktrees = useRepo((s) => s.worktrees);
   const branches = useRepo((s) => s.branches);
   const remotes = useRepo((s) => s.remotes);
+  const hasStaged = useRepo((s) => s.status?.files.some((f) => f.staged !== null) ?? false);
   const {
     rows,
     commits,
@@ -1147,6 +1148,26 @@ export function CommitGraph() {
             {!menu.commit.isHead && (
               <DropdownMenuItem onClick={() => openDialog('interactiveRebase', menu.commit.oid)}>
                 <ListOrdered /> <ShortcutLabel text="Interactively rebase onto here…" shortcutKey="i" />
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem
+              disabled={!hasStaged || menu.commit.parents.length > 1}
+              title={hasStaged ? undefined : 'Stage some changes first'}
+              onClick={() =>
+                void act(
+                  `Fixup for ${menu.commit.shortOid}`,
+                  () => ipc.commit(path, `fixup! ${menu.commit.summary}`),
+                  { kind: 'commit' },
+                )
+              }
+            >
+              <Combine /> Create fixup commit for this
+            </DropdownMenuItem>
+            {!menu.commit.isHead && (
+              <DropdownMenuItem
+                onClick={() => openDialog('interactiveRebase', { baseOid: menu.commit.oid, autosquash: true })}
+              >
+                <Combine /> Autosquash onto here…
               </DropdownMenuItem>
             )}
             <DropdownMenuItem
