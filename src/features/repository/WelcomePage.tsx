@@ -265,7 +265,7 @@ export function WelcomePage() {
       animate={{ opacity: 1 }}
       transition={{ duration: 0.3 }}
     >
-      <RepoTabs />
+      <RepoTabs showWindowControls={false} />
       <div className="relative flex min-h-0 flex-1 justify-center overflow-y-auto p-8">
       <TemplePattern className="[mask-image:radial-gradient(ellipse_at_center,transparent_30%,black_75%)]" />
       <div data-tauri-drag-region className="fixed inset-x-0 top-0 z-30 h-12" />

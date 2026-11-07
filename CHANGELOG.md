@@ -8,6 +8,10 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### ✨ Enhancements
 
+- **Repository tabs work from Home and Agents.** Click an open repository in
+  the strip or use Ctrl/Cmd+1…9 (and the prev/next shortcuts) while on Home
+  or the Agents tab; gitmoire switches back to that repository view.
+
 - **Agents live on their own tab.** Open Agents from Home with the same tab
   strip as repositories, or press Alt+A from anywhere. The sidebar lists
   project repositories and linked worktrees by group; sessions run in one pane
@@ -26,6 +30,11 @@ All notable changes to gitmoire are documented here. The format follows
   results with Enter or Shift+Enter. In a conflict it searches current,
   incoming and result together, and labels which side the active match came
   from.
+
+### 🐛 Fixes
+
+- **Home no longer shows two sets of window controls.** The draggable chrome
+  on Welcome keeps a single close/minimize/maximize cluster.
 
 ## [0.12.3] — 2026-10-24
 

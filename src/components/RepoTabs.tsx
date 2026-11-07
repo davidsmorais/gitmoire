@@ -138,7 +138,7 @@ function RepoTabChip({
   );
 }
 
-export function RepoTabs() {
+export function RepoTabs({ showWindowControls = true }: { showWindowControls?: boolean } = {}) {
   const repo = useRepo((s) => s.repo);
   const tabs = useUi((s) => s.repoTabs);
   const worktreeTabs = useUi((s) => s.worktreeTabs);
@@ -262,7 +262,9 @@ export function RepoTabs() {
       data-tauri-drag-region
       className="glass-chrome flex h-9 shrink-0 items-end gap-0.5 border-b border-border-subtle px-2"
     >
-      {isMac && <WindowControls className="mr-1.5 shrink-0 self-center" />}
+      {isMac && showWindowControls && (
+        <WindowControls className="mr-1.5 shrink-0 self-center" />
+      )}
       <div className="flex shrink-0 items-end gap-0.5 border-r border-border-subtle/60 pr-1">
         <button
           type="button"
@@ -464,7 +466,9 @@ export function RepoTabs() {
           <Plus className="size-4" />
         </Button>
       </Hint>
-      {!isMac && <WindowControls size="icon-sm" className="mb-0.5 shrink-0" />}
+      {!isMac && showWindowControls && (
+        <WindowControls size="icon-sm" className="mb-0.5 shrink-0" />
+      )}
       {tabMenuPath && (
         <DropdownMenu open onOpenChange={(open) => !open && setTabMenuPath(null)}>
           <DropdownMenuTrigger asChild>
