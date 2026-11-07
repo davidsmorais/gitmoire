@@ -12,6 +12,11 @@ All notable changes to gitmoire are documented here. The format follows
   the strip or use Ctrl/Cmd+1…9 (and the prev/next shortcuts) while on Home
   or the Agents tab; gitmoire switches back to that repository view.
 
+- **Agents sidebar folds and filters.** Collapse the Repositories, Agents, and
+  Graph sections; fold worktrees under a repository or whole groups; hide a
+  repository or worktree from Agents with a right-click and restore it from
+  the eye control in the header.
+
 - **Agents live on their own tab.** Open Agents from Home with the same tab
   strip as repositories, or press Alt+A from anywhere. The sidebar lists
   project repositories and linked worktrees by group; sessions run in one pane

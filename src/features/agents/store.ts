@@ -47,6 +47,14 @@ export interface AgentRecent {
 
 const RECENT_MAX = 12;
 
+export type AgentsInventorySection = 'repositories' | 'sessions' | 'graph';
+
+export const AGENTS_INVENTORY_SECTIONS: readonly AgentsInventorySection[] = [
+  'repositories',
+  'sessions',
+  'graph',
+];
+
 function sameLaunch(a: Pick<AgentTab, 'program' | 'args' | 'commandId'>, b: AgentLaunch): boolean {
   if (a.commandId && b.commandId) return a.commandId === b.commandId;
   if (a.program !== b.program) return false;
@@ -113,6 +121,13 @@ interface AgentsState {
   consumeInitialPrompt: (id: string) => string | null;
   setLaunchPath: (path: string | null) => void;
   ensureLaunchPath: (path: string | undefined) => void;
+  hiddenInventoryPaths: string[];
+  collapsedInventoryRepos: Record<string, boolean>;
+  inventorySections: Partial<Record<AgentsInventorySection, boolean>>;
+  hideInventoryPath: (path: string) => void;
+  unhideInventoryPath: (path: string) => void;
+  toggleInventoryRepoCollapsed: (mainPath: string) => void;
+  setInventorySection: (id: AgentsInventorySection, open: boolean) => void;
 }
 
 export const agentTabAction = {
@@ -133,6 +148,30 @@ export const useAgents = create<AgentsState>()(
       detectedAt: null,
       detecting: false,
       recents: [],
+      hiddenInventoryPaths: [],
+      collapsedInventoryRepos: {},
+      inventorySections: {},
+      hideInventoryPath: (path) =>
+        set((s) =>
+          s.hiddenInventoryPaths.includes(path)
+            ? s
+            : { hiddenInventoryPaths: [...s.hiddenInventoryPaths, path] },
+        ),
+      unhideInventoryPath: (path) =>
+        set((s) => ({
+          hiddenInventoryPaths: s.hiddenInventoryPaths.filter((p) => p !== path),
+        })),
+      toggleInventoryRepoCollapsed: (mainPath) =>
+        set((s) => ({
+          collapsedInventoryRepos: {
+            ...s.collapsedInventoryRepos,
+            [mainPath]: !s.collapsedInventoryRepos[mainPath],
+          },
+        })),
+      setInventorySection: (id, open) =>
+        set((s) => ({
+          inventorySections: { ...s.inventorySections, [id]: open },
+        })),
       ensureLaunchPath: (path) => {
         if (!path) return;
         set((s) => (s.launchPath ? s : { launchPath: path }));
@@ -298,7 +337,13 @@ export const useAgents = create<AgentsState>()(
     {
       name: 'gitmoire-agents',
       partialize: (s) =>
-        ({ recents: s.recents, launchPath: s.launchPath }) as AgentsState,
+        ({
+          recents: s.recents,
+          launchPath: s.launchPath,
+          hiddenInventoryPaths: s.hiddenInventoryPaths,
+          collapsedInventoryRepos: s.collapsedInventoryRepos,
+          inventorySections: s.inventorySections,
+        }) as AgentsState,
       merge: (persisted, current) => ({
         ...current,
         ...(persisted as Partial<AgentsState>),
@@ -307,6 +352,12 @@ export const useAgents = create<AgentsState>()(
         activeId: null,
         launchPath:
           (persisted as Partial<AgentsState> | undefined)?.launchPath ?? current.launchPath ?? null,
+        hiddenInventoryPaths:
+          (persisted as Partial<AgentsState> | undefined)?.hiddenInventoryPaths ?? [],
+        collapsedInventoryRepos:
+          (persisted as Partial<AgentsState> | undefined)?.collapsedInventoryRepos ?? {},
+        inventorySections:
+          (persisted as Partial<AgentsState> | undefined)?.inventorySections ?? {},
         detected: [],
         detectedAt: null,
         detecting: false,
