@@ -384,6 +384,10 @@ Subject: [PATCH] demo
     return invoke('commit_revert', { path, oid });
   },
 
+  async historySetHidden(path: string, refs: string[]): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('history_set_hidden', { path, refs });
+  },
   async history(path: string, query: HistoryQuery): Promise<HistoryPage> {
     if (!isTauri()) {
       await delay(60);

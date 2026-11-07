@@ -33,6 +33,7 @@ pub mod test_api {
         rebase_interactive, reset,
     };
     pub use crate::core::commit::{amend, amend_message, commit, merge_message, revert};
+    pub use crate::core::compare::{compare as compare_refs, compare_file_diff};
     pub use crate::core::conflict::{
         list as conflict_list, read as conflict_read, resolve as conflict_resolve,
         resolve_bytes as conflict_resolve_bytes,
@@ -43,20 +44,19 @@ pub mod test_api {
     };
     pub use crate::core::history::{
         file_history, list as history, position as history_position, search as history_search,
-        single as history_commit,
+        set_hidden_refs as history_set_hidden, single as history_commit,
     };
     pub use crate::core::hooks::{hook_read, hook_set_enabled, hooks_list};
-    pub use crate::core::compare::{compare as compare_refs, compare_file_diff};
-    pub use crate::core::patch::{
-        apply as patch_apply, format as patch_format, inspect as patch_inspect, PatchFile,
-        PatchSummary,
-    };
     pub use crate::core::ignore::{
         append as ignore_append, tracked_paths as ignore_tracked, untrack as ignore_untrack,
     };
     pub use crate::core::misc::{
         stash_create, stash_files, stash_list, stash_pop, stash_rename, stash_restore_files,
         tag_create, tag_delete, tag_list,
+    };
+    pub use crate::core::patch::{
+        apply as patch_apply, format as patch_format, inspect as patch_inspect, PatchFile,
+        PatchSummary,
     };
     pub use crate::core::projects::{
         add_directory as projects_add_directory, clear_logo as projects_clear_logo, find_git_repos,
@@ -76,10 +76,10 @@ pub mod test_api {
         discard_staged_file, discard_staged_files, stage_all, stage_file, stage_files, stage_hunk,
         stage_line, unstage_all, unstage_file, unstage_files, unstage_hunk, unstage_line,
     };
-    pub use crate::core::types::HistoryQuery;
     pub use crate::core::types::HistorySearchQuery;
     pub use crate::core::types::RebaseTodoEntry;
     pub use crate::core::types::WorktreeAddRequest;
+    pub use crate::core::types::{HistoryPage, HistoryQuery};
     pub use crate::core::worktree::{
         add as worktree_add, copy_env_files as worktree_copy_env, env_files as worktree_env_files,
         list as worktree_list, prune as worktree_prune, remove as worktree_remove,
@@ -189,6 +189,7 @@ pub fn run() {
             commands::reveal_path,
             commands::paths_exist,
             commands::delete_file,
+            commands::history_set_hidden,
             commands::compare_refs,
             commands::compare_file_diff,
             commands::patch_format,

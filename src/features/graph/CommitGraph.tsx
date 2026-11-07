@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
-import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, ExternalLink, FileDiff, GitCompareArrows, FastForward, Filter, FolderTree, GitBranchPlus, Pencil, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, ExternalLink, Eye, EyeOff, FileDiff, GitCompareArrows, FastForward, Filter, FolderTree, GitBranchPlus, Pencil, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
 import type { CommitInfo, RefInfo } from '@darkmagicstudios/core';
 import { editMessageBlocker, editMessagePublishedHint } from '@darkmagicstudios/core';
 import {
@@ -25,6 +25,7 @@ import { ipc } from '@/core/ipc';
 import { ensureRepoProfile } from '@/features/settings/profiles';
 import { openCommitOnForge } from '@/features/forge/links';
 import { useCompare } from '@/features/compare/store';
+import { useHiddenRefs } from './hiddenRefs';
 import { useRepo } from '@/features/repository/store';
 import { useBisect } from '@/features/bisect/store';
 import { BisectBanner } from '@/features/bisect/BisectBanner';
@@ -68,8 +69,11 @@ function graphNavSuspended(): boolean {
   return Boolean(active?.closest?.('[role="menu"], [data-commit-box], .terminal-host, .xterm'));
 }
 
+const NO_REFS: string[] = [];
+
 export function CommitGraph() {
   const repo = useRepo((s) => s.repo);
+  const hiddenRefs = useHiddenRefs((s) => s.byRepo[repo?.path ?? ''] ?? NO_REFS);
   const refresh = useRepo((s) => s.refresh);
   const worktrees = useRepo((s) => s.worktrees);
   const branches = useRepo((s) => s.branches);
@@ -736,6 +740,39 @@ export function CommitGraph() {
             </button>
           </span>
         )}
+        {hiddenRefs.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="flex items-center gap-1 rounded-full border border-border-subtle bg-surface-raised px-2 py-0.5 text-xs text-muted hover:text-foreground">
+                <EyeOff className="size-3" />
+                {hiddenRefs.length} hidden
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel>Hidden from the graph</DropdownMenuLabel>
+              {hiddenRefs.map((name) => (
+                <DropdownMenuItem
+                  key={name}
+                  onClick={() => {
+                    useHiddenRefs.getState().show(path, name);
+                    void reload(path);
+                  }}
+                >
+                  <Eye /> <span className="max-w-64 truncate font-mono">{name}</span>
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => {
+                  useHiddenRefs.getState().showAll(path);
+                  void reload(path);
+                }}
+              >
+                <Eye /> Show all
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <div className="ml-auto flex items-center gap-2 text-xs text-faint">
           {loading && <Spinner className="size-3.5" />}
           <span>
@@ -982,6 +1019,25 @@ export function CommitGraph() {
                   <Pencil /> <ShortcutLabel text="Rename stash…" shortcutKey="n" />
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
+              </>
+            )}
+            {refMenu.ref.kind !== 'stash' && (
+              <>
+                {refMenu.ref.kind !== 'tag' && (
+                  <DropdownMenuItem onClick={() => setFilters(path, { branch: refMenu.ref.shorthand })}>
+                    <Filter /> <ShortcutLabel text="Show only this branch" shortcutKey="y" />
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem
+                  disabled={refMenu.ref.shorthand === repo?.headBranch}
+                  onClick={() => {
+                    useHiddenRefs.getState().hide(path, refMenu.ref.shorthand);
+                    void reload(path);
+                  }}
+                >
+                  <EyeOff /> <ShortcutLabel text="Hide from graph" shortcutKey="h" />
+                </DropdownMenuItem>
+                {refMenu.ref.kind !== 'tag' && <DropdownMenuSeparator />}
               </>
             )}
             {refMenu.ref.kind !== 'tag' && refMenu.ref.kind !== 'stash' && (

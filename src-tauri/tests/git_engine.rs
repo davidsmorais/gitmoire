@@ -4549,7 +4549,11 @@ fn ignore_append_dedupes_and_untrack_keeps_the_file() {
 
     let tracked = core::ignore_tracked(
         repo.path(),
-        &["build/".to_string(), "keep.txt".to_string(), "nope.txt".to_string()],
+        &[
+            "build/".to_string(),
+            "keep.txt".to_string(),
+            "nope.txt".to_string(),
+        ],
     )
     .unwrap();
     assert_eq!(tracked, vec!["build/".to_string(), "keep.txt".to_string()]);
@@ -4558,7 +4562,11 @@ fn ignore_append_dedupes_and_untrack_keeps_the_file() {
     assert_eq!(removed, 1);
     assert_eq!(repo.read("build/out.bin"), "b\n");
     let status = core::status(repo.path()).unwrap();
-    let entry = status.files.iter().find(|f| f.path == "build/out.bin").unwrap();
+    let entry = status
+        .files
+        .iter()
+        .find(|f| f.path == "build/out.bin")
+        .unwrap();
     assert_eq!(entry.staged.as_deref(), Some("deleted"));
     assert!(entry.unstaged.is_none());
 }
@@ -4653,4 +4661,47 @@ fn compare_refs_reports_ahead_behind_and_merge_base_files() {
     .unwrap();
     assert_eq!(diff.additions, 2);
     assert!(core::compare_refs(repo.path(), "nope", "feature").is_err());
+}
+
+#[test]
+fn hidden_refs_drop_their_exclusive_commits_from_the_graph() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    let default = core::branches(repo.path())
+        .unwrap()
+        .into_iter()
+        .find(|b| b.is_head)
+        .unwrap()
+        .name;
+    core::branch_create(repo.path(), "side", None, true).unwrap();
+    repo.write("s.txt", "s\n");
+    commit_all(&repo, "side only");
+    core::checkout_branch(repo.path(), &default).unwrap();
+    repo.write("m.txt", "m\n");
+    commit_all(&repo, "main only");
+
+    let query = || core::HistoryQuery {
+        skip: 0,
+        limit: 50,
+        search: None,
+        author: None,
+        branch: None,
+    };
+    let summaries = |page: core::HistoryPage| -> Vec<String> {
+        page.commits.into_iter().map(|c| c.summary).collect()
+    };
+
+    let all = summaries(core::history(repo.path(), query()).unwrap());
+    assert!(all.contains(&"side only".to_string()));
+
+    core::history_set_hidden(repo.path(), vec!["side".to_string()]).unwrap();
+    let hidden = summaries(core::history(repo.path(), query()).unwrap());
+    assert!(!hidden.contains(&"side only".to_string()));
+    assert!(hidden.contains(&"main only".to_string()));
+    assert!(hidden.contains(&"base".to_string()));
+
+    core::history_set_hidden(repo.path(), vec![]).unwrap();
+    let restored = summaries(core::history(repo.path(), query()).unwrap());
+    assert!(restored.contains(&"side only".to_string()));
 }

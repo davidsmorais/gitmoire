@@ -389,7 +389,14 @@ pub fn range_file_diff(
     context_lines: u32,
 ) -> AppResult<FileDiff> {
     let repo = super::repo::open(path)?;
-    let diff = range_tree_diff(&repo, base_oid, head_oid, Some(file), old_path, context_lines)?;
+    let diff = range_tree_diff(
+        &repo,
+        base_oid,
+        head_oid,
+        Some(file),
+        old_path,
+        context_lines,
+    )?;
     for i in 0..diff.deltas().len() {
         let delta = diff
             .get_delta(i)
@@ -403,7 +410,9 @@ pub fn range_file_diff(
             return file_diff_from(&repo, &diff, i, false, cap_for(false));
         }
     }
-    Err(AppError::other(format!("{file} has no changes in this comparison")))
+    Err(AppError::other(format!(
+        "{file} has no changes in this comparison"
+    )))
 }
 
 fn files_of_diff(diff: &Diff) -> AppResult<Vec<CommitFileInfo>> {

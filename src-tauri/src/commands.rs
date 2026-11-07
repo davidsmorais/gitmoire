@@ -432,6 +432,11 @@ pub async fn commit_revert(path: String, oid: String) -> AppResult<OpOutcome> {
 }
 
 #[tauri::command]
+pub async fn history_set_hidden(path: String, refs: Vec<String>) -> AppResult<()> {
+    blocking(move || crate::core::history::set_hidden_refs(&path, refs)).await
+}
+
+#[tauri::command]
 pub async fn history_list(path: String, query: HistoryQuery) -> AppResult<HistoryPage> {
     blocking(move || history::list(&path, query)).await
 }
@@ -980,9 +985,7 @@ pub async fn term_create(
     env: Option<std::collections::HashMap<String, String>>,
 ) -> AppResult<u32> {
     let sessions = state.sessions();
-    blocking(move || {
-        crate::terminal::create(&app, &sessions, &cwd, cols, rows, program, args, env)
-    })
+    blocking(move || crate::terminal::create(&app, &sessions, &cwd, cols, rows, program, args, env))
         .await
 }
 

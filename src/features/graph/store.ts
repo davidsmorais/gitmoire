@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { CommitInfo, HistoryPage, HistoryPosition } from '@darkmagicstudios/core';
 import { GraphLayout, type GraphRow } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
+import { hiddenRefsFor } from './hiddenRefs';
 
 const PAGE_SIZE = 200;
 const RELOAD_MAX = 1000;
@@ -145,6 +146,7 @@ export const useGraph = create<GraphState>((set, get) => {
       const seq = ++requestSeq;
       set({ loading: true });
       try {
+        await ipc.historySetHidden(path, hiddenRefsFor(path));
         const page = await ipc.history(path, {
           skip: 0,
           limit: Math.min(RELOAD_MAX, Math.max(PAGE_SIZE, loadedCount)),

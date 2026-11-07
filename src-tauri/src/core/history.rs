@@ -51,6 +51,38 @@ struct HistoryCaches {
     files: HashMap<(String, String), FileProgress>,
 }
 
+fn hidden_registry() -> &'static Mutex<HashMap<String, Vec<String>>> {
+    static HIDDEN: OnceLock<Mutex<HashMap<String, Vec<String>>>> = OnceLock::new();
+    HIDDEN.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn registry_key(repo: &Repository) -> String {
+    repo.path().to_string_lossy().to_string()
+}
+
+fn hidden_refs(repo: &Repository) -> Vec<String> {
+    hidden_registry()
+        .lock()
+        .unwrap()
+        .get(&registry_key(repo))
+        .cloned()
+        .unwrap_or_default()
+}
+
+pub fn set_hidden_refs(path: &str, refs: Vec<String>) -> AppResult<()> {
+    let repo = super::repo::open(path)?;
+    let mut cleaned: Vec<String> = refs.into_iter().filter(|r| !r.trim().is_empty()).collect();
+    cleaned.sort();
+    cleaned.dedup();
+    let mut guard = hidden_registry().lock().unwrap();
+    if cleaned.is_empty() {
+        guard.remove(&registry_key(&repo));
+    } else {
+        guard.insert(registry_key(&repo), cleaned);
+    }
+    Ok(())
+}
+
 fn caches() -> &'static Mutex<HistoryCaches> {
     static CACHES: OnceLock<Mutex<HistoryCaches>> = OnceLock::new();
     CACHES.get_or_init(|| Mutex::new(HistoryCaches::default()))
@@ -79,6 +111,7 @@ fn history_fingerprint(repo: &Repository) -> u64 {
     }
     refs.sort();
     refs.hash(&mut hasher);
+    hidden_refs(repo).hash(&mut hasher);
     for entry in stash_entries(repo) {
         entry.oid.to_string().hash(&mut hasher);
     }
@@ -374,6 +407,34 @@ pub fn commit_info(
     }
 }
 
+fn push_visible_refs(repo: &Repository, walk: &mut git2::Revwalk, hidden: &[String]) {
+    let hidden: HashSet<&str> = hidden.iter().map(String::as_str).collect();
+    let Ok(references) = repo.references() else {
+        return;
+    };
+    for reference in references.flatten() {
+        let Some(name) = reference.name() else {
+            continue;
+        };
+        let tracked = name.starts_with("refs/heads/")
+            || name.starts_with("refs/remotes/")
+            || name.starts_with("refs/tags/");
+        if !tracked {
+            continue;
+        }
+        let shorthand = reference.shorthand().unwrap_or(name);
+        if hidden.contains(shorthand) {
+            continue;
+        }
+        if let Ok(commit) = reference.peel_to_commit() {
+            let _ = walk.push(commit.id());
+        }
+    }
+    if repo.head_detached().unwrap_or(false) {
+        let _ = walk.push_head();
+    }
+}
+
 fn open_walk<'r>(
     repo: &'r Repository,
     branch: Option<&str>,
@@ -398,10 +459,15 @@ fn open_walk<'r>(
             ))
         }
         None => {
-            let _ = walk.push_glob("refs/heads/*");
-            let _ = walk.push_glob("refs/remotes/*");
-            let _ = walk.push_glob("refs/tags/*");
-            let _ = walk.push_head();
+            let hidden = hidden_refs(repo);
+            if hidden.is_empty() {
+                let _ = walk.push_glob("refs/heads/*");
+                let _ = walk.push_glob("refs/remotes/*");
+                let _ = walk.push_glob("refs/tags/*");
+                let _ = walk.push_head();
+            } else {
+                push_visible_refs(repo, &mut walk, &hidden);
+            }
             let stashes = push_stashes(repo, &mut walk);
             Ok((walk, stashes))
         }
