@@ -6,6 +6,8 @@ import { killAgentSession } from './sessions';
 import { sanitizeWizardAvatar } from './wizard/sanitize';
 import type { WizardAvatar } from './wizard/types';
 
+export type AgentSessionStatus = 'running' | 'attention' | 'exited';
+
 export interface AgentTab {
   id: string;
   repoPath: string;
@@ -16,7 +18,7 @@ export interface AgentTab {
   color?: string;
   icon?: string;
   avatar?: WizardAvatar;
-  needsAttention?: boolean;
+  status: AgentSessionStatus;
   initialPrompt?: string;
 }
 
@@ -90,26 +92,27 @@ export function sanitizeRecentAvatars(value: unknown): AgentRecent[] {
 interface AgentsState {
   tabs: AgentTab[];
   activeId: string | null;
+  launchPath: string | null;
   detected: CliAgentInfo[];
   detectedAt: number | null;
   detecting: boolean;
   recents: AgentRecent[];
-  openPanes: Record<string, boolean>;
   openAgent: (repoPath: string, launch: AgentLaunch) => string;
   focusOrOpenAgent: (repoPath: string, launch: AgentLaunch) => string;
-  cycleAgent: (repoPath: string, direction: 1 | -1) => void;
-  jumpToAgent: (repoPath: string, index: number) => void;
+  cycleAgent: (direction: 1 | -1) => void;
+  jumpToAgent: (index: number) => void;
   closeAgent: (id: string) => void;
-  closeActiveAgent: (repoPath: string) => boolean;
+  closeActiveAgent: () => boolean;
   setActive: (id: string) => void;
   closeAllForRepo: (repoPath: string) => void;
   markNeedsAttention: (id: string) => void;
+  markExited: (id: string) => void;
   ensureDetected: () => Promise<CliAgentInfo[]>;
   refreshDetected: () => Promise<CliAgentInfo[]>;
-  setPaneOpen: (repoPath: string, open: boolean) => void;
-  togglePane: (repoPath: string) => boolean;
   resumeRecent: (repoPath: string, recent: AgentRecent) => string;
   consumeInitialPrompt: (id: string) => string | null;
+  setLaunchPath: (path: string | null) => void;
+  ensureLaunchPath: (path: string | undefined) => void;
 }
 
 export const agentTabAction = {
@@ -125,14 +128,20 @@ export const useAgents = create<AgentsState>()(
     (set, get) => ({
       tabs: [],
       activeId: null,
+      launchPath: null,
       detected: [],
       detectedAt: null,
       detecting: false,
       recents: [],
-      openPanes: {},
+      ensureLaunchPath: (path) => {
+        if (!path) return;
+        set((s) => (s.launchPath ? s : { launchPath: path }));
+      },
+      setLaunchPath: (launchPath) => set({ launchPath }),
       openAgent: (repoPath, launch) => {
         const id = crypto.randomUUID();
         set((s) => ({
+          launchPath: repoPath,
           tabs: [
             ...s.tabs,
             {
@@ -145,12 +154,11 @@ export const useAgents = create<AgentsState>()(
               color: launch.color,
               icon: launch.icon,
               ...(launch.avatar ? { avatar: launch.avatar } : {}),
-              needsAttention: false,
+              status: 'running',
               initialPrompt: launch.initialPrompt,
             },
           ],
           activeId: id,
-          openPanes: { ...s.openPanes, [repoPath]: true },
         }));
         return id;
       },
@@ -158,16 +166,18 @@ export const useAgents = create<AgentsState>()(
         const existing = get().tabs.find((t) => t.repoPath === repoPath && sameLaunch(t, launch));
         if (existing) {
           set((s) => ({
+            launchPath: repoPath,
             activeId: existing.id,
-            tabs: s.tabs.map((t) => (t.id === existing.id ? { ...t, needsAttention: false } : t)),
-            openPanes: { ...s.openPanes, [repoPath]: true },
+            tabs: s.tabs.map((t) =>
+              t.id === existing.id ? { ...t, status: t.status === 'exited' ? 'exited' : 'running' } : t,
+            ),
           }));
           return existing.id;
         }
         return get().openAgent(repoPath, launch);
       },
-      cycleAgent: (repoPath, direction) => {
-        const tabs = get().tabs.filter((t) => t.repoPath === repoPath);
+      cycleAgent: (direction) => {
+        const tabs = get().tabs;
         if (tabs.length < 2) return;
         const activeId = get().activeId;
         const current = Math.max(
@@ -177,17 +187,21 @@ export const useAgents = create<AgentsState>()(
         const next = tabs[(current + direction + tabs.length) % tabs.length];
         set((s) => ({
           activeId: next.id,
-          tabs: s.tabs.map((t) => (t.id === next.id ? { ...t, needsAttention: false } : t)),
+          tabs: s.tabs.map((t) =>
+            t.id === next.id ? { ...t, status: t.status === 'exited' ? 'exited' : 'running' } : t,
+          ),
         }));
       },
-      jumpToAgent: (repoPath, index) => {
-        const tabs = get().tabs.filter((t) => t.repoPath === repoPath);
+      jumpToAgent: (index) => {
+        const tabs = get().tabs;
         const target = tabs[index];
-        if (target)
-          set((s) => ({
-            activeId: target.id,
-            tabs: s.tabs.map((t) => (t.id === target.id ? { ...t, needsAttention: false } : t)),
-          }));
+        if (!target) return;
+        set((s) => ({
+          activeId: target.id,
+          tabs: s.tabs.map((t) =>
+            t.id === target.id ? { ...t, status: t.status === 'exited' ? 'exited' : 'running' } : t,
+          ),
+        }));
       },
       closeAgent: (id) => {
         const tab = get().tabs.find((t) => t.id === id);
@@ -200,18 +214,18 @@ export const useAgents = create<AgentsState>()(
           return { tabs, activeId, recents };
         });
       },
-      closeActiveAgent: (repoPath) => {
-        const s = get();
-        const active = s.tabs.find((t) => t.id === s.activeId && t.repoPath === repoPath);
-        const target = active ?? s.tabs.filter((t) => t.repoPath === repoPath).at(-1);
-        if (!target) return false;
-        get().closeAgent(target.id);
+      closeActiveAgent: () => {
+        const id = get().activeId;
+        if (!id) return false;
+        get().closeAgent(id);
         return true;
       },
       setActive: (activeId) =>
         set((s) => ({
           activeId,
-          tabs: s.tabs.map((t) => (t.id === activeId ? { ...t, needsAttention: false } : t)),
+          tabs: s.tabs.map((t) =>
+            t.id === activeId ? { ...t, status: t.status === 'exited' ? 'exited' : 'running' } : t,
+          ),
         })),
       closeAllForRepo: (repoPath) => {
         const tabs = get().tabs.filter((t) => t.repoPath === repoPath);
@@ -229,11 +243,14 @@ export const useAgents = create<AgentsState>()(
       },
       markNeedsAttention: (id) =>
         set((s) => {
-          if (s.activeId === id) return s;
           const tab = s.tabs.find((t) => t.id === id);
-          if (!tab || tab.needsAttention) return s;
-          return { tabs: s.tabs.map((t) => (t.id === id ? { ...t, needsAttention: true } : t)) };
+          if (!tab || tab.status === 'attention' || tab.status === 'exited') return s;
+          return { tabs: s.tabs.map((t) => (t.id === id ? { ...t, status: 'attention' } : t)) };
         }),
+      markExited: (id) =>
+        set((s) => ({
+          tabs: s.tabs.map((t) => (t.id === id ? { ...t, status: 'exited' } : t)),
+        })),
       ensureDetected: () => {
         const s = get();
         if (s.detectedAt !== null) return Promise.resolve(s.detected);
@@ -256,13 +273,6 @@ export const useAgents = create<AgentsState>()(
             detectFlight = null;
           });
         return detectFlight;
-      },
-      setPaneOpen: (repoPath, open) =>
-        set((s) => ({ openPanes: { ...s.openPanes, [repoPath]: open } })),
-      togglePane: (repoPath) => {
-        const next = !get().openPanes[repoPath];
-        set((s) => ({ openPanes: { ...s.openPanes, [repoPath]: next } }));
-        return next;
       },
       resumeRecent: (repoPath, recent) =>
         get().focusOrOpenAgent(repoPath, {
@@ -287,17 +297,19 @@ export const useAgents = create<AgentsState>()(
     }),
     {
       name: 'gitmoire-agents',
-      partialize: (s) => ({ recents: s.recents }) as AgentsState,
+      partialize: (s) =>
+        ({ recents: s.recents, launchPath: s.launchPath }) as AgentsState,
       merge: (persisted, current) => ({
         ...current,
         ...(persisted as Partial<AgentsState>),
         recents: sanitizeRecentAvatars((persisted as Partial<AgentsState> | undefined)?.recents),
         tabs: [],
         activeId: null,
+        launchPath:
+          (persisted as Partial<AgentsState> | undefined)?.launchPath ?? current.launchPath ?? null,
         detected: [],
         detectedAt: null,
         detecting: false,
-        openPanes: {},
       }),
     },
   ),

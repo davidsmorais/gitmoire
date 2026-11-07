@@ -37,6 +37,7 @@ import {
 import type { DiscoveredRepo, ProjectDirectory, RecentRepository } from '@darkmagicstudios/core';
 import { appVersion, ipc, pickDirectory } from '@/core/ipc';
 import { WindowControls } from '@/components/WindowControls';
+import { RepoTabs } from '@/components/RepoTabs';
 import { useRepo } from './store';
 import { useUi } from '@/features/ui/store';
 import { CloneDialog } from './CloneDialog';
@@ -259,11 +260,13 @@ export function WelcomePage() {
 
   return (
     <motion.div
-      className="relative flex h-full justify-center overflow-y-auto p-8"
+      className="relative flex h-full flex-col"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.3 }}
     >
+      <RepoTabs />
+      <div className="relative flex min-h-0 flex-1 justify-center overflow-y-auto p-8">
       <TemplePattern className="[mask-image:radial-gradient(ellipse_at_center,transparent_30%,black_75%)]" />
       <div data-tauri-drag-region className="fixed inset-x-0 top-0 z-30 h-12" />
       <div className="fixed right-3 top-2 z-40 flex items-center gap-1">
@@ -719,6 +722,7 @@ export function WelcomePage() {
       <CloneDialog onCloned={(path) => void openRepository(path)} />
       <SettingsDialog />
       <LogoPickerDialog repo={logoRepo} onClose={() => setLogoRepo(null)} />
+      </div>
     </motion.div>
   );
 }

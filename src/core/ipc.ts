@@ -651,7 +651,25 @@ export const ipc = {
   },
 
   async worktrees(path: string, includeDirty = true): Promise<WorktreeInfo[]> {
-    if (!isTauri()) return demo.demoWorktrees;
+    if (!isTauri()) {
+      if (path === demo.demoRepo.path) return demo.demoWorktrees;
+      const name = path.split(/[\\/]/).filter(Boolean).pop() ?? 'repo';
+      return [
+        {
+          name,
+          path,
+          branch: 'main',
+          headOid: demo.demoWorktrees[0]?.headOid ?? null,
+          isMain: true,
+          isCurrent: true,
+          isLocked: false,
+          isDetached: false,
+          isMissing: false,
+          isDirty: false,
+          isMerged: false,
+        },
+      ];
+    }
     return invoke('worktree_list', { path, includeDirty });
   },
   async worktreeAdd(path: string, request: WorktreeAddRequest): Promise<string> {

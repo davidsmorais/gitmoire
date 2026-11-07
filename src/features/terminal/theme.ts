@@ -1,5 +1,4 @@
 import type { ITheme } from '@xterm/xterm';
-import { useSettings } from '@/features/settings/store';
 
 export type TerminalSurfaceVariant = 'dock' | 'agent';
 
@@ -48,7 +47,7 @@ function lighten(color: Hsl, amount: number): Hsl {
   return { ...color, l: Math.min(96, Math.max(4, color.l + amount)) };
 }
 
-export function terminalThemeFromTokens(variant: TerminalSurfaceVariant = 'dock'): ITheme {
+export function terminalThemeFromTokens(_variant: TerminalSurfaceVariant = 'dock'): ITheme {
   if (typeof document === 'undefined') return FALLBACK_DARK;
   const root = document.documentElement;
   const dark = root.classList.contains('dark');
@@ -71,19 +70,11 @@ export function terminalThemeFromTokens(variant: TerminalSurfaceVariant = 'dock'
   const cyan = token('--graph-5') ?? { h: 174, s: 62, l: 47 };
   const brightStep = dark ? 10 : -8;
 
-  const s = useSettings.getState();
-  const wallpaper =
-    variant === 'agent'
-      ? s.agentTerminalWallpaperDataUrl.trim().length > 0
-      : s.terminalWallpaperDataUrl.trim().length > 0;
-  const bg = wallpaper ? toHex(surface, 0.58) : toHex(surface);
-  const cursorAccentHex = toHex(surface);
-
   return {
-    background: bg,
+    background: toHex(surface),
     foreground: toHex(foreground),
     cursor: toHex(primary),
-    cursorAccent: cursorAccentHex,
+    cursorAccent: toHex(surface),
     selectionBackground: toHex(primary, 0.3),
     selectionInactiveBackground: toHex(primary, 0.18),
     black: toHex(dark ? raised : foreground),

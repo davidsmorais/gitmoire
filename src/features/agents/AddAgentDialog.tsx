@@ -23,7 +23,9 @@ export function AddAgentDialog() {
   const open = useUi((s) => s.dialog === 'addAgent');
   const closeDialog = useUi((s) => s.closeDialog);
   const openDialog = useUi((s) => s.openDialog);
-  const repoPath = useRepo((s) => s.repo?.path ?? null);
+  const repoPathOpen = useRepo((s) => s.repo?.path ?? null);
+  const launchPath = useAgents((s) => s.launchPath);
+  const repoPath = repoPathOpen ?? launchPath;
   const commands = useSettings((s) => s.agentCommands);
   const builtinAgents = useSettings((s) => s.builtinAgents);
   const agents = useAgents((s) => s.detected);
@@ -75,7 +77,7 @@ export function AddAgentDialog() {
         <DialogHeader>
           <DialogTitle>Add agent</DialogTitle>
           <DialogDescription>
-            Start an interactive agent in a terminal beside the commit graph. Pick one installed on this
+            Start an interactive agent in a terminal on the Agents screen. Pick one installed on this
             machine, or a custom command you saved in Settings.
           </DialogDescription>
         </DialogHeader>

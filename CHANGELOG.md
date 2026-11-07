@@ -8,6 +8,11 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### ✨ Enhancements
 
+- **Agents live on their own tab.** Open Agents from Home with the same tab
+  strip as repositories, or press Alt+A from anywhere. The sidebar lists
+  project repositories and linked worktrees by group; sessions run in one pane
+  with toasts when a tool rings the bell or exits.
+
 - **Open the file behind a diff without leaving it.** The diff header now
   offers Open file in editor (or `E`), which loads the working-tree version
   of the file into the in-app editor so reviewed changes can be fixed in

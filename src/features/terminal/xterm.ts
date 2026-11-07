@@ -54,11 +54,7 @@ export function createXtermSession(variant: TerminalSurfaceVariant = 'dock'): Xt
   session.fit = fit;
   terminal.loadAddon(fit);
   terminal.onSelectionChange(() => {
-    const copyOnSelect =
-      variant === 'agent'
-        ? useSettings.getState().agentTerminalCopyOnSelect
-        : useSettings.getState().terminalCopyOnSelect;
-    if (!copyOnSelect) return;
+    if (!useSettings.getState().terminalCopyOnSelect) return;
     if (!terminal.hasSelection()) return;
     const text = terminal.getSelection();
     if (!text) return;

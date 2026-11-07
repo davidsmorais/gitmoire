@@ -6,9 +6,14 @@ import { useUi } from '@/features/ui/store';
 import { useSettings } from '@/features/settings/store';
 import { useAgents, type AgentLaunch } from './store';
 import { resolveAgentStyle } from './agentStyle';
+import { navigateToAgents } from './agentsNavigate';
+
+function targetRepoPath(): string | null {
+  return useRepo.getState().repo?.path ?? useAgents.getState().launchPath;
+}
 
 function launchForBuiltIn(agentId: string, program: string, label: string): AgentLaunch | null {
-  const repoPath = useRepo.getState().repo?.path;
+  const repoPath = targetRepoPath();
   if (!repoPath) return null;
   const override = useSettings.getState().builtinAgents[agentId];
   const style = resolveAgentStyle(agentId, override);
@@ -25,7 +30,7 @@ function launchForBuiltIn(agentId: string, program: string, label: string): Agen
 
 export function summonCustomCommand(commandId: string): boolean {
   const command = useSettings.getState().agentCommands.find((c) => c.id === commandId);
-  const repoPath = useRepo.getState().repo?.path;
+  const repoPath = targetRepoPath();
   if (!command || !repoPath) return false;
   const launch: AgentLaunch = {
     name: command.name.trim() || command.program,
@@ -37,15 +42,17 @@ export function summonCustomCommand(commandId: string): boolean {
     ...(command.avatar ? { avatar: command.avatar } : {}),
   };
   useAgents.getState().focusOrOpenAgent(repoPath, launch);
+  navigateToAgents();
   return true;
 }
 
 export function summonBuiltIn(agentId: string, program: string, label: string): boolean {
-  const repoPath = useRepo.getState().repo?.path;
+  const repoPath = targetRepoPath();
   if (!repoPath) return false;
   const launch = launchForBuiltIn(agentId, program, label);
   if (!launch) return false;
   useAgents.getState().focusOrOpenAgent(repoPath, launch);
+  navigateToAgents();
   return true;
 }
 
@@ -58,7 +65,7 @@ export function useAgentSummonShortcuts(): void {
       for (const command of settings.agentCommands) {
         if (!command.shortcut) continue;
         if (!matchesSummonShortcut(event, command.shortcut)) continue;
-        const repoPath = useRepo.getState().repo?.path;
+        const repoPath = targetRepoPath();
         if (!repoPath) return;
         event.preventDefault();
         summonCustomCommand(command.id);
@@ -69,14 +76,14 @@ export function useAgentSummonShortcuts(): void {
         const shortcut = settings.builtinAgents[agent.id]?.shortcut;
         if (!shortcut) continue;
         if (matchesSummonShortcut(event, shortcut)) {
-          const repoPath = useRepo.getState().repo?.path;
+          const repoPath = targetRepoPath();
           if (!repoPath) return;
           event.preventDefault();
           summonBuiltIn(agent.id, agent.path, agent.label);
           return;
         }
         if (!matches(event, shortcut)) continue;
-        const repoPath = useRepo.getState().repo?.path;
+        const repoPath = targetRepoPath();
         if (!repoPath) return;
         event.preventDefault();
         summonBuiltIn(agent.id, agent.path, agent.label);

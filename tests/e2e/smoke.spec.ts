@@ -6,6 +6,14 @@ test('splash fades into the welcome screen', async ({ page }) => {
   await expect(page.getByText('Recent repositories')).toBeVisible({ timeout: 10_000 });
 });
 
+test('agents tab opens from home with keyboard shortcut', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Recent repositories')).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Alt+A');
+  await expect(page.getByRole('tab', { name: /^Agents/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Repositories', { exact: false }).first()).toBeVisible();
+});
+
 test('opens the demo repository and shows the commit graph', async ({ page }) => {
   await page.goto('/');
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();

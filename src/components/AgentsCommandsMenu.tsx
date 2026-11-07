@@ -14,19 +14,22 @@ import { AgentIcon } from '@/features/agents/AgentIcon';
 import { summonCustomCommand } from '@/features/agents/useAgentSummon';
 import { runCustomAction } from '@/features/actions/run';
 import { useRepo } from '@/features/repository/store';
+import { useAgents } from '@/features/agents/store';
 import { effectiveActionsFor, repoActionsKey, useSettings } from '@/features/settings/store';
 
 export function AgentsCommandsMenu() {
   const repo = useRepo((s) => s.repo);
+  const launchPath = useAgents((s) => s.launchPath);
+  const effectiveRepo = repo ?? (launchPath ? { path: launchPath } : null);
   const agentCommands = useSettings((s) => s.agentCommands);
   const globalActions = useSettings((s) => s.customActions);
   const repoCustomActions = useSettings((s) => s.repoCustomActions);
-  const path = repoActionsKey(repo);
+  const path = repoActionsKey(effectiveRepo);
   const customActions = effectiveActionsFor(globalActions, repoCustomActions, path);
   const hasAgents = agentCommands.length > 0;
   const hasCommands = customActions.length > 0;
 
-  if (!repo || (!hasAgents && !hasCommands)) return null;
+  if (!effectiveRepo || (!hasAgents && !hasCommands)) return null;
 
   return (
     <DropdownMenu>

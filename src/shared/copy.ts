@@ -54,3 +54,11 @@ export function failToast(label: string, error: unknown): void {
   }
   toast.error(`${label} failed — the spell fizzled: ${message}`);
 }
+
+export const AGENT_ATTENTION = {
+  title: 'Agent is waiting for input',
+} as const;
+
+export const AGENT_FINISHED = {
+  title: 'Agent finished',
+} as const;

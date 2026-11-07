@@ -16,7 +16,6 @@ import { ipc, isTauri, listen } from '@/core/ipc';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { terminalThemeFromTokens } from '@/features/terminal/theme';
-import { TerminalWallpaperLayer } from '@/features/terminal/TerminalWallpaperLayer';
 import { createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal } from '@/features/terminal/xterm';
 import { agentSessions, killAgentSession, type AgentSession } from './sessions';
 import { useAgents, type AgentTab } from './store';
@@ -122,9 +121,6 @@ export function AgentTerminal() {
   const theme = useSettings((s) => s.theme);
   const accent = useSettings((s) => s.accent);
   const terminalFont = useSettings((s) => s.terminalFont);
-  const agentTerminalWallpaper = useSettings((s) => s.agentTerminalWallpaperDataUrl);
-  const agentTerminalWallpaperOpacity = useSettings((s) => s.agentTerminalWallpaperOpacity);
-  const agentTerminalWallpaperBlurPx = useSettings((s) => s.agentTerminalWallpaperBlurPx);
   const hostRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; hasSelection: boolean } | null>(null);
   const prevStatusRef = useRef<Record<string, AgentTab['status']>>({});
@@ -165,7 +161,7 @@ export function AgentTerminal() {
   useEffect(() => {
     const next = terminalThemeFromTokens('agent');
     for (const session of agentSessions.values()) session.terminal.options.theme = next;
-  }, [theme, accent, agentTerminalWallpaper, agentTerminalWallpaperOpacity, agentTerminalWallpaperBlurPx]);
+  }, [theme, accent]);
 
   useEffect(() => {
     const font = terminalFont || "'JetBrains Mono', monospace";
@@ -298,11 +294,10 @@ export function AgentTerminal() {
       </div>
       {active ? (
         <div className="relative min-h-0 flex-1">
-          <TerminalWallpaperLayer variant="agent" />
           <div
             ref={hostRef}
             data-agents-terminal-host
-            className="terminal-host relative z-10 min-h-0 h-full"
+            className="terminal-host min-h-0 h-full"
             onContextMenu={(e) => {
               e.preventDefault();
               const session = sessionForMenu();

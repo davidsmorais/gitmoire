@@ -11,7 +11,7 @@ import { isMac, modKey } from './utils';
  * `reference` entries are handled by a component's own onKeyDown and are
  * listed for discoverability only.
  */
-export type KeyScope = 'app' | 'home' | 'repo' | 'graph' | 'diff' | 'palette';
+export type KeyScope = 'app' | 'home' | 'repo' | 'graph' | 'diff' | 'palette' | 'agents';
 
 export type KeyGroup = 'General' | 'Panels' | 'Git' | 'Graph' | 'Diff' | 'Home';
 
@@ -93,18 +93,18 @@ export const KEYMAP = [
   { id: 'terminal.closePane', keys: ['ctrl+shift+w'], label: 'Close active terminal pane', scope: 'repo', group: 'Panels' },
   { id: 'terminal.prevPane', keys: ['ctrl+['], label: 'Previous terminal pane', scope: 'repo', group: 'Panels' },
   { id: 'terminal.nextPane', keys: ['ctrl+]'], label: 'Next terminal pane', scope: 'repo', group: 'Panels' },
-  { id: 'agent.nextTab', keys: ['alt+arrowright', 'ctrl+pagedown', 'ctrl+tab'], label: 'Next agent tab (next tab outside the agents pane)', scope: 'repo', group: 'Panels' },
-  { id: 'agent.prevTab', keys: ['alt+arrowleft', 'ctrl+pageup', 'ctrl+shift+tab'], label: 'Previous agent tab (previous tab outside the agents pane)', scope: 'repo', group: 'Panels' },
+  { id: 'agent.togglePane', keys: ['alt+a'], label: 'Agents', scope: 'app', group: 'Panels' },
+  { id: 'agent.nextTab', keys: ['alt+arrowright', 'ctrl+pagedown', 'ctrl+tab'], label: 'Next agent tab', scope: 'agents', group: 'Panels' },
+  { id: 'agent.prevTab', keys: ['alt+arrowleft', 'ctrl+pageup', 'ctrl+shift+tab'], label: 'Previous agent tab', scope: 'agents', group: 'Panels' },
   {
     id: 'agent.tabNumber',
     keys: ['alt+1', 'alt+2', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+8', 'alt+9'],
     display: ['Alt', '1…9'],
     label: 'Switch to agent tab 1–9',
-    scope: 'repo',
+    scope: 'agents',
     group: 'Panels',
   },
-  { id: 'agent.closeTab', keys: ['ctrl+w'], label: 'Close active agent tab', scope: 'repo', group: 'Panels' },
-  { id: 'agent.togglePane', keys: ['alt+a'], label: 'Open the agents pane', scope: 'repo', group: 'Panels' },
+  { id: 'agent.closeTab', keys: ['ctrl+w'], label: 'Close active agent tab', scope: 'agents', group: 'Panels' },
 
   { id: 'git.fetch', keys: ['f'], label: 'Fetch all remotes', scope: 'repo', group: 'Git' },
   { id: 'git.pull', keys: ['l'], label: 'Pull from upstream', scope: 'repo', group: 'Git' },
@@ -209,6 +209,7 @@ export function bindingCaps(b: KeyBinding): string[][] {
 export const COEXISTING_SCOPES: readonly (readonly KeyScope[])[] = [
   ['app', 'home'],
   ['app', 'repo', 'graph'],
+  ['app', 'agents'],
   // Repo single-letter keys are suspended while a diff is open, so only the
   // modifier bindings share the stage with diff keys.
   ['app', 'diff'],

@@ -11,7 +11,9 @@ import { KeymapList } from './KeymapList';
 export function KeymapOverlay() {
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
-  const inRepo = useLocation().pathname === '/repo';
+  const pathname = useLocation().pathname;
+  const inRepo = pathname === '/repo';
+  const onAgents = pathname === '/agents';
   const diffOpen = useUi((s) => s.centerDiff !== null);
 
   const shortcuts = useMemo<Shortcut[]>(
@@ -32,14 +34,16 @@ export function KeymapOverlay() {
 
   const bindings = useMemo<readonly KeyBinding[]>(() => {
     if (all) return KEYMAP;
-    const scopes: KeyScope[] = !inRepo
-      ? ['app', 'home']
-      : diffOpen
-        ? ['app', 'repo', 'diff']
-        : ['app', 'repo', 'graph', 'palette'];
+    const scopes: KeyScope[] = onAgents
+      ? ['app', 'agents']
+      : !inRepo
+        ? ['app', 'home']
+        : diffOpen
+          ? ['app', 'repo', 'diff']
+          : ['app', 'repo', 'graph', 'palette'];
     // Single-letter Git keys are suspended while a diff is open.
     return bindingsFor(scopes).filter((b) => !(diffOpen && inRepo && b.group === 'Git'));
-  }, [inRepo, diffOpen, all]);
+  }, [inRepo, onAgents, diffOpen, all]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -49,7 +53,7 @@ export function KeymapOverlay() {
           <DialogDescription>
             {all
               ? 'Every action with a keyboard shortcut.'
-              : `${inRepo ? (diffOpen ? 'Keys for the diff view.' : 'Keys for the repository window.') : 'Keys for the home screen.'} Press ${modKey()}+K for every shortcut.`}
+              : `${onAgents ? 'Keys for the Agents screen.' : inRepo ? (diffOpen ? 'Keys for the diff view.' : 'Keys for the repository window.') : 'Keys for the home screen.'} Press ${modKey()}+K for every shortcut.`}
           </DialogDescription>
         </DialogHeader>
         <div className="-mr-2 max-h-[65vh] overflow-y-auto pr-2">

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { Toaster, toast } from 'sonner';
 import { Spinner, TooltipProvider } from '@darkmagicstudios/design-system';
@@ -8,9 +8,14 @@ import { ConfirmHost } from '@/components/confirm';
 import { ProfilePromptHost } from '@/components/profilePrompt';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { WelcomePage } from '@/features/repository/WelcomePage';
+import { AddAgentDialog } from '@/features/agents/AddAgentDialog';
+import { agentTabAction, useAgents } from '@/features/agents/store';
 
 const RepositoryPage = lazy(() =>
   import('@/features/repository/RepositoryPage').then((m) => ({ default: m.RepositoryPage })),
+);
+const AgentsPage = lazy(() =>
+  import('@/features/agents/AgentsPage').then((m) => ({ default: m.AgentsPage })),
 );
 import { useRepo } from '@/features/repository/store';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
@@ -34,11 +39,31 @@ import { ipc, isTauri, listen, quitApp, type CliRequest } from '@/core/ipc';
 import { useOmarchySync } from '@/features/settings/useOmarchySync';
 import { UpdateDialog } from '@/features/updater/UpdateDialog';
 import { WhatsNewDialog } from '@/features/updater/WhatsNewDialog';
+import { useAgentSummonShortcuts } from '@/features/agents/useAgentSummon';
+import { setAgentsNavigate } from '@/features/agents/agentsNavigate';
+
+function focusAgentsTerminal(): void {
+  const ta = document.querySelector(
+    '[data-agents-terminal-host] .xterm-helper-textarea',
+  ) as HTMLElement | null;
+  if (ta) {
+    ta.focus();
+    return;
+  }
+  const host = document.querySelector('[data-agents-terminal-host]') as HTMLElement | null;
+  host?.focus();
+}
 
 function Shell() {
   const [splash, setSplash] = useState(true);
   const loadRecents = useRepo((s) => s.loadRecents);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    setAgentsNavigate(() => navigate('/agents'));
+    return () => setAgentsNavigate(null);
+  }, [navigate]);
 
   const appShortcuts = useMemo<Shortcut[]>(
     () => [
@@ -46,10 +71,45 @@ function Shell() {
       { id: 'app.zoomOut', handler: () => useSettings.getState().zoomOut(), allowInInput: true },
       { id: 'app.zoomReset', handler: () => useSettings.getState().zoomReset(), allowInInput: true },
       { id: 'app.quit', handler: () => void quitApp() },
+      {
+        id: 'agent.togglePane',
+        allowInInput: true,
+        handler: () => {
+          navigate('/agents');
+          requestAnimationFrame(() => focusAgentsTerminal());
+        },
+      },
     ],
-    [],
+    [navigate],
   );
-  useShortcuts(appShortcuts);
+
+  const agentRouteShortcuts = useMemo<Shortcut[]>(() => {
+    if (location.pathname !== '/agents') return [];
+    return [
+      { id: 'agent.nextTab', allowInInput: true, handler: () => agentTabAction.next() },
+      { id: 'agent.prevTab', allowInInput: true, handler: () => agentTabAction.prev() },
+      {
+        id: 'agent.tabNumber',
+        allowInInput: true,
+        handler: (event: KeyboardEvent) => {
+          const codeDigit = /^Digit([1-9])$/.exec(event.code ?? '');
+          const keyDigit = /^[1-9]$/.test(event.key) ? event.key : null;
+          const digit = codeDigit ? codeDigit[1] : keyDigit;
+          if (digit) agentTabAction.jump(Number(digit) - 1);
+        },
+      },
+      { id: 'agent.closeTab', allowInInput: true, handler: () => useAgents.getState().closeActiveAgent() },
+    ];
+  }, [location.pathname]);
+
+  useShortcuts([...appShortcuts, ...agentRouteShortcuts]);
+  useAgentSummonShortcuts();
+
+  useEffect(() => {
+    agentTabAction.next = () => useAgents.getState().cycleAgent(1);
+    agentTabAction.prev = () => useAgents.getState().cycleAgent(-1);
+    agentTabAction.jump = (index: number) => useAgents.getState().jumpToAgent(index);
+  }, []);
 
   useEffect(() => {
     void useProjects.getState().load();
@@ -163,8 +223,10 @@ function Shell() {
           <Routes>
             <Route path="/welcome" element={<WelcomePage />} />
             <Route path="/repo" element={<RepositoryPage />} />
+            <Route path="/agents" element={<AgentsPage />} />
             <Route path="*" element={<WelcomePage />} />
           </Routes>
+          <AddAgentDialog />
           <KeymapOverlay />
         </Suspense>
       )}
@@ -229,6 +291,8 @@ export function syncRepoGraphPalette(
   graphPreset: string,
   base: AccentBase,
   extract: LogoPaletteExtractor,
+  hueShift = 0,
+  shiftHex?: (hex: string, degrees: number) => string | null,
 ): () => void {
   const { applyEffectiveGraphColors, setProjectGraphPalette } = useSettings.getState();
   if (graphPreset !== 'project' || !logo) {
@@ -241,7 +305,11 @@ export function syncRepoGraphPalette(
   void extract(logo, base, GRAPH_COLOR_COUNT, controller.signal)
     .then((palette) => {
       if (!active) return;
-      setProjectGraphPalette(palette, repoPath);
+      const shifted =
+        palette && hueShift && shiftHex
+          ? palette.map((hex) => shiftHex(hex, hueShift) ?? hex)
+          : palette;
+      setProjectGraphPalette(shifted, repoPath);
       applyEffectiveGraphColors();
     })
     .catch(() => {
@@ -300,8 +368,16 @@ export function App() {
   }, [repoPath, logo, logoAccentLock, logoAccentLockOverrides, base, worktreeHue]);
 
   useEffect(() => {
-    return syncRepoGraphPalette(repoPath, logo, graphPreset, base, extractPaletteFromImage);
-  }, [repoPath, logo, graphPreset, base]);
+    return syncRepoGraphPalette(
+      repoPath,
+      logo,
+      graphPreset,
+      base,
+      extractPaletteFromImage,
+      worktreeHue,
+      shiftHexHue,
+    );
+  }, [repoPath, logo, graphPreset, base, worktreeHue]);
 
   useEffect(() => {
     void ipc.setCredentialPrefs(sshKeyPath.trim() || null, sshUseAgent, useCredentialHelper);

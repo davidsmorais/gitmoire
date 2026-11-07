@@ -88,6 +88,7 @@ import { resolveAgentStyle } from '@/features/agents/agentStyle';
 import { AgentIcon } from '@/features/agents/AgentIcon';
 import type { WizardAvatar } from '@/features/agents/wizard/types';
 import { useAgents } from '@/features/agents/store';
+import { navigateToAgents } from '@/features/agents/agentsNavigate';
 import { formatCombo } from '@/shared/keymap';
 import { runCustomAction } from '@/features/actions/run';
 import { currentPullRequestUrl, basename, dirname, modKey } from '@/shared/utils';
@@ -330,9 +331,11 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
     icon?: string;
     avatar?: WizardAvatar;
   }) => {
-    if (!repo) return;
+    const path = repo?.path ?? useAgents.getState().launchPath;
+    if (!path) return;
     close();
-    useAgents.getState().focusOrOpenAgent(repo.path, launch);
+    useAgents.getState().focusOrOpenAgent(path, launch);
+    navigateToAgents();
   };
 
   const restorePreviewTheme = () => {

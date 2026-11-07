@@ -1,5 +1,6 @@
 import { failToast, EMPTY } from '@/shared/copy';
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
 import {
@@ -247,6 +248,7 @@ function Section({
 }
 
 export function Sidebar() {
+  const navigate = useNavigate();
   const repo = useRepo((s) => s.repo);
   const branches = useRepo((s) => s.branches);
   const tags = useRepo((s) => s.tags);
@@ -264,6 +266,7 @@ export function Sidebar() {
   const agentTabsAll = useAgents((s) => s.tabs);
   const agentActiveId = useAgents((s) => s.activeId);
   const setAgentActive = useAgents((s) => s.setActive);
+  const setLaunchPath = useAgents((s) => s.setLaunchPath);
   const closeAgent = useAgents((s) => s.closeAgent);
   const sidebarSections = useUi((s) => s.sidebarSections);
   const setSidebarSection = useUi((s) => s.setSidebarSection);
@@ -352,10 +355,7 @@ export function Sidebar() {
 
   const path = repo?.path ?? '';
   const mainRepoPath = repo?.mainPath ?? repo?.path ?? '';
-  const agentTabs = useMemo(
-    () => agentTabsAll.filter((tab) => tab.repoPath === path),
-    [agentTabsAll, path],
-  );
+  const agentTabs = agentTabsAll;
 
   const heldBy = useMemo(() => {
     const map = new Map<string, WorktreeInfo>();
@@ -1313,7 +1313,10 @@ export function Sidebar() {
                     variant="ghost"
                     size="icon-sm"
                     aria-label="Add agent"
-                    onClick={() => openDialog('addAgent')}
+                    onClick={() => {
+                      navigate('/agents');
+                      openDialog('addAgent');
+                    }}
                   >
                     <Plus className="size-3.5" />
                   </Button>
@@ -1323,14 +1326,17 @@ export function Sidebar() {
               {agentTabs.length === 0 && (
                 <SidebarEmpty
                   icon={<Bot />}
-                  title="Run an agent beside the graph"
-                  description="Start an installed AI agent in a terminal split next to your commits."
+                  title="Run an agent"
+                  description="Open the Agents tab with Alt+A, pick a folder, and start a session."
                   action={
                     <Button
                       variant="secondary"
                       size="sm"
                       className="w-full justify-center"
-                      onClick={() => openDialog('addAgent')}
+                      onClick={() => {
+                        navigate('/agents');
+                        openDialog('addAgent');
+                      }}
                     >
                       <Plus className="size-3.5" /> Add agent
                     </Button>
@@ -1342,22 +1348,30 @@ export function Sidebar() {
                   key={tab.id}
                   role="button"
                   tabIndex={0}
-                  onClick={() => setAgentActive(tab.id)}
+                  onClick={() => {
+                    setLaunchPath(tab.repoPath);
+                    setAgentActive(tab.id);
+                    navigate('/agents');
+                  }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') setAgentActive(tab.id);
+                    if (e.key === 'Enter') {
+                      setLaunchPath(tab.repoPath);
+                      setAgentActive(tab.id);
+                      navigate('/agents');
+                    }
                   }}
                   className={cn(
                     'group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised',
                     agentActiveId === tab.id ? 'text-primary' : 'text-foreground',
-                    tab.needsAttention && agentActiveId !== tab.id && 'bg-warning/10',
+                    tab.status === 'attention' && agentActiveId !== tab.id && 'bg-warning/10',
                   )}
-                  title={`${tab.name} — ${tab.program}${tab.needsAttention ? ' — needs attention' : ''}`}
+                  title={`${tab.name} — ${tab.program}${tab.status === 'attention' ? ' — needs attention' : ''}`}
                 >
                   <HeadMark active={agentActiveId === tab.id} />
                   <span className="flex min-w-0 flex-1 flex-col leading-tight">
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="min-w-0 truncate">{tab.name}</span>
-                      {tab.needsAttention && agentActiveId !== tab.id && (
+                      {tab.status === 'attention' && agentActiveId !== tab.id && (
                         <span
                           aria-label={`${tab.name} needs attention`}
                           className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning"

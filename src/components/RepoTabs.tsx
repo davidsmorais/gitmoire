@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Check, FolderTree, Home, List, Plus, X } from 'lucide-react';
+import { Bot, Check, FolderTree, Home, List, Plus, X } from 'lucide-react';
 import {
   Button,
   DropdownMenu,
@@ -28,6 +28,7 @@ import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import { isMac } from '@/shared/utils';
+import { useAgents } from '@/features/agents/store';
 
 function SlotChip({ n }: { n: number }) {
   return (
@@ -156,7 +157,13 @@ export function RepoTabs() {
   const [modHeld, setModHeld] = useState(false);
   const stripRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const modName = isMac ? 'Meta' : 'Control';
+  const agentTabs = useAgents((s) => s.tabs);
+  const agentsAttentionCount = useMemo(
+    () => agentTabs.filter((t) => t.status === 'attention').length,
+    [agentTabs],
+  );
 
   const segments = useMemo(
     () => buildTabGroupSegments(tabs, repositoryGroups, assignments, worktreeMainPaths),
@@ -269,15 +276,37 @@ export function RepoTabs() {
         <button
           type="button"
           role="tab"
-          aria-selected={false}
+          aria-selected={pathname === '/welcome'}
           onClick={() => navigate('/welcome')}
           className={cn(
             'flex h-8 shrink-0 cursor-default items-center gap-1.5 rounded-t-md border border-b-0 border-transparent px-3 text-xs',
-            'text-muted hover:bg-surface-raised/60 hover:text-foreground hover:backdrop-blur-md',
+            pathname === '/welcome'
+              ? 'border-border-subtle bg-background/80 text-foreground backdrop-blur-xl'
+              : 'text-muted hover:bg-surface-raised/60 hover:text-foreground hover:backdrop-blur-md',
           )}
         >
           <Home className="size-3.5 shrink-0" />
           <span className="min-w-0 truncate">Home</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pathname === '/agents'}
+          onClick={() => navigate('/agents')}
+          className={cn(
+            'relative flex h-8 shrink-0 cursor-default items-center gap-1.5 rounded-t-md border border-b-0 border-transparent px-3 text-xs',
+            pathname === '/agents'
+              ? 'border-border-subtle bg-background/80 text-foreground backdrop-blur-xl'
+              : 'text-muted hover:bg-surface-raised/60 hover:text-foreground hover:backdrop-blur-md',
+          )}
+        >
+          <Bot className="size-3.5 shrink-0" />
+          <span className="min-w-0 truncate">Agents</span>
+          {agentsAttentionCount > 0 && (
+            <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-warning text-[10px] font-semibold text-background">
+              {agentsAttentionCount > 9 ? '9+' : agentsAttentionCount}
+            </span>
+          )}
         </button>
         {segments.map((segment) => {
           const collapsed = !!collapsedGroups[segment.groupId];
