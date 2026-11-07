@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Copy, GitCommitHorizontal, History, Pencil, Search, TextSelect, UserRoundSearch, X } from 'lucide-react';
+import { Copy, GitCommitHorizontal, History, Link, Pencil, Search, TextSelect, UserRoundSearch, X } from 'lucide-react';
 import type { CommitInfo, FileDiff } from '@darkmagicstudios/core';
 import {
   Badge,
@@ -19,6 +19,7 @@ import {
 } from '@darkmagicstudios/design-system';
 import { Avatar } from '@/components/Avatar';
 import { ipc } from '@/core/ipc';
+import { copyFilePermalink } from '@/features/forge/links';
 import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { useUi } from '@/features/ui/store';
@@ -517,6 +518,21 @@ export function FileHistoryPanel({ file }: { file: string }) {
               }}
             >
               <Copy /> Copy line
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={
+                !selected ||
+                selected === WORKING_COPY ||
+                lineMenu.info.line.newLineNo === null ||
+                lineMenu.info.line.kind === 'deletion'
+              }
+              onClick={() => {
+                const lineNo = lineMenu.info.line.newLineNo;
+                if (!selected || selected === WORKING_COPY || lineNo === null) return;
+                void copyFilePermalink(selected, file, { start: lineNo });
+              }}
+            >
+              <Link /> <ShortcutLabel text="Copy permalink to line" shortcutKey="p" />
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => selectSide(lineMenu.info.side ?? 'new')}

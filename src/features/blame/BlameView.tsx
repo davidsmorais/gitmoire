@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
-import { Copy, GitCommitHorizontal, UserRoundSearch } from 'lucide-react';
+import { Copy, GitCommitHorizontal, Link, UserRoundSearch } from 'lucide-react';
 import type { BlameHunk, FileBlame } from '@darkmagicstudios/core';
 import {
   DropdownMenu,
@@ -15,6 +15,7 @@ import {
 } from '@darkmagicstudios/design-system';
 import { Avatar } from '@/components/Avatar';
 import { ipc } from '@/core/ipc';
+import { copyFilePermalink } from '@/features/forge/links';
 import { useRepo } from '@/features/repository/store';
 import { embeddedLanguages, highlightLine, languageOf } from '@/shared/highlight';
 import { formatDate, timeAgo } from '@/shared/utils';
@@ -39,7 +40,7 @@ export function BlameView({
   const [blame, setBlame] = useState<FileBlame | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; hunk: BlameHunk } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; hunk: BlameHunk; line: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
   const resolved = useRef<string | null | undefined>(undefined);
@@ -118,7 +119,7 @@ export function BlameView({
               onContextMenu={(e) => {
                 if (!hunk) return;
                 e.preventDefault();
-                setMenu({ x: e.clientX, y: e.clientY, hunk });
+                setMenu({ x: e.clientX, y: e.clientY, hunk, line: item.index + 1 });
               }}
             >
               <div className="flex w-72 shrink-0 items-center border-r border-border-subtle bg-surface/60 px-2">
@@ -183,6 +184,24 @@ export function BlameView({
               }}
             >
               <Copy /> <ShortcutLabel text="Copy hash" shortcutKey="c" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!blame?.rev || !menu.hunk.committed}
+              onClick={() => {
+                if (blame?.rev) void copyFilePermalink(blame.rev, file, { start: menu.line });
+              }}
+            >
+              <Link /> <ShortcutLabel text="Copy permalink to line" shortcutKey="p" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!blame?.rev || !menu.hunk.committed || menu.hunk.lineCount < 2}
+              onClick={() => {
+                if (!blame?.rev) return;
+                const { startLine, lineCount } = menu.hunk;
+                void copyFilePermalink(blame.rev, file, { start: startLine, end: startLine + lineCount - 1 });
+              }}
+            >
+              <Link /> Copy permalink to this hunk
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
