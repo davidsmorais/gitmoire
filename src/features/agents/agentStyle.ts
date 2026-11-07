@@ -1,3 +1,4 @@
+import { seededWizardAvatar } from '@dsmorais/dark-magic-avatars';
 import type { WizardAvatar } from './wizard/types';
 
 export interface AgentStyle {
@@ -36,6 +37,8 @@ export function resolveAgentStyle(
     icon: override?.icon?.trim() || base.icon,
   };
   if (override?.avatar) style.avatar = override.avatar;
+  // Wizards are the default look; an explicit emoji pick (override.icon) opts out.
+  else if (id && !override?.icon?.trim()) style.avatar = seededWizardAvatar(id, style.color);
   return style;
 }
 

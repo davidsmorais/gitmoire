@@ -15,7 +15,9 @@ export function avatarForCommandId(
     return command ? command.avatar : snapshot;
   }
   if (commandId?.startsWith('detected:')) {
-    return state.builtinAgents[commandId.slice('detected:'.length)]?.avatar;
+    const override = state.builtinAgents[commandId.slice('detected:'.length)];
+    // No override (or no emoji pick) means the default wizard carried by the snapshot.
+    return override?.avatar ?? (override?.icon ? undefined : snapshot);
   }
   return snapshot;
 }
