@@ -1,3 +1,5 @@
+import { shiftHexHue } from '@darkmagicstudios/core';
+
 export function hexToGraphHsl(hex: string): string | null {
   const clean = hex.replace('#', '').trim();
   if (!/^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$/.test(clean)) return null;
@@ -103,6 +105,20 @@ export function resolveGraphColors(
   }
   const preset = graphPresetById(presetId);
   return base === 'light' ? preset.light : preset.dark;
+}
+
+export const GRAPH_HUE_SHIFT_MIN = -180;
+export const GRAPH_HUE_SHIFT_MAX = 180;
+
+export function sanitizeGraphHueShift(value: unknown): number {
+  const n = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : 0;
+  return Math.max(GRAPH_HUE_SHIFT_MIN, Math.min(GRAPH_HUE_SHIFT_MAX, n));
+}
+
+export function shiftGraphColors(hexes: string[], degrees: number): string[] {
+  const deg = ((degrees % 360) + 360) % 360;
+  if (deg === 0) return hexes;
+  return hexes.map((hex) => shiftHexHue(hex, deg) ?? hex);
 }
 
 export function applyGraphColors(hexes: string[]): void {

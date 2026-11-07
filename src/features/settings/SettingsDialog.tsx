@@ -104,7 +104,13 @@ import {
   type IdentityProfile,
   type StartupTarget,
 } from './store';
-import { GRAPH_PRESETS, resolveGraphColors } from './graphColors';
+import {
+  GRAPH_HUE_SHIFT_MAX,
+  GRAPH_HUE_SHIFT_MIN,
+  GRAPH_PRESETS,
+  resolveGraphColors,
+  shiftGraphColors,
+} from './graphColors';
 import { applyProfileToRepo } from './profiles';
 import { installCliTool } from './cliTool';
 import { useEditors } from './editors';
@@ -1612,12 +1618,15 @@ function GraphColorsCard() {
   const base = themeBase(settings.theme);
   const repoPath = repo?.path ?? null;
   const hasLogo = repoPath ? Boolean(logoFromMap(logos, repoPath)) : false;
-  const activeColors = resolveGraphColors(settings.graphPreset, base, settings.projectGraphPalette);
+  const activeColors = shiftGraphColors(
+    resolveGraphColors(settings.graphPreset, base, settings.projectGraphPalette),
+    settings.graphHueShift,
+  );
 
   return (
     <SettingCard
       title="Git graph colors"
-      description="Lane colors for the commit graph. Presets are tuned for dark and light themes; project colors follow the logo and rotate per worktree."
+      description="Lane colors for the commit graph. Presets are tuned for dark and light themes; every preset rotates per worktree, and project colors follow the logo."
     >
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -1668,6 +1677,31 @@ function GraphColorsCard() {
             );
           })}
         </div>
+
+        <Field
+          label={`Hue rotation (${settings.graphHueShift > 0 ? '+' : ''}${settings.graphHueShift}°)`}
+        >
+          <div className="flex items-center gap-2">
+            <input
+              type="range"
+              aria-label="Graph hue rotation"
+              min={GRAPH_HUE_SHIFT_MIN}
+              max={GRAPH_HUE_SHIFT_MAX}
+              step={1}
+              value={settings.graphHueShift}
+              onChange={(e) => settings.setGraphHueShift(Number(e.target.value))}
+              className="w-full accent-primary"
+            />
+            <button
+              type="button"
+              disabled={settings.graphHueShift === 0}
+              onClick={() => settings.setGraphHueShift(0)}
+              className="shrink-0 rounded-md border border-border-subtle px-2 py-1 text-xs text-muted transition-colors hover:border-border disabled:opacity-40"
+            >
+              Reset
+            </button>
+          </div>
+        </Field>
 
         <div className="flex flex-col gap-1.5 rounded-md border border-border-subtle bg-surface-raised/40 p-2.5">
           <span className="text-[11px] font-medium text-muted">Preview</span>

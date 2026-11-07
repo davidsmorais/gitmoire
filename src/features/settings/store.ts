@@ -17,7 +17,13 @@ import {
 import { ipc, isTauri } from '@/core/ipc';
 import { hslToHex, rgbToHsl } from './logoAccent';
 import { OMARCHY_ACCENT_ID, applyOmarchyTheme, clearOmarchyVars, fetchOmarchyTheme, getCachedOmarchy } from './omarchy';
-import { applyGraphColors, resolveGraphColors, type GraphPresetId } from './graphColors';
+import {
+  applyGraphColors,
+  resolveGraphColors,
+  sanitizeGraphHueShift,
+  shiftGraphColors,
+  type GraphPresetId,
+} from './graphColors';
 import {
   REPOSITORY_GROUP_MAX,
   type RepoGroupColorId,
@@ -282,6 +288,8 @@ export function applyAccent(accent: string): void {
 export interface AccentContext {
   repoPath: string | null;
   hasLogo: boolean;
+  /** Per-worktree hue rotation (degrees) applied to graph lane colors. */
+  worktreeHue?: number;
 }
 
 let accentContext: AccentContext = { repoPath: null, hasLogo: false };
@@ -790,6 +798,7 @@ interface SettingsState {
   repoLogoAccent: string | null;
   repoLogoAccentPath: string | null;
   graphPreset: GraphPresetId;
+  graphHueShift: number;
   projectGraphPalette: string[] | null;
   projectGraphPalettePath: string | null;
   terminalFont: string;
@@ -851,6 +860,7 @@ interface SettingsState {
   effectiveLogoAccentLock: (repoPath: string | null) => boolean;
   applyEffectiveAccent: () => void;
   setGraphPreset: (preset: GraphPresetId) => void;
+  setGraphHueShift: (degrees: number) => void;
   setProjectGraphPalette: (palette: string[] | null, repoPath: string | null) => void;
   applyEffectiveGraphColors: () => void;
   setTerminalFont: (font: string) => void;
@@ -998,6 +1008,7 @@ export const useSettings = create<SettingsState>()(
       repoLogoAccent: null,
       repoLogoAccentPath: null,
       graphPreset: 'gitmoire',
+      graphHueShift: 0,
       projectGraphPalette: null,
       projectGraphPalettePath: null,
       terminalFont: DEFAULT_TERMINAL_FONT,
@@ -1128,7 +1139,19 @@ export const useSettings = create<SettingsState>()(
           s.projectGraphPalette && s.projectGraphPalettePath === accentContext.repoPath
             ? s.projectGraphPalette
             : null;
-        applyGraphColors(resolveGraphColors(s.graphPreset, themeBase(s.theme), palette));
+        // The project palette is already rotated by the worktree hue at extraction time.
+        const usesProjectPalette = s.graphPreset === 'project' && palette !== null;
+        const worktreeShift = usesProjectPalette ? 0 : (accentContext.worktreeHue ?? 0);
+        applyGraphColors(
+          shiftGraphColors(
+            resolveGraphColors(s.graphPreset, themeBase(s.theme), palette),
+            worktreeShift + s.graphHueShift,
+          ),
+        );
+      },
+      setGraphHueShift: (graphHueShift) => {
+        set({ graphHueShift: sanitizeGraphHueShift(graphHueShift) });
+        get().applyEffectiveGraphColors();
       },
       setTerminalFont: (terminalFont) => {
         applyTerminalFont(terminalFont);
@@ -1580,6 +1603,7 @@ export const useSettings = create<SettingsState>()(
           repoLogoAccent: null,
           repoLogoAccentPath: null,
           graphPreset: (stored as { graphPreset?: GraphPresetId }).graphPreset ?? 'gitmoire',
+          graphHueShift: sanitizeGraphHueShift((stored as { graphHueShift?: unknown }).graphHueShift),
           projectGraphPalette: null,
           projectGraphPalettePath: null,
           terminalFont: sanitizeTerminalFont(stored.terminalFont),

@@ -563,4 +563,26 @@ describe('project graph palette worktree hue', () => {
     expect(second).not.toBe('');
     expect(first).not.toBe(second);
   });
+
+  it('rotates built-in presets by the worktree hue', () => {
+    useSettings.setState({ graphPreset: 'gitmoire', graphHueShift: 0 });
+    setAccentContext({ repoPath: '/repo/wt', hasLogo: false, worktreeHue: 120 });
+    useSettings.getState().applyEffectiveGraphColors();
+    const expected = shiftHexHue('#8A26ED', 120) ?? '#8A26ED';
+    expect(mockStyle.getPropertyValue('--graph-0')).toBe(hexToGraphHsl(expected));
+    setAccentContext({ repoPath: '/repo/main', hasLogo: false });
+    useSettings.getState().applyEffectiveGraphColors();
+    expect(mockStyle.getPropertyValue('--graph-0')).toBe(hexToGraphHsl('#8A26ED'));
+  });
+
+  it('adds the user hue rotation on top of the worktree hue', () => {
+    useSettings.setState({ graphPreset: 'gitmoire', graphHueShift: 0 });
+    setAccentContext({ repoPath: '/repo/wt', hasLogo: false, worktreeHue: 100 });
+    useSettings.getState().setGraphHueShift(-40);
+    const expected = shiftHexHue('#8A26ED', 60) ?? '#8A26ED';
+    expect(mockStyle.getPropertyValue('--graph-0')).toBe(hexToGraphHsl(expected));
+    useSettings.getState().setGraphHueShift(999);
+    expect(useSettings.getState().graphHueShift).toBe(180);
+    useSettings.setState({ graphHueShift: 0 });
+  });
 });
