@@ -1,12 +1,22 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+export const MESSAGE_HISTORY_LIMIT = 25;
+
+export function pushMessageHistory(history: string[], message: string): string[] {
+  const text = message.trim();
+  if (!text) return history;
+  return [text, ...history.filter((entry) => entry !== text)].slice(0, MESSAGE_HISTORY_LIMIT);
+}
+
 interface CommitDraftState {
   drafts: Record<string, string>;
   prefixSelections: Record<string, string[]>;
+  history: Record<string, string[]>;
   amendFor: string | null;
   setDraft: (path: string, message: string) => void;
   clearDraft: (path: string) => void;
+  pushHistory: (path: string, message: string) => void;
   setAmend: (path: string, amend: boolean) => void;
   setPrefixSelection: (path: string, listIndex: number, value: string) => void;
   clearPrefixSelections: (path: string) => void;
@@ -17,7 +27,10 @@ export const useCommitDraft = create<CommitDraftState>()(
     (set) => ({
       drafts: {},
       prefixSelections: {},
+      history: {},
       amendFor: null,
+      pushHistory: (path, message) =>
+        set((s) => ({ history: { ...s.history, [path]: pushMessageHistory(s.history[path] ?? [], message) } })),
       setDraft: (path, message) =>
         set((s) => {
           const drafts = { ...s.drafts };
@@ -49,7 +62,7 @@ export const useCommitDraft = create<CommitDraftState>()(
     }),
     {
       name: 'gitmoire-commit-drafts',
-      partialize: (s) => ({ drafts: s.drafts, prefixSelections: s.prefixSelections }),
+      partialize: (s) => ({ drafts: s.drafts, prefixSelections: s.prefixSelections, history: s.history }),
     },
   ),
 );

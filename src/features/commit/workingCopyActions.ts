@@ -157,6 +157,7 @@ export async function applyQuickCommit(
       label: `Quick commit "${firstLine}"`,
       action: () => ipc.commit(repoPath, text, runHooks),
     });
+    useCommitDraft.getState().pushHistory(repoPath, text);
     toast.success('Committed with quick commit');
     if (quickCommit.id) {
       useSettings

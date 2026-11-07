@@ -82,6 +82,7 @@ function statusBadge(kind: string | null) {
   }
 }
 
+const EMPTY_HISTORY: string[] = [];
 const FileRow = memo(function FileRow({
   file,
   staged,
@@ -246,6 +247,12 @@ export function WorkingCopyPanel() {
   const message = useCommitDraft((s) => (path ? (s.drafts[path] ?? '') : ''));
   const amend = useCommitDraft((s) => !!path && s.amendFor === path);
   const setMessage = (text: string) => useCommitDraft.getState().setDraft(path, text);
+  const messageHistory = useCommitDraft((s) => (path ? (s.history[path] ?? EMPTY_HISTORY) : EMPTY_HISTORY));
+  const historyCursor = useRef(-1);
+  const recallMessage = (text: string) => {
+    useCommitDraft.getState().clearPrefixSelections(path);
+    setMessage(text);
+  };
   const { summary, body } = splitCommitMessage(message);
   const setSummary = (text: string) => setMessage(joinCommitMessage(text, body));
   const setBody = (text: string) => setMessage(joinCommitMessage(summary, text));
@@ -815,6 +822,7 @@ export function WorkingCopyPanel() {
       await ensureRepoProfile(path);
       if (amend) {
         await ipc.amend(path, out ? out : null, false, runHooks);
+        useCommitDraft.getState().pushHistory(path, out);
         toast.success(DONE.amended);
       } else {
         const firstLine = out.split('\n')[0].slice(0, 50);
@@ -824,9 +832,11 @@ export function WorkingCopyPanel() {
           label: `commit "${firstLine}"`,
           action: () => ipc.commit(path, out, runHooks),
         });
+        useCommitDraft.getState().pushHistory(path, out);
         toast.success(DONE.committed);
         celebrateCommit();
       }
+      historyCursor.current = -1;
       setMessage('');
       useCommitDraft.getState().clearPrefixSelections(path);
       setAmend(false);
@@ -1618,7 +1628,10 @@ export function WorkingCopyPanel() {
               <input
                 ref={summaryRef}
                 value={summary}
-                onChange={(e) => setSummary(e.target.value)}
+                onChange={(e) => {
+                  historyCursor.current = -1;
+                  setSummary(e.target.value);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
                     e.preventDefault();
@@ -1630,6 +1643,19 @@ export function WorkingCopyPanel() {
                   if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) {
                     e.preventDefault();
                     messageRef.current?.focus();
+                    return;
+                  }
+                  const browsing = historyCursor.current >= 0;
+                  if (e.key === 'ArrowUp' && (browsing || message === '') && messageHistory.length > 0) {
+                    e.preventDefault();
+                    historyCursor.current = Math.min(historyCursor.current + 1, messageHistory.length - 1);
+                    recallMessage(messageHistory[historyCursor.current]);
+                    return;
+                  }
+                  if (e.key === 'ArrowDown' && browsing) {
+                    e.preventDefault();
+                    historyCursor.current -= 1;
+                    recallMessage(historyCursor.current >= 0 ? messageHistory[historyCursor.current] : '');
                   }
                 }}
                 placeholder={amend ? 'New summary (leave empty to keep current)' : 'Summary'}
@@ -1638,13 +1664,13 @@ export function WorkingCopyPanel() {
                 className={cn(
                   'h-9 min-w-0 flex-1 bg-transparent pl-3 font-mono text-sm font-medium text-foreground outline-none',
                   'placeholder:font-normal placeholder:text-faint',
-                  effectiveSummary.length > 50 ? 'pr-24' : 'pr-9',
+                  effectiveSummary.length > 50 ? 'pr-32' : 'pr-16',
                 )}
               />
               {effectiveSummary.length > 50 && (
                 <span
                   className={cn(
-                    'pointer-events-none absolute right-9 font-mono text-[10px] tabular-nums',
+                    'pointer-events-none absolute right-16 font-mono text-[10px] tabular-nums',
                     effectiveSummary.length > 72 ? 'text-danger' : 'text-faint',
                   )}
                   title="Summary length (50 recommended, 72 max)"
@@ -1652,6 +1678,37 @@ export function WorkingCopyPanel() {
                   {effectiveSummary.length}/72
                 </span>
               )}
+              <DropdownMenu>
+                <Hint label="Recent commit messages">
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Recent commit messages"
+                      className="absolute right-8"
+                      disabled={messageHistory.length === 0}
+                    >
+                      <History className="size-3.5 text-muted" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </Hint>
+                <DropdownMenuContent align="end" side="top" className="max-w-96">
+                  <DropdownMenuLabel>Recent messages</DropdownMenuLabel>
+                  {messageHistory.map((entry, index) => (
+                    <DropdownMenuItem
+                      key={entry}
+                      onClick={() => {
+                        historyCursor.current = index;
+                        recallMessage(entry);
+                        summaryRef.current?.focus();
+                      }}
+                    >
+                      <span className="max-w-80 truncate font-mono text-xs">{entry.split('
+')[0]}</span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Hint label={aiBusy ? 'Stop generating' : 'Generate message with AI'}>
                 <Button
                   variant="ghost"
