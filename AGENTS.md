@@ -188,7 +188,7 @@ switch before the async decode so a previous repo's accent never bleeds.
 
 ### Orchestration (`src/features/orchestra/`)
 
-`engine.ts` turns bus messages into agent tabs (`start`), battleplan approvals (`plan`) and status chips/toasts (`done`/`waiting`/`blocked`); `prompts.ts` holds the pure brief builders and plan parsing; `useOrchestraBus` (mounted in `App.tsx`) listens to `orchestra-message` then drains the backlog. Dialogs: `OrchestratorDialog` (task in, spawns the orchestrator agent) and `BattleplanDialog` (approve/skip/send back, then one worktree + agent per task). Agents get `GITMOIRE_AGENT/RUN/REPO` env through `term_create`'s `env` arg (only `GITMOIRE_*` keys are accepted). Tabs carry `callsign`/`runId`.
+`engine.ts` turns bus messages into agent tabs (`start`), battleplan approvals (`plan`) and status chips/toasts (`done`/`waiting`/`blocked`); `prompts.ts` holds the pure brief builders and plan parsing; `useOrchestraBus` (mounted in `App.tsx`) listens to `orchestra-message` then drains the backlog. Dialogs: `OrchestratorDialog` (task in, spawns the orchestrator agent) and `BattleplanDialog` (approve/skip/send back, then one worktree + agent per task). Agents get `GITMOIRE_AGENT/RUN/REPO` env through `term_create`'s `env` arg (only `GITMOIRE_*` keys are accepted). Tabs carry `callsign`/`runId`. Roles (`roles.ts`): planner / developer / reviewer each pick a provider + model (`orchestraRoles` in settings, overridable per run in `OrchestratorDialog` via the shared `RolePicker`; runs keep their own copy). Model reaches the CLI as `--model <m>` (`modelArgs`, claude/codex/gemini/opencode/cursor only). `gitmoire agent start --role <r> [--agent --model]` resolves through the run's roles.
 
 ### Voice & Copy
 

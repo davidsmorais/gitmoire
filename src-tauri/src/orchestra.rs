@@ -92,6 +92,15 @@ pub fn is_slug(value: &str) -> bool {
         && !value.starts_with('-')
 }
 
+pub fn is_model(value: &str) -> bool {
+    let mut chars = value.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && value.len() <= 100
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._:/@-[]".contains(c))
+}
+
 pub fn slugify(value: &str) -> String {
     let mut out = String::new();
     for c in value.chars() {
@@ -306,6 +315,8 @@ pub enum AgentCommand {
         prompt: String,
         name: Option<String>,
         agent: Option<String>,
+        model: Option<String>,
+        role: Option<String>,
         worktree: Option<String>,
         repo: Option<String>,
         run: Option<String>,
@@ -340,7 +351,10 @@ pub const AGENT_HELP: &str = "Usage:
   gitmoire agent start --prompt <text> [options]   Start a new agent tab with a prompt
       --prompt-file <path>   Read the prompt from a file (use - for stdin)
       --name <slug>          Callsign other agents use to reach it
-      --agent <id>           claude, codex, gemini, ... (default: first detected)
+      --agent <id>           claude, codex, gemini, ... (default: the role's provider)
+      --model <name>         Model for that agent (default: the role's model)
+      --role <role>          planner | developer | reviewer: use the provider and model the
+                             user chose for that role in gitmoire
       --worktree <branch>    Run it in its own worktree on this (new) branch
       --repo <path>          Repository (default: $GITMOIRE_REPO or the current directory)
   gitmoire agent notify --to <name|all|orchestrator> --status <done|waiting|blocked|info> [text]
@@ -373,6 +387,7 @@ pub fn parse_command(args: &[String]) -> Result<AgentCommand, String> {
         "start" => {
             let (mut prompt, mut name, mut agent, mut worktree, mut repo, mut run) =
                 (None, None, None, None, None, None);
+            let (mut model, mut role) = (None, None);
             let mut wake = false;
             while i < rest.len() {
                 match rest[i].as_str() {
@@ -384,6 +399,8 @@ pub fn parse_command(args: &[String]) -> Result<AgentCommand, String> {
                     }
                     "--name" => name = Some(take_value(rest, &mut i, "--name")?.to_string()),
                     "--agent" => agent = Some(take_value(rest, &mut i, "--agent")?.to_string()),
+                    "--model" => model = Some(take_value(rest, &mut i, "--model")?.to_string()),
+                    "--role" => role = Some(take_value(rest, &mut i, "--role")?.to_string()),
                     "--worktree" => {
                         worktree = Some(take_value(rest, &mut i, "--worktree")?.to_string())
                     }
@@ -402,10 +419,22 @@ pub fn parse_command(args: &[String]) -> Result<AgentCommand, String> {
                     return Err("start: --name must be lowercase letters, digits and dashes".into());
                 }
             }
+            if let Some(m) = &model {
+                if !is_model(m) {
+                    return Err("start: --model contains unsupported characters".into());
+                }
+            }
+            if let Some(r) = &role {
+                if !matches!(r.as_str(), "planner" | "developer" | "reviewer") {
+                    return Err("start: --role must be planner, developer or reviewer".into());
+                }
+            }
             Ok(AgentCommand::Start {
                 prompt,
                 name,
                 agent,
+                model,
+                role,
                 worktree,
                 repo,
                 run,
@@ -602,6 +631,8 @@ pub fn execute(
             prompt,
             name,
             agent,
+            model,
+            role,
             worktree,
             repo,
             run,
@@ -623,6 +654,8 @@ pub fn execute(
                 "name": name,
                 "prompt": prompt,
                 "agent": agent,
+                "model": model,
+                "role": role,
                 "worktree": worktree,
                 "repo": repo,
             });
@@ -972,6 +1005,24 @@ mod tests {
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn start_accepts_role_and_model() {
+        let cmd = parse_command(&args(&[
+            "start", "--prompt", "review", "--role", "reviewer", "--model", "claude-opus-5-5",
+        ]))
+        .unwrap();
+        match cmd {
+            AgentCommand::Start { role, model, .. } => {
+                assert_eq!(role.as_deref(), Some("reviewer"));
+                assert_eq!(model.as_deref(), Some("claude-opus-5-5"));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert!(parse_command(&args(&["start", "--prompt", "x", "--role", "boss"])).is_err());
+        assert!(parse_command(&args(&["start", "--prompt", "x", "--model", "--yolo"])).is_err());
+        assert!(parse_command(&args(&["start", "--prompt", "x", "--model", "a b"])).is_err());
     }
 
     #[test]

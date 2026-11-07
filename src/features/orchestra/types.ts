@@ -39,6 +39,7 @@ export interface PlanTask {
   title: string;
   prompt: string;
   agent?: string | null;
+  model?: string | null;
   branch?: string | null;
   isolated: boolean;
   dependsOn: string[];
@@ -55,6 +56,8 @@ export interface StartSpec {
   name: string;
   prompt: string;
   agent?: string | null;
+  model?: string | null;
+  role?: 'planner' | 'developer' | 'reviewer' | null;
   worktree?: string | null;
   repo: string;
 }

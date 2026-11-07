@@ -22,7 +22,8 @@ If these are empty you were not launched by gitmoire. You can still use the CLI,
 ## Commands
 
 ```bash
-gitmoire agent start --name api --worktree feat/api --agent claude --prompt-file task.md
+gitmoire agent start --name api --role developer --worktree feat/api --prompt-file task.md
+gitmoire agent start --name reviewer --role reviewer --prompt-file review.md
 gitmoire agent notify --to orchestrator --status done "API routes + tests green"
 gitmoire agent notify --to orchestrator --status waiting "Need a decision: REST or GraphQL?"
 gitmoire agent notify --to api --status info --wake "Schema is final, rebase on main"
@@ -31,6 +32,8 @@ gitmoire agent wait --for api,ui --timeout 1800
 gitmoire agent plan battleplan.json
 gitmoire agent status
 ```
+
+`--role planner|developer|reviewer` makes gitmoire use the provider and model the user configured for that role. Do not pass `--agent` or `--model` unless the user asked for a specific one.
 
 Prefer `--prompt-file` over `--prompt` for anything longer than a sentence, which avoids shell quoting problems, especially on Windows `cmd`.
 
@@ -87,7 +90,7 @@ Run `gitmoire agent plan battleplan.json`. It **blocks** until the user approves
 - `gitmoire agent wait --for api,ui` blocks until all of them report `done` (exit 0), or returns exit 4 as soon as one reports `blocked`.
 - Without `--for`, `gitmoire agent wait` returns on the next message sent to you.
 - Use `gitmoire agent status` for a snapshot.
-- When workers are done, review each branch, resolve conflicts between them, run the full checks, and tell the user what to merge. Do not merge or push without being asked.
+- When workers are done, write `review.md` (branches to review, what to check, how to report) and run `gitmoire agent start --name reviewer --role reviewer --prompt-file review.md`, then `gitmoire agent wait --for reviewer`. Summarise the review and tell the user what to merge. Do not merge or push without being asked.
 - A worker with `waiting` status needs the user, not you. Tell the user which tab to open.
 
 ## Etiquette

@@ -16,7 +16,10 @@ import { ipc, type CliToolStatus } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
 import { useAgents } from '@/features/agents/store';
+import { useSettings } from '@/features/settings/store';
 import { startOrchestrator } from './engine';
+import { RolePicker } from './RolePicker';
+import type { OrchestraRoles } from './roles';
 
 export function OrchestratorDialog() {
   const open = useUi((s) => s.dialog === 'orchestrator');
@@ -27,7 +30,9 @@ export function OrchestratorDialog() {
   const ensureDetected = useAgents((s) => s.ensureDetected);
   const repoPath = repoPathOpen ?? launchPath;
   const [task, setTask] = useState('');
-  const [agentId, setAgentId] = useState('');
+  const savedRoles = useSettings((s) => s.orchestraRoles);
+  const saveDefaults = useSettings((s) => s.setOrchestraRole);
+  const [roles, setRoles] = useState<OrchestraRoles>(savedRoles);
   const [installSkill, setInstallSkill] = useState(true);
   const [skillInstalled, setSkillInstalled] = useState(false);
   const [cli, setCli] = useState<CliToolStatus | null | undefined>(undefined);
@@ -35,6 +40,7 @@ export function OrchestratorDialog() {
 
   useEffect(() => {
     if (!open) return;
+    setRoles(useSettings.getState().orchestraRoles);
     void ensureDetected();
     void ipc.orchestraSkillStatus().then((s) => {
       setSkillInstalled(s.installed);
@@ -52,7 +58,7 @@ export function OrchestratorDialog() {
       await startOrchestrator({
         task,
         repoPath,
-        agentId: agentId || null,
+        roles,
         installSkill: installSkill && !skillInstalled,
       });
       setTask('');
@@ -101,21 +107,20 @@ export function OrchestratorDialog() {
         />
 
         <div className="flex flex-col gap-2 text-xs">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-muted">Orchestrator agent</span>
-            <select
-              value={agentId}
-              onChange={(e) => setAgentId(e.target.value)}
-              className="rounded-md border border-border-subtle bg-surface-raised px-2 py-1 text-xs text-foreground"
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-muted">Provider and model per role</span>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                (Object.keys(roles) as Array<keyof OrchestraRoles>).forEach((r) => saveDefaults(r, roles[r]));
+                toast.success('Saved as your defaults');
+              }}
             >
-              <option value="">First detected{detected[0] ? ` (${detected[0].label})` : ''}</option>
-              {detected.map((agent) => (
-                <option key={agent.id} value={agent.id}>
-                  {agent.label}
-                </option>
-              ))}
-            </select>
+              Save as defaults
+            </Button>
           </div>
+          <RolePicker value={roles} onChange={(role, patch) => setRoles((r) => ({ ...r, [role]: { ...r[role], ...patch } }))} />
           <div className="flex items-center justify-between gap-3">
             <span className="text-muted">Repository</span>
             <span className="truncate font-mono text-[11px] text-faint">{repoPath ?? 'open a repository first'}</span>

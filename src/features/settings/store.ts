@@ -1,3 +1,10 @@
+import {
+  DEFAULT_ROLES,
+  sanitizeRoles,
+  type OrchestraRoles,
+  type RoleChoice,
+  type RoleId,
+} from '@/features/orchestra/roles';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
@@ -831,6 +838,7 @@ interface SettingsState {
   profiles: IdentityProfile[];
   agentCommands: AgentCommand[];
   builtinAgents: Record<string, BuiltinAgentOverride>;
+  orchestraRoles: OrchestraRoles;
   customActions: CustomAction[];
   repoCustomActions: Record<string, CustomAction[]>;
   quickCommits: QuickCommit[];
@@ -906,6 +914,7 @@ interface SettingsState {
   setAgentCommands: (commands: AgentCommand[]) => void;
   setBuiltinAgent: (id: string, patch: Partial<BuiltinAgentOverride>) => void;
   resetBuiltinAgent: (id: string) => void;
+  setOrchestraRole: (role: RoleId, patch: Partial<RoleChoice>) => void;
   addCustomAction: (action: Omit<CustomAction, 'id'> & Partial<Pick<CustomAction, 'id'>>) => void;
   updateCustomAction: (id: string, patch: Partial<Omit<CustomAction, 'id'>>) => void;
   removeCustomAction: (id: string) => void;
@@ -1047,6 +1056,7 @@ export const useSettings = create<SettingsState>()(
       profiles: [],
       agentCommands: [],
       builtinAgents: {},
+      orchestraRoles: DEFAULT_ROLES,
       customActions: [],
       repoCustomActions: {},
       quickCommits: [],
@@ -1272,6 +1282,13 @@ export const useSettings = create<SettingsState>()(
           }
           return { builtinAgents: { ...s.builtinAgents, [id]: next } };
         }),
+      setOrchestraRole: (role, patch) =>
+        set((s) => ({
+          orchestraRoles: sanitizeRoles({
+            ...s.orchestraRoles,
+            [role]: { ...s.orchestraRoles[role], ...patch },
+          }),
+        })),
       resetBuiltinAgent: (id) =>
         set((s) => {
           if (!s.builtinAgents[id]) return s;
@@ -1673,6 +1690,7 @@ export const useSettings = create<SettingsState>()(
             stored.builtinAgents === undefined && !isTauri()
               ? demoBuiltinAgentAvatars()
               : sanitizeBuiltinAgentOverrides(stored.builtinAgents),
+          orchestraRoles: sanitizeRoles(stored.orchestraRoles),
           customActions: sanitizeCustomActions(stored.customActions),
           repoCustomActions: sanitizeRepoCustomActions(stored.repoCustomActions),
           quickCommits: sanitizeQuickCommits(stored.quickCommits),

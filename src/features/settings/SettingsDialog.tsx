@@ -141,6 +141,7 @@ import { AgentIcon } from '@/features/agents/AgentIcon';
 import { AgentAvatarEditor } from '@/features/agents/wizard/AgentAvatarEditor';
 import { useAgents } from '@/features/agents/store';
 import { QuickCommitsCard } from './QuickCommitsSettings';
+import { OrchestrationRolesCard } from '@/features/orchestra/OrchestrationRolesCard';
 import { filterSettingHits } from './settingsSearch';
 import { summonShortcutLabel } from '@/shared/summonShortcut';
 
@@ -3209,6 +3210,7 @@ export function SettingsDialog() {
                   </SettingCard>
                   <AgentCommandsCard />
                   <BuiltinAgentsCard />
+                  <OrchestrationRolesCard />
                   <ReviewStyleCard />
                   <AtomicCommitsCard />
                 </div>

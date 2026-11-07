@@ -11,6 +11,7 @@ import {
   workerBranch,
 } from '@/features/orchestra/prompts';
 import { statusKey, useOrchestra } from '@/features/orchestra/store';
+import { DEFAULT_ROLES, modelArgs, resolveChoice, sanitizeModel, sanitizeRoles, supportsModel } from '@/features/orchestra/roles';
 import type { OrchestraMessage } from '@/features/orchestra/types';
 
 const task = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -135,5 +136,39 @@ describe('orchestra store', () => {
     expect(useOrchestra.getState().record(message)).toBe(false);
     useOrchestra.getState().setStatus('r', 'a', 'done', 'ok');
     expect(useOrchestra.getState().statuses[statusKey('r', 'a')]?.state).toBe('done');
+  });
+});
+
+describe('roles', () => {
+  it('passes --model only for CLIs that support it', () => {
+    expect(modelArgs('claude', 'opus')).toEqual(['--model', 'opus']);
+    expect(modelArgs('antigravity', 'x')).toEqual([]);
+    expect(modelArgs('claude', '')).toEqual([]);
+    expect(supportsModel('codex')).toBe(true);
+    expect(supportsModel('antigravity')).toBe(false);
+  });
+
+  it('rejects models that could be read as flags or contain spaces', () => {
+    expect(sanitizeModel('--yolo')).toBe('');
+    expect(sanitizeModel('a b')).toBe('');
+    expect(sanitizeModel(' claude-opus-5-5 ')).toBe('claude-opus-5-5');
+  });
+
+  it('sanitizes persisted roles', () => {
+    expect(sanitizeRoles(undefined)).toEqual(DEFAULT_ROLES);
+    expect(sanitizeRoles({ planner: { agent: 'claude', model: 'opus' }, reviewer: { agent: 'BAD AGENT', model: '-x' } })).toEqual({
+      planner: { agent: 'claude', model: 'opus' },
+      developer: { agent: '', model: '' },
+      reviewer: { agent: '', model: '' },
+    });
+  });
+
+  it('keeps the role model unless the agent is overridden', () => {
+    const role = { agent: 'claude', model: 'opus' };
+    expect(resolveChoice(role)).toEqual(role);
+    expect(resolveChoice(role, { agent: 'claude' })).toEqual(role);
+    expect(resolveChoice(role, { agent: 'codex' })).toEqual({ agent: 'codex', model: '' });
+    expect(resolveChoice(role, { agent: 'codex', model: 'gpt-x' })).toEqual({ agent: 'codex', model: 'gpt-x' });
+    expect(resolveChoice(role, { model: 'haiku' })).toEqual({ agent: 'claude', model: 'haiku' });
   });
 });

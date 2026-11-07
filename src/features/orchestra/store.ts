@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { OrchestraRoles } from './roles';
 import type { AgentRunState, OrchestraMessage, Plan } from './types';
 
 export interface PendingPlan {
@@ -15,6 +16,7 @@ export interface OrchestraRun {
   repoPath: string;
   createdAt: number;
   workers: string[];
+  roles: OrchestraRoles;
 }
 
 export interface AgentRunStatus {
