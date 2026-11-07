@@ -3608,7 +3608,10 @@ fn ignored_dirs_are_listed_shallow_and_expand_one_level_at_a_time() {
     repo.write("vendor/lib/.git", "gitdir: ../.git/modules/lib\n");
 
     let dirs = core::list_ignored_dirs(repo.path()).unwrap();
-    assert_eq!(dirs, vec!["build".to_string(), "src/node_modules".to_string()]);
+    assert_eq!(
+        dirs,
+        vec!["build".to_string(), "src/node_modules".to_string()]
+    );
 
     let top = core::list_dir_entries(repo.path(), "build").unwrap();
     let names: Vec<(&str, bool)> = top
@@ -4731,4 +4734,43 @@ fn hidden_refs_drop_their_exclusive_commits_from_the_graph() {
     core::history_set_hidden(repo.path(), vec![]).unwrap();
     let restored = summaries(core::history(repo.path(), query()).unwrap());
     assert!(restored.contains(&"side only".to_string()));
+}
+
+#[test]
+fn pr_fetch_branch_creates_the_branch_without_moving_head() {
+    let origin = TempRepo::new();
+    origin.write("a.txt", "base\n");
+    commit_all(&origin, "base");
+    core::branch_create(origin.path(), "feature", None, true).unwrap();
+    origin.write("pr.txt", "one\n");
+    let first = commit_all(&origin, "pr work");
+    set_pull_head(&origin, &first);
+
+    let local = TempRepo::new();
+    local.write("readme.md", "local\n");
+    commit_all(&local, "local base");
+    add_origin(&local, &origin);
+    let before = core::repo_info(local.path()).unwrap().head_branch;
+
+    core::fetch_remote_ref_branch(local.path(), "origin", "refs/pull/1/head", "pr/1", false)
+        .unwrap();
+
+    assert_eq!(core::repo_info(local.path()).unwrap().head_branch, before);
+    assert!(!std::path::Path::new(local.path()).join("pr.txt").exists());
+    let names: Vec<String> = core::branches(local.path())
+        .unwrap()
+        .into_iter()
+        .map(|b| b.name)
+        .collect();
+    assert!(names.contains(&"pr/1".to_string()));
+
+    origin.write("pr.txt", "two\n");
+    let second = commit_all(&origin, "pr follow-up");
+    set_pull_head(&origin, &second);
+    core::fetch_remote_ref_branch(local.path(), "origin", "refs/pull/1/head", "pr/1", false)
+        .unwrap();
+    assert!(
+        core::fetch_remote_ref_branch(local.path(), "origin", "pull/1/head", "pr/1", false)
+            .is_err()
+    );
 }

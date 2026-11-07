@@ -1095,6 +1095,20 @@ Subject: [PATCH] demo
     return invoke('pr_checkout', { path, remote, sourceRef, branch, track });
   },
 
+  async prFetchBranch(
+    path: string,
+    remote: string,
+    sourceRef: string,
+    branch: string,
+    track: boolean,
+  ): Promise<void> {
+    if (!isTauri()) {
+      await delay(300);
+      return;
+    }
+    return invoke('pr_fetch_branch', { path, remote, sourceRef, branch, track });
+  },
+
   async httpRequest(request: HttpRequest): Promise<HttpResponse> {
     if (!isTauri()) {
       const res = await fetch(request.url, {

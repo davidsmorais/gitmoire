@@ -65,11 +65,12 @@ pub mod test_api {
     };
     pub use crate::core::reflog::{list as reflog_list, restore as reflog_restore};
     pub use crate::core::remote::{
-        add as remote_add, checkout_remote_ref, fetch, list as remote_list, pull, push,
+        add as remote_add, checkout_remote_ref, fetch, fetch_remote_ref_branch,
+        list as remote_list, pull, push,
     };
     pub use crate::core::repo::{
-        cleanup_state, discover, info as repo_info, init, list_dir_entries, list_ignored_dirs, list_worktree_files, ref_fingerprint,
-        set_config, status,
+        cleanup_state, discover, info as repo_info, init, list_dir_entries, list_ignored_dirs,
+        list_worktree_files, ref_fingerprint, set_config, status,
     };
     pub use crate::core::stage::{
         checkout_file, discard_all, discard_files, discard_hunk, discard_line, discard_staged_all,
@@ -298,6 +299,7 @@ pub fn run() {
             commands::http_request,
             commands::forge_request,
             commands::pr_checkout,
+            commands::pr_fetch_branch,
             commands::ai_cli_detect,
             commands::ai_cli_run,
             commands::hooks_list,

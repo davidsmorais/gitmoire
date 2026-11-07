@@ -724,13 +724,13 @@ pub fn pull_branch(path: &str, branch_name: &str) -> AppResult<OpOutcome> {
 
 const PR_HEAD_TMP_REF: &str = "refs/gitmoire/pr-head";
 
-pub fn checkout_remote_ref(
-    path: &str,
+fn fetch_pr_target(
+    repo: &Repository,
     remote_name: &str,
     source_ref: &str,
     local_branch: &str,
     track: bool,
-) -> AppResult<()> {
+) -> AppResult<git2::Oid> {
     if !source_ref.starts_with("refs/") {
         return Err(AppError::other(
             "the source ref must be fully qualified (refs/…)",
@@ -742,9 +742,7 @@ pub fn checkout_remote_ref(
             "'{local_branch}' is not a valid branch name"
         )));
     }
-
-    let repo = super::repo::open(path)?;
-    prime_account_bindings(Some(&repo));
+    prime_account_bindings(Some(repo));
 
     if track {
         let refspec = format!("+{source_ref}:refs/remotes/{remote_name}/{local_branch}");
@@ -753,14 +751,10 @@ pub fn checkout_remote_ref(
         opts.remote_callbacks(make_callbacks());
         remote.fetch(&[refspec.as_str()], Some(&mut opts), None)?;
         drop(remote);
-        let target = repo
+        return Ok(repo
             .find_reference(&format!("refs/remotes/{remote_name}/{local_branch}"))?
             .peel_to_commit()?
-            .id();
-        point_branch_and_checkout(&repo, local_branch, target)?;
-        let mut branch = repo.find_branch(local_branch, git2::BranchType::Local)?;
-        branch.set_upstream(Some(&format!("{remote_name}/{local_branch}")))?;
-        return Ok(());
+            .id());
     }
 
     {
@@ -771,18 +765,13 @@ pub fn checkout_remote_ref(
         remote.fetch(&[refspec.as_str()], Some(&mut opts), None)?;
     }
     let target = repo.find_reference(PR_HEAD_TMP_REF)?.peel_to_commit()?.id();
-    let result = point_branch_and_checkout(&repo, local_branch, target);
     if let Ok(mut tmp) = repo.find_reference(PR_HEAD_TMP_REF) {
         let _ = tmp.delete();
     }
-    result
+    Ok(target)
 }
 
-fn point_branch_and_checkout(
-    repo: &Repository,
-    local_branch: &str,
-    target: git2::Oid,
-) -> AppResult<()> {
+fn guard_branch_move(repo: &Repository, local_branch: &str, target: git2::Oid) -> AppResult<()> {
     let branch_ref = format!("refs/heads/{local_branch}");
     if let Some(current) = repo
         .find_reference(&branch_ref)
@@ -791,11 +780,60 @@ fn point_branch_and_checkout(
     {
         if current != target && !repo.graph_descendant_of(target, current)? {
             return Err(AppError::other(format!(
-                "local branch {local_branch} has commits that are not on the pull request — \
-                 delete or rename it first"
+                "local branch {local_branch} has commits that are not on the pull request —                  delete or rename it first"
             )));
         }
     }
+    Ok(())
+}
+
+pub fn checkout_remote_ref(
+    path: &str,
+    remote_name: &str,
+    source_ref: &str,
+    local_branch: &str,
+    track: bool,
+) -> AppResult<()> {
+    let repo = super::repo::open(path)?;
+    let target = fetch_pr_target(&repo, remote_name, source_ref, local_branch, track)?;
+    point_branch_and_checkout(&repo, local_branch, target)?;
+    if track {
+        let mut branch = repo.find_branch(local_branch, git2::BranchType::Local)?;
+        branch.set_upstream(Some(&format!("{remote_name}/{local_branch}")))?;
+    }
+    Ok(())
+}
+
+pub fn fetch_remote_ref_branch(
+    path: &str,
+    remote_name: &str,
+    source_ref: &str,
+    local_branch: &str,
+    track: bool,
+) -> AppResult<()> {
+    let repo = super::repo::open(path)?;
+    let target = fetch_pr_target(&repo, remote_name, source_ref, local_branch, track)?;
+    guard_branch_move(&repo, local_branch, target)?;
+    repo.reference(
+        &format!("refs/heads/{local_branch}"),
+        target,
+        true,
+        "pull request fetch",
+    )?;
+    if track {
+        let mut branch = repo.find_branch(local_branch, git2::BranchType::Local)?;
+        branch.set_upstream(Some(&format!("{remote_name}/{local_branch}")))?;
+    }
+    Ok(())
+}
+
+fn point_branch_and_checkout(
+    repo: &Repository,
+    local_branch: &str,
+    target: git2::Oid,
+) -> AppResult<()> {
+    let branch_ref = format!("refs/heads/{local_branch}");
+    guard_branch_move(repo, local_branch, target)?;
     let commit = repo.find_commit(target)?;
     let mut builder = CheckoutBuilder::new();
     builder.safe();

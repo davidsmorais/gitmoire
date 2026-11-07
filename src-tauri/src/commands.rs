@@ -1156,6 +1156,19 @@ pub async fn pr_checkout(
 }
 
 #[tauri::command]
+#[allow(non_snake_case)]
+pub async fn pr_fetch_branch(
+    path: String,
+    remote: String,
+    sourceRef: String,
+    branch: String,
+    track: bool,
+) -> AppResult<()> {
+    blocking(move || remote::fetch_remote_ref_branch(&path, &remote, &sourceRef, &branch, track))
+        .await
+}
+
+#[tauri::command]
 pub async fn ai_cli_detect() -> AppResult<Vec<crate::ai_cli::CliAgentInfo>> {
     blocking(|| Ok(crate::ai_cli::detect())).await
 }

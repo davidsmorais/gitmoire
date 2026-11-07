@@ -558,6 +558,24 @@ export function Sidebar() {
     );
   };
 
+  const worktreeForPullRequest = async (pr: PullRequestInfo) => {
+    setPrMenu(null);
+    const spec = forgeRemote ? pullRequestCheckoutSpec(forgeRemote.kind, pr) : null;
+    if (!spec) {
+      toast.error(
+        `This ${forgeNoun(forgeRemote?.kind)} cannot be fetched from gitmoire — open it in the browser instead.`,
+      );
+      return;
+    }
+    try {
+      await ipc.prFetchBranch(path, forgeRemoteName ?? 'origin', spec.sourceRef, spec.localBranch, spec.track);
+      await refresh();
+      openDialog('createWorktree', { branch: spec.localBranch });
+    } catch (error) {
+      failToast(`Fetch #${pr.number}`, error);
+    }
+  };
+
   const q = sidebarElements.filter ? filterQuery.trim().toLowerCase() : '';
   const locals = useMemo(
     () => branches.filter((b) => !b.isRemote && (!q || b.name.toLowerCase().includes(q))),
@@ -2052,6 +2070,9 @@ export function Sidebar() {
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => checkoutPullRequest(prMenu.pr)}>
               <Check /> <ShortcutLabel text="Checkout" shortcutKey="c" />
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void worktreeForPullRequest(prMenu.pr)}>
+              <FolderTree /> <ShortcutLabel text="New worktree from this" shortcutKey="w" />
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => void openExternal(prMenu.pr.url)}>
               <Cloud /> <ShortcutLabel text="Open in browser" shortcutKey="o" />
