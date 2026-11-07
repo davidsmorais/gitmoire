@@ -1174,6 +1174,14 @@ pub async fn ai_cli_detect() -> AppResult<Vec<crate::ai_cli::CliAgentInfo>> {
 }
 
 #[tauri::command]
+pub async fn ai_cli_models(
+    agent_id: String,
+    program: String,
+) -> AppResult<Vec<crate::ai_cli::CliModel>> {
+    blocking(move || crate::ai_cli::list_models(&agent_id, &program)).await
+}
+
+#[tauri::command]
 pub async fn ai_cli_run(
     request: crate::ai_cli::CliRunRequest,
 ) -> AppResult<crate::ai_cli::CliRunResult> {

@@ -10,6 +10,7 @@ import {
   slugify,
   workerBranch,
 } from '@/features/orchestra/prompts';
+import { filterModels, mergeModels } from '@/features/orchestra/cliModels';
 import { statusKey, useOrchestra } from '@/features/orchestra/store';
 import { DEFAULT_ROLES, modelArgs, resolveChoice, sanitizeModel, sanitizeRoles, supportsModel } from '@/features/orchestra/roles';
 import type { OrchestraMessage } from '@/features/orchestra/types';
@@ -142,10 +143,12 @@ describe('orchestra store', () => {
 describe('roles', () => {
   it('passes --model only for CLIs that support it', () => {
     expect(modelArgs('claude', 'opus')).toEqual(['--model', 'opus']);
-    expect(modelArgs('antigravity', 'x')).toEqual([]);
+    expect(modelArgs('antigravity', 'x')).toEqual(['--model', 'x']);
+    expect(modelArgs('unknown-cli', 'x')).toEqual([]);
     expect(modelArgs('claude', '')).toEqual([]);
     expect(supportsModel('codex')).toBe(true);
-    expect(supportsModel('antigravity')).toBe(false);
+    expect(supportsModel('antigravity')).toBe(true);
+    expect(supportsModel('unknown-cli')).toBe(false);
   });
 
   it('rejects models that could be read as flags or contain spaces', () => {
@@ -170,5 +173,29 @@ describe('roles', () => {
     expect(resolveChoice(role, { agent: 'codex' })).toEqual({ agent: 'codex', model: '' });
     expect(resolveChoice(role, { agent: 'codex', model: 'gpt-x' })).toEqual({ agent: 'codex', model: 'gpt-x' });
     expect(resolveChoice(role, { model: 'haiku' })).toEqual({ agent: 'claude', model: 'haiku' });
+  });
+});
+
+describe('cli model lists', () => {
+  const list = [
+    { id: 'gpt-5', label: 'GPT-5' },
+    { id: 'claude-opus-5', label: 'Claude Opus 5' },
+    { id: 'grok-4.7', label: 'Grok 4.7' },
+  ];
+
+  it('filters by id or label and keeps everything for an exact pick', () => {
+    expect(filterModels(list, 'opus', 10).shown.map((m) => m.id)).toEqual(['claude-opus-5']);
+    expect(filterModels(list, 'GROK', 10).shown).toHaveLength(1);
+    expect(filterModels(list, 'gpt-5', 10).shown).toHaveLength(3);
+    expect(filterModels(list, '', 2)).toMatchObject({ hidden: 1 });
+  });
+
+  it('merges static suggestions without duplicating ids', () => {
+    expect(mergeModels(list, [{ id: 'gpt-5', label: 'x' }, { id: 'opus', label: 'opus' }]).map((m) => m.id)).toEqual([
+      'gpt-5',
+      'claude-opus-5',
+      'grok-4.7',
+      'opus',
+    ]);
   });
 });

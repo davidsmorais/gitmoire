@@ -301,6 +301,7 @@ pub fn run() {
             commands::pr_checkout,
             commands::pr_fetch_branch,
             commands::ai_cli_detect,
+            commands::ai_cli_models,
             commands::ai_cli_run,
             commands::hooks_list,
             commands::hook_read,

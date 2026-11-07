@@ -16,7 +16,8 @@ All notable changes to gitmoire are documented here. The format follows
   `waiting` and `blocked` notifications show as tab badges and toasts. Ships a
   `gitmoire-orchestration` skill that the dialog can install for Claude Code.
   Pick the provider and model for the planner, feature developer and reviewer
-  in Settings → AI, or per session when starting an orchestrator.
+  in Settings → AI, or per session when starting an orchestrator. The model
+  menu lists the real models from Codex, Cursor, OpenCode and Antigravity.
 
 - **Tune graph lane hues per worktree and in settings.** Appearance can rotate
   commit-graph lane colors by degrees; worktree tabs apply their lane hue

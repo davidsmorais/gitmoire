@@ -906,6 +906,10 @@ Subject: [PATCH] demo
       env: env ?? null,
     });
   },
+  async aiCliModels(agentId: string, program: string): Promise<{ id: string; label: string }[]> {
+    if (!isTauri()) return [];
+    return invoke('ai_cli_models', { agentId, program });
+  },
   async orchestraDrain(): Promise<OrchestraMessage[]> {
     if (!isTauri()) return [];
     return invoke('orchestra_drain');

@@ -36,6 +36,7 @@ const MODEL_FLAG: Record<string, string> = {
   gemini: '--model',
   opencode: '--model',
   cursor: '--model',
+  antigravity: '--model',
 };
 
 const MODEL_SUGGESTIONS: Record<string, string[]> = {

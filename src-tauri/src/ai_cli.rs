@@ -333,6 +333,193 @@ fn temp_output_path() -> PathBuf {
     std::env::temp_dir().join(format!("gitmoire-ai-{}-{nanos}.txt", std::process::id()))
 }
 
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CliModel {
+    pub id: String,
+    pub label: String,
+}
+
+const MODELS_TIMEOUT: Duration = Duration::from_secs(25);
+
+fn models_args(agent_id: &str) -> Option<&'static [&'static str]> {
+    match agent_id {
+        "opencode" | "antigravity" => Some(&["models"]),
+        "cursor" => Some(&["--list-models"]),
+        "codex" => Some(&["debug", "models"]),
+        _ => None,
+    }
+}
+
+fn strip_ansi(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                for next in chars.by_ref() {
+                    if next.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if !matches!(c, '\u{200b}' | '\u{200c}' | '\u{200d}' | '\u{feff}') {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn is_model_id(token: &str) -> bool {
+    let mut chars = token.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && token.len() <= 100
+        && token
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._:/@-[]".contains(c))
+}
+
+pub fn parse_models(agent_id: &str, text: &str) -> Vec<CliModel> {
+    let clean = strip_ansi(text);
+    let mut seen = std::collections::HashSet::new();
+    let mut models = Vec::new();
+    let mut push = |id: &str, label: &str| {
+        let id = id.trim();
+        if is_model_id(id) && seen.insert(id.to_string()) {
+            let label = label.trim();
+            models.push(CliModel {
+                id: id.to_string(),
+                label: if label.is_empty() { id.to_string() } else { label.to_string() },
+            });
+        }
+    };
+    for raw in clean.lines() {
+        let line = raw.trim();
+        if line.is_empty() {
+            continue;
+        }
+        match agent_id {
+            "opencode" => {
+                if line.contains('/') && !line.contains(char::is_whitespace) {
+                    push(line, line);
+                }
+            }
+            "antigravity" => {
+                if let Some((id, label)) = line.split_once('\t') {
+                    push(id, label);
+                }
+            }
+            "cursor" => {
+                if let Some((id, label)) = line.split_once(" - ") {
+                    if !id.contains(char::is_whitespace) {
+                        push(id, label);
+                    }
+                } else if !line.contains(char::is_whitespace) {
+                    push(line, line);
+                }
+            }
+            _ => {}
+        }
+    }
+    if agent_id == "codex" {
+        return parse_codex_cache(&clean);
+    }
+    models
+}
+
+fn parse_codex_cache(json: &str) -> Vec<CliModel> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(json) else {
+        return Vec::new();
+    };
+    let entries = value
+        .get("models")
+        .and_then(|m| m.as_array())
+        .cloned()
+        .or_else(|| value.as_array().cloned())
+        .unwrap_or_default();
+    let mut seen = std::collections::HashSet::new();
+    let mut models = Vec::new();
+    for entry in entries {
+        let hidden = entry
+            .get("visibility")
+            .and_then(|v| v.as_str())
+            .is_some_and(|v| v != "list");
+        let id = ["slug", "id", "model"]
+            .iter()
+            .find_map(|k| entry.get(*k).and_then(|v| v.as_str()))
+            .unwrap_or("");
+        if hidden || !is_model_id(id) || !seen.insert(id.to_string()) {
+            continue;
+        }
+        let label = entry
+            .get("display_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or(id);
+        models.push(CliModel {
+            id: id.to_string(),
+            label: label.to_string(),
+        });
+    }
+    models
+}
+
+fn codex_cache_fallback(agent_id: &str) -> Option<Vec<CliModel>> {
+    if agent_id != "codex" {
+        return None;
+    }
+    let path = home_dir()?.join(".codex").join("models_cache.json");
+    let models = parse_codex_cache(&std::fs::read_to_string(path).ok()?);
+    (!models.is_empty()).then_some(models)
+}
+
+pub fn list_models(agent_id: &str, program: &str) -> AppResult<Vec<CliModel>> {
+    match list_models_once(agent_id, program) {
+        Err(_) => list_models_once(agent_id, program),
+        ok => ok,
+    }
+}
+
+fn list_models_once(agent_id: &str, program: &str) -> AppResult<Vec<CliModel>> {
+    let Some(args) = models_args(agent_id) else {
+        return Ok(Vec::new());
+    };
+    if !is_supported(program) {
+        return Err(AppError::other(format!("{program} is not a supported AI CLI")));
+    }
+    let owned: Vec<String> = args.iter().map(|a| (*a).to_string()).collect();
+    let (path, launch_args) = launch_command(program, &owned);
+    let program_dir = path.parent().map(Path::to_path_buf);
+    let mut command = crate::proc::hidden(&path);
+    command
+        .args(&launch_args)
+        .current_dir(std::env::temp_dir())
+        .env("PATH", search_path(program_dir.as_deref()))
+        .env("NO_COLOR", "1")
+        .env("CLICOLOR", "0")
+        .env("TERM", "dumb");
+    let captured = match capture(command, "", MODELS_TIMEOUT) {
+        Ok(captured) => captured,
+        Err(error) => return codex_cache_fallback(agent_id).ok_or(error),
+    };
+    if captured.status != 0 && captured.stdout.trim().is_empty() {
+        if let Some(models) = codex_cache_fallback(agent_id) {
+            return Ok(models);
+        }
+    }
+    if captured.status != 0 && captured.stdout.trim().is_empty() {
+        let reason = captured.stderr.trim();
+        return Err(AppError::other(if reason.is_empty() {
+            "the CLI could not list its models".to_string()
+        } else {
+            reason.chars().take(200).collect::<String>()
+        }));
+    }
+    Ok(parse_models(agent_id, &captured.stdout))
+}
+
 pub fn run(request: CliRunRequest) -> AppResult<CliRunResult> {
     if !is_supported(&request.program) {
         return Err(AppError::other(format!(
@@ -400,6 +587,60 @@ mod tests {
         for dir in [".opencode/bin", "pnpm", ".claude/local"] {
             assert!(joined.contains(dir), "missing {dir} in {joined}");
         }
+    }
+
+    #[test]
+    fn parses_opencode_models() {
+        let text = "opencode-go/glm-5.2\nopencode-go/hy3\nnoise line\nopencode-go/glm-5.2\n";
+        let models = parse_models("opencode", text);
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "opencode-go/glm-5.2");
+    }
+
+    #[test]
+    fn parses_antigravity_models() {
+        let text = "Fetching available models...\ngemini-3.8-flash-high\tGemini 3.8 Flash (High)\nclaude-opus-4-6-thinking\tClaude Opus 4.6 (Thinking)\n";
+        let models = parse_models("antigravity", text);
+        assert_eq!(
+            models,
+            vec![
+                CliModel { id: "gemini-3.8-flash-high".into(), label: "Gemini 3.8 Flash (High)".into() },
+                CliModel { id: "claude-opus-4-6-thinking".into(), label: "Claude Opus 4.6 (Thinking)".into() },
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_cursor_models_and_ignores_prose() {
+        let text = "\u{1b}[1mAvailable models\u{1b}[0m\n\nauto - Auto\ngpt-5 - GPT-5 (current)\n\nTip: use --model <id>\n";
+        let models = parse_models("cursor", text);
+        assert_eq!(models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["auto", "gpt-5"]);
+        assert_eq!(models[1].label, "GPT-5 (current)");
+    }
+
+    #[test]
+    fn strips_zero_width_characters_from_cursor_labels() {
+        let models = parse_models("cursor", "grok-4.7-low-fast - Grok 4.7  Low Fast\u{200b}\u{200b}\n");
+        assert_eq!(models[0].label, "Grok 4.7  Low Fast");
+    }
+
+    #[test]
+    #[ignore]
+    fn live_lists_models_from_installed_clis() {
+        for agent in detect() {
+            let result = list_models(&agent.id, &agent.path);
+            println!("{} => {:?}", agent.id, result.as_ref().map(|m| m.len()));
+            if let Err(error) = &result {
+                println!("   error: {error:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn parses_codex_cache_and_skips_hidden() {
+        let json = r#"{"models":[{"slug":"gpt-5-codex","display_name":"GPT-5 Codex","visibility":"list"},{"slug":"internal","visibility":"hide"},{"slug":"gpt-5"}]}"#;
+        let models = parse_codex_cache(json);
+        assert_eq!(models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["gpt-5-codex", "gpt-5"]);
     }
 
     #[test]
