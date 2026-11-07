@@ -35,6 +35,7 @@ import { CloneDialog } from './CloneDialog';
 import { lazyDialog } from '@/components/LazyDialog';
 import { useReflog } from '@/features/reflog/store';
 import { usePatch } from '@/features/patch/store';
+import { useCompare } from '@/features/compare/store';
 
 const SettingsDialog = lazyDialog(
   () => import('@/features/settings/SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
@@ -47,6 +48,10 @@ const ReflogDialog = lazyDialog(
 const ApplyPatchDialog = lazyDialog(
   () => import('@/features/patch/ApplyPatchDialog').then((m) => ({ default: m.ApplyPatchDialog })),
   () => usePatch((s) => s.open),
+);
+const CompareDialog = lazyDialog(
+  () => import('@/features/compare/CompareDialog').then((m) => ({ default: m.CompareDialog })),
+  () => useCompare((s) => s.open),
 );
 const CreatePrDialog = lazyDialog(
   () => import('@/features/forge/CreatePrDialog').then((m) => ({ default: m.CreatePrDialog })),
@@ -621,6 +626,7 @@ export function RepositoryPage() {
       <RepoDialogs onDone={refreshAll} />
       <ReflogDialog onDone={refreshAll} />
       <ApplyPatchDialog onDone={refreshAll} />
+      <CompareDialog />
       <CreatePrDialog />
       <CreateWorktreeDialog />
       <ManageWorktreesDialog />

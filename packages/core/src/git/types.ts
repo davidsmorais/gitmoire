@@ -356,3 +356,14 @@ export interface PatchSummary {
   additions: number;
   deletions: number;
 }
+
+export interface CompareResult {
+  baseOid: string;
+  headOid: string;
+  mergeBase: string | null;
+  ahead: CommitInfo[];
+  behind: CommitInfo[];
+  aheadCount: number;
+  behindCount: number;
+  files: CommitFileInfo[];
+}

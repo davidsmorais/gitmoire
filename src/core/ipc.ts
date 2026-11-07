@@ -37,7 +37,7 @@ import type {
   WorktreeAddRequest,
   WorktreeInfo,
 } from '@darkmagicstudios/core';
-import type { FileBlame, PatchSummary } from '@darkmagicstudios/core';
+import type { CompareResult, FileBlame, PatchSummary } from '@darkmagicstudios/core';
 import type {
   OrchestraMessage,
   OrchestraSend,
@@ -293,6 +293,32 @@ export const ipc = {
   async revealPath(target: string): Promise<void> {
     if (!isTauri()) return;
     return invoke('reveal_path', { path: target });
+  },
+  async compareRefs(path: string, base: string, head: string): Promise<CompareResult> {
+    if (!isTauri()) {
+      return {
+        baseOid: 'demo-base',
+        headOid: 'demo-head',
+        mergeBase: 'demo-merge-base',
+        ahead: [],
+        behind: [],
+        aheadCount: 0,
+        behindCount: 0,
+        files: await demo.demoCommitFiles(),
+      };
+    }
+    return invoke('compare_refs', { path, base, head });
+  },
+  async compareFileDiff(
+    path: string,
+    baseOid: string,
+    headOid: string,
+    file: string,
+    oldPath?: string | null,
+    contextLines = 3,
+  ): Promise<FileDiff> {
+    if (!isTauri()) return demo.demoFileDiffFor(file);
+    return invoke('compare_file_diff', { path, baseOid, headOid, file, oldPath: oldPath ?? null, contextLines });
   },
   async patchFormat(path: string, oids: string[]): Promise<string> {
     if (!isTauri()) {

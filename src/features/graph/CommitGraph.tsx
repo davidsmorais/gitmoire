@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
-import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, ExternalLink, FileDiff, FastForward, Filter, FolderTree, GitBranchPlus, Pencil, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, ExternalLink, FileDiff, GitCompareArrows, FastForward, Filter, FolderTree, GitBranchPlus, Pencil, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
 import type { CommitInfo, RefInfo } from '@darkmagicstudios/core';
 import { editMessageBlocker, editMessagePublishedHint } from '@darkmagicstudios/core';
 import {
@@ -24,6 +24,7 @@ import {
 import { ipc } from '@/core/ipc';
 import { ensureRepoProfile } from '@/features/settings/profiles';
 import { openCommitOnForge } from '@/features/forge/links';
+import { useCompare } from '@/features/compare/store';
 import { useRepo } from '@/features/repository/store';
 import { useBisect } from '@/features/bisect/store';
 import { BisectBanner } from '@/features/bisect/BisectBanner';
@@ -987,6 +988,14 @@ export function CommitGraph() {
               <>
                 <DropdownMenuItem onClick={() => checkoutRef(refMenu.ref)}>
                   <Check /> <ShortcutLabel text="Checkout" shortcutKey="c" /> {refMenu.ref.shorthand}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!repo?.headBranch || refMenu.ref.shorthand === repo.headBranch}
+                  onClick={() => {
+                    if (repo?.headBranch) useCompare.getState().openCompare(repo.headBranch, refMenu.ref.shorthand);
+                  }}
+                >
+                  <GitCompareArrows /> <ShortcutLabel text="Compare with current…" shortcutKey="a" />
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() =>

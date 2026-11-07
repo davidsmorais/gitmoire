@@ -299,6 +299,37 @@ pub async fn reveal_path(path: String) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub async fn compare_refs(
+    path: String,
+    base: String,
+    head: String,
+) -> AppResult<crate::core::compare::CompareResult> {
+    blocking(move || crate::core::compare::compare(&path, &base, &head)).await
+}
+
+#[tauri::command]
+pub async fn compare_file_diff(
+    path: String,
+    base_oid: String,
+    head_oid: String,
+    file: String,
+    old_path: Option<String>,
+    context_lines: u32,
+) -> AppResult<crate::core::types::FileDiff> {
+    blocking(move || {
+        crate::core::compare::compare_file_diff(
+            &path,
+            &base_oid,
+            &head_oid,
+            &file,
+            old_path.as_deref(),
+            context_lines,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn patch_format(path: String, oids: Vec<String>) -> AppResult<String> {
     blocking(move || crate::core::patch::format(&path, &oids)).await
 }

@@ -45,6 +45,7 @@ import {
   Trash2,
   Undo2,
   X,
+  GitCompareArrows,
 } from 'lucide-react';
 import {
   Badge,
@@ -75,6 +76,7 @@ import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import { confirmDialog } from '@/components/confirm';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
+import { useCompare } from '@/features/compare/store';
 import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { SIDEBAR_ELEMENT_LABELS, useUi } from '@/features/ui/store';
@@ -2463,6 +2465,14 @@ export function Sidebar() {
             >
               <GitMerge /> <ShortcutLabel text="Merge into current" shortcutKey="m" />
               <MenuShortcut id="git.mergeIntoCurrent" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={branchMenu.branch.isHead || !repo?.headBranch}
+              onClick={() => {
+                if (repo?.headBranch) useCompare.getState().openCompare(repo.headBranch, branchMenu.branch.name);
+              }}
+            >
+              <GitCompareArrows /> <ShortcutLabel text="Compare with current…" shortcutKey="o" />
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={branchMenu.branch.isHead || branchMenuFf !== true}

@@ -46,6 +46,7 @@ pub mod test_api {
         single as history_commit,
     };
     pub use crate::core::hooks::{hook_read, hook_set_enabled, hooks_list};
+    pub use crate::core::compare::{compare as compare_refs, compare_file_diff};
     pub use crate::core::patch::{
         apply as patch_apply, format as patch_format, inspect as patch_inspect, PatchFile,
         PatchSummary,
@@ -188,6 +189,8 @@ pub fn run() {
             commands::reveal_path,
             commands::paths_exist,
             commands::delete_file,
+            commands::compare_refs,
+            commands::compare_file_diff,
             commands::patch_format,
             commands::patch_inspect,
             commands::patch_apply,

@@ -347,6 +347,66 @@ pub fn commit_files(path: &str, oid: &str) -> AppResult<Vec<CommitFileInfo>> {
 
 pub fn files_of_commit(repo: &Repository, oid: &str) -> AppResult<Vec<CommitFileInfo>> {
     let diff = commit_tree_diff(repo, oid, None, None, 0, false)?;
+    files_of_diff(&diff)
+}
+
+fn range_tree_diff<'a>(
+    repo: &'a Repository,
+    base_oid: &str,
+    head_oid: &str,
+    file: Option<&str>,
+    old_path: Option<&str>,
+    context_lines: u32,
+) -> AppResult<Diff<'a>> {
+    let base_tree = repo.find_commit(git2::Oid::from_str(base_oid)?)?.tree()?;
+    let head_tree = repo.find_commit(git2::Oid::from_str(head_oid)?)?.tree()?;
+    let mut opts = base_opts(file, context_lines, false);
+    if let Some(old) = old_path {
+        opts.pathspec(old);
+    }
+    let mut diff = repo.diff_tree_to_tree(Some(&base_tree), Some(&head_tree), Some(&mut opts))?;
+    let mut find_opts = git2::DiffFindOptions::new();
+    find_opts.renames(true);
+    diff.find_similar(Some(&mut find_opts))?;
+    Ok(diff)
+}
+
+pub fn range_files(
+    repo: &Repository,
+    base_oid: &str,
+    head_oid: &str,
+) -> AppResult<Vec<CommitFileInfo>> {
+    let diff = range_tree_diff(repo, base_oid, head_oid, None, None, 0)?;
+    files_of_diff(&diff)
+}
+
+pub fn range_file_diff(
+    path: &str,
+    base_oid: &str,
+    head_oid: &str,
+    file: &str,
+    old_path: Option<&str>,
+    context_lines: u32,
+) -> AppResult<FileDiff> {
+    let repo = super::repo::open(path)?;
+    let diff = range_tree_diff(&repo, base_oid, head_oid, Some(file), old_path, context_lines)?;
+    for i in 0..diff.deltas().len() {
+        let delta = diff
+            .get_delta(i)
+            .ok_or_else(|| AppError::other("delta out of range"))?;
+        let matches_file = delta
+            .new_file()
+            .path()
+            .map(|p| p.to_string_lossy() == file)
+            .unwrap_or(false);
+        if matches_file {
+            return file_diff_from(&repo, &diff, i, false, cap_for(false));
+        }
+    }
+    Err(AppError::other(format!("{file} has no changes in this comparison")))
+}
+
+fn files_of_diff(diff: &Diff) -> AppResult<Vec<CommitFileInfo>> {
     let count = diff.deltas().len();
     let mut result = Vec::with_capacity(count);
     for i in 0..count {
@@ -359,7 +419,7 @@ pub fn files_of_commit(repo: &Repository, oid: &str) -> AppResult<Vec<CommitFile
         let (additions, deletions) = if is_binary || is_image {
             (0, 0)
         } else {
-            match Patch::from_diff(&diff, i)? {
+            match Patch::from_diff(diff, i)? {
                 Some(patch) => {
                     let (_, adds, dels) = patch.line_stats()?;
                     (adds as u32, dels as u32)

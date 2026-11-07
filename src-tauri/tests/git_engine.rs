@@ -4609,3 +4609,48 @@ fn patch_rejects_empty_and_non_patch_input() {
     assert!(core::patch_format(repo.path(), &["not-an-oid".to_string()]).is_err());
     assert!(core::patch_format(repo.path(), &[]).is_err());
 }
+
+#[test]
+fn compare_refs_reports_ahead_behind_and_merge_base_files() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    let default = core::branches(repo.path())
+        .unwrap()
+        .into_iter()
+        .find(|b| b.is_head)
+        .unwrap()
+        .name;
+
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("feature.txt", "f1\n");
+    commit_all(&repo, "feature one");
+    repo.write("feature.txt", "f1\nf2\n");
+    commit_all(&repo, "feature two");
+
+    core::checkout_branch(repo.path(), &default).unwrap();
+    repo.write("main.txt", "m\n");
+    commit_all(&repo, "main one");
+
+    let result = core::compare_refs(repo.path(), &default, "feature").unwrap();
+    assert_eq!(result.ahead_count, 2);
+    assert_eq!(result.behind_count, 1);
+    assert_eq!(result.ahead[0].summary, "feature two");
+    assert_eq!(result.behind[0].summary, "main one");
+    assert!(result.merge_base.is_some());
+    let files: Vec<&str> = result.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(files, vec!["feature.txt"]);
+    assert_eq!(result.files[0].additions, 2);
+
+    let diff = core::compare_file_diff(
+        repo.path(),
+        result.merge_base.as_ref().unwrap(),
+        &result.head_oid,
+        "feature.txt",
+        None,
+        3,
+    )
+    .unwrap();
+    assert_eq!(diff.additions, 2);
+    assert!(core::compare_refs(repo.path(), "nope", "feature").is_err());
+}
