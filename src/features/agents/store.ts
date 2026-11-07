@@ -53,10 +53,11 @@ export interface AgentRecent {
 
 const RECENT_MAX = 12;
 
-export type AgentsInventorySection = 'repositories' | 'sessions' | 'graph';
+export type AgentsInventorySection = 'repositories' | 'installed' | 'sessions' | 'graph';
 
 export const AGENTS_INVENTORY_SECTIONS: readonly AgentsInventorySection[] = [
   'repositories',
+  'installed',
   'sessions',
   'graph',
 ];
