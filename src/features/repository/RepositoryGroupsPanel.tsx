@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { FolderGit2, FolderOpen, Layers, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
+import { FolderGit2, FolderOpen, Layers, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   Button,
   DropdownMenu,
@@ -53,6 +53,12 @@ export function RepositoryGroupsPanel({
   const addGroup = useSettings((s) => s.addRepositoryGroup);
   const removeGroup = useSettings((s) => s.removeRepositoryGroup);
   const updateGroup = useSettings((s) => s.updateRepositoryGroup);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const commitRename = () => {
+    if (renamingId && renameDraft.trim()) updateGroup(renamingId, { name: renameDraft });
+    setRenamingId(null);
+  };
   const recents = useRepo((s) => s.recents);
   const discoveries = useProjects((s) => s.discoveries);
   const logos = useProjects((s) => s.logos);
@@ -192,7 +198,31 @@ export function RepositoryGroupsPanel({
             >
               <div className="flex items-center gap-2 border-b border-border-subtle px-3 py-2">
                 <span className="size-2.5 shrink-0 rounded-full" style={groupColorStyle(group.colorId)} />
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{group.name}</span>
+                {renamingId === group.id ? (
+                  <Input
+                    autoFocus
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onBlur={commitRename}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') commitRename();
+                      if (e.key === 'Escape') setRenamingId(null);
+                    }}
+                    aria-label={`Rename ${group.name}`}
+                    className="h-7 min-w-0 flex-1 text-sm"
+                  />
+                ) : (
+                  <span
+                    className="min-w-0 flex-1 truncate text-sm font-medium"
+                    onDoubleClick={() => {
+                      setRenameDraft(group.name);
+                      setRenamingId(group.id);
+                    }}
+                    title="Double-click to rename"
+                  >
+                    {group.name}
+                  </span>
+                )}
                 <span className="text-xs text-faint">{paths.length}</span>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -206,6 +236,14 @@ export function RepositoryGroupsPanel({
                       onClick={() => void openAll(group.id, paths)}
                     >
                       <FolderOpen /> Open all in group
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setRenameDraft(group.name);
+                        setRenamingId(group.id);
+                      }}
+                    >
+                      <Pencil /> Rename group
                     </DropdownMenuItem>
                     <DropdownMenuSub>
                       <DropdownMenuSubTrigger>

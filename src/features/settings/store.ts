@@ -838,6 +838,8 @@ interface SettingsState {
   quickCommitFieldHistory: Record<string, string[]>;
   repositoryGroups: RepositoryGroupDef[];
   repoGroupAssignments: Record<string, string>;
+  directoryDefaultGroups: Record<string, string>;
+  directoryGroupApplied: Record<string, string>;
   repoJumpShortcuts: Record<string, number>;
   runHooksOverrides: Record<string, boolean>;
   ai: AiConfig;
@@ -925,6 +927,8 @@ interface SettingsState {
   updateRepositoryGroup: (id: string, patch: Partial<Omit<RepositoryGroupDef, 'id'>>) => void;
   removeRepositoryGroup: (id: string) => void;
   setRepoGroupAssignment: (repoPath: string, groupId: string | null) => void;
+  setDirectoryDefaultGroup: (directoryId: string, groupId: string | null) => void;
+  assignReposToGroups: (assignments: Record<string, string>) => void;
   setRepoJumpShortcut: (repoPath: string, slot: number | null) => void;
   setRepoRunHooks: (repoPath: string, value: boolean | null) => void;
   effectiveRunHooks: (repoPath: string | null) => boolean;
@@ -1050,6 +1054,8 @@ export const useSettings = create<SettingsState>()(
       quickCommitFieldHistory: {},
       repositoryGroups: [],
       repoGroupAssignments: {},
+      directoryDefaultGroups: {},
+      directoryGroupApplied: {},
       repoJumpShortcuts: {},
       runHooksOverrides: {},
       ai: { provider: 'ollama', apiKey: '', model: 'llama3.1', baseUrl: '' },
@@ -1439,9 +1445,13 @@ export const useSettings = create<SettingsState>()(
           for (const [path, gid] of Object.entries(assignments)) {
             if (gid === id) delete assignments[path];
           }
+          const defaults = Object.fromEntries(
+            Object.entries(s.directoryDefaultGroups).filter(([, gid]) => gid !== id),
+          );
           return {
             repositoryGroups: s.repositoryGroups.filter((group) => group.id !== id),
             repoGroupAssignments: assignments,
+            directoryDefaultGroups: defaults,
           };
         }),
       setRepoGroupAssignment: (repoPath, groupId) =>
@@ -1450,6 +1460,23 @@ export const useSettings = create<SettingsState>()(
           if (!groupId) delete assignments[repoPath];
           else assignments[repoPath] = groupId;
           return { repoGroupAssignments: assignments };
+        }),
+      setDirectoryDefaultGroup: (directoryId, groupId) =>
+        set((s) => {
+          const defaults = { ...s.directoryDefaultGroups };
+          if (!groupId) delete defaults[directoryId];
+          else defaults[directoryId] = groupId;
+          return { directoryDefaultGroups: defaults };
+        }),
+      assignReposToGroups: (added) =>
+        set((s) => {
+          const fresh = Object.entries(added).filter(([path]) => !(path in s.repoGroupAssignments));
+          if (fresh.length === 0) return s;
+          const freshMap = Object.fromEntries(fresh);
+          return {
+            repoGroupAssignments: { ...s.repoGroupAssignments, ...freshMap },
+            directoryGroupApplied: { ...s.directoryGroupApplied, ...freshMap },
+          };
         }),
       setRepoJumpShortcut: (repoPath, slot) =>
         set((s) => {
@@ -1655,6 +1682,12 @@ export const useSettings = create<SettingsState>()(
           ),
           repositoryGroups: sanitizeRepositoryGroups(stored.repositoryGroups),
           repoGroupAssignments: sanitizeRepoGroupAssignments(stored.repoGroupAssignments),
+          directoryDefaultGroups: sanitizeRepoGroupAssignments(
+            (stored as { directoryDefaultGroups?: unknown }).directoryDefaultGroups,
+          ),
+          directoryGroupApplied: sanitizeRepoGroupAssignments(
+            (stored as { directoryGroupApplied?: unknown }).directoryGroupApplied,
+          ),
           repoJumpShortcuts: sanitizeRepoJumpShortcuts(stored.repoJumpShortcuts),
           runHooksOverrides: sanitizeLogoAccentOverrides(stored.runHooksOverrides),
           commitPrefixes: stored.commitPrefixes ?? [],

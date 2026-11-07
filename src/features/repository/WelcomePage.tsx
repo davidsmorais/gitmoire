@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   AlertTriangle,
+  Check,
   Clock,
   Copy,
   FolderGit2,
@@ -11,6 +12,7 @@ import {
   FolderPlus,
   FolderTree,
   GitBranchPlus,
+  Layers,
   MoreHorizontal,
   RefreshCw,
   Search,
@@ -25,6 +27,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   Hint,
   Input,
@@ -50,6 +55,9 @@ import { isMac, timeAgo } from '@/shared/utils';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { HomeRepoMenuItems, HOME_REPO_DND_TYPE } from './HomeRepoMenu';
 import { RepositoryGroupsPanel } from '@/features/repository/RepositoryGroupsPanel';
+import { applyDirectoryDefaultGroups } from '@/features/repository/directoryGroups';
+import { groupColorStyle } from '@/features/repository/repoGroups';
+import { useSettings } from '@/features/settings/store';
 
 const SettingsDialog = lazyDialog(
   () => import('@/features/settings/SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
@@ -77,6 +85,13 @@ export function WelcomePage() {
   const discoveries = useProjects((s) => s.discoveries);
   const loadingProjects = useProjects((s) => s.loading);
   const scanning = useProjects((s) => s.scanning);
+  const repositoryGroups = useSettings((s) => s.repositoryGroups);
+  const directoryDefaultGroups = useSettings((s) => s.directoryDefaultGroups);
+  const setDirectoryDefaultGroup = useSettings((s) => s.setDirectoryDefaultGroup);
+
+  useEffect(() => {
+    applyDirectoryDefaultGroups();
+  }, [discoveries, directoryDefaultGroups, repositoryGroups]);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [missing, setMissing] = useState<Set<string>>(new Set());
@@ -708,6 +723,33 @@ export function WelcomePage() {
                 <DropdownMenuItem onClick={() => copyPath(menu.directory.path)}>
                   <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
                 </DropdownMenuItem>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger disabled={repositoryGroups.length === 0}>
+                    <Layers /> Default group
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    <DropdownMenuItem onClick={() => setDirectoryDefaultGroup(menu.directory.id, null)}>
+                      {directoryDefaultGroups[menu.directory.id] ? <span className="size-3.5" /> : <Check />} None
+                    </DropdownMenuItem>
+                    {repositoryGroups.map((group) => (
+                      <DropdownMenuItem
+                        key={group.id}
+                        onClick={() => {
+                          setDirectoryDefaultGroup(menu.directory.id, group.id);
+                          toast.success(`New repositories in ${menu.directory.name} join ${group.name}`);
+                        }}
+                      >
+                        {directoryDefaultGroups[menu.directory.id] === group.id ? (
+                          <Check />
+                        ) : (
+                          <span className="size-3.5" />
+                        )}
+                        <span className="size-2.5 shrink-0 rounded-full" style={groupColorStyle(group.colorId)} />
+                        <span className="max-w-48 truncate">{group.name}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   destructive
