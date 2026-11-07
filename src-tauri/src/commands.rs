@@ -910,9 +910,12 @@ pub async fn term_create(
     rows: u16,
     program: Option<String>,
     args: Option<Vec<String>>,
+    env: Option<std::collections::HashMap<String, String>>,
 ) -> AppResult<u32> {
     let sessions = state.sessions();
-    blocking(move || crate::terminal::create(&app, &sessions, &cwd, cols, rows, program, args))
+    blocking(move || {
+        crate::terminal::create(&app, &sessions, &cwd, cols, rows, program, args, env)
+    })
         .await
 }
 

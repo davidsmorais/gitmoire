@@ -621,3 +621,7 @@
   editable input text; never append `\r`, the user submits. The prompt is
   consumed take-once (`consumeInitialPrompt`) so re-attaching the tab never
   re-pastes. Regression tests: `tests/unit/linear.test.ts`.
+
+- **G46 — orchestration bus is a file log, not an IPC channel**: `gitmoire agent …` runs headless (like the commit/yolo wizards) and appends to `<config>/orchestration/messages.jsonl`; the GUI tails it. `inbox`/`wait`/`plan` therefore work with no round trip to the window and survive an app restart (records older than 10 min are not replayed). The CLI wakes the app only when `app.alive` (touched every 400ms) is stale. Only complete `\n`-terminated lines are consumed; the per-agent inbox cursor is a byte offset in `cursor-<run>__<name>.txt`.
+- **G47 — orchestrated agents auto-submit a one-line pointer**: unlike the take-once initial prompt (user submits, no `\r`), orchestrator/worker launches type `Read <brief file> and carry it out` + `\r`. The full brief lives in `<config>/orchestration/runs/<run>/<callsign>.md` so multi-line text never goes through the PTY (each newline would submit). Safe because the user explicitly launched the orchestrator and approved the battleplan.
+- **G48 — Windows `cmd` shim forwards `agent` args via `for /f` on `%*`**: quote-heavy prompts can still break; the skill tells agents to use `--prompt-file`.

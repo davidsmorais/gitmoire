@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+import {
+  agentEnv,
+  buildOrchestratorBrief,
+  buildWorkerBrief,
+  formatInjection,
+  isCallsign,
+  parsePlan,
+  parseStartSpec,
+  slugify,
+  workerBranch,
+} from '@/features/orchestra/prompts';
+import { statusKey, useOrchestra } from '@/features/orchestra/store';
+import type { OrchestraMessage } from '@/features/orchestra/types';
+
+const task = (id: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  title: `Task ${id}`,
+  prompt: `do ${id}`,
+  ...extra,
+});
+
+describe('parsePlan', () => {
+  it('accepts a minimal plan and applies defaults', () => {
+    const plan = parsePlan({ summary: 's', tasks: [task('api')] });
+    expect(plan?.tasks[0]).toMatchObject({ id: 'api', isolated: true, dependsOn: [], agent: null, branch: null });
+  });
+
+  it('rejects empty, reserved and malformed tasks', () => {
+    expect(parsePlan(null)).toBeNull();
+    expect(parsePlan({ tasks: [] })).toBeNull();
+    expect(parsePlan({ tasks: [task('orchestrator')] })).toBeNull();
+    expect(parsePlan({ tasks: [task('Bad Id')] })).toBeNull();
+    expect(parsePlan({ tasks: [{ id: 'x', prompt: '   ' }] })).toBeNull();
+  });
+
+  it('keeps isolation off only when explicitly false', () => {
+    const plan = parsePlan({ tasks: [task('a', { isolated: false }), task('b')] });
+    expect(plan?.tasks.map((t) => t.isolated)).toEqual([false, true]);
+  });
+});
+
+describe('start specs', () => {
+  const base = (data: unknown): OrchestraMessage => ({
+    id: '1',
+    ts: 0,
+    run: 'r',
+    from: 'cli',
+    to: 'gitmoire',
+    kind: 'start',
+    text: '',
+    wake: false,
+    data,
+  });
+
+  it('parses a valid start message', () => {
+    expect(parseStartSpec(base({ name: 'api', prompt: 'go', repo: '/r', worktree: 'feat/x' }))).toMatchObject({
+      name: 'api',
+      worktree: 'feat/x',
+    });
+  });
+
+  it('rejects missing prompt, repo or bad names', () => {
+    expect(parseStartSpec(base({ name: 'api', prompt: '', repo: '/r' }))).toBeNull();
+    expect(parseStartSpec(base({ name: 'api', prompt: 'go' }))).toBeNull();
+    expect(parseStartSpec(base({ name: 'Bad', prompt: 'go', repo: '/r' }))).toBeNull();
+  });
+});
+
+describe('helpers', () => {
+  it('slugifies and validates callsigns', () => {
+    expect(slugify('Fix the API!')).toBe('fix-the-api');
+    expect(isCallsign('api-2')).toBe(true);
+    expect(isCallsign('-x')).toBe(false);
+  });
+
+  it('derives worker branches', () => {
+    expect(workerBranch('abc', { id: 'api', branch: null })).toBe('agent/abc-api');
+    expect(workerBranch('abc', { id: 'api', branch: 'feat/export' })).toBe('feat/export');
+  });
+
+  it('builds the environment agents receive', () => {
+    expect(agentEnv({ callsign: 'api', run: 'r1', repo: '/repo' })).toEqual({
+      GITMOIRE_AGENT: 'api',
+      GITMOIRE_RUN: 'r1',
+      GITMOIRE_REPO: '/repo',
+    });
+  });
+
+  it('formats terminal injections on one line', () => {
+    expect(formatInjection({ from: 'api', kind: 'done', text: 'all\ngreen' })).toBe(
+      '[gitmoire] api reports DONE: all green',
+    );
+    expect(formatInjection({ from: 'ui', kind: 'waiting', text: '' })).toBe(
+      '[gitmoire] ui is waiting for the user',
+    );
+  });
+});
+
+describe('briefs', () => {
+  it('orchestrator brief carries the task, run and protocol', () => {
+    const brief = buildOrchestratorBrief({ task: 'ENG-1', run: 'r1', repoPath: '/repo' });
+    expect(brief).toContain('ENG-1');
+    expect(brief).toContain('gitmoire agent plan battleplan.json');
+    expect(brief).toContain('Linear');
+  });
+
+  it('worker brief lists teammates, dependencies and its branch', () => {
+    const plan = parsePlan({
+      summary: 'split in two',
+      tasks: [task('api'), task('ui', { dependsOn: ['api'] })],
+    })!;
+    const brief = buildWorkerBrief({ task: plan.tasks[1], plan, run: 'r1', repoPath: '/repo', branch: 'agent/r1-ui' });
+    expect(brief).toContain('`api`');
+    expect(brief).toContain('gitmoire agent wait --for api');
+    expect(brief).toContain('agent/r1-ui');
+    expect(brief).toContain('--to orchestrator --status done');
+  });
+});
+
+describe('orchestra store', () => {
+  it('records each message once and tracks statuses', () => {
+    const message: OrchestraMessage = {
+      id: 'dup-1',
+      ts: 0,
+      run: 'r',
+      from: 'a',
+      to: 'orchestrator',
+      kind: 'done',
+      text: '',
+      wake: false,
+      data: null,
+    };
+    expect(useOrchestra.getState().record(message)).toBe(true);
+    expect(useOrchestra.getState().record(message)).toBe(false);
+    useOrchestra.getState().setStatus('r', 'a', 'done', 'ok');
+    expect(useOrchestra.getState().statuses[statusKey('r', 'a')]?.state).toBe('done');
+  });
+});

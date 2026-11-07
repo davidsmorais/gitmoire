@@ -10,6 +10,7 @@ mod editors;
 mod error;
 mod forge;
 mod http;
+mod orchestra;
 mod proc;
 mod state;
 mod terminal;
@@ -102,6 +103,13 @@ pub fn run() {
             if let Ok(dir) = app.path().app_config_dir() {
                 let _ = core::accounts::CONFIG_DIR.set(dir);
             }
+            {
+                let state = app
+                    .state::<std::sync::Arc<orchestra::OrchestraState>>()
+                    .inner()
+                    .clone();
+                orchestra::spawn_tail(app.handle().clone(), state);
+            }
             let args: Vec<String> = std::env::args().collect();
             if let Some(request) = cli::parse_args(&args, None) {
                 cli::queue(request);
@@ -122,6 +130,7 @@ pub fn run() {
             Ok(())
         })
         .manage(terminal::TerminalState::default())
+        .manage(std::sync::Arc::new(orchestra::OrchestraState::default()))
         .manage(watcher::WatcherState::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -130,6 +139,12 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            orchestra::orchestra_drain,
+            orchestra::orchestra_send,
+            orchestra::orchestra_history,
+            orchestra::orchestra_write_file,
+            orchestra::orchestra_skill_status,
+            orchestra::orchestra_install_skill,
             commands::repo_open,
             commands::repo_info,
             commands::repo_ref_fingerprint,

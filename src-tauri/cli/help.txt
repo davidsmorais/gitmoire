@@ -22,5 +22,7 @@ Usage:
                                     --dry-run       Show what would happen without changing anything
                                     --force         Allow unmerged deletes, still with per-branch confirm
   gitmoire worktree <command> [args]  Manage linked worktrees (list, add, remove, prune, enter)
+  gitmoire agent <command> [args]     Orchestrate agents (start, notify, inbox, wait, plan, status)
+                                     Run `gitmoire agent --help` for details
 
 gitmo is a short alias for gitmoire

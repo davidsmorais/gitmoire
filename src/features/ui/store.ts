@@ -78,6 +78,8 @@ export type DialogKind =
   | 'editCommitMessage'
   | 'openRepo'
   | 'addAgent'
+  | 'orchestrator'
+  | 'battleplan'
   | null;
 
 export type PaletteMode = 'commands' | 'fileHistory' | 'blame' | 'openFile' | 'theme' | 'quickCommits';

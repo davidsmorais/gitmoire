@@ -302,6 +302,11 @@ case "$1" in
     done
     run_headless worktree "$@"
     ;;
+  agent)
+    shift
+    bin=$(wizard_bin)
+    exec "$bin" _agent "$@"
+    ;;
   -*)
     echo "gitmoire: unknown option: $1" >&2
     usage >&2

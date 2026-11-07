@@ -436,6 +436,9 @@ pub fn is_wizard_invocation(argv: &[String]) -> bool {
 }
 
 pub fn dispatch_headless(argv: &[String]) -> Option<i32> {
+    if argv.get(1).map(String::as_str) == Some("_agent") {
+        return Some(crate::orchestra::run_cli(&argv[2..]));
+    }
     match parse_args(argv, None) {
         Some(CliRequest::Commit { path, options }) if options.gui => {
             queue(CliRequest::Open { path });

@@ -13,6 +13,7 @@ if /I "%~1"=="yolo" goto wizard
 if /I "%~1"=="discard" goto wizard
 if /I "%~1"=="cleanup" goto wizard
 if /I "%~1"=="worktree" goto wizard_worktree
+if /I "%~1"=="agent" goto agent_cmd
 if not exist "%~1" (
   echo gitmoire: %~1: no such file or directory 1>&2
   exit /b 1
@@ -248,6 +249,12 @@ goto wizard_wt_loop
 "%EXE%" _wizard worktree%FWD%
 exit /b %ERRORLEVEL%
 
+:agent_cmd
+set "AGENT_REST="
+for /f "tokens=1,* delims= " %%a in ("%*") do set "AGENT_REST=%%b"
+"%EXE%" _agent %AGENT_REST%
+exit /b %ERRORLEVEL%
+
 :help
 echo Usage:
 echo   gitmoire                            Open the current directory
@@ -273,6 +280,7 @@ echo                                     --include-remote  Include remote branch
 echo                                     --dry-run       Show what would happen without changing anything
 echo                                     --force         Allow unmerged deletes, still with per-branch confirm
 echo   gitmoire worktree ^<command^> [args]  Manage linked worktrees ^(list, add, remove, prune, enter^)
+echo   gitmoire agent ^<command^> [args]     Orchestrate agents ^(start, notify, inbox, wait, plan, status^)
 echo.
 echo gitmo is a short alias for gitmoire
 exit /b 0
@@ -302,6 +310,7 @@ echo                                     --include-remote  Include remote branch
 echo                                     --dry-run       Show what would happen without changing anything
 echo                                     --force         Allow unmerged deletes, still with per-branch confirm
 echo   gitmoire worktree ^<command^> [args]  Manage linked worktrees ^(list, add, remove, prune, enter^)
+echo   gitmoire agent ^<command^> [args]     Orchestrate agents ^(start, notify, inbox, wait, plan, status^)
 echo.
 echo gitmo is a short alias for gitmoire
 exit /b 1

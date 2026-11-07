@@ -1,0 +1,308 @@
+import { toast } from 'sonner';
+import type { CliAgentInfo } from '@darkmagicstudios/core';
+import { parentDirectory, suggestWorktreePath } from '@darkmagicstudios/core';
+import { ipc } from '@/core/ipc';
+import { useSettings } from '@/features/settings/store';
+import { useUi } from '@/features/ui/store';
+import { agentSessions } from '@/features/agents/sessions';
+import { navigateToAgents } from '@/features/agents/agentsNavigate';
+import { resolveAgentStyle } from '@/features/agents/agentStyle';
+import { useAgents, type AgentTab } from '@/features/agents/store';
+import { useOrchestra, type PendingPlan } from './store';
+import {
+  ORCHESTRATOR_CALLSIGN,
+  agentEnv,
+  briefPointer,
+  buildOrchestratorBrief,
+  buildStartBrief,
+  buildWorkerBrief,
+  formatInjection,
+  newRunId,
+  parsePlan,
+  parseStartSpec,
+  workerBranch,
+} from './prompts';
+import type { OrchestraMessage, Plan, PlanTask, StartSpec } from './types';
+
+const GITMOIRE = 'gitmoire';
+
+function repoLabel(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
+
+function errorText(error: unknown): string {
+  return (error as { message?: string })?.message ?? String(error);
+}
+
+export function findTab(run: string, callsign: string): AgentTab | undefined {
+  return useAgents.getState().tabs.find((t) => t.runId === run && t.callsign === callsign);
+}
+
+export async function pickAgent(agentId?: string | null): Promise<CliAgentInfo | null> {
+  const detected = await useAgents.getState().ensureDetected();
+  if (agentId) {
+    const wanted = agentId.toLowerCase();
+    const match = detected.find(
+      (a) => a.id.toLowerCase() === wanted || a.label.toLowerCase() === wanted,
+    );
+    if (match) return match;
+  }
+  return detected[0] ?? null;
+}
+
+async function createWorktree(repoPath: string, branch: string): Promise<string> {
+  const directory = suggestWorktreePath(parentDirectory(repoPath), repoLabel(repoPath), branch);
+  try {
+    return (await ipc.worktreeAdd(repoPath, { directory, branch, createBranch: true, base: null })) || directory;
+  } catch (firstError) {
+    try {
+      return (await ipc.worktreeAdd(repoPath, { directory, branch, createBranch: false, base: null })) || directory;
+    } catch {
+      throw firstError;
+    }
+  }
+}
+
+interface LaunchInput {
+  run: string;
+  callsign: string;
+  repoPath: string;
+  cwd: string;
+  agentId?: string | null;
+  brief: string;
+}
+
+async function launchAgent(input: LaunchInput): Promise<string> {
+  const agent = await pickAgent(input.agentId);
+  if (!agent) {
+    throw new Error(
+      'No AI CLI detected. Install Claude Code, Codex, Gemini, OpenCode or Cursor Agent, then scan again.',
+    );
+  }
+  const briefPath = await ipc.orchestraWriteFile(input.run, input.callsign, input.brief);
+  const style = resolveAgentStyle(agent.id, useSettings.getState().builtinAgents[agent.id]);
+  const tabId = useAgents.getState().openAgent(input.cwd, {
+    name: input.callsign,
+    program: agent.path,
+    args: [],
+    commandId: `detected:${agent.id}`,
+    color: style.color,
+    icon: style.icon,
+    ...(style.avatar ? { avatar: style.avatar } : {}),
+    callsign: input.callsign,
+    runId: input.run,
+    env: agentEnv({ callsign: input.callsign, run: input.run, repo: input.repoPath }),
+    initialPrompt: `${briefPointer(briefPath)}\r`,
+  });
+  useOrchestra.getState().setStatus(input.run, input.callsign, 'running');
+  return tabId;
+}
+
+export interface OrchestratorInput {
+  task: string;
+  repoPath: string;
+  agentId?: string | null;
+  installSkill: boolean;
+}
+
+export async function startOrchestrator(input: OrchestratorInput): Promise<string> {
+  const run = newRunId();
+  if (input.installSkill) {
+    try {
+      await ipc.orchestraInstallSkill();
+    } catch (error) {
+      toast.warning(`Could not install the orchestration skill: ${errorText(error)}`);
+    }
+  }
+  useOrchestra.getState().addRun({
+    id: run,
+    task: input.task,
+    repoPath: input.repoPath,
+    createdAt: Date.now(),
+    workers: [],
+  });
+  await launchAgent({
+    run,
+    callsign: ORCHESTRATOR_CALLSIGN,
+    repoPath: input.repoPath,
+    cwd: input.repoPath,
+    agentId: input.agentId,
+    brief: buildOrchestratorBrief({ task: input.task, run, repoPath: input.repoPath }),
+  });
+  navigateToAgents();
+  return run;
+}
+
+async function reply(
+  run: string,
+  from: string,
+  to: string,
+  kind: OrchestraMessage['kind'],
+  text: string,
+  data?: unknown,
+): Promise<void> {
+  try {
+    await ipc.orchestraSend({ run, from, to, kind, text, data });
+  } catch {}
+}
+
+async function startFromMessage(message: OrchestraMessage): Promise<void> {
+  const spec: StartSpec | null = parseStartSpec(message);
+  if (!spec) return;
+  try {
+    const cwd = spec.worktree ? await createWorktree(spec.repo, spec.worktree) : spec.repo;
+    await launchAgent({
+      run: message.run,
+      callsign: spec.name,
+      repoPath: spec.repo,
+      cwd,
+      agentId: spec.agent,
+      brief: buildStartBrief(spec, message.run),
+    });
+    toast.success(`Agent ${spec.name} started`, { description: repoLabel(cwd) });
+  } catch (error) {
+    toast.error(`Could not start ${spec.name}: ${errorText(error)}`);
+    await reply(message.run, spec.name, message.from, 'blocked', `could not start: ${errorText(error)}`);
+  }
+}
+
+function planRepoPath(run: string): string | null {
+  return (
+    useOrchestra.getState().runs[run]?.repoPath ??
+    useAgents.getState().tabs.find((t) => t.runId === run)?.repoPath ??
+    useAgents.getState().launchPath
+  );
+}
+
+async function receivePlan(message: OrchestraMessage): Promise<void> {
+  const plan = parsePlan(message.data);
+  const repoPath = planRepoPath(message.run);
+  if (!plan || !repoPath) {
+    await reply(
+      message.run,
+      GITMOIRE,
+      message.from,
+      'plan-decision',
+      'rejected: the battleplan could not be read',
+      { planId: message.id, approved: false },
+    );
+    return;
+  }
+  useOrchestra.getState().addPlan({
+    messageId: message.id,
+    run: message.run,
+    from: message.from,
+    plan: { ...plan, summary: plan.summary || message.text },
+    repoPath,
+  });
+  navigateToAgents();
+  useUi.getState().openDialog('battleplan');
+  notifyUser('Battleplan ready', `${message.from} wants approval to deploy ${plan.tasks.length} agents`, message.id);
+}
+
+export async function rejectPlan(pending: PendingPlan, feedback: string): Promise<void> {
+  useOrchestra.getState().resolvePlan(pending.messageId);
+  const note = feedback.trim();
+  await reply(
+    pending.run,
+    GITMOIRE,
+    pending.from,
+    'plan-decision',
+    note ? `rejected: ${note}` : 'rejected: revise the plan and submit again',
+    { planId: pending.messageId, approved: false },
+  );
+}
+
+export async function approvePlan(pending: PendingPlan, plan: Plan): Promise<string[]> {
+  useOrchestra.getState().resolvePlan(pending.messageId);
+  const started: string[] = [];
+  const failed: string[] = [];
+  const orchestratorTab = findTab(pending.run, pending.from);
+  for (const task of plan.tasks) {
+    try {
+      await deployTask(pending, plan, task);
+      started.push(task.id);
+    } catch (error) {
+      failed.push(`${task.id} (${errorText(error)})`);
+      toast.error(`Could not start ${task.id}: ${errorText(error)}`);
+    }
+  }
+  useOrchestra.getState().setWorkers(pending.run, started);
+  if (orchestratorTab) useAgents.getState().setActive(orchestratorTab.id);
+  const parts = [`approved: started ${started.length ? started.join(', ') : 'no workers'}`];
+  if (failed.length) parts.push(`failed to start: ${failed.join('; ')}`);
+  await reply(pending.run, GITMOIRE, pending.from, 'plan-decision', parts.join('. '), {
+    planId: pending.messageId,
+    approved: started.length > 0,
+    workers: started,
+    failed,
+  });
+  return started;
+}
+
+async function deployTask(pending: PendingPlan, plan: Plan, task: PlanTask): Promise<void> {
+  const branch = task.isolated ? workerBranch(pending.run, task) : null;
+  const cwd = branch ? await createWorktree(pending.repoPath, branch) : pending.repoPath;
+  await launchAgent({
+    run: pending.run,
+    callsign: task.id,
+    repoPath: pending.repoPath,
+    cwd,
+    agentId: task.agent,
+    brief: buildWorkerBrief({ task, plan, run: pending.run, repoPath: pending.repoPath, branch }),
+  });
+}
+
+function notifyUser(title: string, body: string, id: string, tone: 'info' | 'success' = 'info'): void {
+  if (tone === 'success') toast.success(title, { description: body, id });
+  else toast.info(title, { description: body, id });
+  if (typeof Notification !== 'undefined' && document.hidden && Notification.permission === 'granted') {
+    try {
+      new Notification(title, { body });
+    } catch {}
+  }
+}
+
+function wakeTargets(message: OrchestraMessage): AgentTab[] {
+  const tabs = useAgents.getState().tabs.filter((t) => t.runId === message.run && t.callsign);
+  if (message.to === 'all') return tabs.filter((t) => t.callsign !== message.from);
+  return tabs.filter((t) => t.callsign === message.to);
+}
+
+function injectInto(tab: AgentTab, text: string): void {
+  const session = agentSessions.get(tab.id);
+  if (!session || session.killed) return;
+  session.send?.(`${text}\r`);
+}
+
+function handleStatus(message: OrchestraMessage): void {
+  const kind = message.kind;
+  if (kind !== 'done' && kind !== 'waiting' && kind !== 'blocked' && kind !== 'info') return;
+  const state = kind === 'info' ? 'running' : kind;
+  useOrchestra.getState().setStatus(message.run, message.from, state, message.text);
+  const where = findTab(message.run, message.from);
+  const body = `${message.from}${where ? ` — ${repoLabel(where.repoPath)}` : ''}${message.text ? `: ${message.text}` : ''}`;
+  if (kind === 'waiting') notifyUser('Agent is waiting for you', body, message.id);
+  if (kind === 'blocked') notifyUser('Agent is blocked', body, message.id);
+  if (kind === 'done') notifyUser('Agent finished its task', body, message.id, 'success');
+  if (message.wake) {
+    const line = formatInjection(message);
+    for (const tab of wakeTargets(message)) injectInto(tab, line);
+  }
+}
+
+export function handleOrchestraMessage(message: OrchestraMessage): void {
+  if (!useOrchestra.getState().record(message)) return;
+  switch (message.kind) {
+    case 'start':
+      void startFromMessage(message);
+      break;
+    case 'plan':
+      void receivePlan(message);
+      break;
+    case 'plan-decision':
+      break;
+    default:
+      handleStatus(message);
+  }
+}

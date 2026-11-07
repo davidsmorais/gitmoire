@@ -268,7 +268,7 @@ pub fn parse_file_selection(input: &str, count: usize) -> Result<FileSelection, 
     Ok(selection)
 }
 
-fn default_config_dir() -> Option<PathBuf> {
+pub(crate) fn default_config_dir() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     {
         let home = std::env::var_os("HOME")?;

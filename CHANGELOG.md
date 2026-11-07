@@ -8,6 +8,14 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### ✨ Enhancements
 
+- **Agent orchestration.** New Orchestrator button on the Agents tab: describe
+  a task (or a Linear issue), an orchestrator agent questions you and draws a
+  battleplan, you approve it in a dialog, and gitmoire deploys one agent per
+  task into its own worktree. Agents coordinate with the new
+  `gitmoire agent start|notify|inbox|wait|plan|status` commands; `done`,
+  `waiting` and `blocked` notifications show as tab badges and toasts. Ships a
+  `gitmoire-orchestration` skill that the dialog can install for Claude Code.
+
 - **Tune graph lane hues per worktree and in settings.** Appearance can rotate
   commit-graph lane colors by degrees; worktree tabs apply their lane hue
   automatically when a repository logo is not driving the palette.

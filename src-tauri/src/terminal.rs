@@ -200,6 +200,7 @@ pub fn create(
     rows: u16,
     program: Option<String>,
     args: Option<Vec<String>>,
+    env: Option<HashMap<String, String>>,
 ) -> AppResult<u32> {
     let pty_system = native_pty_system();
     let pair = pty_system
@@ -211,7 +212,12 @@ pub fn create(
         })
         .map_err(|e| AppError::other(format!("failed to open pty: {e}")))?;
 
-    let cmd = build_command(cwd, program, args);
+    let mut cmd = build_command(cwd, program, args);
+    for (key, value) in env.unwrap_or_default() {
+        if key.starts_with("GITMOIRE_") {
+            cmd.env(key, value);
+        }
+    }
     let mut child = pair
         .slave
         .spawn_command(cmd)

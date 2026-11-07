@@ -9,6 +9,9 @@ import { ProfilePromptHost } from '@/components/profilePrompt';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { WelcomePage } from '@/features/repository/WelcomePage';
 import { AddAgentDialog } from '@/features/agents/AddAgentDialog';
+import { OrchestratorDialog } from '@/features/orchestra/OrchestratorDialog';
+import { BattleplanDialog } from '@/features/orchestra/BattleplanDialog';
+import { useOrchestraBus } from '@/features/orchestra/useOrchestraBus';
 import { agentTabAction, useAgents } from '@/features/agents/store';
 
 const RepositoryPage = lazy(() =>
@@ -130,6 +133,7 @@ function Shell() {
 
   useShortcuts([...appShortcuts, ...agentRouteShortcuts, ...chromeRepoTabShortcuts]);
   useAgentSummonShortcuts();
+  useOrchestraBus();
 
   useEffect(() => {
     agentTabAction.next = () => useAgents.getState().cycleAgent(1);
@@ -253,6 +257,8 @@ function Shell() {
             <Route path="*" element={<WelcomePage />} />
           </Routes>
           <AddAgentDialog />
+          <OrchestratorDialog />
+          <BattleplanDialog />
           <KeymapOverlay />
         </Suspense>
       )}

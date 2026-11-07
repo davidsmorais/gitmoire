@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ClipboardPaste, Copy, Eraser, History, Plus, TextSelect, X } from 'lucide-react';
+import { ClipboardPaste, Copy, Eraser, History, Plus, Swords, TextSelect, X } from 'lucide-react';
 import {
   Button,
   DropdownMenu,
@@ -22,6 +22,7 @@ import { useAgents, type AgentTab } from './store';
 import { DEFAULT_AGENT_STYLE } from './agentStyle';
 import { AgentIcon } from './AgentIcon';
 import { notifyAgentAttention, notifyAgentFinished } from './notify';
+import { statusKey, useOrchestra } from '@/features/orchestra/store';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 
@@ -55,7 +56,14 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): voi
   });
   void (async () => {
     try {
-      const id = await ipc.termCreate(repoPath, terminal.cols, terminal.rows, tab.program, tab.args);
+      const id = await ipc.termCreate(
+        repoPath,
+        terminal.cols,
+        terminal.rows,
+        tab.program,
+        tab.args,
+        tab.env,
+      );
       if (session.killed) {
         void ipc.termKill(id);
         return;
@@ -124,6 +132,7 @@ export function AgentTerminal() {
   const hostRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; hasSelection: boolean } | null>(null);
   const prevStatusRef = useRef<Record<string, AgentTab['status']>>({});
+  const runStatuses = useOrchestra((s) => s.statuses);
 
   const pathname = location.pathname;
   const onAgentsRoute = pathname === '/agents';
@@ -219,6 +228,12 @@ export function AgentTerminal() {
             const icon = tab.icon || tab.name.trim().charAt(0).toUpperCase() || '›';
             const needsAttention = tab.status === 'attention' && !isActive;
             const exited = tab.status === 'exited';
+            const runStatus =
+              tab.callsign && tab.runId ? runStatuses[statusKey(tab.runId, tab.callsign)] : undefined;
+            const runBadge =
+              runStatus && runStatus.state !== 'running'
+                ? { done: 'done', waiting: 'waiting', blocked: 'blocked' }[runStatus.state]
+                : null;
             const titleSuffix =
               exited ? ' — finished' : needsAttention ? ' — needs attention' : '';
             return (
@@ -254,6 +269,19 @@ export function AgentTerminal() {
                   <span className="block truncate">{tab.name}</span>
                   <span className="block truncate font-mono text-[9px] text-faint">{basename(tab.repoPath)}</span>
                 </button>
+                {runBadge && (
+                  <span
+                    title={runStatus?.text || runBadge}
+                    className={cn(
+                      'shrink-0 rounded px-1 font-mono text-[9px] uppercase',
+                      runBadge === 'done' && 'bg-success/20 text-success',
+                      runBadge === 'waiting' && 'bg-warning/20 text-warning',
+                      runBadge === 'blocked' && 'bg-danger/20 text-danger',
+                    )}
+                  >
+                    {runBadge}
+                  </span>
+                )}
                 {needsAttention && (
                   <span
                     aria-label={`${tab.name} needs attention`}
@@ -280,6 +308,17 @@ export function AgentTerminal() {
             <span className="truncate px-2 text-xs text-muted">Agents</span>
           )}
         </div>
+        <Hint label="Orchestrator: plan and deploy several agents">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0"
+            aria-label="Orchestrator"
+            onClick={() => useUi.getState().openDialog('orchestrator')}
+          >
+            <Swords className="size-3.5" />
+          </Button>
+        </Hint>
         <Hint label="New agent session">
           <Button
             variant="ghost"
@@ -349,6 +388,14 @@ export function AgentTerminal() {
             onClick={() => useUi.getState().openDialog('addAgent')}
           >
             <Plus className="size-3.5" /> New agent session
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="w-full justify-center"
+            onClick={() => useUi.getState().openDialog('orchestrator')}
+          >
+            <Swords className="size-3.5" /> Orchestrate a task
           </Button>
         </div>
       )}

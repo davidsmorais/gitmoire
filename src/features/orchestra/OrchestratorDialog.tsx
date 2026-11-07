@@ -1,0 +1,159 @@
+import { useEffect, useState } from 'react';
+import { Swords } from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Spinner,
+  Textarea,
+} from '@darkmagicstudios/design-system';
+import { ipc, type CliToolStatus } from '@/core/ipc';
+import { useRepo } from '@/features/repository/store';
+import { useUi } from '@/features/ui/store';
+import { useAgents } from '@/features/agents/store';
+import { startOrchestrator } from './engine';
+
+export function OrchestratorDialog() {
+  const open = useUi((s) => s.dialog === 'orchestrator');
+  const closeDialog = useUi((s) => s.closeDialog);
+  const repoPathOpen = useRepo((s) => s.repo?.path ?? null);
+  const launchPath = useAgents((s) => s.launchPath);
+  const detected = useAgents((s) => s.detected);
+  const ensureDetected = useAgents((s) => s.ensureDetected);
+  const repoPath = repoPathOpen ?? launchPath;
+  const [task, setTask] = useState('');
+  const [agentId, setAgentId] = useState('');
+  const [installSkill, setInstallSkill] = useState(true);
+  const [skillInstalled, setSkillInstalled] = useState(false);
+  const [cli, setCli] = useState<CliToolStatus | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    void ensureDetected();
+    void ipc.orchestraSkillStatus().then((s) => {
+      setSkillInstalled(s.installed);
+      setInstallSkill(!s.installed);
+    });
+    void ipc.cliStatus().then(setCli).catch(() => setCli(null));
+  }, [open, ensureDetected]);
+
+  const canStart = !busy && !!repoPath && task.trim().length > 0 && detected.length > 0;
+
+  const start = async () => {
+    if (!repoPath || !canStart) return;
+    setBusy(true);
+    try {
+      await startOrchestrator({
+        task,
+        repoPath,
+        agentId: agentId || null,
+        installSkill: installSkill && !skillInstalled,
+      });
+      setTask('');
+      closeDialog();
+      toast.success('Orchestrator deployed', {
+        description: 'Answer its questions in the terminal. It will bring you a battleplan.',
+      });
+    } catch (error) {
+      toast.error((error as { message?: string }).message ?? String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const installCli = async () => {
+    try {
+      setCli(await ipc.cliInstall());
+      toast.success('gitmoire command installed. New terminals pick it up.');
+    } catch (error) {
+      toast.error((error as { message?: string }).message ?? String(error));
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && closeDialog()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Swords className="size-4" /> Orchestrator
+          </DialogTitle>
+          <DialogDescription>
+            Describe the task, or paste a Linear issue ID or URL. The orchestrator will question you, draw a
+            battleplan for your approval, then deploy agents into their own worktrees.
+          </DialogDescription>
+        </DialogHeader>
+
+        <Textarea
+          autoFocus
+          rows={7}
+          value={task}
+          onChange={(e) => setTask(e.target.value)}
+          placeholder="Add CSV export to the stats page… or ENG-482"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void start();
+          }}
+        />
+
+        <div className="flex flex-col gap-2 text-xs">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-muted">Orchestrator agent</span>
+            <select
+              value={agentId}
+              onChange={(e) => setAgentId(e.target.value)}
+              className="rounded-md border border-border-subtle bg-surface-raised px-2 py-1 text-xs text-foreground"
+            >
+              <option value="">First detected{detected[0] ? ` (${detected[0].label})` : ''}</option>
+              {detected.map((agent) => (
+                <option key={agent.id} value={agent.id}>
+                  {agent.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-muted">Repository</span>
+            <span className="truncate font-mono text-[11px] text-faint">{repoPath ?? 'open a repository first'}</span>
+          </div>
+          {detected.length === 0 && (
+            <p className="rounded-md border border-dashed border-border-subtle px-3 py-2 text-[11px] text-faint">
+              No AI CLI detected. Install one, then use Add agent → Scan again.
+            </p>
+          )}
+          {cli === null && (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[11px]">
+              <span>Agents talk to each other through the gitmoire command, which is not installed yet.</span>
+              <Button size="sm" variant="secondary" onClick={() => void installCli()}>
+                Install
+              </Button>
+            </div>
+          )}
+          <label className="flex items-center gap-2 text-muted">
+            <Checkbox
+              checked={installSkill && !skillInstalled}
+              disabled={skillInstalled}
+              onCheckedChange={(v) => setInstallSkill(v === true)}
+            />
+            {skillInstalled
+              ? 'gitmoire-orchestration skill is installed for Claude Code'
+              : 'Install the gitmoire-orchestration skill to ~/.claude/skills'}
+          </label>
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-border-subtle pt-3">
+          <Button variant="secondary" onClick={closeDialog}>
+            Cancel
+          </Button>
+          <Button onClick={() => void start()} disabled={!canStart}>
+            {busy ? <Spinner /> : <Swords className="size-3.5" />} Deploy orchestrator
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -38,6 +38,11 @@ import type {
   WorktreeInfo,
 } from '@darkmagicstudios/core';
 import type { FileBlame } from '@darkmagicstudios/core';
+import type {
+  OrchestraMessage,
+  OrchestraSend,
+  OrchestraSkillStatus,
+} from '@/features/orchestra/types';
 let demo = null as unknown as typeof import('./demo');
 
 export interface OpOutcome {
@@ -815,9 +820,49 @@ export const ipc = {
     rows: number,
     program?: string,
     args?: string[],
+    env?: Record<string, string>,
   ): Promise<number> {
     if (!isTauri()) return -1;
-    return invoke('term_create', { cwd, cols, rows, program: program ?? null, args: args ?? null });
+    return invoke('term_create', {
+      cwd,
+      cols,
+      rows,
+      program: program ?? null,
+      args: args ?? null,
+      env: env ?? null,
+    });
+  },
+  async orchestraDrain(): Promise<OrchestraMessage[]> {
+    if (!isTauri()) return [];
+    return invoke('orchestra_drain');
+  },
+  async orchestraSend(message: OrchestraSend): Promise<OrchestraMessage | null> {
+    if (!isTauri()) return null;
+    return invoke('orchestra_send', {
+      run: message.run,
+      from: message.from,
+      to: message.to,
+      kind: message.kind,
+      text: message.text ?? '',
+      wake: message.wake ?? false,
+      data: message.data ?? null,
+    });
+  },
+  async orchestraHistory(run: string): Promise<OrchestraMessage[]> {
+    if (!isTauri()) return [];
+    return invoke('orchestra_history', { run });
+  },
+  async orchestraWriteFile(run: string, name: string, contents: string): Promise<string> {
+    if (!isTauri()) return `demo/${run}/${name}.md`;
+    return invoke('orchestra_write_file', { run, name, contents });
+  },
+  async orchestraSkillStatus(): Promise<OrchestraSkillStatus> {
+    if (!isTauri()) return { installed: false, path: '' };
+    return invoke('orchestra_skill_status');
+  },
+  async orchestraInstallSkill(): Promise<OrchestraSkillStatus> {
+    if (!isTauri()) return { installed: true, path: '~/.claude/skills/gitmoire-orchestration' };
+    return invoke('orchestra_install_skill');
   },
   async termWrite(id: number, data: string): Promise<void> {
     if (!isTauri()) return;

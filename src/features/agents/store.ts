@@ -20,6 +20,9 @@ export interface AgentTab {
   avatar?: WizardAvatar;
   status: AgentSessionStatus;
   initialPrompt?: string;
+  callsign?: string;
+  runId?: string;
+  env?: Record<string, string>;
 }
 
 export interface AgentLaunch {
@@ -31,6 +34,9 @@ export interface AgentLaunch {
   icon?: string;
   avatar?: WizardAvatar;
   initialPrompt?: string;
+  callsign?: string;
+  runId?: string;
+  env?: Record<string, string>;
 }
 
 export interface AgentRecent {
@@ -195,6 +201,9 @@ export const useAgents = create<AgentsState>()(
               ...(launch.avatar ? { avatar: launch.avatar } : {}),
               status: 'running',
               initialPrompt: launch.initialPrompt,
+              ...(launch.callsign ? { callsign: launch.callsign } : {}),
+              ...(launch.runId ? { runId: launch.runId } : {}),
+              ...(launch.env ? { env: launch.env } : {}),
             },
           ],
           activeId: id,

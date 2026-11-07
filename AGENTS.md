@@ -105,6 +105,7 @@ main.rs / lib.rs      ← builder: plugins(dialog, opener), setup sets accounts:
 commands.rs           ← THIN Tauri layer; every git op via blocking() → spawn_blocking (incl. paths_exist → Vec<bool>); projects: projects_list/add_directory/remove_directory/scan/set_logo/clear_logo, repo_images, image_data_url; commit: commit_create/commit_amend/commit_amend_message/commit_revert; atomic: workdir_units/commit_batch; remote: remote_list/remote_add/remote_edit/remote_remove/remote_fetch/remote_pull/remote_pull_branch/remote_push/remote_push_tag
 error.rs              ← AppError → {code, message}; codes: conflict/auth/not_found/…
 state.rs              ← recent repositories JSON (app config dir)
+orchestra.rs          ← agent orchestration bus: append-only JSONL log in <config>/orchestration/messages.jsonl; headless `gitmoire agent start|notify|inbox|wait|plan|status` (dispatched as `_agent` before Tauri starts); app tail thread (400ms, heartbeat file) emits `orchestra-message`; commands orchestra_drain/send/history/write_file/skill_status/install_skill; skill source in `skills/gitmoire-orchestration/SKILL.md`
 terminal.rs           ← real PTY per session (portable-pty), events term-data-{id}/term-exit-{id}
 watcher.rs            ← notify-debouncer-mini (400ms) → "repo-changed"; filters .git noise, keeps HEAD/index/refs/packed-refs, skips *.lock
 http.rs               ← AI/HTTP proxy (reqwest, rustls) — keeps CORS + keys out of webview
@@ -184,6 +185,10 @@ lock** on, and a successful extraction. The logo accent is **per-repo**, **locke
 (surfaces/syntax/semantic colors untouched), and `--primary-foreground` is chosen WCAG-safe. All
 `--primary` writes route through the resolver (`applyEffectiveAccent()`), which re-applies on repo
 switch before the async decode so a previous repo's accent never bleeds.
+
+### Orchestration (`src/features/orchestra/`)
+
+`engine.ts` turns bus messages into agent tabs (`start`), battleplan approvals (`plan`) and status chips/toasts (`done`/`waiting`/`blocked`); `prompts.ts` holds the pure brief builders and plan parsing; `useOrchestraBus` (mounted in `App.tsx`) listens to `orchestra-message` then drains the backlog. Dialogs: `OrchestratorDialog` (task in, spawns the orchestrator agent) and `BattleplanDialog` (approve/skip/send back, then one worktree + agent per task). Agents get `GITMOIRE_AGENT/RUN/REPO` env through `term_create`'s `env` arg (only `GITMOIRE_*` keys are accepted). Tabs carry `callsign`/`runId`.
 
 ### Voice & Copy
 
