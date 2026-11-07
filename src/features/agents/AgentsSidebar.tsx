@@ -4,9 +4,9 @@ import {
   ChevronRight,
   EyeOff,
   FolderGit2,
-  FolderTree,
   GitBranch,
   Plus,
+  Sparkles,
 } from 'lucide-react';
 import {
   Button,
@@ -17,10 +17,10 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
   Hint,
+  Spinner,
 } from '@darkmagicstudios/design-system';
-import type { WorktreeInfo } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
-import { logoFromMap, useProjects } from '@/features/home/projectsStore';
+import { useProjects } from '@/features/home/projectsStore';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import {
@@ -29,18 +29,21 @@ import {
   groupIdForPath,
   UNGROUPED_TAB_GROUP,
 } from '@/features/repository/repoGroups';
-import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import { MiniCommitGraph } from '@/features/graph/MiniCommitGraph';
 import { activateRepo } from '@/features/repository/repoActions';
 import { useAgents } from './store';
 import { AgentsSidebarSessions } from './AgentsSidebarSessions';
+import { AgentsSidebarDetected } from './AgentsSidebarDetected';
 import { AgentsSidebarSection } from './AgentsSidebarSection';
-
-type ListState = WorktreeInfo[] | 'loading' | 'error';
-
-function basename(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-}
+import { AgentsInventoryRepoRows } from './AgentsInventoryRepoRows';
+import {
+  inventoryBasename,
+  mainPathsForOpenTabs,
+  mergeOpenTabsIntoInventory,
+  openTabInventoryRows,
+  type AgentsInventoryRow,
+  type WorktreeListState,
+} from './agentsInventory';
 
 function inventorySectionOpen(sections: Partial<Record<string, boolean>>, id: string): boolean {
   return sections[id] !== false;
@@ -53,6 +56,8 @@ export function AgentsSidebar({ className }: { className?: string }) {
   const repositoryGroups = useSettings((s) => s.repositoryGroups);
   const assignments = useSettings((s) => s.repoGroupAssignments);
   const worktreeMainPaths = useUi((s) => s.worktreeMainPaths);
+  const repoTabs = useUi((s) => s.repoTabs);
+  const worktreeTabs = useUi((s) => s.worktreeTabs);
   const collapsedGroups = useUi((s) => s.collapsedRepoTabGroups);
   const toggleRepoTabGroupCollapsed = useUi((s) => s.toggleRepoTabGroupCollapsed);
   const launchPath = useAgents((s) => s.launchPath);
@@ -66,22 +71,35 @@ export function AgentsSidebar({ className }: { className?: string }) {
   const toggleInventoryRepoCollapsed = useAgents((s) => s.toggleInventoryRepoCollapsed);
   const setInventorySection = useAgents((s) => s.setInventorySection);
   const agentTabCount = useAgents((s) => s.tabs.length);
+  const detectedCount = useAgents((s) => s.detected.length);
+  const detectingAgents = useAgents((s) => s.detecting);
 
-  const [lists, setLists] = useState<Record<string, ListState>>({});
+  const [lists, setLists] = useState<Record<string, WorktreeListState>>({});
   const [repoMenu, setRepoMenu] = useState<{ path: string; x: number; y: number } | null>(null);
 
   const reposOpen = inventorySectionOpen(inventorySections, 'repositories');
+  const installedOpen = inventorySectionOpen(inventorySections, 'installed');
   const sessionsOpen = inventorySectionOpen(inventorySections, 'sessions');
   const graphOpen = inventorySectionOpen(inventorySections, 'graph');
 
+  const openMainPaths = useMemo(
+    () => mainPathsForOpenTabs(repoTabs, worktreeTabs, worktreeMainPaths),
+    [repoTabs, worktreeTabs, worktreeMainPaths],
+  );
+
+  const fetchPaths = useMemo(() => {
+    const paths = new Set(discoveries.map((d) => d.path));
+    for (const main of openMainPaths) paths.add(main);
+    return Array.from(paths);
+  }, [discoveries, openMainPaths]);
+
   useEffect(() => {
     let cancelled = false;
-    const unique = Array.from(new Set(discoveries.map((d) => d.path)));
-    for (const p of unique) {
+    for (const p of fetchPaths) {
       setLists((s) => (s[p] === undefined ? { ...s, [p]: 'loading' } : s));
     }
     const run = async () => {
-      for (const path of unique) {
+      for (const path of fetchPaths) {
         try {
           const wts = await ipc.worktrees(path, false);
           if (cancelled) return;
@@ -96,20 +114,18 @@ export function AgentsSidebar({ className }: { className?: string }) {
     return () => {
       cancelled = true;
     };
-  }, [discoveries]);
+  }, [fetchPaths]);
 
   const mainRows = useMemo(() => {
-    const byMain = new Map<
-      string,
-      { main: WorktreeInfo; linked: WorktreeInfo[]; labelName: string }
-    >();
+    const byMain = new Map<string, AgentsInventoryRow>();
+    const hidden = new Set(hiddenInventoryPaths);
     for (const d of discoveries) {
       const list = lists[d.path];
       if (!list || list === 'loading' || list === 'error') continue;
       const main = list.find((w) => w.isMain) ?? list[0];
       if (!main) continue;
       const key = main.path;
-      const linked = list.filter((w) => !w.isMain && !hiddenInventoryPaths.includes(w.path));
+      const linked = list.filter((w) => !w.isMain && !hidden.has(w.path));
       const prev = byMain.get(key);
       if (!prev) {
         byMain.set(key, { main, linked, labelName: d.name });
@@ -118,34 +134,67 @@ export function AgentsSidebar({ className }: { className?: string }) {
         prev.linked = linked;
       }
     }
+    mergeOpenTabsIntoInventory(byMain, repoTabs, worktreeTabs, worktreeMainPaths, lists, hidden);
     return Array.from(byMain.values());
-  }, [discoveries, lists, hiddenInventoryPaths]);
+  }, [discoveries, lists, hiddenInventoryPaths, repoTabs, worktreeTabs, worktreeMainPaths]);
 
   const hiddenSet = useMemo(() => new Set(hiddenInventoryPaths), [hiddenInventoryPaths]);
+
+  const openTabPathSet = useMemo(
+    () => new Set(repoTabs.filter((p) => !hiddenSet.has(p))),
+    [repoTabs, hiddenSet],
+  );
+
+  const openRows = useMemo(
+    () =>
+      openTabInventoryRows(repoTabs, worktreeTabs, worktreeMainPaths, lists, hiddenSet),
+    [repoTabs, worktreeTabs, worktreeMainPaths, lists, hiddenSet],
+  );
+
+  const scannedMainPaths = useMemo(() => {
+    const set = new Set<string>();
+    for (const d of discoveries) {
+      const list = lists[d.path];
+      if (!list || list === 'loading' || list === 'error') continue;
+      const main = list.find((w) => w.isMain) ?? list[0];
+      if (main) set.add(main.path);
+    }
+    return set;
+  }, [discoveries, lists]);
 
   const visibleRows = useMemo(
     () => mainRows.filter((row) => !hiddenSet.has(row.main.path)),
     [mainRows, hiddenSet],
   );
 
-  const selectablePaths = useMemo(
-    () =>
-      visibleRows.flatMap((row) => [
-        row.main.path,
-        ...(collapsedInventoryRepos[row.main.path] ? [] : row.linked.map((w) => w.path)),
-      ]),
-    [visibleRows, collapsedInventoryRepos],
+  const catalogRows = useMemo(
+    () => visibleRows.filter((row) => scannedMainPaths.has(row.main.path)),
+    [visibleRows, scannedMainPaths],
   );
+
+  const selectablePaths = useMemo(() => {
+    const paths = new Set<string>();
+    for (const tab of repoTabs) {
+      if (!hiddenSet.has(tab)) paths.add(tab);
+    }
+    for (const row of visibleRows) {
+      paths.add(row.main.path);
+      if (!collapsedInventoryRepos[row.main.path]) {
+        for (const wt of row.linked) paths.add(wt.path);
+      }
+    }
+    return Array.from(paths);
+  }, [repoTabs, visibleRows, collapsedInventoryRepos, hiddenSet]);
 
   const segments = useMemo(
     () =>
       buildTabGroupSegments(
-        visibleRows.map((r) => r.main.path),
+        catalogRows.map((r) => r.main.path),
         repositoryGroups,
         assignments,
         worktreeMainPaths,
       ),
-    [visibleRows, repositoryGroups, assignments, worktreeMainPaths],
+    [catalogRows, repositoryGroups, assignments, worktreeMainPaths],
   );
 
   useEffect(() => {
@@ -163,7 +212,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
     () =>
       hiddenInventoryPaths.map((path) => ({
         path,
-        label: basename(path),
+        label: inventoryBasename(path),
       })),
     [hiddenInventoryPaths],
   );
@@ -180,7 +229,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
         className={cn(reposOpen && 'min-h-0 flex-1')}
         icon={<FolderGit2 className="size-3.5 shrink-0" />}
         title="Repositories"
-        count={visibleRows.length}
+        count={catalogRows.length + (openRows.length > 0 ? openRows.length : 0)}
         open={reposOpen}
         onToggle={() => setInventorySection('repositories', !reposOpen)}
         action={
@@ -208,19 +257,44 @@ export function AgentsSidebar({ className }: { className?: string }) {
         }
       >
         <div className="p-2 pt-1">
-          {discoveries.length === 0 && (
+          {discoveries.length === 0 && repoTabs.length === 0 && (
             <p className="px-2 py-4 text-xs leading-relaxed text-muted">
               Add a project directory on Home so gitmoire can list repositories and worktrees here.
             </p>
           )}
-          {discoveries.length > 0 && visibleRows.length === 0 && (
+          {openRows.length > 0 && (
+            <div className="mb-3">
+              <div className="mb-1 flex items-center gap-2 px-2 py-1">
+                <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-faint">
+                  Open
+                </span>
+                <span className="rounded-sm bg-primary/15 px-1.5 font-mono text-[10px] text-primary">
+                  {repoTabs.filter((p) => !hiddenSet.has(p)).length}
+                </span>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <AgentsInventoryRepoRows
+                  rows={openRows}
+                  openTabPaths={openTabPathSet}
+                  launchPath={launchPath}
+                  logos={logos}
+                  collapsedInventoryRepos={collapsedInventoryRepos}
+                  openTabsOnly
+                  onSelectPath={setLaunchPath}
+                  onToggleWorktrees={toggleInventoryRepoCollapsed}
+                  onContextMenu={openRepoMenu}
+                />
+              </div>
+            </div>
+          )}
+          {visibleRows.length === 0 && openRows.length === 0 && (discoveries.length > 0 || repoTabs.length > 0) && (
             <p className="px-2 py-4 text-xs leading-relaxed text-muted">
               Every repository is hidden. Use the eye button above to restore one.
             </p>
           )}
-          {discoveries.length > 0 &&
+          {catalogRows.length > 0 &&
             segments.map((segment) => {
-              const rows = visibleRows.filter((row) => {
+              const rows = catalogRows.filter((row) => {
                 const gid =
                   groupIdForPath(row.main.path, assignments, worktreeMainPaths) ?? UNGROUPED_TAB_GROUP;
                 return gid === segment.groupId;
@@ -270,105 +344,16 @@ export function AgentsSidebar({ className }: { className?: string }) {
                     </button>
                   )}
                   <div className="flex flex-col gap-0.5">
-                    {rows.map((row) => {
-                      const mainSel = launchPath === row.main.path;
-                      const mainLogo = logoFromMap(logos, row.main.path);
-                      const worktreesCollapsed = !!collapsedInventoryRepos[row.main.path];
-                      const hasLinked = row.linked.length > 0;
-                      return (
-                        <div key={row.main.path} className="rounded-md">
-                          <div className="flex items-stretch">
-                            {hasLinked ? (
-                              <button
-                                type="button"
-                                aria-expanded={!worktreesCollapsed}
-                                aria-label={worktreesCollapsed ? 'Show worktrees' : 'Hide worktrees'}
-                                className="flex w-6 shrink-0 items-center justify-center rounded-md text-faint hover:bg-surface-raised/60 hover:text-muted"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleInventoryRepoCollapsed(row.main.path);
-                                }}
-                              >
-                                <ChevronRight
-                                  className={cn(
-                                    'size-3 transition-transform duration-150',
-                                    !worktreesCollapsed && 'rotate-90',
-                                  )}
-                                />
-                              </button>
-                            ) : (
-                              <span className="w-6 shrink-0" />
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setLaunchPath(row.main.path)}
-                              onContextMenu={(e) => openRepoMenu(row.main.path, e)}
-                              title={row.main.path}
-                              className={cn(
-                                'flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors',
-                                mainSel
-                                  ? 'bg-primary/15 text-foreground'
-                                  : 'text-muted hover:bg-surface-raised/60',
-                              )}
-                            >
-                              {mainLogo && (
-                                <img
-                                  src={mainLogo}
-                                  alt=""
-                                  className="size-5 shrink-0 rounded-sm object-cover"
-                                />
-                              )}
-                              <span className="min-w-0 flex-1 truncate font-medium">{row.labelName}</span>
-                              {row.main.branch && (
-                                <span className="max-w-20 shrink-0 truncate font-mono text-[10px] text-faint">
-                                  {row.main.branch}
-                                </span>
-                              )}
-                            </button>
-                          </div>
-                          {!worktreesCollapsed &&
-                            row.linked.map((wt) => {
-                              const sel = launchPath === wt.path;
-                              const hue = worktreeHueFor(wt.path);
-                              let wtLogo = logoFromMap(logos, wt.path);
-                              if (!wtLogo) wtLogo = logoFromMap(logos, row.main.path);
-                              return (
-                                <button
-                                  key={wt.path}
-                                  type="button"
-                                  onClick={() => setLaunchPath(wt.path)}
-                                  onContextMenu={(e) => openRepoMenu(wt.path, e)}
-                                  title={wt.path}
-                                  className={cn(
-                                    'flex w-full items-center gap-2 rounded-md py-1 pl-9 pr-2 text-left text-xs transition-colors',
-                                    sel ? 'bg-primary/15 text-foreground' : 'text-muted hover:bg-surface-raised/60',
-                                  )}
-                                >
-                                  <FolderTree
-                                    className="size-3 shrink-0 text-faint"
-                                    style={wtLogo ? { filter: worktreeLogoFilter(hue) } : undefined}
-                                    aria-hidden
-                                  />
-                                  {wtLogo && (
-                                    <img
-                                      src={wtLogo}
-                                      alt=""
-                                      className="size-4 shrink-0 rounded-sm object-cover"
-                                      style={{ filter: worktreeLogoFilter(hue) }}
-                                    />
-                                  )}
-                                  <span className="min-w-0 flex-1 truncate">{basename(wt.path)}</span>
-                                  {wt.branch && (
-                                    <span className="max-w-16 shrink-0 truncate font-mono text-[10px] text-faint">
-                                      {wt.branch}
-                                    </span>
-                                  )}
-                                </button>
-                              );
-                            })}
-                        </div>
-                      );
-                    })}
+                    <AgentsInventoryRepoRows
+                      rows={rows}
+                      openTabPaths={openTabPathSet}
+                      launchPath={launchPath}
+                      logos={logos}
+                      collapsedInventoryRepos={collapsedInventoryRepos}
+                      onSelectPath={setLaunchPath}
+                      onToggleWorktrees={toggleInventoryRepoCollapsed}
+                      onContextMenu={openRepoMenu}
+                    />
                   </div>
                 </div>
               );
