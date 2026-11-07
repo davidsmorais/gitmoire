@@ -11,6 +11,7 @@ pub mod history;
 pub mod hooks;
 pub mod ignore;
 pub mod misc;
+pub mod patch;
 pub mod omarchy;
 pub mod projects;
 pub mod reflog;

@@ -48,6 +48,8 @@ import {
   Zap,
   ZoomIn,
   ZoomOut,
+  ClipboardPaste,
+  FileDiff,
 } from 'lucide-react';
 import { Kbd, Spinner, Badge } from '@darkmagicstudios/design-system';
 import { ipc, openExternal, pickDirectory, quitApp } from '@/core/ipc';
@@ -80,6 +82,7 @@ import { HookFailedDialog } from '@/components/HookFailedDialog';
 import { QuickCommitFillDialog } from '@/features/commit/QuickCommitFillDialog';
 import { useBisect } from '@/features/bisect/store';
 import { useReflog } from '@/features/reflog/store';
+import { usePatch } from '@/features/patch/store';
 import { useGraph } from '@/features/graph/store';
 import { useForge } from '@/features/forge/store';
 import { forgeNoun, pickForgeRemote, remoteWebUrl } from '@darkmagicstudios/core';
@@ -822,6 +825,25 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             onSelect={() => {
               close();
               useReflog.getState().openDialog();
+            }}
+          />
+          <PaletteItem
+            icon={<FileDiff />}
+            label="Apply patch…"
+            onSelect={() => {
+              close();
+              usePatch.getState().openDialog();
+            }}
+          />
+          <PaletteItem
+            icon={<ClipboardPaste />}
+            label="Apply patch from clipboard…"
+            onSelect={() => {
+              close();
+              void navigator.clipboard
+                .readText()
+                .then((text) => usePatch.getState().openDialog(text))
+                .catch(() => usePatch.getState().openDialog());
             }}
           />
           <PaletteItem

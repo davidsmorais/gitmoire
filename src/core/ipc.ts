@@ -37,7 +37,7 @@ import type {
   WorktreeAddRequest,
   WorktreeInfo,
 } from '@darkmagicstudios/core';
-import type { FileBlame } from '@darkmagicstudios/core';
+import type { FileBlame, PatchSummary } from '@darkmagicstudios/core';
 import type {
   OrchestraMessage,
   OrchestraSend,
@@ -293,6 +293,30 @@ export const ipc = {
   async revealPath(target: string): Promise<void> {
     if (!isTauri()) return;
     return invoke('reveal_path', { path: target });
+  },
+  async patchFormat(path: string, oids: string[]): Promise<string> {
+    if (!isTauri()) {
+      return `From ${oids[0] ?? 'demo'} Mon Sep 17 00:00:00 2001
+Subject: [PATCH] demo
+
+---
+`;
+    }
+    return invoke('patch_format', { path, oids });
+  },
+  async patchInspect(path: string, patch: string): Promise<PatchSummary> {
+    if (!isTauri()) {
+      if (!patch.includes('diff --git')) throw { message: 'no file changes found in the patch' };
+      return { files: [{ path: 'demo.txt', additions: 1, deletions: 0 }], additions: 1, deletions: 0 };
+    }
+    return invoke('patch_inspect', { path, patch });
+  },
+  async patchApply(path: string, patch: string): Promise<PatchSummary> {
+    if (!isTauri()) {
+      await delay(200);
+      return { files: [{ path: 'demo.txt', additions: 1, deletions: 0 }], additions: 1, deletions: 0 };
+    }
+    return invoke('patch_apply', { path, patch });
   },
   async ignoreAppend(path: string, pattern: string): Promise<boolean> {
     if (!isTauri()) return true;

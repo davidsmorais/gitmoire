@@ -4571,3 +4571,41 @@ fn ignore_append_adds_a_newline_before_the_pattern() {
     assert_eq!(repo.read(".gitignore"), "dist\n*.log\n");
     assert!(core::ignore_append(repo.path(), "a\nb").is_err());
 }
+
+#[test]
+fn patch_round_trip_applies_a_formatted_commit() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    let first = commit_all(&repo, "first");
+    repo.write("a.txt", "one\ntwo\n");
+    repo.write("b.txt", "bee\n");
+    let second = commit_all(&repo, "second");
+
+    let patch = core::patch_format(repo.path(), &[second.clone()]).unwrap();
+    assert!(patch.contains("Subject: [PATCH] second"));
+
+    core::reset(repo.path(), &first, "hard").unwrap();
+    assert_eq!(repo.read("a.txt"), "one\n");
+
+    let summary = core::patch_inspect(repo.path(), &patch).unwrap();
+    assert_eq!(summary.files.len(), 2);
+    assert_eq!(summary.additions, 2);
+    assert_eq!(summary.deletions, 0);
+
+    core::patch_apply(repo.path(), &patch).unwrap();
+    assert_eq!(repo.read("a.txt"), "one\ntwo\n");
+    assert_eq!(repo.read("b.txt"), "bee\n");
+    let status = core::status(repo.path()).unwrap();
+    assert!(status.files.iter().all(|f| f.staged.is_some()));
+}
+
+#[test]
+fn patch_rejects_empty_and_non_patch_input() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "first");
+    assert!(core::patch_inspect(repo.path(), "   ").is_err());
+    assert!(core::patch_inspect(repo.path(), "just some text\n").is_err());
+    assert!(core::patch_format(repo.path(), &["not-an-oid".to_string()]).is_err());
+    assert!(core::patch_format(repo.path(), &[]).is_err());
+}

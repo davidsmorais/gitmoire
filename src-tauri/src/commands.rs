@@ -299,6 +299,27 @@ pub async fn reveal_path(path: String) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub async fn patch_format(path: String, oids: Vec<String>) -> AppResult<String> {
+    blocking(move || crate::core::patch::format(&path, &oids)).await
+}
+
+#[tauri::command]
+pub async fn patch_inspect(
+    path: String,
+    patch: String,
+) -> AppResult<crate::core::patch::PatchSummary> {
+    blocking(move || crate::core::patch::inspect(&path, &patch)).await
+}
+
+#[tauri::command]
+pub async fn patch_apply(
+    path: String,
+    patch: String,
+) -> AppResult<crate::core::patch::PatchSummary> {
+    blocking(move || crate::core::patch::apply(&path, &patch)).await
+}
+
+#[tauri::command]
 pub async fn ignore_append(path: String, pattern: String) -> AppResult<bool> {
     blocking(move || crate::core::ignore::append(&path, &pattern)).await
 }

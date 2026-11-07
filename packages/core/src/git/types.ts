@@ -344,3 +344,15 @@ export interface ReflogRestoreResult {
   oid: string;
   branch: string | null;
 }
+
+export interface PatchFile {
+  path: string;
+  additions: number | null;
+  deletions: number | null;
+}
+
+export interface PatchSummary {
+  files: PatchFile[];
+  additions: number;
+  deletions: number;
+}

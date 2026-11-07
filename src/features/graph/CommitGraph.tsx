@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
-import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, ExternalLink, FastForward, Filter, FolderTree, GitBranchPlus, Pencil, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, ExternalLink, FileDiff, FastForward, Filter, FolderTree, GitBranchPlus, Pencil, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
 import type { CommitInfo, RefInfo } from '@darkmagicstudios/core';
 import { editMessageBlocker, editMessagePublishedHint } from '@darkmagicstudios/core';
 import {
@@ -1210,6 +1210,27 @@ export function CommitGraph() {
               }}
             >
               <Copy /> <ShortcutLabel text="Copy message" shortcutKey="m" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                const multi = selectedOids.length > 1 && selectedOids.includes(menu.commit.oid);
+                const oids = pickSelection
+                  ? pickSelection
+                  : multi
+                    ? selectedOids
+                        .map((oid) => commits.findIndex((c) => c.oid === oid))
+                        .filter((i) => i >= 0)
+                        .sort((a, b) => b - a)
+                        .map((i) => commits[i].oid)
+                    : [menu.commit.oid];
+                void ipc
+                  .patchFormat(path, oids)
+                  .then((patch) => navigator.clipboard.writeText(patch))
+                  .then(() => toast.success(oids.length > 1 ? `${oids.length} patches copied` : 'Patch copied'))
+                  .catch((error) => failToast('Copy patch', error));
+              }}
+            >
+              <FileDiff /> <ShortcutLabel text="Copy as patch" shortcutKey="a" />
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => void openCommitOnForge(menu.commit.oid)}>
               <ExternalLink /> <ShortcutLabel text="Open on forge" shortcutKey="o" />
