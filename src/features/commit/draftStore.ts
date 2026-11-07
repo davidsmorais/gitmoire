@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { CoAuthor } from '@darkmagicstudios/core';
 
 export const MESSAGE_HISTORY_LIMIT = 25;
 
@@ -13,10 +14,12 @@ interface CommitDraftState {
   drafts: Record<string, string>;
   prefixSelections: Record<string, string[]>;
   history: Record<string, string[]>;
+  recentCoAuthors: CoAuthor[];
   amendFor: string | null;
   setDraft: (path: string, message: string) => void;
   clearDraft: (path: string) => void;
   pushHistory: (path: string, message: string) => void;
+  rememberCoAuthors: (authors: CoAuthor[]) => void;
   setAmend: (path: string, amend: boolean) => void;
   setPrefixSelection: (path: string, listIndex: number, value: string) => void;
   clearPrefixSelections: (path: string) => void;
@@ -28,7 +31,14 @@ export const useCommitDraft = create<CommitDraftState>()(
       drafts: {},
       prefixSelections: {},
       history: {},
+      recentCoAuthors: [],
       amendFor: null,
+      rememberCoAuthors: (authors) =>
+        set((s) => {
+          const fresh = authors.map((a) => a.email.toLowerCase());
+          const kept = s.recentCoAuthors.filter((a) => !fresh.includes(a.email.toLowerCase()));
+          return { recentCoAuthors: [...authors, ...kept].slice(0, 12) };
+        }),
       pushHistory: (path, message) =>
         set((s) => ({ history: { ...s.history, [path]: pushMessageHistory(s.history[path] ?? [], message) } })),
       setDraft: (path, message) =>
@@ -62,7 +72,7 @@ export const useCommitDraft = create<CommitDraftState>()(
     }),
     {
       name: 'gitmoire-commit-drafts',
-      partialize: (s) => ({ drafts: s.drafts, prefixSelections: s.prefixSelections, history: s.history }),
+      partialize: (s) => ({ drafts: s.drafts, prefixSelections: s.prefixSelections, history: s.history, recentCoAuthors: s.recentCoAuthors }),
     },
   ),
 );

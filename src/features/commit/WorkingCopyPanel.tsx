@@ -3,9 +3,9 @@ import { failToast, errorMessage, EMPTY, DONE } from '@/shared/copy';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
-import { AlertTriangle, Archive, BookmarkPlus, Code, Copy, ExternalLink, EyeOff, Folder, FolderOpen, History, Layers, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { AlertTriangle, Archive, BookmarkPlus, Code, Copy, ExternalLink, EyeOff, Folder, FolderOpen, History, Layers, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, Users, X } from 'lucide-react';
 import type { BatchCommit, FileStatus, WorkUnitFile } from '@darkmagicstudios/core';
-import { aiCapabilities, applyCommitPrefix, buildStagedReviewSignature, filterFiles, hasCommittedHistory, hashText, PROJECT_REVIEW_FILE, joinCommitMessage, renderCommitPrefix, splitCommitMessage } from '@darkmagicstudios/core';
+import { aiCapabilities, applyCommitPrefix, buildStagedReviewSignature, filterFiles, hasCommittedHistory, hashText, PROJECT_REVIEW_FILE, joinCommitMessage, parseCoAuthors, renderCommitPrefix, setCoAuthors, splitCommitMessage } from '@darkmagicstudios/core';
 import {
   Badge,
   Button,
@@ -42,6 +42,7 @@ import { HookFailedDialog } from '@/components/HookFailedDialog';
 import { populateAmendMessage, requestDiscardAllUnstaged, stageAllChanges } from './workingCopyActions';
 import { confirmDialog } from '@/components/confirm';
 import { addToGitignore, ignoreChoicesFor } from './ignoreActions';
+import { CoAuthorsDialog } from './CoAuthorsDialog';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { FileFilterInput } from '@/components/FileFilterInput';
@@ -251,6 +252,7 @@ export function WorkingCopyPanel() {
   const setMessage = (text: string) => useCommitDraft.getState().setDraft(path, text);
   const messageHistory = useCommitDraft((s) => (path ? (s.history[path] ?? EMPTY_HISTORY) : EMPTY_HISTORY));
   const historyCursor = useRef(-1);
+  const [coAuthorsOpen, setCoAuthorsOpen] = useState(false);
   const recallMessage = (text: string) => {
     useCommitDraft.getState().clearPrefixSelections(path);
     setMessage(text);
@@ -258,6 +260,7 @@ export function WorkingCopyPanel() {
   const { summary, body } = splitCommitMessage(message);
   const setSummary = (text: string) => setMessage(joinCommitMessage(text, body));
   const setBody = (text: string) => setMessage(joinCommitMessage(summary, text));
+  const coAuthors = useMemo(() => parseCoAuthors(body), [body]);
   const globalPrefixes = useSettings((s) => s.commitPrefixes);
   const prefixesOverrides = useSettings((s) => s.commitPrefixesOverrides);
   const globalTemplate = useSettings((s) => s.commitPrefixTemplate);
@@ -1754,10 +1757,22 @@ export function WorkingCopyPanel() {
             />
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-            <label className="mr-auto flex cursor-pointer items-center gap-1.5 text-xs text-muted">
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted">
               <Checkbox checked={amend} onCheckedChange={(v) => handleAmendChange(v === true)} />
               <Undo2 className="size-3" /> Amend
             </label>
+            <Hint label={coAuthors.length > 0 ? coAuthors.map((a) => a.name).join(', ') : 'Add co-authors'}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mr-auto h-7 gap-1 px-2 text-xs text-muted"
+                aria-label="Add co-authors"
+                onClick={() => setCoAuthorsOpen(true)}
+              >
+                <Users className="size-3" />
+                {coAuthors.length > 0 ? `${coAuthors.length} co-author${coAuthors.length === 1 ? '' : 's'}` : 'Co-authors'}
+              </Button>
+            </Hint>
             <Hint label={`Split the changes into atomic commits with AI (${modKey()}+⇧A)`}>
               <Button
                 variant="outline"
@@ -1866,6 +1881,19 @@ export function WorkingCopyPanel() {
         }}
         onClose={() => setHookFailure(null)}
       />
+
+      {coAuthorsOpen && (
+        <CoAuthorsDialog
+          repoPath={path}
+          selected={coAuthors}
+          onClose={() => setCoAuthorsOpen(false)}
+          onApply={(authors) => {
+            setMessage(joinCommitMessage(summary, setCoAuthors(body, authors)));
+            useCommitDraft.getState().rememberCoAuthors(authors);
+            setCoAuthorsOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

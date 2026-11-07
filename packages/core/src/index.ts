@@ -1,6 +1,7 @@
 export * from './git/types';
 export * from './git/worktree';
 export * from './git/commitMessage';
+export * from './git/trailers';
 export * from './git/commitPrefix';
 export * from './git/quickCommitTemplate';
 export * from './git/gitmoji';
