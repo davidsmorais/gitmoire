@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
-import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, FastForward, Filter, FolderTree, GitBranchPlus, Pencil, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, ExternalLink, FastForward, Filter, FolderTree, GitBranchPlus, Pencil, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
 import type { CommitInfo, RefInfo } from '@darkmagicstudios/core';
 import { editMessageBlocker, editMessagePublishedHint } from '@darkmagicstudios/core';
 import {
@@ -23,6 +23,7 @@ import {
 } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
 import { ensureRepoProfile } from '@/features/settings/profiles';
+import { openCommitOnForge } from '@/features/forge/links';
 import { useRepo } from '@/features/repository/store';
 import { useBisect } from '@/features/bisect/store';
 import { BisectBanner } from '@/features/bisect/BisectBanner';
@@ -1183,6 +1184,35 @@ export function CommitGraph() {
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => bisectMarkHere(menu.commit, 'good')}>
               <Check /> <ShortcutLabel text={bisect?.active ? 'Bisect: mark good here' : 'Bisect: mark good here (starts bisect)'} shortcutKey="k" />
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => {
+                void navigator.clipboard.writeText(menu.commit.oid);
+                toast.success('Hash copied');
+              }}
+            >
+              <Copy /> <ShortcutLabel text="Copy hash" shortcutKey="h" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                void navigator.clipboard.writeText(menu.commit.shortOid);
+                toast.success('Short hash copied');
+              }}
+            >
+              <Copy /> Copy short hash
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                const text = menu.commit.body ? `${menu.commit.summary}\n\n${menu.commit.body}` : menu.commit.summary;
+                void navigator.clipboard.writeText(text);
+                toast.success('Message copied');
+              }}
+            >
+              <Copy /> <ShortcutLabel text="Copy message" shortcutKey="m" />
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void openCommitOnForge(menu.commit.oid)}>
+              <ExternalLink /> <ShortcutLabel text="Open on forge" shortcutKey="o" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => void resetSoft(menu.commit)}>
