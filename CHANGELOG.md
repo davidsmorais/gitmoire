@@ -48,6 +48,48 @@ All notable changes to gitmoire are documented here. The format follows
   incoming and result together, and labels which side the active match came
   from.
 
+- **Commit menu: copy and open on the forge.** Right-click a commit to copy its
+  hash, short hash or message, or open it on GitHub, GitLab, Bitbucket or
+  Azure DevOps. Blame and file history can copy a permalink to a line (blame
+  also to a whole hunk).
+
+- **Add to .gitignore from the file menu.** Ignore a file, every file with its
+  extension, or its folder. If git already tracks it, gitmoire offers to stop
+  tracking it and keeps the file on disk.
+
+- **Recall earlier commit messages.** Press ↑ in an empty summary to walk
+  through the last 25 messages for the repository, or pick one from the new
+  history button in the commit box.
+
+- **Co-authors picker.** Choose co-authors from the people in the history (or
+  type `Name <email>`) and gitmoire writes the `Co-authored-by` trailers into
+  the description.
+
+- **Copy as patch, apply a patch.** Copy one or several commits as a patch
+  from the commit menu. Apply patch… (and Apply patch from clipboard…) in the
+  palette previews the files and applies the patch to the index with a
+  three-way merge.
+
+- **Compare branches.** Right-click a branch and choose Compare with current to
+  see what it changed since it split, plus the commits ahead and behind, with
+  a diff for each file. Read-only.
+
+- **Hide branches from the graph.** Hide a branch, remote branch or tag from
+  the ref menu, or show only one branch. A "hidden" pill in the graph header
+  brings them back.
+
+- **Ignored folders load on demand in the file explorer.** With ignored files
+  shown, folders like `node_modules` appear collapsed and dimmed, and only
+  read their contents when you expand them.
+
+- **Worktree from a pull request.** Right-click a pull request and choose New
+  worktree from this: gitmoire fetches the PR branch without touching your
+  current checkout and opens the worktree dialog on it.
+
+- **Rename repository groups, and a default group per project directory.**
+  Double-click a group name to rename it. A project directory can now have a
+  default group, which new repositories found in it join once.
+
 ### 🐛 Fixes
 
 - **Home tab strip stays clear of the drag band.** The pinned Home and Agents
