@@ -138,7 +138,10 @@ function RepoTabChip({
   );
 }
 
-export function RepoTabs({ showWindowControls = true }: { showWindowControls?: boolean } = {}) {
+export function RepoTabs({
+  showWindowControls = true,
+  showOpenRepoButton = true,
+}: { showWindowControls?: boolean; showOpenRepoButton?: boolean } = {}) {
   const repo = useRepo((s) => s.repo);
   const tabs = useUi((s) => s.repoTabs);
   const worktreeTabs = useUi((s) => s.worktreeTabs);
@@ -455,17 +458,19 @@ export function RepoTabs({ showWindowControls = true }: { showWindowControls?: b
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <Hint label="Open another repository">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="mb-0.5 shrink-0"
-          aria-label="Open another repository"
-          onClick={addNew}
-        >
-          <Plus className="size-4" />
-        </Button>
-      </Hint>
+      {showOpenRepoButton && (
+        <Hint label="Open another repository">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="mb-0.5 shrink-0"
+            aria-label="Open another repository"
+            onClick={addNew}
+          >
+            <Plus className="size-4" />
+          </Button>
+        </Hint>
+      )}
       {!isMac && showWindowControls && (
         <WindowControls size="icon-sm" className="mb-0.5 shrink-0" />
       )}

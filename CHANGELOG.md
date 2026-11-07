@@ -8,6 +8,10 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### ✨ Enhancements
 
+- **Tune graph lane hues per worktree and in settings.** Appearance can rotate
+  commit-graph lane colors by degrees; worktree tabs apply their lane hue
+  automatically when a repository logo is not driving the palette.
+
 - **Repository tabs work from Home and Agents.** Click an open repository in
   the strip or use Ctrl/Cmd+1…9 (and the prev/next shortcuts) while on Home
   or the Agents tab; gitmoire switches back to that repository view.
