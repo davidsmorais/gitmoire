@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { GripVertical } from 'lucide-react';
-import type { CommitInfo, RebaseTodoAction, RebaseTodoEntry } from '@darkmagicstudios/core';
+import { Combine, GripVertical } from 'lucide-react';
+import {
+  isFixupSummary,
+  planAutosquash,
+  type CommitInfo,
+  type RebaseTodoAction,
+  type RebaseTodoEntry,
+} from '@darkmagicstudios/core';
 import {
   Badge,
   Button,
@@ -47,6 +53,16 @@ function contextBaseOid(context: DialogContext): string {
 function stillOpenFor(baseOid: string): boolean {
   const ui = useUi.getState();
   return ui.dialog === 'interactiveRebase' && contextBaseOid(ui.dialogContext) === baseOid;
+}
+
+function applyAutosquash(rows: PlanRow[]): { rows: PlanRow[]; folded: number } {
+  const plan = planAutosquash(rows.map((r) => ({ oid: r.commit.oid, summary: r.commit.summary })));
+  const byOid = new Map(rows.map((r) => [r.commit.oid, r]));
+  const next = plan.steps.map((step) => {
+    const row = byOid.get(step.oid) as PlanRow;
+    return step.action === 'pick' ? row : { ...row, action: step.action, message: '' };
+  });
+  return { rows: next, folded: plan.folded };
 }
 
 function presetAction(
@@ -96,13 +112,18 @@ export function InteractiveRebaseDialog() {
         const squashOids = new Set(preset?.squashOids ?? []);
         const dropOids = new Set(preset?.dropOids ?? []);
         const seenSquash = { current: false };
-        setRows(
-          [...commits].reverse().map((commit) => ({
-            commit,
-            action: presetAction(commit, squashOids, dropOids, seenSquash),
-            message: '',
-          })),
-        );
+        const initial: PlanRow[] = [...commits].reverse().map((commit) => ({
+          commit,
+          action: presetAction(commit, squashOids, dropOids, seenSquash),
+          message: '',
+        }));
+        if (preset?.autosquash) {
+          const squashed = applyAutosquash(initial);
+          setRows(squashed.rows);
+          if (squashed.folded === 0) toast.info('No fixup! or squash! commits found in this range');
+        } else {
+          setRows(initial);
+        }
         setLoading(false);
       } catch (error) {
         if (!stillOpenFor(baseOid)) return;
@@ -138,6 +159,18 @@ export function InteractiveRebaseDialog() {
       next.splice(toIdx, 0, moved);
       return next;
     });
+  };
+
+  const hasFixups = rows.some((r) => isFixupSummary(r.commit.summary));
+
+  const autosquash = () => {
+    const squashed = applyAutosquash(rows);
+    if (squashed.folded === 0) {
+      toast.info('No fixup! or squash! commits found in this range');
+      return;
+    }
+    setRows(squashed.rows);
+    toast.success(`Folded ${squashed.folded} commit${squashed.folded === 1 ? '' : 's'} — review, then rebase`);
   };
 
   const firstKept = rows.find((r) => r.action !== 'drop');
@@ -293,6 +326,12 @@ export function InteractiveRebaseDialog() {
           </p>
         )}
         <DialogFooter>
+          {hasFixups && (
+            <Button variant="ghost" className="mr-auto" onClick={autosquash} disabled={loading || executing}>
+              <Combine className="size-3.5" />
+              Autosquash
+            </Button>
+          )}
           <Button variant="ghost" onClick={closeDialog} disabled={executing}>
             Cancel
           </Button>

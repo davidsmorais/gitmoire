@@ -38,7 +38,7 @@ import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { confirmDialog } from '@/components/confirm';
 import { Field, SettingCard } from './SettingCard';
 
-type ProviderKind = 'github' | 'gitlab' | 'gitlab-self' | 'bitbucket' | 'bitbucket-server' | 'other';
+type ProviderKind = 'github' | 'gitlab' | 'gitlab-self' | 'bitbucket' | 'bitbucket-server' | 'azure' | 'other';
 
 interface ProviderPreset {
   label: string;
@@ -89,6 +89,14 @@ const PROVIDERS: Record<ProviderKind, ProviderPreset> = {
     tokenUrl: () => null,
     tokenHint: 'HTTP access token with project + repository read and write permissions',
     usernameHint: 'username (required for self-hosted Bitbucket)',
+  },
+  azure: {
+    label: 'Azure DevOps',
+    defaultHost: 'dev.azure.com',
+    hostEditable: false,
+    tokenUrl: () => 'https://dev.azure.com/_usersSettings/tokens',
+    tokenHint: 'Personal access token with Code (Read & write) scope',
+    usernameHint: 'username (any label; Azure authenticates on the token)',
   },
   other: {
     label: 'Other host',
@@ -164,6 +172,19 @@ async function validateToken(
         }
       }
       return 'unreachable';
+    }
+    if (provider === 'azure') {
+      const res = await ipc.httpRequest({
+        url: 'https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.0',
+        method: 'GET',
+        headers: { authorization: `Basic ${btoa(`:${token}`)}`, 'user-agent': 'gitmoire' },
+      });
+      if (res.status === 401 || res.status === 403) {
+        throw new Error(`Azure DevOps rejected the token (${res.status})`);
+      }
+      if (res.status !== 200) return 'unreachable';
+      const profile = JSON.parse(res.body) as { displayName?: string; emailAddress?: string };
+      return { login: identity || profile.emailAddress || profile.displayName || 'azure' };
     }
     if (provider === 'github') {
       const res = await ipc.httpRequest({
@@ -583,7 +604,9 @@ export function AccountsTab() {
                       ? 'required for self-hosted Bitbucket'
                       : provider === 'other'
                         ? undefined
-                        : 'detected from the token'
+                        : provider === 'azure'
+                          ? 'optional label, defaults to your profile email'
+                          : 'detected from the token'
                 }
               >
                 <Input

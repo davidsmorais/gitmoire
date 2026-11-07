@@ -5,6 +5,7 @@ export * from './git/commitPrefix';
 export * from './git/quickCommitTemplate';
 export * from './git/gitmoji';
 export * from './git/reword';
+export * from './git/autosquash';
 export * from './git/fileFilter';
 export * from './git/blameable';
 export * from './graph/layout';
