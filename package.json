@@ -1,6 +1,6 @@
 {
   "name": "gitmoire",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "private": true,
   "description": "gitmoire — a modern, fast, beautiful cross-platform Git client.",
   "license": "MIT",

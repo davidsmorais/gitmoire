@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.13.1] — 2026-11-10
+
 ### ✨ Enhancements
 
 - **Paste images straight into a terminal.** Screenshot on the clipboard?
@@ -51,7 +54,6 @@ All notable changes to gitmoire are documented here. The format follows
 - **Terminal wallpaper no longer freezes the dock.** Object-returning store
   selectors built a fresh object on every render, so React re-rendered without
   end and the terminal never mounted; both selectors are now shallow-compared.
-
 ## [0.13.0] — 2026-11-07
 
 ### 🚀 Major Features
