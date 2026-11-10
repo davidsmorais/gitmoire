@@ -110,6 +110,7 @@ export function createXtermSession(variant: TerminalSurfaceVariant = 'dock'): Xt
     fontSize: 12,
     cursorBlink: true,
     scrollback: 5000,
+    allowTransparency: true,
     theme: terminalThemeFromTokens(variant),
   });
   session.terminal = terminal;

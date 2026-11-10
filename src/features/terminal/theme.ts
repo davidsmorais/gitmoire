@@ -71,8 +71,12 @@ export function terminalThemeFromTokens(variant: TerminalSurfaceVariant = 'dock'
   const cyan = token('--graph-5') ?? { h: 174, s: 62, l: 47 };
   const brightStep = dark ? 10 : -8;
 
+  const settings = useSettings.getState();
+  const wallpaperUrl =
+    variant === 'agent' ? settings.agentTerminalWallpaperDataUrl : settings.terminalWallpaperDataUrl;
+
   return {
-    background: toHex(surface),
+    background: wallpaperUrl.trim() ? toHex(surface, 0.58) : toHex(surface),
     foreground: toHex(foreground),
     cursor: toHex(primary),
     cursorAccent: toHex(surface),

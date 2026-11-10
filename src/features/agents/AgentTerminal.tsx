@@ -21,6 +21,7 @@ import { ipc, isTauri, listen } from '@/core/ipc';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { terminalThemeFromTokens } from '@/features/terminal/theme';
+import { TerminalWallpaperLayer } from '@/features/terminal/TerminalWallpaperLayer';
 import { createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal } from '@/features/terminal/xterm';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { agentPaneKey, agentSessions, killAgentSession, type AgentSession } from './sessions';
@@ -209,6 +210,9 @@ export function AgentTerminal() {
   const theme = useSettings((s) => s.theme);
   const accent = useSettings((s) => s.accent);
   const terminalFont = useSettings((s) => s.terminalFont);
+  const agentWallpaper = useSettings((s) => s.agentTerminalWallpaperDataUrl);
+  const agentWallpaperOpacity = useSettings((s) => s.agentTerminalWallpaperOpacity);
+  const agentWallpaperBlurPx = useSettings((s) => s.agentTerminalWallpaperBlurPx);
   const hostRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
@@ -251,7 +255,7 @@ export function AgentTerminal() {
   useEffect(() => {
     const next = terminalThemeFromTokens('agent');
     for (const session of agentSessions.values()) session.terminal.options.theme = next;
-  }, [theme, accent]);
+  }, [theme, accent, agentWallpaper, agentWallpaperOpacity, agentWallpaperBlurPx]);
 
   useEffect(() => {
     const font = terminalFont || "'JetBrains Mono', monospace";
@@ -620,10 +624,11 @@ export function AgentTerminal() {
       </div>
       {active ? (
         <div className="relative min-h-0 flex-1">
+          <TerminalWallpaperLayer variant="agent" />
           <div
             ref={hostRef}
             data-agents-terminal-host
-            className="terminal-host min-h-0 h-full"
+            className="terminal-host relative z-10 min-h-0 h-full"
             onContextMenu={openTerminalMenu}
           />
         </div>
