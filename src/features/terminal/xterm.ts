@@ -1,6 +1,7 @@
 import { toast } from 'sonner';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { ipc } from '@/core/ipc';
 import { useSettings } from '@/features/settings/store';
 import { terminalThemeFromTokens, type TerminalSurfaceVariant } from './theme';
 
@@ -22,9 +23,59 @@ export interface XtermSession {
   exited: boolean;
   opened: boolean;
   send: ((data: string) => void) | null;
+  repoPath: string | null;
 }
 
 export const terminalPaneNavHijack = { current: false };
+
+function imageFromClipboardItems(items: DataTransferItemList | null | undefined): Blob | null {
+  if (!items) return null;
+  for (const item of Array.from(items)) {
+    if (item.kind === 'file' && item.type.startsWith('image/')) {
+      const file = item.getAsFile();
+      if (file) return file;
+    }
+  }
+  return null;
+}
+
+async function readClipboardImage(): Promise<Blob | null> {
+  try {
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      const type = item.types.find((t) => t.startsWith('image/'));
+      if (type) return await item.getType(type);
+    }
+  } catch {}
+  return null;
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => {
+      const result = String(reader.result ?? '');
+      resolve(result.slice(result.indexOf(',') + 1));
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function insertPastedImage(session: XtermSession, blob: Blob): Promise<void> {
+  if (!session.repoPath) {
+    toast.error('Images can only be pasted into a repository terminal');
+    return;
+  }
+  try {
+    const path = await ipc.pasteImageSave(session.repoPath, await blobToBase64(blob));
+    const typed = /\s/.test(path) ? `"${path}"` : path;
+    session.terminal.paste(`${typed} `);
+    session.terminal.focus();
+  } catch (error) {
+    toast.error(`Could not save pasted image: ${(error as { message?: string }).message ?? error}`);
+  }
+}
 
 export function createXtermSession(variant: TerminalSurfaceVariant = 'dock'): XtermSession {
   const container = document.createElement('div');
@@ -41,7 +92,19 @@ export function createXtermSession(variant: TerminalSurfaceVariant = 'dock'): Xt
     exited: false,
     opened: false,
     send: null,
+    repoPath: null,
   };
+  container.addEventListener(
+    'paste',
+    (event) => {
+      const image = imageFromClipboardItems(event.clipboardData?.items);
+      if (!image) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void insertPastedImage(session, image);
+    },
+    true,
+  );
   const terminal = new Terminal({
     fontFamily: useSettings.getState().terminalFont || "'JetBrains Mono', monospace",
     fontSize: 12,
@@ -105,14 +168,7 @@ export function createXtermSession(variant: TerminalSurfaceVariant = 'dock'): Xt
       return false;
     }
     if (key === 'v') {
-      void (async () => {
-        try {
-          const text = await navigator.clipboard.readText();
-          if (text) terminal.paste(text);
-        } catch {
-          toast.error('Could not read clipboard');
-        }
-      })();
+      pasteClipboardIntoTerminal(session);
       return false;
     }
     return true;
@@ -156,6 +212,11 @@ export function copyTerminalSelection(session: XtermSession): void {
 
 export function pasteClipboardIntoTerminal(session: XtermSession): void {
   void (async () => {
+    const image = await readClipboardImage();
+    if (image) {
+      await insertPastedImage(session, image);
+      return;
+    }
     try {
       const text = await navigator.clipboard.readText();
       if (text) session.terminal.paste(text);

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Settings2 } from 'lucide-react';
 import {
   Badge,
@@ -8,9 +8,17 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
   Spinner,
   cn,
 } from '@darkmagicstudios/design-system';
+import { useProjects } from '@/features/home/projectsStore';
 import { useRepo } from '@/features/repository/store';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
@@ -18,6 +26,7 @@ import { useAgents, type AgentLaunch } from './store';
 import { DEFAULT_AGENT_STYLE, resolveAgentStyle } from './agentStyle';
 import { AgentIcon } from './AgentIcon';
 import { summonShortcutLabel } from '@/shared/summonShortcut';
+import { basename } from '@/shared/utils';
 
 export function AddAgentDialog() {
   const open = useUi((s) => s.dialog === 'addAgent');
@@ -25,7 +34,10 @@ export function AddAgentDialog() {
   const openDialog = useUi((s) => s.openDialog);
   const repoPathOpen = useRepo((s) => s.repo?.path ?? null);
   const launchPath = useAgents((s) => s.launchPath);
-  const repoPath = repoPathOpen ?? launchPath;
+  const repoTabs = useUi((s) => s.repoTabs);
+  const discoveries = useProjects((s) => s.discoveries);
+  const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
+  const repoPath = selectedRepo ?? repoPathOpen ?? launchPath;
   const commands = useSettings((s) => s.agentCommands);
   const builtinAgents = useSettings((s) => s.builtinAgents);
   const agents = useAgents((s) => s.detected);
@@ -35,7 +47,22 @@ export function AddAgentDialog() {
 
   useEffect(() => {
     if (open) void ensureDetected();
+    if (open) setSelectedRepo(repoPathOpen ?? launchPath);
   }, [open, ensureDetected]);
+
+  const repoGroups = useMemo(() => {
+    const openPaths = [...repoTabs];
+    if (repoPathOpen && !openPaths.includes(repoPathOpen)) openPaths.unshift(repoPathOpen);
+    const openSet = new Set(openPaths);
+    const other = new Map<string, string>();
+    for (const d of discoveries) {
+      if (!openSet.has(d.path) && !other.has(d.path)) other.set(d.path, d.name || basename(d.path));
+    }
+    return {
+      open: openPaths.map((path) => ({ path, name: basename(path) })),
+      other: Array.from(other, ([path, name]) => ({ path, name })),
+    };
+  }, [repoTabs, repoPathOpen, discoveries]);
 
   const launch = (agent: AgentLaunch) => {
     if (!repoPath) return;
@@ -81,6 +108,37 @@ export function AddAgentDialog() {
             machine, or a custom command you saved in Settings.
           </DialogDescription>
         </DialogHeader>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted">Repository</span>
+          <Select value={repoPath ?? undefined} onValueChange={setSelectedRepo}>
+            <SelectTrigger className="h-8 text-xs" aria-label="Repository">
+              <SelectValue placeholder="Choose a repository" />
+            </SelectTrigger>
+            <SelectContent>
+              {repoGroups.open.length > 0 && (
+                <SelectGroup>
+                  <SelectLabel>Open</SelectLabel>
+                  {repoGroups.open.map((repo) => (
+                    <SelectItem key={repo.path} value={repo.path}>
+                      {repo.name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              )}
+              {repoGroups.other.length > 0 && (
+                <SelectGroup>
+                  <SelectLabel>Other</SelectLabel>
+                  {repoGroups.other.map((repo) => (
+                    <SelectItem key={repo.path} value={repo.path}>
+                      {repo.name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              )}
+            </SelectContent>
+          </Select>
+        </div>
 
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">

@@ -5,6 +5,10 @@ export type AgentSession = XtermSession;
 
 export const agentSessions = new Map<string, AgentSession>();
 
+export function agentPaneKey(tabId: string, paneId: string): string {
+  return `${tabId}::${paneId}`;
+}
+
 export function killAgentSession(id: string): void {
   const session = agentSessions.get(id);
   if (!session) return;

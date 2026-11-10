@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
 import {
   AlertTriangle,
+  FileDiff,
   Archive,
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -192,6 +193,7 @@ function SidebarEmpty({
 }
 
 export const SIDEBAR_SECTIONS = [
+  'changes',
   'branches',
   'agents',
   'worktrees',
@@ -259,6 +261,8 @@ export function Sidebar() {
   const submodules = useRepo((s) => s.submodules);
   const worktrees = useRepo((s) => s.worktrees);
   const status = useRepo((s) => s.status);
+  const statusFiles = useRepo((s) => s.status?.files);
+  const changedFiles = useMemo(() => statusFiles ?? [], [statusFiles]);
   const refresh = useRepo((s) => s.refresh);
   const repoRefreshing = useRepo((s) => s.refreshing);
   const graphReload = useGraph((s) => s.reload);
@@ -282,6 +286,7 @@ export function Sidebar() {
     sectionId?: (typeof SIDEBAR_SECTIONS)[number] | null;
   } | null>(null);
   const sectionDefaults: Record<(typeof SIDEBAR_SECTIONS)[number], boolean> = {
+    changes: true,
     branches: true,
     agents: true,
     worktrees: true,
@@ -1274,6 +1279,37 @@ export function Sidebar() {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
+        {sidebarElements.changes !== false && (
+          <Section
+            {...section('changes')}
+            icon={<FileDiff className="size-3.5" />}
+            title="Changes"
+            count={changedFiles.length}
+          >
+            {changedFiles.length === 0 && !repoRefreshing && (
+              <SidebarEmpty icon={<FileDiff />} title="No changes" description="Edited, added and deleted files show up here." />
+            )}
+            {changedFiles.map((file) => {
+              const kind = file.unstaged ?? file.staged;
+              const staged = file.unstaged === null && file.staged !== null;
+              return (
+                <button
+                  key={`${file.path}:${staged ? 'staged' : 'unstaged'}`}
+                  type="button"
+                  title={`${file.path} · ${kind ?? 'changed'}`}
+                  onClick={() => {
+                    useUi.getState().selectFile({ path: file.path, staged });
+                    useUi.getState().openCenterDiff({ path: file.path, staged });
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted hover:bg-surface-raised/60 hover:text-foreground"
+                >
+                  <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{file.path}</span>
+                  <span className="shrink-0 font-mono text-[10px] uppercase text-faint">{(kind ?? 'M').charAt(0)}</span>
+                </button>
+              );
+            })}
+          </Section>
+        )}
         {sidebarElements.branches && (
           <>
             <Section

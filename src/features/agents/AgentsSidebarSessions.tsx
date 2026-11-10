@@ -1,21 +1,55 @@
-import { X } from 'lucide-react';
+import { useState } from 'react';
+import { Archive, Pencil, X } from 'lucide-react';
 import { Button, cn } from '@darkmagicstudios/design-system';
-import { useAgents } from './store';
+import { displayTitle, useAgents } from './store';
 import { AgentIcon } from './AgentIcon';
+import { AgentSessionMenu, type AgentMenuEntry } from './AgentSessionMenu';
 import { DEFAULT_AGENT_STYLE } from './agentStyle';
-import { basename } from '@/shared/utils';
+import { InlineRename } from './InlineRename';
+import { RepoBadge } from './RepoBadge';
 
-export function AgentsSidebarSessions() {
-  const tabs = useAgents((s) => s.tabs);
+export const AgentsSidebarSessions = () => {
+  const allTabs = useAgents((s) => s.tabs);
+  const launchPath = useAgents((s) => s.launchPath);
   const activeId = useAgents((s) => s.activeId);
   const setActive = useAgents((s) => s.setActive);
   const closeAgent = useAgents((s) => s.closeAgent);
+  const archiveAgent = useAgents((s) => s.archiveAgent);
+  const renameAgent = useAgents((s) => s.renameAgent);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const tabs = launchPath ? allTabs.filter((t) => t.repoPath === launchPath) : [];
 
   if (tabs.length === 0) {
     return (
-      <p className="px-3 py-3 text-[11px] leading-relaxed text-faint">No running sessions. Use Add agent below.</p>
+      <p className="px-3 py-3 text-[11px] leading-relaxed text-faint">
+        {launchPath ? 'No running sessions in this repository. Use Add agent below.' : 'Select a repository to see its sessions.'}
+      </p>
     );
   }
+
+  const menuTab = menu ? tabs.find((t) => t.id === menu.id) : undefined;
+  const menuEntries: AgentMenuEntry[] = menuTab
+    ? [
+        {
+          label: 'Rename',
+          icon: <Pencil />,
+          onSelect: () => setRenamingId(menuTab.id),
+        },
+        {
+          label: 'Archive session',
+          icon: <Archive />,
+          onSelect: () => archiveAgent(menuTab.id),
+        },
+        'separator',
+        {
+          label: 'Close session',
+          icon: <X />,
+          danger: true,
+          onSelect: () => closeAgent(menuTab.id),
+        },
+      ]
+    : [];
 
   return (
     <div className="max-h-44 overflow-y-auto px-2 pb-2 pt-1">
@@ -24,10 +58,15 @@ export function AgentsSidebarSessions() {
         const needsAttention = tab.status === 'attention' && !isActive;
         const exited = tab.status === 'exited';
         const color = tab.color || DEFAULT_AGENT_STYLE.color;
-        const icon = tab.icon || tab.name.trim().charAt(0).toUpperCase() || '›';
+        const title = displayTitle(tab);
+        const icon = tab.icon || title.trim().charAt(0).toUpperCase() || '›';
         return (
           <div
             key={tab.id}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setMenu({ x: e.clientX, y: e.clientY, id: tab.id });
+            }}
             className={cn(
               'group mb-0.5 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors',
               isActive
@@ -46,15 +85,26 @@ export function AgentsSidebarSessions() {
               commandId={tab.commandId}
               className="size-5 shrink-0 rounded text-[10px]"
             />
-            <button
-              type="button"
-              onClick={() => setActive(tab.id)}
-              title={`${tab.name} · ${tab.repoPath}`}
-              className="min-w-0 flex-1 text-left"
-            >
-              <span className="block truncate font-medium">{tab.name}</span>
-              <span className="block truncate font-mono text-[10px] text-faint">{basename(tab.repoPath)}</span>
-            </button>
+            {renamingId === tab.id ? (
+              <InlineRename
+                initial={tab.customName ?? ''}
+                onCommit={(value) => {
+                  renameAgent(tab.id, value);
+                  setRenamingId(null);
+                }}
+                onCancel={() => setRenamingId(null)}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActive(tab.id)}
+                title={`${title} · ${tab.repoPath}`}
+                className="min-w-0 flex-1 text-left"
+              >
+                <span className="block truncate font-medium">{title}</span>
+                <RepoBadge repoPath={tab.repoPath} />
+              </button>
+            )}
             {needsAttention && (
               <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning" aria-hidden />
             )}
@@ -65,7 +115,7 @@ export function AgentsSidebarSessions() {
               variant="ghost"
               size="icon-sm"
               className="size-6 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-              aria-label={`Close ${tab.name}`}
+              aria-label={`Close ${title}`}
               onClick={() => closeAgent(tab.id)}
             >
               <X className="size-3" />
@@ -73,6 +123,9 @@ export function AgentsSidebarSessions() {
           </div>
         );
       })}
+      {menu && menuTab && (
+        <AgentSessionMenu x={menu.x} y={menu.y} entries={menuEntries} onClose={() => setMenu(null)} />
+      )}
     </div>
   );
-}
+};

@@ -3,6 +3,7 @@ import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from
 import { RepoTabs } from '@/components/RepoTabs';
 import { CommandPalette } from '@/components/CommandPalette';
 import { StatusBar } from '@/components/StatusBar';
+import { lazyDialog } from '@/components/LazyDialog';
 import { AgentsSidebar } from './AgentsSidebar';
 import { requestNotificationPermissionOnce } from './notify';
 import { sidebarVisible, useUi } from '@/features/ui/store';
@@ -11,6 +12,11 @@ import { cn } from '@darkmagicstudios/design-system';
 
 const AgentTerminal = lazy(() =>
   import('./AgentTerminal').then((m) => ({ default: m.AgentTerminal })),
+);
+
+const SettingsDialog = lazyDialog(
+  () => import('@/features/settings/SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
+  () => useUi((s) => s.dialog === 'settings'),
 );
 
 const SIDEBAR_DEFAULT_SIZE = 18;
@@ -36,7 +42,13 @@ export function AgentsPage() {
   showSidebarRef.current = sidebarOpen;
 
   const shortcuts = useMemo<Shortcut[]>(
-    () => [{ id: 'repo.toggleSidebar', handler: () => toggleSidebar() }],
+    () => [
+      { id: 'repo.toggleSidebar', handler: () => toggleSidebar() },
+      {
+        id: 'repo.settings',
+        handler: () => useUi.getState().openDialog('settings', { section: 'appearance', focusSearch: true }),
+      },
+    ],
     [toggleSidebar],
   );
   useShortcuts(shortcuts);
@@ -115,6 +127,7 @@ export function AgentsPage() {
       </PanelGroup>
       <StatusBar />
       <CommandPalette onRefresh={async () => undefined} />
+      <SettingsDialog />
     </div>
   );
 }

@@ -11,6 +11,7 @@ mod error;
 mod forge;
 mod http;
 mod orchestra;
+mod paste;
 mod proc;
 mod state;
 mod terminal;
@@ -152,6 +153,7 @@ pub fn run() {
             orchestra::orchestra_send,
             orchestra::orchestra_history,
             orchestra::orchestra_write_file,
+            paste::paste_image_save,
             orchestra::orchestra_skill_status,
             orchestra::orchestra_install_skill,
             commands::repo_open,

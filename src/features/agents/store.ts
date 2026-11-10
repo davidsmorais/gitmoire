@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { CliAgentInfo } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
-import { killAgentSession } from './sessions';
+import { agentPaneKey, killAgentSession } from './sessions';
 import { sanitizeWizardAvatar } from './wizard/sanitize';
 import type { WizardAvatar } from './wizard/types';
 
@@ -23,6 +23,14 @@ export interface AgentTab {
   callsign?: string;
   runId?: string;
   env?: Record<string, string>;
+  customName?: string;
+  autoTitle?: string;
+  archived?: boolean;
+  panes?: string[];
+}
+
+export function displayTitle(tab: { customName?: string; autoTitle?: string; name: string }): string {
+  return tab.customName || tab.autoTitle || tab.name;
 }
 
 export interface AgentLaunch {
@@ -37,6 +45,7 @@ export interface AgentLaunch {
   callsign?: string;
   runId?: string;
   env?: Record<string, string>;
+  customName?: string;
 }
 
 export interface AgentRecent {
@@ -49,16 +58,19 @@ export interface AgentRecent {
   avatar?: WizardAvatar;
   repoPath: string;
   closedAt: number;
+  customName?: string;
+  archived?: boolean;
 }
 
-const RECENT_MAX = 12;
+const RECENT_MAX = 50;
 
-export type AgentsInventorySection = 'repositories' | 'installed' | 'sessions' | 'graph';
+export type AgentsInventorySection = 'repositories' | 'installed' | 'sessions' | 'previous' | 'graph';
 
 export const AGENTS_INVENTORY_SECTIONS: readonly AgentsInventorySection[] = [
   'repositories',
   'installed',
   'sessions',
+  'previous',
   'graph',
 ];
 
@@ -70,9 +82,9 @@ function sameLaunch(a: Pick<AgentTab, 'program' | 'args' | 'commandId'>, b: Agen
   return argsA.length === argsB.length && argsA.every((arg, i) => arg === argsB[i]);
 }
 
-function pushRecent(recents: AgentRecent[], tab: Pick<AgentTab, 'name' | 'program' | 'args' | 'commandId' | 'color' | 'icon' | 'avatar' | 'repoPath'>): AgentRecent[] {
+function pushRecent(recents: AgentRecent[], tab: AgentTab, archived = false): AgentRecent[] {
   const entry: AgentRecent = {
-    name: tab.name,
+    name: displayTitle(tab),
     program: tab.program,
     args: tab.args ?? [],
     commandId: tab.commandId,
@@ -82,16 +94,9 @@ function pushRecent(recents: AgentRecent[], tab: Pick<AgentTab, 'name' | 'progra
     closedAt: Date.now(),
   };
   if (tab.avatar) entry.avatar = tab.avatar;
-  const filtered = recents.filter(
-    (r) =>
-      !(
-        r.repoPath === entry.repoPath &&
-        r.program === entry.program &&
-        r.commandId === entry.commandId &&
-        r.args.join('\u0000') === entry.args.join('\u0000')
-      ),
-  );
-  return [entry, ...filtered].slice(0, RECENT_MAX);
+  if (tab.customName) entry.customName = tab.customName;
+  if (archived) entry.archived = true;
+  return [entry, ...recents].slice(0, RECENT_MAX);
 }
 
 export function sanitizeRecentAvatars(value: unknown): AgentRecent[] {
@@ -117,6 +122,13 @@ interface AgentsState {
   cycleAgent: (direction: 1 | -1) => void;
   jumpToAgent: (index: number) => void;
   closeAgent: (id: string) => void;
+  archiveAgent: (id: string) => void;
+  renameAgent: (id: string, name: string | null) => void;
+  setAutoTitle: (id: string, title: string) => void;
+  splitAgent: (id: string) => string | null;
+  closeAgentPane: (id: string, paneId: string) => void;
+  renameRecent: (closedAt: number, name: string | null) => void;
+  setRecentArchived: (closedAt: number, archived: boolean) => void;
   closeActiveAgent: () => boolean;
   setActive: (id: string) => void;
   closeAllForRepo: (repoPath: string) => void;
@@ -205,6 +217,7 @@ export const useAgents = create<AgentsState>()(
               ...(launch.callsign ? { callsign: launch.callsign } : {}),
               ...(launch.runId ? { runId: launch.runId } : {}),
               ...(launch.env ? { env: launch.env } : {}),
+              ...(launch.customName ? { customName: launch.customName } : {}),
             },
           ],
           activeId: id,
@@ -254,6 +267,7 @@ export const useAgents = create<AgentsState>()(
       },
       closeAgent: (id) => {
         const tab = get().tabs.find((t) => t.id === id);
+        if (tab) for (const paneId of tab.panes ?? []) killAgentSession(agentPaneKey(id, paneId));
         killAgentSession(id);
         set((s) => {
           const tabs = s.tabs.filter((t) => t.id !== id);
@@ -263,6 +277,55 @@ export const useAgents = create<AgentsState>()(
           return { tabs, activeId, recents };
         });
       },
+      archiveAgent: (id) => {
+        const tab = get().tabs.find((t) => t.id === id);
+        if (tab) for (const paneId of tab.panes ?? []) killAgentSession(agentPaneKey(id, paneId));
+        killAgentSession(id);
+        set((s) => {
+          const tabs = s.tabs.filter((t) => t.id !== id);
+          const activeId =
+            s.activeId === id ? (tabs.length > 0 ? tabs[tabs.length - 1].id : null) : s.activeId;
+          const recents = tab ? pushRecent(s.recents, tab, true) : s.recents;
+          return { tabs, activeId, recents };
+        });
+      },
+      renameAgent: (id, name) =>
+        set((s) => ({
+          tabs: s.tabs.map((t) => (t.id === id ? { ...t, customName: name?.trim() || undefined } : t)),
+        })),
+      setAutoTitle: (id, title) =>
+        set((s) => {
+          const tab = s.tabs.find((t) => t.id === id);
+          if (!tab || tab.autoTitle === title) return s;
+          return { tabs: s.tabs.map((t) => (t.id === id ? { ...t, autoTitle: title } : t)) };
+        }),
+      splitAgent: (id) => {
+        const paneId = `pane-${crypto.randomUUID().slice(0, 8)}`;
+        const tab = get().tabs.find((t) => t.id === id);
+        if (!tab) return null;
+        set((s) => ({
+          tabs: s.tabs.map((t) => (t.id === id ? { ...t, panes: [...(t.panes ?? []), paneId] } : t)),
+        }));
+        return paneId;
+      },
+      closeAgentPane: (id, paneId) => {
+        killAgentSession(agentPaneKey(id, paneId));
+        set((s) => ({
+          tabs: s.tabs.map((t) =>
+            t.id === id ? { ...t, panes: (t.panes ?? []).filter((p) => p !== paneId) } : t,
+          ),
+        }));
+      },
+      renameRecent: (closedAt, name) =>
+        set((s) => ({
+          recents: s.recents.map((r) =>
+            r.closedAt === closedAt ? { ...r, customName: name?.trim() || undefined } : r,
+          ),
+        })),
+      setRecentArchived: (closedAt, archived) =>
+        set((s) => ({
+          recents: s.recents.map((r) => (r.closedAt === closedAt ? { ...r, archived } : r)),
+        })),
       closeActiveAgent: () => {
         const id = get().activeId;
         if (!id) return false;
@@ -278,7 +341,10 @@ export const useAgents = create<AgentsState>()(
         })),
       closeAllForRepo: (repoPath) => {
         const tabs = get().tabs.filter((t) => t.repoPath === repoPath);
-        tabs.forEach((t) => killAgentSession(t.id));
+        tabs.forEach((t) => {
+          for (const paneId of t.panes ?? []) killAgentSession(agentPaneKey(t.id, paneId));
+          killAgentSession(t.id);
+        });
         set((s) => {
           const remaining = s.tabs.filter((t) => t.repoPath !== repoPath);
           let recents = s.recents;
@@ -332,6 +398,7 @@ export const useAgents = create<AgentsState>()(
           color: recent.color,
           icon: recent.icon,
           ...(recent.avatar ? { avatar: recent.avatar } : {}),
+          ...(recent.customName ? { customName: recent.customName } : {}),
         }),
       consumeInitialPrompt: (id) => {
         const tab = get().tabs.find((t) => t.id === id);

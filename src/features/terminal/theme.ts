@@ -1,4 +1,5 @@
 import type { ITheme } from '@xterm/xterm';
+import { useSettings } from '@/features/settings/store';
 
 export type TerminalSurfaceVariant = 'dock' | 'agent';
 
@@ -47,7 +48,7 @@ function lighten(color: Hsl, amount: number): Hsl {
   return { ...color, l: Math.min(96, Math.max(4, color.l + amount)) };
 }
 
-export function terminalThemeFromTokens(_variant: TerminalSurfaceVariant = 'dock'): ITheme {
+export function terminalThemeFromTokens(variant: TerminalSurfaceVariant = 'dock'): ITheme {
   if (typeof document === 'undefined') return FALLBACK_DARK;
   const root = document.documentElement;
   const dark = root.classList.contains('dark');

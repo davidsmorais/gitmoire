@@ -9,18 +9,58 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [0.13.0] — 2026-11-07
 
-### ✨ Enhancements
+### 🚀 Major Features
 
 - **Agent orchestration.** New Orchestrator button on the Agents tab: describe
-  a task (or a Linear issue), an orchestrator agent questions you and draws a
-  battleplan, you approve it in a dialog, and gitmoire deploys one agent per
-  task into its own worktree. Agents coordinate with the new
-  `gitmoire agent start|notify|inbox|wait|plan|status` commands; `done`,
-  `waiting` and `blocked` notifications show as tab badges and toasts. Ships a
-  `gitmoire-orchestration` skill that the dialog can install for Claude Code.
-  Pick the provider and model for the planner, feature developer and reviewer
-  in Settings → AI, or per session when starting an orchestrator. The model
-  menu lists the real models from Codex, Cursor, OpenCode and Antigravity.
+  a task (or a Linear issue), and an orchestrator agent questions you and
+  draws a battleplan. Approve it in a dialog and gitmoire deploys one agent
+  per task into its own worktree. Agents coordinate through
+  `gitmoire agent start|notify|inbox|wait|plan|status`; `done`, `waiting` and
+  `blocked` notifications show as tab badges and toasts. A bundled
+  `gitmoire-orchestration` skill can be installed for Claude Code from the
+  dialog. Configure the planner, feature developer and reviewer separately —
+  provider and model in Settings → AI, or per run in the Orchestrator dialog —
+  and the orchestrator starts a reviewer alongside the implementers. The model
+  menu lists the real models each CLI reports (Codex, Cursor, OpenCode and
+  Antigravity), and the model reaches the CLI as `--model`.
+
+- **Agents live on their own tab.** Open Agents from Home with the same tab
+  strip as repositories, or press Alt+A from anywhere. The sidebar lists
+  project repositories, linked worktrees, installed agents and open tabs by
+  group; sessions run in one pane with toasts when a tool rings the bell or
+  exits. Home and Agents stay pinned in the tab strip; the Agents sidebar
+  collapses with ⌘/Ctrl+B and shows running sessions plus a mini commit graph
+  for the selected folder.
+
+- **Compare any branch without checking it out.** Right-click a branch and
+  choose Compare with current to see what it changed since it split, plus the
+  commits ahead and behind, with a diff for each file. Read-only.
+
+- **Copy commits as patches, apply patches with a preview.** Copy one or
+  several commits as a patch from the commit menu. Apply patch… (and Apply
+  patch from clipboard…) in the palette previews the files and applies the
+  patch to the index with a three-way merge.
+
+### ✨ Enhancements
+
+- **Agents get wizard avatars.** New agents default to a seeded wizard avatar
+  derived from their identity and color; picking an emoji opts out. Style,
+  color, avatar and summon shortcut now live in one shared style card in
+  Settings → AI and on the Agents tab.
+
+- **Autosquash fixup! and squash! commits.** The rebase dialog and the graph
+  now recognise fixup!/squash! subjects and fold them into the commit they
+  target, so a clean history no longer means editing the plan by hand.
+
+- **Connect Azure DevOps.** Settings → Authentication adds Azure DevOps next
+  to GitHub, GitLab and Bitbucket. Paste a personal access token with the Code
+  (Read & write) scope; gitmoire verifies it against your Azure profile and
+  stores it like any other account.
+
+- **Image conflicts resolve side by side.** Binary image conflicts now load
+  the current and incoming versions from the index and show them in the
+  conflict resolver; click the version to keep and mark it resolved, instead
+  of hitting a UTF-8 read error.
 
 - **Tune graph lane hues per worktree and in settings.** Appearance can rotate
   commit-graph lane colors by degrees; worktree tabs apply their lane hue
@@ -34,13 +74,6 @@ All notable changes to gitmoire are documented here. The format follows
   Graph sections; fold worktrees under a repository or whole groups; hide a
   repository or worktree from Agents with a right-click and restore it from
   the eye control in the header.
-
-- **Agents live on their own tab.** Open Agents from Home with the same tab
-  strip as repositories, or press Alt+A from anywhere. The sidebar lists
-  project repositories and linked worktrees by group; sessions run in one pane
-  with toasts when a tool rings the bell or exits. Home and Agents stay pinned
-  in the tab strip; the Agents sidebar collapses with ⌘/Ctrl+B and shows
-  running sessions plus a mini commit graph for the selected folder.
 
 - **Open the file behind a diff without leaving it.** The diff header now
   offers Open file in editor (or `E`), which loads the working-tree version
@@ -71,18 +104,16 @@ All notable changes to gitmoire are documented here. The format follows
   type `Name <email>`) and gitmoire writes the `Co-authored-by` trailers into
   the description.
 
-- **Copy as patch, apply a patch.** Copy one or several commits as a patch
-  from the commit menu. Apply patch… (and Apply patch from clipboard…) in the
-  palette previews the files and applies the patch to the index with a
-  three-way merge.
-
-- **Compare branches.** Right-click a branch and choose Compare with current to
-  see what it changed since it split, plus the commits ahead and behind, with
-  a diff for each file. Read-only.
-
 - **Hide branches from the graph.** Hide a branch, remote branch or tag from
   the ref menu, or show only one branch. A "hidden" pill in the graph header
   brings them back.
+
+- **The working-copy row follows the head lane.** In the commit graph, the WIP
+  row anchors to the lane of the checked-out commit instead of floating at the
+  far left, so staged work visibly belongs to its branch.
+
+- **Finished agent panes close themselves.** When an agent's process exits, its
+  pane closes instead of leaving an idle terminal behind.
 
 - **Ignored folders load on demand in the file explorer.** With ignored files
   shown, folders like `node_modules` appear collapsed and dimmed, and only
@@ -104,6 +135,15 @@ All notable changes to gitmoire are documented here. The format follows
 
 - **Home no longer shows two sets of window controls.** The draggable chrome
   on Welcome keeps a single close/minimize/maximize cluster.
+
+- **Terminal tabs open in the repository you asked for.** Opening a terminal
+  for another repository or worktree no longer creates the pane in the view
+  you happen to be looking at.
+
+- **Custom actions survive in linked worktrees.** Actions, their summon
+  shortcuts and palette entries that are scoped to a repository now resolve by
+  its main path, so they stay available inside every worktree.
+
 ## [0.12.3] — 2026-10-24
 
 ### ✨ Enhancements

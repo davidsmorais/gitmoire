@@ -22,6 +22,7 @@ export const DEFAULT_GRAPH_COLUMNS: GraphColumns = {
 
 export interface SidebarElementsVisibility {
   branches: boolean;
+  changes: boolean;
   agents: boolean;
   worktrees: boolean;
   pullRequests: boolean;
@@ -35,6 +36,7 @@ export interface SidebarElementsVisibility {
 
 export const DEFAULT_SIDEBAR_ELEMENTS: SidebarElementsVisibility = {
   branches: true,
+  changes: true,
   agents: true,
   worktrees: true,
   pullRequests: true,
@@ -48,6 +50,7 @@ export const DEFAULT_SIDEBAR_ELEMENTS: SidebarElementsVisibility = {
 
 export const SIDEBAR_ELEMENT_LABELS: Record<keyof SidebarElementsVisibility, string> = {
   branches: 'Branches',
+  changes: 'Changes',
   agents: 'Agents',
   worktrees: 'Worktrees',
   pullRequests: 'Pull requests',

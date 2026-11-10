@@ -152,6 +152,7 @@ function TerminalPane({
     const fresh = !session;
     if (!session) {
       session = createXtermSession('dock');
+      session.repoPath = repoPath;
       sessions.set(key, session);
     }
     const detach = attachSessionToHost(session, host);

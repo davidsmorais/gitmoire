@@ -305,7 +305,10 @@ function handleStatus(message: OrchestraMessage): void {
   useOrchestra.getState().setStatus(message.run, message.from, state, message.text);
   const where = findTab(message.run, message.from);
   const body = `${message.from}${where ? ` — ${repoLabel(where.repoPath)}` : ''}${message.text ? `: ${message.text}` : ''}`;
-  if (kind === 'waiting') notifyUser('Agent is waiting for you', body, message.id);
+  if (kind === 'waiting') {
+    if (where) useAgents.getState().markNeedsAttention(where.id);
+    notifyUser('Agent is waiting for you', body, message.id);
+  }
   if (kind === 'blocked') notifyUser('Agent is blocked', body, message.id);
   if (kind === 'done') notifyUser('Agent finished its task', body, message.id, 'success');
   if (message.wake) {

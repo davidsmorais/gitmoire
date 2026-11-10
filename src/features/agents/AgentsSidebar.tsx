@@ -5,8 +5,10 @@ import {
   EyeOff,
   FolderGit2,
   GitBranch,
+  History,
   Plus,
   Sparkles,
+  Swords,
 } from 'lucide-react';
 import {
   Button,
@@ -23,6 +25,7 @@ import { ipc } from '@/core/ipc';
 import { useProjects } from '@/features/home/projectsStore';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
+import { useRepo } from '@/features/repository/store';
 import {
   buildTabGroupSegments,
   groupColorStyle,
@@ -33,6 +36,7 @@ import { MiniCommitGraph } from '@/features/graph/MiniCommitGraph';
 import { activateRepo } from '@/features/repository/repoActions';
 import { useAgents } from './store';
 import { AgentsSidebarSessions } from './AgentsSidebarSessions';
+import { AgentsSidebarPrevious } from './AgentsSidebarPrevious';
 import { AgentsSidebarDetected } from './AgentsSidebarDetected';
 import { AgentsSidebarSection } from './AgentsSidebarSection';
 import { AgentsInventoryRepoRows } from './AgentsInventoryRepoRows';
@@ -70,7 +74,8 @@ export function AgentsSidebar({ className }: { className?: string }) {
   const unhideInventoryPath = useAgents((s) => s.unhideInventoryPath);
   const toggleInventoryRepoCollapsed = useAgents((s) => s.toggleInventoryRepoCollapsed);
   const setInventorySection = useAgents((s) => s.setInventorySection);
-  const agentTabCount = useAgents((s) => s.tabs.length);
+  const agentTabCount = useAgents((s) => (s.launchPath ? s.tabs.filter((t) => t.repoPath === s.launchPath).length : 0));
+  const recentCount = useAgents((s) => s.recents.filter((r) => !r.archived).length);
   const detectedCount = useAgents((s) => s.detected.length);
   const detectingAgents = useAgents((s) => s.detecting);
 
@@ -80,6 +85,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
   const reposOpen = inventorySectionOpen(inventorySections, 'repositories');
   const installedOpen = inventorySectionOpen(inventorySections, 'installed');
   const sessionsOpen = inventorySectionOpen(inventorySections, 'sessions');
+  const previousOpen = inventorySectionOpen(inventorySections, 'previous');
   const graphOpen = inventorySectionOpen(inventorySections, 'graph');
 
   const openMainPaths = useMemo(
@@ -217,6 +223,13 @@ export function AgentsSidebar({ className }: { className?: string }) {
     [hiddenInventoryPaths],
   );
 
+  const selectRepoPath = (path: string) => {
+    setLaunchPath(path);
+    if (repoTabs.includes(path) && useRepo.getState().repo?.path !== path) {
+      void useRepo.getState().open(path).catch(() => undefined);
+    }
+  };
+
   const openRepoMenu = (path: string, e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -280,7 +293,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
                   logos={logos}
                   collapsedInventoryRepos={collapsedInventoryRepos}
                   openTabsOnly
-                  onSelectPath={setLaunchPath}
+                  onSelectPath={selectRepoPath}
                   onToggleWorktrees={toggleInventoryRepoCollapsed}
                   onContextMenu={openRepoMenu}
                 />
@@ -350,7 +363,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
                       launchPath={launchPath}
                       logos={logos}
                       collapsedInventoryRepos={collapsedInventoryRepos}
-                      onSelectPath={setLaunchPath}
+                      onSelectPath={selectRepoPath}
                       onToggleWorktrees={toggleInventoryRepoCollapsed}
                       onContextMenu={openRepoMenu}
                     />
@@ -361,6 +374,31 @@ export function AgentsSidebar({ className }: { className?: string }) {
         </div>
       </AgentsSidebarSection>
 
+      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border-subtle p-2">
+        <Hint label="Start an agent in the selected folder">
+          <Button
+            variant="secondary"
+            size="sm"
+            className="w-full justify-center"
+            disabled={!launchPath}
+            onClick={() => useUi.getState().openDialog('addAgent')}
+          >
+            <Plus className="size-3.5" /> Add agent
+          </Button>
+        </Hint>
+        <Hint label="Plan and deploy several agents">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-center"
+            onClick={() => useUi.getState().openDialog('orchestrator')}
+          >
+            <Swords className="size-3.5" /> Orchestrator
+          </Button>
+        </Hint>
+      </div>
+
+      <div className="flex max-h-[55%] min-h-0 shrink flex-col overflow-y-auto">
       <AgentsSidebarSection
         className="shrink-0"
         icon={<Sparkles className="size-3.5 shrink-0" />}
@@ -390,6 +428,17 @@ export function AgentsSidebar({ className }: { className?: string }) {
 
       <AgentsSidebarSection
         className="shrink-0"
+        icon={<History className="size-3.5 shrink-0" />}
+        title="Previous"
+        count={recentCount}
+        open={previousOpen}
+        onToggle={() => setInventorySection('previous', !previousOpen)}
+      >
+        <AgentsSidebarPrevious />
+      </AgentsSidebarSection>
+
+      <AgentsSidebarSection
+        className="shrink-0"
         icon={<GitBranch className="size-3.5 shrink-0" />}
         title="Graph"
         open={graphOpen}
@@ -404,18 +453,6 @@ export function AgentsSidebar({ className }: { className?: string }) {
         />
       </AgentsSidebarSection>
 
-      <div className="shrink-0 border-t border-border-subtle p-2">
-        <Hint label="Start an agent in the selected folder">
-          <Button
-            variant="secondary"
-            size="sm"
-            className="w-full justify-center"
-            disabled={!launchPath}
-            onClick={() => useUi.getState().openDialog('addAgent')}
-          >
-            <Plus className="size-3.5" /> Add agent
-          </Button>
-        </Hint>
       </div>
 
       {repoMenu && (

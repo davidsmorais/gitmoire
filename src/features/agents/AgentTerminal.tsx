@@ -1,30 +1,45 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ClipboardPaste, Copy, Eraser, History, Plus, Swords, TextSelect, X } from 'lucide-react';
 import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  Hint,
-  cn,
-} from '@darkmagicstudios/design-system';
+  Archive,
+  ClipboardPaste,
+  Columns2,
+  Copy,
+  Eraser,
+  History,
+  PanelRightClose,
+  Pencil,
+  Plus,
+  Settings,
+  Swords,
+  TextSelect,
+  X,
+} from 'lucide-react';
+import { Button, Hint, cn } from '@darkmagicstudios/design-system';
 import '@xterm/xterm/css/xterm.css';
 import { ipc, isTauri, listen } from '@/core/ipc';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { terminalThemeFromTokens } from '@/features/terminal/theme';
 import { createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal } from '@/features/terminal/xterm';
-import { agentSessions, killAgentSession, type AgentSession } from './sessions';
-import { useAgents, type AgentTab } from './store';
+import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
+import { agentPaneKey, agentSessions, killAgentSession, type AgentSession } from './sessions';
+import { displayTitle, useAgents, type AgentTab } from './store';
 import { DEFAULT_AGENT_STYLE } from './agentStyle';
 import { AgentIcon } from './AgentIcon';
-import { notifyAgentAttention, notifyAgentFinished } from './notify';
+import { AgentSessionMenu, type AgentMenuEntry } from './AgentSessionMenu';
+import { InlineRename } from './InlineRename';
+import { RepoBadge } from './RepoBadge';
+import { notifyAgentFinished, raiseAgentAttention } from './notify';
 import { statusKey, useOrchestra } from '@/features/orchestra/store';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
+
+type MenuState =
+  | { x: number; y: number; kind: 'terminal'; paneKey: string; paneId: string | null; hasSelection: boolean }
+  | { x: number; y: number; kind: 'tab'; tabId: string };
+
+const MAIN_PANE = 'main';
 
 function focusSession(session: AgentSession): void {
   requestAnimationFrame(() => {
@@ -32,8 +47,17 @@ function focusSession(session: AgentSession): void {
   });
 }
 
-function basename(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+function paneKeyFor(tabId: string, paneId: string | null): string {
+  return paneId ? agentPaneKey(tabId, paneId) : tabId;
+}
+
+function cleanTitle(raw: string, program: string): string | null {
+  const stripped = raw.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  if (stripped.length < 2) return null;
+  const programName = program.split(/[\\/]/).filter(Boolean).pop()?.toLowerCase() ?? '';
+  const lower = stripped.toLowerCase();
+  if (lower === 'claude code' || lower === programName) return null;
+  return stripped.slice(0, 80);
 }
 
 function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): void {
@@ -52,7 +76,11 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): voi
     return;
   }
   terminal.onBell(() => {
-    useAgents.getState().markNeedsAttention(tab.id);
+    raiseAgentAttention(tab.id, { activeOnAgents: useAgents.getState().activeId === tab.id });
+  });
+  terminal.onTitleChange((raw) => {
+    const title = cleanTitle(raw, tab.program);
+    if (title) useAgents.getState().setAutoTitle(tab.id, title);
   });
   void (async () => {
     try {
@@ -112,7 +140,55 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): voi
       terminal.writeln(
         `\r\n[could not start ${tab.name}: ${(error as { message?: string }).message ?? error}]`,
       );
-      useAgents.getState().markNeedsAttention(tab.id);
+      raiseAgentAttention(tab.id, { activeOnAgents: false });
+    }
+  })();
+}
+
+function spawnShellPane(session: AgentSession, repoPath: string): void {
+  const { terminal } = session;
+  if (!isTauri()) {
+    terminal.writeln('gitmoire demo — shell pane.');
+    terminal.write('$ ');
+    terminal.onData((data) => {
+      if (data === '\r') terminal.write('\r\n$ ');
+      else if (data === '\x7f') terminal.write('\b \b');
+      else terminal.write(data);
+    });
+    return;
+  }
+  void (async () => {
+    try {
+      const id = await ipc.termCreate(repoPath, terminal.cols, terminal.rows, undefined, undefined);
+      if (session.killed) {
+        void ipc.termKill(id);
+        return;
+      }
+      session.termId = id;
+      session.send = (data) => void ipc.termWrite(id, data);
+      const dataUnlisten = await listen(`term-data-${id}`, (payload) => {
+        terminal.write((payload as { data: string }).data);
+      });
+      if (session.killed) {
+        dataUnlisten();
+        return;
+      }
+      session.unlisteners.push(dataUnlisten);
+      const exitUnlisten = await listen(`term-exit-${id}`, () => {
+        session.exited = true;
+        terminal.writeln('\r\n[process exited]');
+      });
+      if (session.killed) {
+        exitUnlisten();
+        return;
+      }
+      session.unlisteners.push(exitUnlisten);
+      terminal.onData((data) => void ipc.termWrite(id, data));
+      terminal.onResize(({ cols, rows }) => void ipc.termResize(id, cols, rows));
+    } catch (error) {
+      if (session.killed) return;
+      session.exited = true;
+      terminal.writeln(`\r\n[could not start shell: ${(error as { message?: string }).message ?? error}]`);
     }
   })();
 }
@@ -121,18 +197,26 @@ export function AgentTerminal() {
   const location = useLocation();
   const tabs = useAgents((s) => s.tabs);
   const activeId = useAgents((s) => s.activeId);
-  const launchPath = useAgents((s) => s.launchPath);
   const setActive = useAgents((s) => s.setActive);
   const closeAgent = useAgents((s) => s.closeAgent);
+  const archiveAgent = useAgents((s) => s.archiveAgent);
+  const renameAgent = useAgents((s) => s.renameAgent);
+  const splitAgent = useAgents((s) => s.splitAgent);
+  const closeAgentPane = useAgents((s) => s.closeAgentPane);
+  const launchPath = useAgents((s) => s.launchPath);
   const recents = useAgents((s) => s.recents);
   const resumeRecent = useAgents((s) => s.resumeRecent);
   const theme = useSettings((s) => s.theme);
   const accent = useSettings((s) => s.accent);
   const terminalFont = useSettings((s) => s.terminalFont);
   const hostRef = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; hasSelection: boolean } | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const prevStatusRef = useRef<Record<string, AgentTab['status']>>({});
   const runStatuses = useOrchestra((s) => s.statuses);
+  const focusedPaneRef = useRef<string | null>(null);
+  const pendingFocusRef = useRef<string | null | undefined>(undefined);
+  const lastTabRef = useRef<string | null>(null);
 
   const pathname = location.pathname;
   const onAgentsRoute = pathname === '/agents';
@@ -141,9 +225,11 @@ export function AgentTerminal() {
     () => tabs.find((t) => t.id === activeId) ?? tabs[0] ?? null,
     [tabs, activeId],
   );
+  const activeTabId = active?.id ?? null;
+  const panesKey = (active?.panes ?? []).join('|');
 
   const filteredRecents = useMemo(() => {
-    const list = launchPath ? recents.filter((r) => r.repoPath === launchPath) : recents;
+    const list = recents.filter((r) => !r.archived && (!launchPath || r.repoPath === launchPath));
     return list.slice(0, 8);
   }, [recents, launchPath]);
 
@@ -151,11 +237,6 @@ export function AgentTerminal() {
     const prev = prevStatusRef.current;
     for (const t of tabs) {
       const was = prev[t.id];
-      if (t.status === 'attention' && was !== 'attention') {
-        notifyAgentAttention(t, {
-          activeOnAgents: onAgentsRoute && activeId === t.id,
-        });
-      }
       if (t.status === 'exited' && was !== 'exited') {
         notifyAgentFinished(t, {
           activeOnAgents: onAgentsRoute && activeId === t.id,
@@ -185,38 +266,216 @@ export function AgentTerminal() {
   useEffect(() => {
     const host = hostRef.current;
     if (!host || !active) return;
-
-    let session = agentSessions.get(active.id);
-    if (session?.exited) {
-      killAgentSession(active.id);
-      session = undefined;
+    if (lastTabRef.current !== active.id) {
+      lastTabRef.current = active.id;
+      focusedPaneRef.current = null;
+      pendingFocusRef.current = undefined;
     }
-    const fresh = !session;
-    if (!session) {
-      session = createXtermSession('agent');
-      agentSessions.set(active.id, session);
-    }
-    host.replaceChildren(session.container);
-    if (fresh) {
-      session.terminal.open(session.container);
-      session.fit.fit();
-      spawnAgent(session, active.repoPath, active);
-      focusSession(session);
-    } else {
-      session.terminal.options.theme = terminalThemeFromTokens('agent');
-      session.fit.fit();
-      focusSession(session);
+    const pending = pendingFocusRef.current;
+    pendingFocusRef.current = undefined;
+    if (pending !== undefined) focusedPaneRef.current = pending;
+
+    const row = document.createElement('div');
+    row.className = 'flex h-full min-h-0 w-full divide-x divide-border-subtle';
+    host.replaceChildren(row);
+
+    const paneIds: Array<string | null> = [null, ...(active.panes ?? [])];
+    const cleanups: Array<() => void> = [];
+    for (const paneId of paneIds) {
+      const key = paneKeyFor(active.id, paneId);
+      let session = agentSessions.get(key);
+      if (session?.exited) {
+        killAgentSession(key);
+        session = undefined;
+      }
+      const fresh = !session;
+      if (!session) {
+        session = createXtermSession('agent');
+        session.repoPath = active.repoPath;
+        agentSessions.set(key, session);
+      }
+      const attached = session;
+      const cell = document.createElement('div');
+      cell.className = 'relative min-h-0 min-w-0 flex-1';
+      cell.dataset.agentPaneId = paneId ?? MAIN_PANE;
+      cell.addEventListener('mousedown', () => {
+        focusedPaneRef.current = paneId;
+      });
+      cell.appendChild(attached.container);
+      row.appendChild(cell);
+      if (fresh) {
+        attached.terminal.open(attached.container);
+        attached.fit.fit();
+        if (paneId) spawnShellPane(attached, active.repoPath);
+        else spawnAgent(attached, active.repoPath, active);
+      } else {
+        attached.terminal.options.theme = terminalThemeFromTokens('agent');
+      }
+      try {
+        attached.fit.fit();
+      } catch {}
+      const observer = new ResizeObserver(() => {
+        try {
+          attached.fit.fit();
+        } catch {}
+      });
+      observer.observe(cell);
+      cleanups.push(() => observer.disconnect());
     }
 
-    const attached = session;
-    const observer = new ResizeObserver(() => attached.fit.fit());
-    observer.observe(host);
-    return () => observer.disconnect();
-  }, [active]);
+    const focusKey = paneKeyFor(active.id, focusedPaneRef.current);
+    const target = agentSessions.get(focusKey);
+    if (target) focusSession(target);
 
-  function sessionForMenu() {
-    return active ? (agentSessions.get(active.id) ?? null) : null;
-  }
+    return () => cleanups.forEach((fn) => fn());
+  }, [activeTabId, panesKey]);
+
+  const splitActive = () => {
+    if (!active) return;
+    const paneId = splitAgent(active.id);
+    if (paneId) pendingFocusRef.current = paneId;
+  };
+
+  const closeFocusedPane = () => {
+    if (!active) return;
+    const paneId = focusedPaneRef.current;
+    if (!paneId) return;
+    focusedPaneRef.current = null;
+    pendingFocusRef.current = null;
+    closeAgentPane(active.id, paneId);
+  };
+
+  const actionsRef = useRef({ splitActive, closeFocusedPane });
+  actionsRef.current = { splitActive, closeFocusedPane };
+
+  const shortcuts = useMemo<Shortcut[]>(
+    () => [
+      {
+        id: 'terminal.split',
+        allowInInput: true,
+        handler: () => actionsRef.current.splitActive(),
+      },
+      {
+        id: 'terminal.closePane',
+        allowInInput: true,
+        handler: () => actionsRef.current.closeFocusedPane(),
+      },
+    ],
+    [],
+  );
+  useShortcuts(shortcuts);
+
+  const openTerminalMenu = (e: MouseEvent) => {
+    e.preventDefault();
+    if (!active) return;
+    const cell = (e.target as HTMLElement).closest('[data-agent-pane-id]') as HTMLElement | null;
+    const raw = cell?.dataset.agentPaneId ?? MAIN_PANE;
+    const paneId = raw === MAIN_PANE ? null : raw;
+    const paneKey = paneKeyFor(active.id, paneId);
+    const session = agentSessions.get(paneKey);
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      kind: 'terminal',
+      paneKey,
+      paneId,
+      hasSelection: session?.terminal.hasSelection() ?? false,
+    });
+  };
+
+  const terminalMenuEntries = (state: Extract<MenuState, { kind: 'terminal' }>): AgentMenuEntry[] => {
+    const session = agentSessions.get(state.paneKey) ?? null;
+    return [
+      {
+        label: <ShortcutLabel text="Copy" shortcutKey="c" />,
+        icon: <Copy />,
+        shortcut: <MenuShortcut id="terminal.copy" />,
+        disabled: !state.hasSelection,
+        onSelect: () => {
+          if (!session) return;
+          copyTerminalSelection(session);
+          session.terminal.clearSelection();
+        },
+      },
+      {
+        label: <ShortcutLabel text="Paste" shortcutKey="p" />,
+        icon: <ClipboardPaste />,
+        shortcut: <MenuShortcut id="terminal.paste" />,
+        onSelect: () => {
+          if (session) pasteClipboardIntoTerminal(session);
+        },
+      },
+      'separator',
+      {
+        label: <ShortcutLabel text="Select all" shortcutKey="a" />,
+        icon: <TextSelect />,
+        onSelect: () => {
+          if (!session) return;
+          session.terminal.selectAll();
+          session.terminal.focus();
+        },
+      },
+      {
+        label: <ShortcutLabel text="Clear" shortcutKey="l" />,
+        icon: <Eraser />,
+        onSelect: () => {
+          if (!session) return;
+          session.terminal.clear();
+          session.terminal.focus();
+        },
+      },
+      'separator',
+      {
+        label: 'Split pane',
+        icon: <Columns2 />,
+        shortcut: <MenuShortcut id="terminal.split" />,
+        onSelect: () => actionsRef.current.splitActive(),
+      },
+      ...(state.paneId
+        ? [
+            {
+              label: 'Close pane',
+              icon: <PanelRightClose />,
+              shortcut: <MenuShortcut id="terminal.closePane" />,
+              onSelect: () => {
+                pendingFocusRef.current = null;
+                focusedPaneRef.current = null;
+                if (active) closeAgentPane(active.id, state.paneId as string);
+              },
+            } satisfies AgentMenuEntry,
+          ]
+        : []),
+    ];
+  };
+
+  const tabMenuEntries = (tabId: string): AgentMenuEntry[] => [
+    {
+      label: 'Rename',
+      icon: <Pencil />,
+      onSelect: () => setRenamingTabId(tabId),
+    },
+    {
+      label: 'Split pane',
+      icon: <Columns2 />,
+      onSelect: () => {
+        setActive(tabId);
+        const paneId = splitAgent(tabId);
+        if (paneId) pendingFocusRef.current = paneId;
+      },
+    },
+    'separator',
+    {
+      label: 'Archive session',
+      icon: <Archive />,
+      onSelect: () => archiveAgent(tabId),
+    },
+    {
+      label: 'Close session',
+      icon: <X />,
+      danger: true,
+      onSelect: () => closeAgent(tabId),
+    },
+  ];
 
   return (
     <div className="glass-panel flex h-full min-h-0 flex-col" data-agent-pane="true">
@@ -225,7 +484,8 @@ export function AgentTerminal() {
           {tabs.map((tab, index) => {
             const isActive = active?.id === tab.id;
             const color = tab.color || DEFAULT_AGENT_STYLE.color;
-            const icon = tab.icon || tab.name.trim().charAt(0).toUpperCase() || '›';
+            const title = displayTitle(tab);
+            const icon = tab.icon || title.trim().charAt(0).toUpperCase() || '›';
             const needsAttention = tab.status === 'attention' && !isActive;
             const exited = tab.status === 'exited';
             const runStatus =
@@ -241,9 +501,13 @@ export function AgentTerminal() {
                 key={tab.id}
                 role="tab"
                 aria-selected={isActive}
-                title={`${tab.name} · ${basename(tab.repoPath)} (Alt+${index + 1})${titleSuffix}`}
+                title={`${title} · ${tab.repoPath} (Alt+${index + 1})${titleSuffix}`}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenu({ x: e.clientX, y: e.clientY, kind: 'tab', tabId: tab.id });
+                }}
                 className={cn(
-                  'group relative flex min-w-0 max-w-52 items-center gap-1.5 rounded-md px-2 py-1 text-xs',
+                  'group relative flex min-w-0 max-w-56 items-center gap-1.5 rounded-md px-2 py-1 text-xs',
                   isActive
                     ? 'bg-surface-raised text-foreground'
                     : needsAttention
@@ -261,14 +525,26 @@ export function AgentTerminal() {
                   commandId={tab.commandId}
                   className="size-5 rounded text-[11px]"
                 />
-                <button
-                  className="min-w-0 flex-1 truncate text-left"
-                  onClick={() => setActive(tab.id)}
-                  title={`${tab.name} — ${tab.program}`}
-                >
-                  <span className="block truncate">{tab.name}</span>
-                  <span className="block truncate font-mono text-[9px] text-faint">{basename(tab.repoPath)}</span>
-                </button>
+                {renamingTabId === tab.id ? (
+                  <InlineRename
+                    initial={tab.customName ?? ''}
+                    className="min-w-24"
+                    onCommit={(value) => {
+                      renameAgent(tab.id, value);
+                      setRenamingTabId(null);
+                    }}
+                    onCancel={() => setRenamingTabId(null)}
+                  />
+                ) : (
+                  <button
+                    className="min-w-0 flex-1 text-left"
+                    onClick={() => setActive(tab.id)}
+                    title={`${title} — ${tab.program}`}
+                  >
+                    <span className="block truncate">{title}</span>
+                    <RepoBadge repoPath={tab.repoPath} />
+                  </button>
+                )}
                 {runBadge && (
                   <span
                     title={runStatus?.text || runBadge}
@@ -284,8 +560,8 @@ export function AgentTerminal() {
                 )}
                 {needsAttention && (
                   <span
-                    aria-label={`${tab.name} needs attention`}
-                    title={`${tab.name} needs attention`}
+                    aria-label={`${title} needs attention`}
+                    title={`${title} needs attention`}
                     className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning"
                   />
                 )}
@@ -296,7 +572,7 @@ export function AgentTerminal() {
                 )}
                 <button
                   className="shrink-0 rounded p-0.5 text-faint opacity-0 hover:bg-surface hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
-                  aria-label={`Close ${tab.name}`}
+                  aria-label={`Close ${title}`}
                   onClick={() => closeAgent(tab.id)}
                 >
                   <X className="size-3" />
@@ -319,6 +595,17 @@ export function AgentTerminal() {
             <Swords className="size-3.5" />
           </Button>
         </Hint>
+        <Hint label="Settings (⌘,)">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0"
+            aria-label="Settings"
+            onClick={() => useUi.getState().openDialog('settings')}
+          >
+            <Settings className="size-3.5" />
+          </Button>
+        </Hint>
         <Hint label="New agent session">
           <Button
             variant="ghost"
@@ -337,11 +624,7 @@ export function AgentTerminal() {
             ref={hostRef}
             data-agents-terminal-host
             className="terminal-host min-h-0 h-full"
-            onContextMenu={(e) => {
-              e.preventDefault();
-              const session = sessionForMenu();
-              setMenu({ x: e.clientX, y: e.clientY, hasSelection: session?.terminal.hasSelection() ?? false });
-            }}
+            onContextMenu={openTerminalMenu}
           />
         </div>
       ) : (
@@ -374,10 +657,10 @@ export function AgentTerminal() {
                 className="size-7 rounded-md text-sm"
               />
               <span className="min-w-0 flex-1 leading-tight">
-                <span className="block truncate text-sm font-medium text-foreground">{recent.name}</span>
-                <span className="block truncate font-mono text-[11px] text-faint">
-                  {[recent.program, ...recent.args].join(' ')}
+                <span className="block truncate text-sm font-medium text-foreground">
+                  {recent.customName || recent.name}
                 </span>
+                <RepoBadge repoPath={recent.repoPath} />
               </span>
             </button>
           ))}
@@ -400,56 +683,12 @@ export function AgentTerminal() {
         </div>
       )}
       {menu && (
-        <DropdownMenu open onOpenChange={(o) => !o && setMenu(null)}>
-          <DropdownMenuTrigger asChild>
-            <span style={{ position: 'fixed', left: menu.x, top: menu.y }} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" side="bottom">
-            <DropdownMenuItem
-              disabled={!menu.hasSelection}
-              onClick={() => {
-                const session = sessionForMenu();
-                if (!session) return;
-                copyTerminalSelection(session);
-                session.terminal.clearSelection();
-              }}
-            >
-              <Copy /> <ShortcutLabel text="Copy" shortcutKey="c" />
-              <MenuShortcut id="terminal.copy" />
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                const session = sessionForMenu();
-                if (!session) return;
-                pasteClipboardIntoTerminal(session);
-              }}
-            >
-              <ClipboardPaste /> <ShortcutLabel text="Paste" shortcutKey="p" />
-              <MenuShortcut id="terminal.paste" />
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() => {
-                const session = sessionForMenu();
-                if (!session) return;
-                session.terminal.selectAll();
-                session.terminal.focus();
-              }}
-            >
-              <TextSelect /> <ShortcutLabel text="Select all" shortcutKey="a" />
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                const session = sessionForMenu();
-                if (!session) return;
-                session.terminal.clear();
-                session.terminal.focus();
-              }}
-            >
-              <Eraser /> <ShortcutLabel text="Clear" shortcutKey="l" />
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <AgentSessionMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          entries={menu.kind === 'terminal' ? terminalMenuEntries(menu) : tabMenuEntries(menu.tabId)}
+        />
       )}
     </div>
   );

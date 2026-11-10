@@ -934,6 +934,10 @@ Subject: [PATCH] demo
     if (!isTauri()) return `demo/${run}/${name}.md`;
     return invoke('orchestra_write_file', { run, name, contents });
   },
+  async pasteImageSave(repoPath: string, dataBase64: string): Promise<string> {
+    if (!isTauri()) return `demo/.gitmoire/paste/paste-demo.png`;
+    return invoke('paste_image_save', { repoPath, dataBase64 });
+  },
   async orchestraSkillStatus(): Promise<OrchestraSkillStatus> {
     if (!isTauri()) return { installed: false, path: '' };
     return invoke('orchestra_skill_status');
