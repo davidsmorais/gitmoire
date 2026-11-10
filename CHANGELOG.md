@@ -6,6 +6,51 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Paste images straight into a terminal.** Screenshot on the clipboard?
+  Press paste in any repository or agent terminal and gitmoire saves the image
+  to `.gitmoire/paste`, then types the path at the cursor. The folder is added
+  to `.git/info/exclude`, so pasted images never show up as changes, and
+  anything over 20 MB is refused.
+
+- **Split agent terminals.** Ctrl+Shift+D (or the pane's right-click menu)
+  splits the active agent tab into two panes with a fresh shell beside the
+  agent; Ctrl+Shift+W closes the focused pane.
+
+- **Rename and archive sessions.** Rename an agent from its tab, sidebar row or
+  previous session, and the tab stops following the agent's own terminal title
+  until you rename it again. Archive a session into the Previous section and
+  unarchive it when it earns a comeback.
+
+- **Previous sessions get their own section.** The agents sidebar now lists
+  closed sessions with their repository badge, so a session from yesterday is
+  one click from resuming, renaming or archiving.
+
+- **Sessions follow the repository you pick.** The agents sidebar shows only
+  sessions for the selected repository and its count follows. Start agent and
+  Orchestrator now sit directly under the repositories list, and selecting an
+  open repository activates its tab.
+
+- **Agents wear their repository's colours.** Each agent tab and sidebar row
+  shows the repository logo and an accent-coloured repository name, so a stack
+  of terminals stays readable at a glance.
+
+- **Changes at a glance in the sidebar.** A new Changes section lists every
+  working-tree file; click one to open its diff without leaving the sidebar.
+
+- **The add-agent dialog groups repositories.** Pick from Open repositories or
+  anywhere else, instead of hunting through one flat list.
+
+- **Terminal wallpapers show through.** With a wallpaper set, the terminal
+  background turns translucent so the image reads behind your text instead of
+  sitting behind an opaque panel.
+
+### 🐛 Fixes
+
+- **Terminal wallpaper no longer freezes the dock.** Object-returning store
+  selectors built a fresh object on every render, so React re-rendered without
+  end and the terminal never mounted; both selectors are now shallow-compared.
 
 ## [0.13.0] — 2026-11-07
 
