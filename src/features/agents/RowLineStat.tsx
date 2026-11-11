@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { formatCount, hasLineStat } from './formatLineStat';
 import { useWorkingStat } from './useWorkingStat';
 
-/** Uncommitted +/− for `path`. Polls only while this element is on screen. */
 export const RowLineStat = ({ path }: { path: string }) => {
   const ref = useRef<HTMLSpanElement>(null);
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(false);
   useEffect(() => {
     const el = ref.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
     const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
     observer.observe(el);
     return () => observer.disconnect();
