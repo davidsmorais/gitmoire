@@ -79,6 +79,7 @@ gitmoire/
 | `pnpm tauri:dev` | full desktop app, hot reload both sides |
 | `pnpm dev` | frontend only in browser — **demo mode** |
 | `pnpm typecheck` / `pnpm test` | TS across packages / vitest unit tests |
+| `pnpm lint` | Biome linter (`biome.json`) over `src/`, `tests/`, `packages/*/src`; formatter is disabled (existing code is not uniformly formatted), many rules are warnings |
 | `pnpm test:e2e` | Playwright against demo mode |
 | `cd apps/desktop/src-tauri && cargo test` | git engine integration tests (real temp repos) |
 | `pnpm tauri:build` | release bundles (.app + .dmg in `src-tauri/target/release/bundle/`) |
