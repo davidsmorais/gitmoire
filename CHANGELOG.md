@@ -6,6 +6,29 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Alt+A now toggles both ways.** The Agents shortcut used to be a one-way
+  trip; press it again on the agents screen and gitmoire returns you to the
+  repository graph.
+
+- **Every repository row has a graph button.** The graph action no longer waits
+  for a hover: each repository and worktree in the agents sidebar keeps a
+  visible glyph that opens its commit graph, while the terminal button still
+  joins it on hover.
+
+- **The command palette works on the agents screen.** Cmd/Ctrl+P (and Alt+P for
+  quick commits) open the palette against the repository selected in the
+  sidebar, so quick commits, branches, stashes and worktree commands apply to
+  that repository instead of the last one opened. Commands that need the
+  repository window — file history, blame, patches, reflog, branch and worktree
+  dialogs — take you there and open in place.
+
+- **Working changes open an editor beside your agents.** Click a changed text
+  file in the agents sidebar and it opens in a resizable pane next to the
+  terminal, with syntax highlighting, the Markdown preview toggle, save, and a
+  Show diff button. Binary and deleted files still open their diff instead.
+
 
 ## [0.13.2] — 2026-11-11
 
