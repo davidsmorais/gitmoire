@@ -7,6 +7,7 @@ import { AgentSessionMenu, type AgentMenuEntry } from './AgentSessionMenu';
 import { DEFAULT_AGENT_STYLE } from './agentStyle';
 import { InlineRename } from './InlineRename';
 import { RepoBadge } from './RepoBadge';
+import { RowLineStat } from './RowLineStat';
 
 export const AgentsSidebarSessions = () => {
   const allTabs = useAgents((s) => s.tabs);
@@ -105,6 +106,7 @@ export const AgentsSidebarSessions = () => {
                 <RepoBadge repoPath={tab.repoPath} />
               </button>
             )}
+            <RowLineStat path={tab.repoPath} />
             {needsAttention && (
               <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning" aria-hidden />
             )}

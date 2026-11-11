@@ -3,6 +3,8 @@ import { cn } from '@darkmagicstudios/design-system';
 import { logoFromMap } from '@/features/home/projectsStore';
 import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import type { MouseEvent } from 'react';
+import { RowActions } from './RowActions';
+import { RowLineStat } from './RowLineStat';
 import { inventoryBasename, type AgentsInventoryRow } from './agentsInventory';
 
 export function AgentsInventoryRepoRows({
@@ -60,6 +62,7 @@ export function AgentsInventoryRepoRows({
               ) : (
                 <span className="w-6 shrink-0" />
               )}
+              <div className="group/row relative flex min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => onSelectPath(row.main.path)}
@@ -86,7 +89,10 @@ export function AgentsInventoryRepoRows({
                     {row.main.branch}
                   </span>
                 )}
+                <RowLineStat path={row.main.path} />
               </button>
+              <RowActions path={row.main.path} name={row.labelName} />
+              </div>
             </div>
             {showLinked.map((wt) => {
               const sel = launchPath === wt.path;
@@ -95,8 +101,8 @@ export function AgentsInventoryRepoRows({
               if (!wtLogo) wtLogo = logoFromMap(logos, row.main.path);
               const wtOpen = openTabPaths.has(wt.path);
               return (
+                <div key={wt.path} className="group/row relative">
                 <button
-                  key={wt.path}
                   type="button"
                   onClick={() => onSelectPath(wt.path)}
                   onContextMenu={(e) => onContextMenu(wt.path, e)}
@@ -130,7 +136,10 @@ export function AgentsInventoryRepoRows({
                       {wt.branch}
                     </span>
                   )}
+                  <RowLineStat path={wt.path} />
                 </button>
+                <RowActions path={wt.path} name={inventoryBasename(wt.path)} />
+                </div>
               );
             })}
           </div>
