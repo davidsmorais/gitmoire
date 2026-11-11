@@ -223,7 +223,7 @@ async function startFromMessage(message: OrchestraMessage): Promise<void> {
     await launchAgent({
       run: message.run,
       callsign: spec.name,
-      repoPath: spec.repo,
+      repoPath: cwd,
       cwd,
       agentId: choice.agent,
       model: choice.model,
@@ -317,11 +317,11 @@ async function deployTask(pending: PendingPlan, plan: Plan, task: PlanTask): Pro
   await launchAgent({
     run: pending.run,
     callsign: task.id,
-    repoPath: pending.repoPath,
+    repoPath: cwd,
     cwd,
     agentId: choice.agent,
     model: choice.model,
-    brief: buildWorkerBrief({ task, plan, run: pending.run, repoPath: pending.repoPath, branch }),
+    brief: buildWorkerBrief({ task, plan, run: pending.run, repoPath: cwd, branch }),
   });
 }
 
