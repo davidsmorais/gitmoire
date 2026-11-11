@@ -1,7 +1,7 @@
 import { parentDirectory, suggestWorktreePath } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
 
-const repoLabel = (path: string): string => path.split(/[\/]/).filter(Boolean).pop() ?? path;
+export const repoLabel = (path: string): string => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 /** Creates a worktree for `branch` next to the repo (new branch, falling back to an existing one). */
 export const createAgentWorktree = async (repoPath: string, branch: string): Promise<string> => {
