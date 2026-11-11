@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const MONO = "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace";
 const SYSTEM = 'system-ui, -apple-system, sans-serif';
@@ -37,6 +37,12 @@ function stubBrowser(storage: unknown, mockStyle: unknown) {
 }
 
 describe('settings persist', () => {
+  beforeAll(async () => {
+    stubBrowser(makeMemoryStorage(), new MockStyle());
+    await import('@/features/settings/store');
+    vi.unstubAllGlobals();
+  }, 60_000);
+
   beforeEach(() => {
     vi.resetModules();
     vi.unstubAllGlobals();
