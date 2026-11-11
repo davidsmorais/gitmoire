@@ -20,6 +20,20 @@ pub struct CliToolStatus {
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alias_path: Option<String>,
+    pub outdated: bool,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OrchestraCli {
+    pub dir: String,
+    pub exe: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ShimFile {
+    name: &'static str,
+    body: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -437,7 +451,10 @@ pub fn is_wizard_invocation(argv: &[String]) -> bool {
 
 pub fn dispatch_headless(argv: &[String]) -> Option<i32> {
     if argv.get(1).map(String::as_str) == Some("_agent") {
-        return Some(crate::orchestra::run_cli(&argv[2..]));
+        console::attach_parent();
+        let code = crate::orchestra::run_cli(&argv[2..]);
+        console::flush();
+        return Some(code);
     }
     match parse_args(argv, None) {
         Some(CliRequest::Commit { path, options }) if options.gui => {
@@ -541,11 +558,34 @@ pub fn focus_main(app: &AppHandle) {
 }
 
 pub fn status() -> Option<CliToolStatus> {
-    find_shim().map(|path| status_of(&path))
+    let path = find_shim()?;
+    let mut status = status_of(&path);
+    if auto_refresh_enabled() {
+        status.outdated = refresh_installed(&path).is_err();
+    }
+    Some(status)
+}
+
+pub fn refresh_on_startup() {
+    if let Some(path) = find_shim() {
+        let _ = refresh_installed(&path);
+    }
+}
+
+fn auto_refresh_enabled() -> bool {
+    !cfg!(debug_assertions)
+}
+
+fn refresh_installed(shim: &Path) -> std::io::Result<bool> {
+    let Some(dir) = shim.parent() else {
+        return Ok(false);
+    };
+    let files = shim_files().map_err(|e| std::io::Error::other(e.to_string()))?;
+    sync_files(dir, &files)
 }
 
 pub fn install() -> AppResult<CliToolStatus> {
-    let body = shim_body()?;
+    let files = shim_files()?;
     let mut last_err = None;
     for dir in dest_dirs() {
         if let Err(error) = std::fs::create_dir_all(&dir) {
@@ -553,9 +593,10 @@ pub fn install() -> AppResult<CliToolStatus> {
             continue;
         }
         let dest = dir.join(shim_name());
-        match write_shim(&dest, &body) {
+        match write_files(&dir, &files) {
             Ok(()) => {
-                let _ = write_alias(&dest, &body);
+                #[cfg(unix)]
+                let _ = write_alias(&dest);
                 #[cfg(windows)]
                 let _ = user_path::add(&dir);
                 return Ok(status_of(&dest));
@@ -574,6 +615,15 @@ pub fn uninstall() -> AppResult<()> {
         if is_our_shim(&alias) {
             std::fs::remove_file(&alias)?;
         }
+        #[cfg(windows)]
+        if let Some(dir) = path.parent() {
+            for name in ["gitmoire", "gitmo"] {
+                let extra = dir.join(name);
+                if is_our_shim(&extra) {
+                    std::fs::remove_file(&extra)?;
+                }
+            }
+        }
         std::fs::remove_file(&path)?;
         #[cfg(windows)]
         if let Some(dir) = path.parent() {
@@ -581,6 +631,126 @@ pub fn uninstall() -> AppResult<()> {
         }
     }
     Ok(())
+}
+
+pub fn orchestra_cli() -> AppResult<OrchestraCli> {
+    let exe = cli_exe()?;
+    if auto_refresh_enabled() {
+        if let Some(dir) = find_shim().and_then(|p| p.parent().map(Path::to_path_buf)) {
+            if shim_files().is_ok_and(|files| sync_files(&dir, &files).is_ok()) {
+                return Ok(cli_env(&dir, &exe));
+            }
+        }
+    }
+    let dir = crate::orchestra::private_bin_dir().map_err(AppError::other)?;
+    std::fs::create_dir_all(&dir)?;
+    sync_files(&dir, &private_files(&exe, cfg!(windows)))?;
+    Ok(cli_env(&dir, &exe))
+}
+
+fn cli_env(dir: &Path, exe: &Path) -> OrchestraCli {
+    OrchestraCli {
+        dir: dir.to_string_lossy().into_owned(),
+        exe: exe.to_string_lossy().into_owned(),
+    }
+}
+
+fn cli_exe() -> AppResult<PathBuf> {
+    if let Ok(appimage) = std::env::var("APPIMAGE") {
+        if !appimage.is_empty() {
+            return Ok(PathBuf::from(appimage));
+        }
+    }
+    Ok(std::env::current_exe()?)
+}
+
+fn private_files(exe: &Path, windows: bool) -> Vec<ShimFile> {
+    if windows {
+        vec![
+            ShimFile {
+                name: "gitmoire.cmd",
+                body: windows_shim(exe),
+            },
+            ShimFile {
+                name: "gitmoire",
+                body: windows_sh_shim(exe),
+            },
+        ]
+    } else {
+        vec![ShimFile {
+            name: "gitmoire",
+            body: unix_shim(exe, "exe"),
+        }]
+    }
+}
+
+fn windows_files(exe: &Path) -> Vec<ShimFile> {
+    let cmd = windows_shim(exe);
+    let sh = windows_sh_shim(exe);
+    vec![
+        ShimFile {
+            name: "gitmoire.cmd",
+            body: cmd.clone(),
+        },
+        ShimFile {
+            name: "gitmo.cmd",
+            body: cmd,
+        },
+        ShimFile {
+            name: "gitmoire",
+            body: sh.clone(),
+        },
+        ShimFile {
+            name: "gitmo",
+            body: sh,
+        },
+    ]
+}
+
+fn shim_files() -> AppResult<Vec<ShimFile>> {
+    Ok(match launch_target()? {
+        #[cfg(target_os = "macos")]
+        LaunchTarget::MacApp(app) => vec![ShimFile {
+            name: "gitmoire",
+            body: unix_shim(&app, "app"),
+        }],
+        LaunchTarget::Binary(exe) => {
+            if cfg!(windows) {
+                windows_files(&exe)
+            } else {
+                vec![ShimFile {
+                    name: "gitmoire",
+                    body: unix_shim(&exe, "exe"),
+                }]
+            }
+        }
+    })
+}
+
+fn write_files(dir: &Path, files: &[ShimFile]) -> std::io::Result<()> {
+    for file in files {
+        write_shim(&dir.join(file.name), &file.body)?;
+    }
+    Ok(())
+}
+
+fn sync_files(dir: &Path, files: &[ShimFile]) -> std::io::Result<bool> {
+    let mut changed = false;
+    for file in files {
+        let path = dir.join(file.name);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                if !text.contains(SHIM_MARK) || text == file.body {
+                    continue;
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        write_shim(&path, &file.body)?;
+        changed = true;
+    }
+    Ok(changed)
 }
 
 #[cfg(windows)]
@@ -652,6 +822,7 @@ fn status_of(path: &Path) -> CliToolStatus {
     CliToolStatus {
         path: path.to_string_lossy().into_owned(),
         alias_path: is_our_shim(&alias).then(|| alias.to_string_lossy().into_owned()),
+        outdated: false,
     }
 }
 
@@ -659,20 +830,13 @@ fn alias_path_of(shim: &Path) -> PathBuf {
     shim.with_file_name(alias_name())
 }
 
-fn write_alias(shim: &Path, body: &str) -> std::io::Result<()> {
+#[cfg(unix)]
+fn write_alias(shim: &Path) -> std::io::Result<()> {
     let alias = alias_path_of(shim);
     if alias.symlink_metadata().is_ok() {
         std::fs::remove_file(&alias)?;
     }
-    #[cfg(unix)]
-    {
-        let _ = body;
-        std::os::unix::fs::symlink(shim_name(), &alias)
-    }
-    #[cfg(not(unix))]
-    {
-        write_shim(&alias, body)
-    }
+    std::os::unix::fs::symlink(shim_name(), &alias)
 }
 
 fn shim_name() -> &'static str {
@@ -757,30 +921,71 @@ fn launch_target() -> AppResult<LaunchTarget> {
     Ok(LaunchTarget::Binary(exe))
 }
 
-fn shim_body() -> AppResult<String> {
-    let target = launch_target()?;
-    Ok(match target {
-        #[cfg(target_os = "macos")]
-        LaunchTarget::MacApp(app) => unix_shim(&app, "app"),
-        LaunchTarget::Binary(exe) => {
-            if cfg!(windows) {
-                windows_shim(&exe)
-            } else {
-                unix_shim(&exe, "exe")
-            }
-        }
-    })
-}
-
 fn sh_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
 fn unix_shim(app: &Path, kind: &str) -> String {
     include_str!("../cli/gitmoire.sh")
+        .replace("\r\n", "\n")
         .replace("@APP@", &sh_quote(&app.to_string_lossy()))
         .replace("@KIND@", kind)
         .replace("@HELP@", HELP.trim_end())
+}
+
+fn windows_sh_shim(exe: &Path) -> String {
+    unix_shim(Path::new(&exe.to_string_lossy().replace('\\', "/")), "exe")
+}
+
+mod console {
+    use std::io::Write;
+
+    pub fn flush() {
+        let _ = std::io::stdout().flush();
+        let _ = std::io::stderr().flush();
+    }
+
+    #[cfg(windows)]
+    pub fn attach_parent() {
+        use std::os::windows::io::IntoRawHandle;
+
+        type Handle = *mut core::ffi::c_void;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn AttachConsole(process_id: u32) -> i32;
+            fn GetStdHandle(which: u32) -> Handle;
+            fn SetStdHandle(which: u32, handle: Handle) -> i32;
+        }
+        const ATTACH_PARENT_PROCESS: u32 = 0xFFFF_FFFF;
+        const STD_INPUT: u32 = 0xFFFF_FFF6;
+        const STD_OUTPUT: u32 = 0xFFFF_FFF5;
+        const STD_ERROR: u32 = 0xFFFF_FFF4;
+        let usable = |handle: Handle| !handle.is_null() && handle as isize != -1;
+        unsafe {
+            if AttachConsole(ATTACH_PARENT_PROCESS) == 0 {
+                return;
+            }
+            for (which, device, write) in [
+                (STD_INPUT, "CONIN$", false),
+                (STD_OUTPUT, "CONOUT$", true),
+                (STD_ERROR, "CONOUT$", true),
+            ] {
+                if usable(GetStdHandle(which)) {
+                    continue;
+                }
+                let opened = std::fs::OpenOptions::new()
+                    .read(!write)
+                    .write(write)
+                    .open(device);
+                if let Ok(file) = opened {
+                    SetStdHandle(which, file.into_raw_handle());
+                }
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    pub fn attach_parent() {}
 }
 
 fn windows_shim(exe: &Path) -> String {
@@ -1812,7 +2017,7 @@ mod tests {
         let body = unix_shim(Path::new("/Applications/gitmoire.app"), "app");
         write_shim(&shim, &body).unwrap();
         assert_eq!(status_of(&shim).alias_path, None);
-        write_alias(&shim, &body).unwrap();
+        write_alias(&shim).unwrap();
         let alias = dir.join("gitmo");
         assert_eq!(std::fs::read_link(&alias).unwrap(), Path::new("gitmoire"));
         assert!(is_our_shim(&alias));
@@ -1820,7 +2025,7 @@ mod tests {
             status_of(&shim).alias_path.as_deref(),
             Some(alias.to_string_lossy().as_ref())
         );
-        write_alias(&shim, &body).unwrap();
+        write_alias(&shim).unwrap();
         assert!(alias.symlink_metadata().is_ok());
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1831,5 +2036,98 @@ mod tests {
         let dirs = dest_dirs();
         assert_eq!(dirs.first(), Some(&PathBuf::from("/usr/local/bin")));
         assert!(!dirs.iter().any(|dir| dir == Path::new("/opt/homebrew/bin")));
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("gitmoire-cli-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    const WIN_EXE: &str = r"C:\Apps\gitmoire.exe";
+
+    #[test]
+    fn stale_installed_shim_is_rewritten_and_missing_posix_shims_are_added() {
+        let dir = temp_dir("stale");
+        let stale = "@echo off\r\nREM gitmoire-cli\r\nset \"EXE=C:\\old.exe\"\r\n";
+        std::fs::write(dir.join("gitmoire.cmd"), stale).unwrap();
+        std::fs::write(dir.join("gitmo.cmd"), stale).unwrap();
+        let files = windows_files(Path::new(WIN_EXE));
+        assert!(!std::fs::read_to_string(dir.join("gitmoire.cmd"))
+            .unwrap()
+            .contains(":agent_cmd"));
+        assert!(sync_files(&dir, &files).unwrap());
+        let cmd = std::fs::read_to_string(dir.join("gitmoire.cmd")).unwrap();
+        assert!(cmd.contains(":agent_cmd"));
+        assert!(cmd.contains(WIN_EXE));
+        assert_eq!(std::fs::read_to_string(dir.join("gitmo.cmd")).unwrap(), cmd);
+        assert!(std::fs::read_to_string(dir.join("gitmoire"))
+            .unwrap()
+            .contains("_agent"));
+        assert!(dir.join("gitmo").exists());
+        assert!(!sync_files(&dir, &files).unwrap());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn sync_never_touches_files_that_are_not_ours() {
+        let dir = temp_dir("foreign");
+        std::fs::write(dir.join("gitmoire"), "#!/bin/sh\necho mine\n").unwrap();
+        let files = windows_files(Path::new(WIN_EXE));
+        sync_files(&dir, &files).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("gitmoire")).unwrap(),
+            "#!/bin/sh\necho mine\n"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn windows_sh_shim_routes_agent_to_the_exe() {
+        let body = windows_sh_shim(Path::new(r"C:\Users\me\gitmoire\gitmoire.exe"));
+        assert!(body.starts_with("#!/bin/sh"));
+        assert!(!body.contains('\r'));
+        assert!(body.contains(SHIM_MARK));
+        assert!(body.contains("APP='C:/Users/me/gitmoire/gitmoire.exe'"));
+        assert!(body.contains("KIND=exe"));
+        assert!(body.contains(
+            "  agent)\n    shift\n    bin=$(wizard_bin)\n    exec \"$bin\" _agent \"$@\""
+        ));
+    }
+
+    #[test]
+    fn cmd_shim_forwards_agent_arguments_one_by_one() {
+        let body = windows_shim(Path::new(WIN_EXE));
+        assert!(body.contains(&format!("set \"EXE={WIN_EXE}\"")));
+        assert!(body.contains("\"%EXE%\" _agent%AGENT_REST%"));
+        assert!(body.contains("set AGENT_REST=%AGENT_REST% %1"));
+        assert!(!body.contains("for /f \"tokens=1,*"));
+    }
+
+    #[test]
+    fn private_shims_cover_cmd_and_sh_on_windows_and_sh_elsewhere() {
+        let win: Vec<&str> = private_files(Path::new(WIN_EXE), true)
+            .iter()
+            .map(|f| f.name)
+            .collect();
+        assert_eq!(win, ["gitmoire.cmd", "gitmoire"]);
+        let other = private_files(Path::new("/opt/gitmoire"), false);
+        assert_eq!(other.len(), 1);
+        assert_eq!(other[0].name, "gitmoire");
+        assert!(other[0].body.contains("APP='/opt/gitmoire'"));
+    }
+
+    #[test]
+    fn private_shim_dir_is_created_and_kept_current() {
+        let dir = temp_dir("private");
+        let first = private_files(Path::new(r"C:\One\gitmoire.exe"), true);
+        assert!(sync_files(&dir, &first).unwrap());
+        let second = private_files(Path::new(r"C:\Two\gitmoire.exe"), true);
+        assert!(sync_files(&dir, &second).unwrap());
+        assert!(std::fs::read_to_string(dir.join("gitmoire.cmd"))
+            .unwrap()
+            .contains(r"C:\Two\gitmoire.exe"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

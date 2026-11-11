@@ -30,13 +30,29 @@ export const DEFAULT_ROLES: OrchestraRoles = {
   reviewer: { agent: '', model: '' },
 };
 
-const MODEL_FLAG: Record<string, string> = {
-  claude: '--model',
-  codex: '--model',
-  gemini: '--model',
-  opencode: '--model',
-  cursor: '--model',
-  antigravity: '--model',
+interface ModelSpec {
+  flag: string;
+  accepts?: (model: string, version?: string | null) => boolean;
+}
+
+const majorVersion = (version?: string | null): number | null => {
+  const match = /(\d+)\.\d+/.exec(version ?? '');
+  return match ? Number(match[1]) : null;
+};
+
+const OTHER_VENDOR = /^(gpt|o\d|codex|gemini)/i;
+const ANTHROPIC = /^(claude|opus|sonnet|haiku)/i;
+
+const MODEL_SPEC: Record<string, ModelSpec> = {
+  claude: { flag: '--model', accepts: (model) => !OTHER_VENDOR.test(model) },
+  codex: { flag: '--model', accepts: (model) => !ANTHROPIC.test(model) && !/^gemini/i.test(model) },
+  gemini: { flag: '-m', accepts: (model) => !ANTHROPIC.test(model) && !/^(gpt|o\d|codex)/i.test(model) },
+  opencode: {
+    flag: '--model',
+    accepts: (model, version) => model.includes('/') && (majorVersion(version) ?? 1) < 2,
+  },
+  cursor: { flag: '--model' },
+  antigravity: { flag: '--model' },
 };
 
 const MODEL_SUGGESTIONS: Record<string, string[]> = {
@@ -46,7 +62,7 @@ const MODEL_SUGGESTIONS: Record<string, string[]> = {
 const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/@\-[\]]{0,99}$/;
 
 export function supportsModel(agentId: string): boolean {
-  return agentId in MODEL_FLAG;
+  return agentId in MODEL_SPEC;
 }
 
 export function modelSuggestions(agentId: string): string[] {
@@ -59,11 +75,16 @@ export function sanitizeModel(value: unknown): string {
   return MODEL_PATTERN.test(trimmed) ? trimmed : '';
 }
 
-export function modelArgs(agentId: string, model: string | null | undefined): string[] {
-  const flag = MODEL_FLAG[agentId];
+export function modelArgs(
+  agentId: string,
+  model: string | null | undefined,
+  version?: string | null,
+): string[] {
+  const spec = MODEL_SPEC[agentId];
   const clean = sanitizeModel(model);
-  if (!flag || !clean) return [];
-  return [flag, clean];
+  if (!spec || !clean) return [];
+  if (spec.accepts && !spec.accepts(clean, version)) return [];
+  return [spec.flag, clean];
 }
 
 function sanitizeChoice(value: unknown): RoleChoice {

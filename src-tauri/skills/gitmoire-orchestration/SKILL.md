@@ -17,6 +17,8 @@ echo "$GITMOIRE_AGENT / $GITMOIRE_RUN / $GITMOIRE_REPO"
 - `GITMOIRE_RUN` — the run (one battleplan) you belong to.
 - `GITMOIRE_REPO` — the repository the run targets.
 
+If `gitmoire` is not found on your PATH, call the same commands through `"$GITMOIRE_CLI" _agent <command>` (for example `"$GITMOIRE_CLI" _agent status`). On Windows, always run it from `cmd` or Git Bash rather than directly from PowerShell, or output and exit codes can be lost.
+
 If these are empty you were not launched by gitmoire. You can still use the CLI, but messages land in the `adhoc` run.
 
 ## Commands

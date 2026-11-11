@@ -42,6 +42,21 @@ struct TermData {
 
 #[cfg(any(not(target_os = "windows"), test))]
 const ENV_MARK: &str = "__GITMOIRE_ENV__";
+const PATH_PREPEND_KEY: &str = "GITMOIRE_PATH_PREPEND";
+
+pub(crate) fn prepend_path(
+    dir: &str,
+    current: Option<&std::ffi::OsStr>,
+) -> Option<std::ffi::OsString> {
+    if dir.trim().is_empty() {
+        return None;
+    }
+    let mut parts = vec![std::path::PathBuf::from(dir)];
+    if let Some(current) = current {
+        parts.extend(std::env::split_paths(current).filter(|p| p.as_os_str() != dir));
+    }
+    std::env::join_paths(parts).ok()
+}
 #[cfg(not(target_os = "windows"))]
 const ENV_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 #[cfg(any(not(target_os = "windows"), test))]
@@ -214,7 +229,15 @@ pub fn create(
 
     let mut cmd = build_command(cwd, program, args);
     for (key, value) in env.unwrap_or_default() {
-        if key.starts_with("GITMOIRE_") {
+        if key == PATH_PREPEND_KEY {
+            let current = cmd
+                .get_env("PATH")
+                .map(std::ffi::OsStr::to_os_string)
+                .or_else(|| std::env::var_os("PATH"));
+            if let Some(joined) = prepend_path(&value, current.as_deref()) {
+                cmd.env("PATH", joined);
+            }
+        } else if key.starts_with("GITMOIRE_") {
             cmd.env(key, value);
         }
     }
@@ -308,6 +331,25 @@ pub fn kill(state: &TerminalSessions, id: u32) -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn prepend_path_puts_the_shim_dir_first_without_duplicating_it() {
+        let sep = if cfg!(windows) { ';' } else { ':' };
+        let current = std::ffi::OsString::from(format!("/a{sep}/shim{sep}/b"));
+        let joined = prepend_path("/shim", Some(&current)).unwrap();
+        let parts: Vec<_> = std::env::split_paths(&joined).collect();
+        assert_eq!(
+            parts,
+            [
+                std::path::PathBuf::from("/shim"),
+                std::path::PathBuf::from("/a"),
+                std::path::PathBuf::from("/b")
+            ]
+        );
+        assert!(prepend_path("", Some(&current)).is_none());
+        let only = prepend_path("/shim", None).unwrap();
+        assert_eq!(std::env::split_paths(&only).count(), 1);
+    }
+
     use super::*;
 
     #[test]

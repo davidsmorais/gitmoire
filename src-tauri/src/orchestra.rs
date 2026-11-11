@@ -76,6 +76,10 @@ fn default_true() -> bool {
     true
 }
 
+pub fn private_bin_dir() -> Result<PathBuf, String> {
+    Ok(Bus::default()?.dir.join("bin"))
+}
+
 pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

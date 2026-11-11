@@ -250,9 +250,16 @@ goto wizard_wt_loop
 exit /b %ERRORLEVEL%
 
 :agent_cmd
+shift
 set "AGENT_REST="
-for /f "tokens=1,* delims= " %%a in ("%*") do set "AGENT_REST=%%b"
-"%EXE%" _agent %AGENT_REST%
+:agent_loop
+if "%~1"=="" goto agent_run
+set AGENT_REST=%AGENT_REST% %1
+shift
+goto agent_loop
+
+:agent_run
+"%EXE%" _agent%AGENT_REST%
 exit /b %ERRORLEVEL%
 
 :help
