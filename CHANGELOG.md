@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.13.2] — 2026-11-11
+
 ### ✨ Enhancements
 
 - **The agents sidebar is yours to arrange.** Repositories, Installed, Agents,
@@ -62,7 +65,6 @@ All notable changes to gitmoire are documented here. The format follows
 
 - **`pnpm lint` runs Biome.** The hand-rolled lint script is replaced by a
   Biome configuration covering sources, tests and packages.
-
 ## [0.13.1] — 2026-11-10
 
 ### ✨ Enhancements
