@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 function makeMemoryStorage(seed: Record<string, string> = {}) {
   const data = new Map<string, string>(Object.entries(seed));
@@ -34,6 +34,12 @@ function stubBrowser(storage: unknown, mockStyle: unknown) {
 }
 
 describe('agent commands', () => {
+  beforeAll(async () => {
+    stubBrowser(makeMemoryStorage(), new MockStyle());
+    await import('@/features/settings/store');
+    vi.unstubAllGlobals();
+  }, 60_000);
+
   beforeEach(() => {
     vi.resetModules();
     vi.unstubAllGlobals();

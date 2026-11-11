@@ -43,7 +43,7 @@ export function AgentsPage() {
 
   const shortcuts = useMemo<Shortcut[]>(
     () => [
-      { id: 'repo.toggleSidebar', handler: () => toggleSidebar() },
+      { id: 'agents.toggleSidebar', handler: () => toggleSidebar() },
       {
         id: 'repo.settings',
         handler: () => useUi.getState().openDialog('settings', { section: 'appearance', focusSearch: true }),

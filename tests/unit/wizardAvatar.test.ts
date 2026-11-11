@@ -226,7 +226,12 @@ describe('live avatar lookup', () => {
     };
     expect(avatarForCommandId(state, 'custom:x', DEFAULT_WIZARD_AVATAR)).toBe(fresh);
     expect(avatarForCommandId(state, 'custom:gone', DEFAULT_WIZARD_AVATAR)).toBe(DEFAULT_WIZARD_AVATAR);
-    expect(avatarForCommandId(state, 'detected:claude', DEFAULT_WIZARD_AVATAR)).toBeUndefined();
+    expect(avatarForCommandId(state, 'detected:claude', DEFAULT_WIZARD_AVATAR)).toBe(DEFAULT_WIZARD_AVATAR);
+    expect(avatarForCommandId(state, 'detected:codex', DEFAULT_WIZARD_AVATAR)).toBe(DEFAULT_WIZARD_AVATAR);
+    const emoji = { ...state, builtinAgents: { claude: { color: '', icon: '\u{1F916}', shortcut: '' } } };
+    expect(avatarForCommandId(emoji, 'detected:claude', DEFAULT_WIZARD_AVATAR)).toBeUndefined();
+    const picked = { ...state, builtinAgents: { claude: { color: '', icon: '', shortcut: '', avatar: fresh } } };
+    expect(avatarForCommandId(picked, 'detected:claude', DEFAULT_WIZARD_AVATAR)).toBe(fresh);
     expect(avatarForCommandId(state, undefined, DEFAULT_WIZARD_AVATAR)).toBe(DEFAULT_WIZARD_AVATAR);
   });
 });
