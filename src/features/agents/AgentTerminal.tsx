@@ -35,6 +35,7 @@ import { InlineRename } from './InlineRename';
 import { RepoBadge } from './RepoBadge';
 import { notifyAgentFinished, raiseAgentAttention } from './notify';
 import { statusKey, useOrchestra } from '@/features/orchestra/store';
+import { handlePaneProcessExit } from '@/features/orchestra/engine';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 
@@ -164,8 +165,10 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: SpawnSpec): vo
         window.setTimeout(pastePrompt, 5000);
       }
       const exitUnlisten = await listen(`term-exit-${id}`, () => {
-        if (tab.paneId) useAgents.getState().markPaneExited(tab.tabId, tab.paneId);
-        else useAgents.getState().markExited(tab.tabId);
+        if (tab.paneId) {
+          useAgents.getState().markPaneExited(tab.tabId, tab.paneId);
+          handlePaneProcessExit(tab.tabId, tab.paneId);
+        } else useAgents.getState().markExited(tab.tabId);
       });
       if (session.killed) {
         exitUnlisten();

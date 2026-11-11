@@ -68,6 +68,16 @@ function cancelPaneClose(run: string, callsign: string): void {
   closeTimers.delete(key);
 }
 
+export function handlePaneProcessExit(tabId: string, paneId: string): void {
+  const tab = useAgents.getState().tabs.find((t) => t.id === tabId);
+  const spec = tab?.panes?.find((p) => p.id === paneId)?.spec;
+  if (!spec?.runId || !spec.callsign) return;
+  const state = useOrchestra.getState().statuses[statusKey(spec.runId, spec.callsign)]?.state;
+  if (state === 'waiting' || state === 'blocked') return;
+  if (state !== 'done') useOrchestra.getState().setStatus(spec.runId, spec.callsign, 'done', 'process exited');
+  schedulePaneClose(spec.runId, spec.callsign);
+}
+
 function schedulePaneClose(run: string, callsign: string): void {
   const target = findTarget(run, callsign);
   if (!target?.paneId) return;
