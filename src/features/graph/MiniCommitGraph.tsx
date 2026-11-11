@@ -29,10 +29,12 @@ const MINI_COLUMNS: GraphColumns = {
 export function MiniCommitGraph({
   repoPath,
   className,
+  version,
   onOpenCommit,
 }: {
   repoPath: string | null;
   className?: string;
+  version?: number;
   onOpenCommit?: (oid: string) => void;
 }) {
   const [commits, setCommits] = useState<CommitInfo[]>([]);
@@ -66,7 +68,7 @@ export function MiniCommitGraph({
     return () => {
       cancelled = true;
     };
-  }, [repoPath]);
+  }, [repoPath, version]);
 
   const { rows, maxLane } = useMemo(() => {
     if (commits.length === 0) return { rows: [], maxLane: 0 };

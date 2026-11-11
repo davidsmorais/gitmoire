@@ -7,7 +7,9 @@ import { isMac, modKey } from './utils';
  *
  * `scope` is where the binding is live: `app` everywhere, `home` on the welcome
  * page, `repo` in a repository window, `graph` while the graph is on screen,
- * `diff` while a diff is open (repo single-letter keys are suspended then).
+ * `diff` while a diff is open (repo single-letter keys are suspended then), and
+ * `agents` on the agents screen. A binding that is live on more than one screen
+ * lists every scope it belongs to.
  * `reference` entries are handled by a component's own onKeyDown and are
  * listed for discoverability only.
  */
@@ -19,7 +21,7 @@ export interface KeyBinding {
   readonly id: string;
   readonly keys: readonly string[];
   readonly label: string;
-  readonly scope: KeyScope;
+  readonly scope: KeyScope | readonly KeyScope[];
   readonly group: KeyGroup;
   /** Compact caps for bindings with many keys (repository 1–9). */
   readonly display?: readonly string[];
@@ -43,7 +45,13 @@ export const KEYMAP = [
     reference: true,
   },
 
-  { id: 'repo.palette', keys: ['mod+p'], label: 'Command palette', scope: 'repo', group: 'General' },
+  {
+    id: 'repo.palette',
+    keys: ['mod+p'],
+    label: 'Command palette',
+    scope: ['repo', 'agents'],
+    group: 'General',
+  },
   { id: 'repo.openFile', keys: ['ctrl+shift+p'], label: 'Open file', scope: 'repo', group: 'General' },
   { id: 'repo.themeSwitcher', keys: ['ctrl+shift+t'], label: 'Switch theme', scope: 'repo', group: 'General' },
   { id: 'palette.fileMode', keys: ['@'], label: 'Open file from palette', scope: 'palette', group: 'General', reference: true },
@@ -94,7 +102,13 @@ export const KEYMAP = [
   { id: 'terminal.closePane', keys: ['ctrl+shift+w'], label: 'Close active terminal pane', scope: 'repo', group: 'Panels' },
   { id: 'terminal.prevPane', keys: ['ctrl+['], label: 'Previous terminal pane', scope: 'repo', group: 'Panels' },
   { id: 'terminal.nextPane', keys: ['ctrl+]'], label: 'Next terminal pane', scope: 'repo', group: 'Panels' },
-  { id: 'agent.togglePane', keys: ['alt+a'], label: 'Agents', scope: 'app', group: 'Panels' },
+  {
+    id: 'agent.togglePane',
+    keys: ['alt+a'],
+    label: 'Switch between the graph and the agents view',
+    scope: 'app',
+    group: 'Panels',
+  },
   { id: 'agent.nextTab', keys: ['alt+arrowright', 'ctrl+pagedown', 'ctrl+tab'], label: 'Next agent tab', scope: 'agents', group: 'Panels' },
   { id: 'agent.prevTab', keys: ['alt+arrowleft', 'ctrl+pageup', 'ctrl+shift+tab'], label: 'Previous agent tab', scope: 'agents', group: 'Panels' },
   {
@@ -116,7 +130,13 @@ export const KEYMAP = [
   { id: 'git.discard', keys: ['d'], label: 'Discard unstaged changes', scope: 'repo', group: 'Git' },
   { id: 'git.commitBox', keys: ['c'], label: 'Focus the commit message box', scope: 'repo', group: 'Git' },
   { id: 'git.atomicCommits', keys: ['mod+shift+a'], label: 'Split changes into atomic commits with AI', scope: 'repo', group: 'Git' },
-  { id: 'repo.quickCommits', keys: ['alt+p'], label: 'Quick commits', scope: 'repo', group: 'Git' },
+  {
+    id: 'repo.quickCommits',
+    keys: ['alt+p'],
+    label: 'Quick commits',
+    scope: ['repo', 'agents'],
+    group: 'Git',
+  },
   { id: 'git.amend', keys: ['e'], label: 'Toggle amend', scope: 'repo', group: 'Git' },
   { id: 'git.abortOperation', keys: ['ctrl+c'], label: 'Abort merge, rebase, or amend', scope: 'repo', group: 'Git' },
   { id: 'git.yoloAmend', keys: ['y'], label: 'Amend HEAD, skipping hooks', scope: 'repo', group: 'Git' },
@@ -219,5 +239,9 @@ export const COEXISTING_SCOPES: readonly (readonly KeyScope[])[] = [
 export const GROUP_ORDER: readonly KeyGroup[] = ['General', 'Home', 'Panels', 'Git', 'Graph', 'Diff'];
 
 export function bindingsFor(scopes: readonly KeyScope[]): KeyBinding[] {
-  return KEYMAP.filter((b) => scopes.includes(b.scope));
+  return KEYMAP.filter((b) => bindingScopes(b).some((scope) => scopes.includes(scope)));
+}
+
+export function bindingScopes(b: KeyBinding): readonly KeyScope[] {
+  return typeof b.scope === 'string' ? [b.scope] : b.scope;
 }

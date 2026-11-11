@@ -22,7 +22,7 @@ export function AgentsSidebarSection({
   className?: string;
 }) {
   return (
-    <div className={cn('flex min-h-0 flex-col', className)}>
+    <div className={cn('flex min-h-0 flex-col', className)} role="region" aria-label={title}>
       <div className="group flex shrink-0 items-center gap-1.5 border-b border-border-subtle px-3 py-2">
         <button
           type="button"

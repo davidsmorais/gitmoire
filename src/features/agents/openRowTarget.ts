@@ -1,18 +1,39 @@
+import { toast } from 'sonner';
+import type { WorkingStatFile } from '@darkmagicstudios/core';
 import { activateRepo } from '@/features/repository/repoActions';
+import { navigateToRepo } from '@/features/repository/repoNavigate';
+import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
 import { openTerminalTab } from '@/features/terminal/openTab';
 
-/** Open `path` as the active repo and show its commit graph. */
 export const openPathGraph = (path: string): void => {
   useUi.getState().setActiveCenterTab('graph');
   activateRepo(path);
 };
 
-/**
- * Open a new shell tab (cwd = `path`) in the terminal dock. The dock lives on the repository
- * screen and is keyed by repo path, so the path is activated first. Blank program = default shell.
- */
 export const openPathTerminal = (path: string): void => {
   activateRepo(path);
   openTerminalTab(path, { cwd: path, program: '', args: [] });
 };
+
+export async function openWorkingFileDiff(
+  repoPath: string,
+  file: Pick<WorkingStatFile, 'path' | 'staged' | 'unstaged'>,
+): Promise<void> {
+  const repo = useRepo.getState();
+  if (repo.repo?.path !== repoPath) {
+    try {
+      await repo.open(repoPath);
+    } catch (error) {
+      toast.error(`Could not open: ${(error as { message?: string }).message ?? error}`);
+      return;
+    }
+  }
+  const target = { path: file.path, staged: file.staged && !file.unstaged };
+  navigateToRepo();
+  window.setTimeout(() => {
+    const ui = useUi.getState();
+    ui.selectFile(target);
+    ui.openCenterDiff(target);
+  }, 0);
+}

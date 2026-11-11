@@ -26,12 +26,23 @@ const editorFontStyles: React.CSSProperties = {
   boxSizing: 'border-box',
 };
 
-export function EditorPanel({ file }: { file: string }) {
+export function EditorPanel({
+  file,
+  repoPath,
+  onClose,
+  onSaved,
+}: {
+  file: string;
+  repoPath?: string | null;
+  onClose?: () => void;
+  onSaved?: () => void;
+}) {
   const repo = useRepo((s) => s.repo);
   const refreshStatus = useRepo((s) => s.refreshStatus);
   const closeCenterTab = useUi((s) => s.closeCenterTab);
   const centerTabs = useUi((s) => s.centerTabs);
-  const draft = useEditorStore((s) => s.drafts[file]);
+  const draftKey = repoPath ? `${repoPath}\u0000${file}` : file;
+  const draft = useEditorStore((s) => s.drafts[draftKey]);
   const initDraft = useEditorStore((s) => s.initDraft);
   const setDraft = useEditorStore((s) => s.setDraft);
   const setSaved = useEditorStore((s) => s.setSaved);
@@ -46,7 +57,7 @@ export function EditorPanel({ file }: { file: string }) {
   const preRef = useRef<HTMLPreElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
 
-  const path = repo?.path ?? '';
+  const path = repoPath ?? repo?.path ?? '';
   const content = draft ? draft.content : null;
   const dirty = draft ? draft.content !== draft.savedContent : false;
   const markdown = useMemo(() => isMarkdownFile(file), [file]);
@@ -73,27 +84,29 @@ export function EditorPanel({ file }: { file: string }) {
       .readFile(path, file)
       .then((text) => {
         if (!cancelled) {
-          initDraft(file, text);
+          initDraft(draftKey, text);
           setLoading(false);
         }
       })
       .catch((error) => {
         toast.error(`Could not open ${file}: ${(error as { message?: string }).message ?? error}`);
-        closeCenterTab(currentTabId);
+        if (onClose) onClose();
+        else closeCenterTab(currentTabId);
       });
     return () => {
       cancelled = true;
     };
-  }, [path, file, draft, initDraft, closeCenterTab, currentTabId]);
+  }, [path, file, draft, draftKey, initDraft, closeCenterTab, currentTabId, onClose]);
 
   const save = async () => {
     if (content === null || saving) return;
     setSaving(true);
     try {
       await ipc.writeFile(path, file, content);
-      setSaved(file, content);
+      setSaved(draftKey, content);
       toast.success(`${basename(file)} saved`);
-      await refreshStatus();
+      if (useRepo.getState().repo?.path === path) await refreshStatus();
+      onSaved?.();
     } catch (error) {
       failToast('Save', error);
     } finally {
@@ -103,7 +116,8 @@ export function EditorPanel({ file }: { file: string }) {
 
   const requestClose = () => {
     if (!dirty) {
-      closeCenterTab(currentTabId);
+      if (onClose) onClose();
+      else closeCenterTab(currentTabId);
       return;
     }
     void confirmDialog({
@@ -113,10 +127,10 @@ export function EditorPanel({ file }: { file: string }) {
       confirmLabel: 'Close without saving',
       destructive: true,
     }).then((ok) => {
-      if (ok) {
-        discardDraft(file);
-        closeCenterTab(currentTabId);
-      }
+      if (!ok) return;
+      discardDraft(draftKey);
+      if (onClose) onClose();
+      else closeCenterTab(currentTabId);
     });
   };
 
@@ -254,7 +268,7 @@ export function EditorPanel({ file }: { file: string }) {
               ref={textareaRef}
               value={content}
               onChange={(e) => {
-                setDraft(file, e.target.value);
+                setDraft(draftKey, e.target.value);
                 updateCursor(e.target);
               }}
               onScroll={handleScroll}
@@ -299,7 +313,7 @@ export function EditorPanel({ file }: { file: string }) {
                     const lineStart = lastNl >= 0 ? lastNl + 1 : 0;
                     if (value.startsWith('  ', lineStart)) {
                       const next = value.slice(0, lineStart) + value.slice(lineStart + 2);
-                      setDraft(file, next);
+                      setDraft(draftKey, next);
                       requestAnimationFrame(() => {
                         el.selectionStart = Math.max(lineStart, selectionStart - 2);
                         el.selectionEnd = Math.max(lineStart, selectionEnd - 2);
@@ -309,7 +323,7 @@ export function EditorPanel({ file }: { file: string }) {
                   } else {
                     const tabStr = '  ';
                     const next = `${value.slice(0, selectionStart)}${tabStr}${value.slice(selectionEnd)}`;
-                    setDraft(file, next);
+                    setDraft(draftKey, next);
                     requestAnimationFrame(() => {
                       el.selectionStart = el.selectionEnd = selectionStart + tabStr.length;
                       updateCursor(el);

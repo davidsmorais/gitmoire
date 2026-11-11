@@ -1,11 +1,9 @@
 import type { WorkingStatFile, WorkingStatKind } from '@darkmagicstudios/core';
 import { cn, Spinner } from '@darkmagicstudios/design-system';
-import { toast } from 'sonner';
-import { useRepo } from '@/features/repository/store';
-import { navigateToRepo } from '@/features/repository/repoNavigate';
-import { useUi } from '@/features/ui/store';
 import { useWorkingStat } from './useWorkingStat';
 import { WorkingStatCounts } from './WorkingStatCounts';
+import { useAgentsFilePreview } from './filePreview';
+import { openWorkingFileDiff } from './openRowTarget';
 
 const STATUS_LETTER: Record<WorkingStatKind, string> = {
   new: 'A',
@@ -26,22 +24,17 @@ export function splitFilePath(path: string): { name: string; dir: string } {
   return i < 0 ? { name: path, dir: '' } : { name: path.slice(i + 1), dir: path.slice(0, i) };
 }
 
-/** Opens the repo (if needed), switches to the repository view and shows the file's working-tree diff. */
-export async function openWorkingFileDiff(repoPath: string, file: Pick<WorkingStatFile, 'path' | 'staged' | 'unstaged'>): Promise<void> {
-  const repo = useRepo.getState();
-  if (repo.repo?.path !== repoPath) {
-    try {
-      await repo.open(repoPath);
-    } catch (error) {
-      toast.error(`Could not open: ${(error as { message?: string }).message ?? error}`);
-      return;
-    }
+function openWorkingFile(repoPath: string, file: WorkingStatFile): void {
+  if (file.isBinary || file.status === 'deleted') {
+    void openWorkingFileDiff(repoPath, file);
+    return;
   }
-  navigateToRepo();
-  const target = { path: file.path, staged: file.staged && !file.unstaged };
-  const ui = useUi.getState();
-  ui.selectFile(target);
-  ui.openCenterDiff(target);
+  useAgentsFilePreview.getState().open({
+    repoPath,
+    file: file.path,
+    staged: file.staged,
+    unstaged: file.unstaged,
+  });
 }
 
 export function AgentsSidebarWorkingChanges({ repoPath }: { repoPath: string | null }) {
@@ -72,7 +65,7 @@ export function AgentsSidebarWorkingChanges({ repoPath }: { repoPath: string | n
             <button
               type="button"
               title={file.path}
-              onClick={() => void openWorkingFileDiff(repoPath, file)}
+              onClick={() => openWorkingFile(repoPath, file)}
               className="flex h-7 w-full items-center gap-2 px-3 text-left text-xs hover:bg-surface-raised/60"
             >
               <span className={cn('w-3 shrink-0 text-center font-mono text-[11px] font-semibold', STATUS_TONE[file.status])}>

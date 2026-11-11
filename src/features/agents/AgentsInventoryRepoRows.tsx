@@ -69,7 +69,7 @@ export function AgentsInventoryRepoRows({
                 onContextMenu={(e) => onContextMenu(row.main.path, e)}
                 title={row.main.path}
                 className={cn(
-                  'flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors',
+                  'flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-2 pr-8 text-left text-xs transition-colors',
                   mainSel
                     ? 'bg-primary/15 text-foreground'
                     : 'text-muted hover:bg-surface-raised/60',
@@ -78,14 +78,14 @@ export function AgentsInventoryRepoRows({
                 {mainLogo && (
                   <img src={mainLogo} alt="" className="size-5 shrink-0 rounded-sm object-cover" />
                 )}
-                <span className="min-w-0 flex-1 truncate font-medium">{row.labelName}</span>
+                <span className="min-w-0 flex-auto truncate font-medium">{row.labelName}</span>
                 {mainOpen && (
                   <span className="shrink-0 rounded-sm bg-primary/20 px-1 font-mono text-[9px] text-primary">
                     tab
                   </span>
                 )}
                 {row.main.branch && (
-                  <span className="max-w-20 shrink-0 truncate font-mono text-[10px] text-faint">
+                  <span className="max-w-20 min-w-8 shrink-[999] truncate font-mono text-[10px] text-faint">
                     {row.main.branch}
                   </span>
                 )}
@@ -108,7 +108,7 @@ export function AgentsInventoryRepoRows({
                   onContextMenu={(e) => onContextMenu(wt.path, e)}
                   title={wt.path}
                   className={cn(
-                    'flex w-full items-center gap-2 rounded-md py-1 pl-9 pr-2 text-left text-xs transition-colors',
+                    'flex w-full items-center gap-2 rounded-md py-1 pl-9 pr-8 text-left text-xs transition-colors',
                     sel ? 'bg-primary/15 text-foreground' : 'text-muted hover:bg-surface-raised/60',
                   )}
                 >
@@ -125,14 +125,14 @@ export function AgentsInventoryRepoRows({
                       style={{ filter: worktreeLogoFilter(hue) }}
                     />
                   )}
-                  <span className="min-w-0 flex-1 truncate">{inventoryBasename(wt.path)}</span>
+                  <span className="min-w-0 flex-auto truncate">{inventoryBasename(wt.path)}</span>
                   {wtOpen && (
                     <span className="shrink-0 rounded-sm bg-primary/20 px-1 font-mono text-[9px] text-primary">
                       tab
                     </span>
                   )}
                   {wt.branch && (
-                    <span className="max-w-16 shrink-0 truncate font-mono text-[10px] text-faint">
+                    <span className="max-w-16 min-w-8 shrink-[999] truncate font-mono text-[10px] text-faint">
                       {wt.branch}
                     </span>
                   )}

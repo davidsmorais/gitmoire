@@ -6,7 +6,7 @@ import {
   sanitizeRepoQuickCommits,
   type QuickCommit,
 } from '@/features/settings/store';
-import { COEXISTING_SCOPES, KEYMAP } from '@/shared/keymap';
+import { COEXISTING_SCOPES, KEYMAP, bindingScopes } from '@/shared/keymap';
 
 function commit(overrides: Partial<QuickCommit> = {}): QuickCommit {
   return {
@@ -126,7 +126,7 @@ describe('quick commits keymap', () => {
       const seen = new Map<string, string>();
       for (const binding of KEYMAP) {
         if ('reference' in binding && binding.reference) continue;
-        if (!(scopes as readonly string[]).includes(binding.scope)) continue;
+        if (!bindingScopes(binding).some((scope) => (scopes as readonly string[]).includes(scope))) continue;
         for (const combo of binding.keys) {
           expect(
             seen.get(combo),

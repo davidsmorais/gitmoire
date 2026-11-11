@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { matches } from '@/shared/useShortcuts';
 import fs from 'node:fs';
 import path from 'node:path';
-import { COEXISTING_SCOPES, KEYMAP, formatCombo } from '@/shared/keymap';
+import { COEXISTING_SCOPES, KEYMAP, bindingScopes, formatCombo } from '@/shared/keymap';
 
 const key = (k: string, mods: Partial<KeyboardEvent> = {}) =>
   ({ key: k, code: '', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods }) as KeyboardEvent;
@@ -90,7 +90,7 @@ describe('keymap registry', () => {
       const seen = new Map<string, string>();
       for (const b of KEYMAP) {
         if ('reference' in b && b.reference) continue;
-        if (!(scopes as readonly string[]).includes(b.scope)) continue;
+        if (!bindingScopes(b).some((scope) => (scopes as readonly string[]).includes(scope))) continue;
         for (const combo of b.keys) {
           expect(seen.get(combo), `${combo} bound by ${seen.get(combo)} and ${b.id}`).toBeUndefined();
           seen.set(combo, b.id);

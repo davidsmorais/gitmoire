@@ -1,4 +1,17 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+async function openApp(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'gitmoire-updater',
+      JSON.stringify({ state: { lastSeenVersion: 'dev', whatsNewDisabled: true }, version: 0 }),
+    );
+  });
+  await page.goto('/');
+  await expect(page.getByPlaceholder('Search, ↑↓ to choose, ⏎ to open')).toBeVisible({
+    timeout: 10_000,
+  });
+}
 
 test('splash fades into the welcome screen', async ({ page }) => {
   await page.goto('/');
@@ -12,6 +25,79 @@ test('agents tab opens from home with keyboard shortcut', async ({ page }) => {
   await page.keyboard.press('Alt+A');
   await expect(page.getByRole('tab', { name: /^Agents/ })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('Repositories', { exact: false }).first()).toBeVisible();
+});
+
+test('Alt+A toggles from the agents view back to the graph', async ({ page }) => {
+  await openApp(page);
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Alt+A');
+  await expect(page.getByText('Repositories', { exact: false }).first()).toBeVisible();
+  await page.keyboard.press('Alt+A');
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+});
+
+test('the command palette and quick commits open on the agents view', async ({ page }) => {
+  await openApp(page);
+  await page.keyboard.press('Alt+A');
+  await expect(page.getByText('Repositories', { exact: false }).first()).toBeVisible();
+
+  await page.keyboard.press('ControlOrMeta+p');
+  await expect(page.getByPlaceholder(/Type a command/)).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Escape');
+  await expect(page.getByPlaceholder(/Type a command/)).toHaveCount(0);
+
+  await page.keyboard.press('Alt+P');
+  await expect(page.getByPlaceholder('Search quick commits…')).toBeVisible({ timeout: 10_000 });
+});
+
+test('every repository row keeps a graph button', async ({ page }) => {
+  await openApp(page);
+  await page.keyboard.press('Alt+A');
+  await expect(page.getByRole('button', { name: 'Show graph for gitmoire', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show graph for temple-ui', exact: true })).toBeVisible();
+});
+
+test('markdown files preview inside the agents view', async ({ page }) => {
+  await openApp(page);
+  await page.keyboard.press('Alt+A');
+  await page
+    .getByRole('region', { name: 'Repositories' })
+    .getByText('graph-kit', { exact: true })
+    .click();
+
+  const changes = page.getByRole('region', { name: 'Working changes' });
+  await expect(changes.getByText('README.md')).toBeVisible({ timeout: 10_000 });
+  await changes.getByText('README.md').click();
+
+  const toggle = page.getByRole('button', { name: 'Preview markdown' });
+  await expect(toggle).toBeVisible();
+  await toggle.click();
+  await expect(page.getByRole('button', { name: 'Show raw markdown' })).toBeVisible();
+});
+
+test('a working change opens the file editor inside the agents view', async ({ page }) => {
+  await openApp(page);
+  await page.keyboard.press('Alt+A');
+  const repositories = page.getByRole('region', { name: 'Repositories' });
+  await repositories.getByText('temple-ui', { exact: true }).click();
+
+  const changes = page.getByRole('region', { name: 'Working changes' });
+  await expect(changes.getByText('AgentsSidebar.tsx')).toBeVisible({ timeout: 10_000 });
+  await changes.getByText('AgentsSidebar.tsx').click();
+
+  await expect(
+    page.getByRole('region', { name: 'Preview of src/features/agents/AgentsSidebar.tsx' }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel('Editing src/features/agents/AgentsSidebar.tsx'),
+  ).toBeVisible();
+  await expect(page.getByPlaceholder('Search commits…')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Close file preview' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Preview of src/features/agents/AgentsSidebar.tsx' }),
+  ).toHaveCount(0);
 });
 
 test('opens the demo repository and shows the commit graph', async ({ page }) => {

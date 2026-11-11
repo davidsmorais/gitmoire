@@ -67,6 +67,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
   const launchPath = useAgents((s) => s.launchPath);
   const setLaunchPath = useAgents((s) => s.setLaunchPath);
   const ensureLaunchPath = useAgents((s) => s.ensureLaunchPath);
+  const statusVersion = useRepo((s) => s.statusVersion);
   const hiddenInventoryPaths = useAgents((s) => s.hiddenInventoryPaths);
   const collapsedInventoryRepos = useAgents((s) => s.collapsedInventoryRepos);
   const hideInventoryPath = useAgents((s) => s.hideInventoryPath);
@@ -394,7 +395,14 @@ export function AgentsSidebar({ className }: { className?: string }) {
     {
       id: 'graph',
       icon: <GitBranch className="size-3.5 shrink-0" />,
-      body: <MiniCommitGraph repoPath={launchPath} className="h-full" onOpenCommit={openLaunchRepo} />,
+      body: (
+        <MiniCommitGraph
+          repoPath={launchPath}
+          version={statusVersion}
+          className="h-full"
+          onOpenCommit={openLaunchRepo}
+        />
+      ),
     },
     {
       id: 'workingChanges',

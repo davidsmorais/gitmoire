@@ -84,12 +84,16 @@ function Shell() {
         id: 'agent.togglePane',
         allowInInput: true,
         handler: () => {
+          if (location.pathname === '/agents') {
+            if (useRepo.getState().repo) navigate('/repo');
+            return;
+          }
           navigate('/agents');
           requestAnimationFrame(() => focusAgentsTerminal());
         },
       },
     ],
-    [navigate],
+    [location.pathname, navigate],
   );
 
   const agentRouteShortcuts = useMemo<Shortcut[]>(() => {

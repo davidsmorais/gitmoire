@@ -1,6 +1,6 @@
 import { failToast, errorMessage } from '@/shared/copy';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Command } from 'cmdk';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
@@ -97,9 +97,15 @@ import { openPathGraph, openPathTerminal } from '@/features/agents/openRowTarget
 import { formatCombo } from '@/shared/keymap';
 import { runCustomAction } from '@/features/actions/run';
 import { currentPullRequestUrl, basename, dirname, modKey } from '@/shared/utils';
-import type { PaletteMode } from '@/features/ui/store';
+import type { DialogContext, DialogKind, PaletteMode } from '@/features/ui/store';
 
-export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }) {
+export function CommandPalette({
+  onRefresh,
+  targetPath,
+}: {
+  onRefresh: () => Promise<void>;
+  targetPath?: string | null;
+}) {
   const repo = useRepo((s) => s.repo);
   const editorId = useSettings((s) => s.editorId);
   const { editors } = useEditors();
@@ -127,8 +133,9 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
   const undoStack = useUndo((s) => s.undoStack);
   const redoStack = useUndo((s) => s.redoStack);
   const navigate = useNavigate();
+  const inAgentsView = useLocation().pathname === '/agents';
 
-  const path = repo?.path ?? '';
+  const path = targetPath ?? repo?.path ?? '';
   const repoState = repo?.state ?? 'clean';
   const remote = remotes[0]?.name ?? 'origin';
   const fetchLabel = remotes.length > 1 ? 'Fetch all remotes (with tags)' : 'Fetch (with tags)';
@@ -322,10 +329,24 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
 
   const openChosenFile = (file: string) => {
     close();
-    useUi.getState().openEditor(file);
+    revealInRepo(() => useUi.getState().openEditor(file));
   };
 
   const close = () => setPaletteOpen(false);
+
+  const revealInRepo = (apply: () => void) => {
+    if (!inAgentsView) {
+      apply();
+      return;
+    }
+    navigate('/repo');
+    window.setTimeout(apply, 0);
+  };
+
+  const openRepoDialog = (dialog: DialogKind, context: DialogContext = null) => {
+    close();
+    revealInRepo(() => useUi.getState().openDialog(dialog, context));
+  };
 
   const summonAgent = (launch: {
     name: string;
@@ -712,8 +733,10 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
                 label={<FileLabel path={file} />}
                 onSelect={() => {
                   close();
-                  if (mode === 'blame') useUi.getState().openBlame(file);
-                  else useUi.getState().openFileHistory(file);
+                  revealInRepo(() => {
+                    if (mode === 'blame') useUi.getState().openBlame(file);
+                    else useUi.getState().openFileHistory(file);
+                  });
                 }}
               />
             ))}
@@ -759,7 +782,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             bareShortcut="C"
             onSelect={() => {
               close();
-              toggleCommitFocus();
+              revealInRepo(() => toggleCommitFocus());
             }}
           />
           <PaletteItem
@@ -768,7 +791,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             bareShortcut="X"
             onSelect={() => {
               close();
-              atomicCommitShortcut.current?.();
+              revealInRepo(() => atomicCommitShortcut.current?.());
             }}
           />
           <PaletteItem
@@ -818,7 +841,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             bareShortcut="R"
             onSelect={() => {
               close();
-              requestResetArm();
+              revealInRepo(() => requestResetArm());
             }}
           />
           <PaletteItem
@@ -826,7 +849,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             label="Open reflog"
             onSelect={() => {
               close();
-              useReflog.getState().openDialog();
+              revealInRepo(() => useReflog.getState().openDialog());
             }}
           />
           <PaletteItem
@@ -834,7 +857,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             label="Apply patch…"
             onSelect={() => {
               close();
-              usePatch.getState().openDialog();
+              revealInRepo(() => usePatch.getState().openDialog());
             }}
           />
           <PaletteItem
@@ -844,8 +867,8 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
               close();
               void navigator.clipboard
                 .readText()
-                .then((text) => usePatch.getState().openDialog(text))
-                .catch(() => usePatch.getState().openDialog());
+                .catch(() => '')
+                .then((text) => revealInRepo(() => usePatch.getState().openDialog(text)));
             }}
           />
           <PaletteItem
@@ -854,7 +877,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             bareShortcut="M"
             onSelect={() => {
               close();
-              requestMergePicker('intoCurrent');
+              revealInRepo(() => requestMergePicker('intoCurrent'));
             }}
           />
           <PaletteItem
@@ -863,7 +886,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             bareShortcut="I"
             onSelect={() => {
               close();
-              requestMergePicker('intoTarget');
+              revealInRepo(() => requestMergePicker('intoTarget'));
             }}
           />
           {(() => {
@@ -890,9 +913,12 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
                     icon={<GitPullRequest />}
                     label={`Create ${forgeNoun(forgeCurrent ? forgeKind : null)}`}
                     onSelect={() => {
+                      if (inApp) {
+                        openRepoDialog('createPullRequest');
+                        return;
+                      }
                       close();
-                      if (inApp) openDialog('createPullRequest');
-                      else void openExternal(prUrl);
+                      void openExternal(prUrl);
                     }}
                   />
                 )}
@@ -912,28 +938,19 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             icon={<GitBranchPlus />}
             label={<ShortcutLabel text="Create branch…" shortcutKey="b" />}
             bareShortcut="B"
-            onSelect={() => {
-              close();
-              openDialog('createBranch');
-            }}
+            onSelect={() => openRepoDialog('createBranch')}
           />
           <PaletteItem
             icon={<FolderTree />}
             label={<ShortcutLabel text="New worktree…" shortcutKey="w" />}
             bareShortcut="W"
-            onSelect={() => {
-              close();
-              openDialog('createWorktree');
-            }}
+            onSelect={() => openRepoDialog('createWorktree')}
           />
           <PaletteItem
             icon={<FolderTree />}
             label="Manage worktrees…"
             shortcut="W"
-            onSelect={() => {
-              close();
-              openDialog('manageWorktrees');
-            }}
+            onSelect={() => openRepoDialog('manageWorktrees')}
           />
           <PaletteItem
             icon={<FolderTree />}
@@ -947,10 +964,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
             icon={<TagIcon />}
             label={<ShortcutLabel text="Create tag…" shortcutKey="t" />}
             bareShortcut="T"
-            onSelect={() => {
-              close();
-              openDialog('createTag');
-            }}
+            onSelect={() => openRepoDialog('createTag')}
           />
           <PaletteItem
             icon={<Home />}
@@ -964,10 +978,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
           <PaletteItem
             icon={<Archive />}
             label="Stash changes…"
-            onSelect={() => {
-              close();
-              openDialog('createStash');
-            }}
+            onSelect={() => openRepoDialog('createStash')}
           />
           <BisectPaletteItems path={path} onDone={() => void onRefresh()} />
           {stashes.length > 0 && (
@@ -1085,10 +1096,7 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
           <PaletteItem
             icon={<GitBranchPlus />}
             label="Clone repository…"
-            onSelect={() => {
-              close();
-              openDialog('clone');
-            }}
+            onSelect={() => openRepoDialog('clone')}
           />
           <PaletteItem
             icon={<Home />}
