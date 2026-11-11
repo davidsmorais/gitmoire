@@ -74,8 +74,12 @@ export function handlePaneProcessExit(tabId: string, paneId: string): void {
   if (!spec?.runId || !spec.callsign) return;
   const state = useOrchestra.getState().statuses[statusKey(spec.runId, spec.callsign)]?.state;
   if (state === 'waiting' || state === 'blocked') return;
-  if (state !== 'done') useOrchestra.getState().setStatus(spec.runId, spec.callsign, 'done', 'process exited');
-  schedulePaneClose(spec.runId, spec.callsign);
+  if (state === 'done') {
+    schedulePaneClose(spec.runId, spec.callsign);
+    return;
+  }
+  cancelPaneClose(spec.runId, spec.callsign);
+  useOrchestra.getState().setStatus(spec.runId, spec.callsign, 'exited', 'process exited');
 }
 
 function schedulePaneClose(run: string, callsign: string): void {

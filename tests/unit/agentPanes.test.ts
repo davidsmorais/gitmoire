@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_VISIBLE_PANES,
+  PANE_AUTO_CLOSE_MS,
   findAgentTarget,
   hasFreePaneSlot,
   listRunTargets,
@@ -80,5 +81,73 @@ describe('paneGrid', () => {
       [1, 2],
       [2, 2],
     ]);
+  });
+});
+
+describe('handlePaneProcessExit', () => {
+  const closeAgentPane = vi.fn();
+  const setStatus = vi.fn();
+  const statuses: Record<string, { state: string }> = {};
+
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    closeAgentPane.mockReset();
+    setStatus.mockReset();
+    for (const key of Object.keys(statuses)) delete statuses[key];
+    vi.stubGlobal('window', globalThis);
+    vi.doMock('@/core/ipc', () => ({ ipc: {} }));
+    vi.doMock('sonner', () => ({ toast: {} }));
+    vi.doMock('@/features/settings/store', () => ({ useSettings: { getState: () => ({}) } }));
+    vi.doMock('@/features/ui/store', () => ({ useUi: { getState: () => ({}) } }));
+    vi.doMock('@/features/agents/agentsNavigate', () => ({ navigateToAgents: vi.fn() }));
+    vi.doMock('@/features/agents/agentStyle', () => ({ resolveAgentStyle: vi.fn() }));
+    vi.doMock('@/features/agents/sessions', () => ({ agentSessions: new Map(), agentPaneKey: vi.fn() }));
+    vi.doMock('@/features/worktrees/createAgentWorktree', () => ({ createAgentWorktree: vi.fn() }));
+    vi.doMock('@/features/orchestra/store', () => ({
+      statusKey: (run: string, callsign: string) => `${run}:${callsign}`,
+      useOrchestra: { getState: () => ({ statuses, setStatus }) },
+    }));
+    vi.doMock('@/features/agents/store', () => ({
+      useAgents: {
+        getState: () => ({
+          tabs: [{ id: 't1', runId: 'r1', callsign: 'orchestrator', panes: [{ id: 'p1', spec: spec('worker-a') }] }],
+          closeAgentPane,
+        }),
+      },
+    }));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.doUnmock('@/features/orchestra/store');
+    vi.doUnmock('@/features/agents/store');
+  });
+
+  it('marks an unreported exit as exited and never auto-closes it', async () => {
+    const { handlePaneProcessExit } = await import('@/features/orchestra/engine');
+    handlePaneProcessExit('t1', 'p1');
+    expect(setStatus).toHaveBeenCalledWith('r1', 'worker-a', 'exited', 'process exited');
+    vi.advanceTimersByTime(PANE_AUTO_CLOSE_MS + 1000);
+    expect(closeAgentPane).not.toHaveBeenCalled();
+  });
+
+  it('auto-closes after an explicit done report', async () => {
+    statuses['r1:worker-a'] = { state: 'done' };
+    const { handlePaneProcessExit } = await import('@/features/orchestra/engine');
+    handlePaneProcessExit('t1', 'p1');
+    expect(setStatus).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(PANE_AUTO_CLOSE_MS + 1000);
+    expect(closeAgentPane).toHaveBeenCalledWith('t1', 'p1');
+  });
+
+  it.each(['waiting', 'blocked'])('leaves %s panes alone', async (state) => {
+    statuses['r1:worker-a'] = { state };
+    const { handlePaneProcessExit } = await import('@/features/orchestra/engine');
+    handlePaneProcessExit('t1', 'p1');
+    expect(setStatus).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(PANE_AUTO_CLOSE_MS + 1000);
+    expect(closeAgentPane).not.toHaveBeenCalled();
   });
 });

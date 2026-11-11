@@ -540,7 +540,7 @@ export function AgentTerminal() {
               tab.callsign && tab.runId ? runStatuses[statusKey(tab.runId, tab.callsign)] : undefined;
             const runBadge =
               runStatus && runStatus.state !== 'running'
-                ? { done: 'done', waiting: 'waiting', blocked: 'blocked' }[runStatus.state]
+                ? { done: 'done', waiting: 'waiting', blocked: 'blocked', exited: 'exited' }[runStatus.state]
                 : null;
             const titleSuffix =
               exited ? ' — finished' : needsAttention ? ' — needs attention' : '';
@@ -601,6 +601,7 @@ export function AgentTerminal() {
                       runBadge === 'done' && 'bg-success/20 text-success',
                       runBadge === 'waiting' && 'bg-warning/20 text-warning',
                       runBadge === 'blocked' && 'bg-danger/20 text-danger',
+                      runBadge === 'exited' && 'bg-muted/20 text-muted',
                     )}
                   >
                     {runBadge}
