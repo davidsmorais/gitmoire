@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::core::types::*;
 use crate::core::{
     atomic, bisect, branch, commit, conflict, diff, history, hooks, misc, projects, reflog, remote,
-    repo, stage, worktree,
+    repo, stage, working_stat, worktree,
 };
 use crate::error::{AppError, AppResult};
 use crate::terminal::TerminalState;
@@ -59,6 +59,11 @@ pub async fn repo_init(app: AppHandle, path: String) -> AppResult<RepositoryInfo
 #[tauri::command]
 pub async fn repo_status(path: String) -> AppResult<StatusSummary> {
     blocking(move || repo::status(&path)).await
+}
+
+#[tauri::command]
+pub async fn repo_working_stat(path: String) -> AppResult<working_stat::WorkingStat> {
+    blocking(move || working_stat::working_stat(&path)).await
 }
 
 #[tauri::command]

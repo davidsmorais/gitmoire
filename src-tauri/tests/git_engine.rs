@@ -4774,3 +4774,34 @@ fn pr_fetch_branch_creates_the_branch_without_moving_head() {
             .is_err()
     );
 }
+
+#[test]
+fn working_stat_combines_staged_unstaged_and_untracked() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\ntwo\nthree\n");
+    repo.write("gone.txt", "x\ny\n");
+    commit_all(&repo, "base");
+
+    let empty = core::working_stat(repo.path()).unwrap();
+    assert!(empty.files.is_empty());
+
+    repo.write("a.txt", "one\nTWO\nthree\nfour\n");
+    repo.write("new.txt", "1\n2\n3\n");
+    std::fs::remove_file(repo.dir.join("gone.txt")).unwrap();
+    Command::new("git")
+        .args(["-C", repo.path(), "add", "a.txt"])
+        .output()
+        .unwrap();
+
+    let stat = core::working_stat(repo.path()).unwrap();
+    let by = |p: &str| stat.files.iter().find(|f| f.path == p).unwrap();
+    assert_eq!((by("a.txt").additions, by("a.txt").deletions), (2, 1));
+    assert!(by("a.txt").staged && !by("a.txt").unstaged);
+    assert_eq!(by("new.txt").status, "new");
+    assert_eq!(by("new.txt").additions, 3);
+    assert!(by("new.txt").unstaged);
+    assert_eq!(by("gone.txt").status, "deleted");
+    assert_eq!(by("gone.txt").deletions, 2);
+    assert_eq!(stat.additions, 5);
+    assert_eq!(stat.deletions, 3);
+}
