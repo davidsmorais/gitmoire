@@ -1,5 +1,5 @@
 import { toast } from 'sonner';
-import type { WorktreeInfo } from '@darkmagicstudios/core';
+import type { RepositoryInfo, WorktreeInfo } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
 import { failToast } from '@/shared/copy';
 import { useRepo } from '@/features/repository/store';
@@ -8,7 +8,7 @@ import { killTerminalSession } from '@/features/terminal/sessions';
 import { useAgents } from '@/features/agents/store';
 
 export async function releaseOrchestraWorktree(cwd: string): Promise<void> {
-  let info;
+  let info: RepositoryInfo;
   try {
     info = await ipc.repoInfo(cwd);
   } catch {
