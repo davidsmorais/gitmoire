@@ -5,6 +5,13 @@ import { ipc } from '@/core/ipc';
 import { agentPaneKey, killAgentSession } from './sessions';
 import { sanitizeWizardAvatar } from './wizard/sanitize';
 import type { WizardAvatar } from './wizard/types';
+import {
+  SIDEBAR_SECTION_IDS,
+  sanitizeHiddenSections,
+  sanitizeSectionHeights,
+  type AgentsInventorySection,
+  type SectionHeights,
+} from './sidebarLayout';
 
 export type AgentSessionStatus = 'running' | 'attention' | 'exited';
 
@@ -64,15 +71,8 @@ export interface AgentRecent {
 
 const RECENT_MAX = 50;
 
-export type AgentsInventorySection = 'repositories' | 'installed' | 'sessions' | 'previous' | 'graph';
-
-export const AGENTS_INVENTORY_SECTIONS: readonly AgentsInventorySection[] = [
-  'repositories',
-  'installed',
-  'sessions',
-  'previous',
-  'graph',
-];
+export type { AgentsInventorySection } from './sidebarLayout';
+export const AGENTS_INVENTORY_SECTIONS = SIDEBAR_SECTION_IDS;
 
 function sameLaunch(a: Pick<AgentTab, 'program' | 'args' | 'commandId'>, b: AgentLaunch): boolean {
   if (a.commandId && b.commandId) return a.commandId === b.commandId;
@@ -147,6 +147,11 @@ interface AgentsState {
   unhideInventoryPath: (path: string) => void;
   toggleInventoryRepoCollapsed: (mainPath: string) => void;
   setInventorySection: (id: AgentsInventorySection, open: boolean) => void;
+  sectionHeights: SectionHeights;
+  hiddenSections: AgentsInventorySection[];
+  setSectionHeights: (heights: SectionHeights) => void;
+  resetSectionHeights: () => void;
+  setSectionHidden: (id: AgentsInventorySection, hidden: boolean) => void;
 }
 
 export const agentTabAction = {
@@ -170,6 +175,17 @@ export const useAgents = create<AgentsState>()(
       hiddenInventoryPaths: [],
       collapsedInventoryRepos: {},
       inventorySections: {},
+      sectionHeights: {},
+      hiddenSections: [],
+      setSectionHeights: (heights) =>
+        set((s) => ({ sectionHeights: { ...s.sectionHeights, ...heights } })),
+      resetSectionHeights: () => set({ sectionHeights: {} }),
+      setSectionHidden: (id, hidden) =>
+        set((s) => {
+          const has = s.hiddenSections.includes(id);
+          if (hidden === has) return s;
+          return { hiddenSections: hidden ? [...s.hiddenSections, id] : s.hiddenSections.filter((x) => x !== id) };
+        }),
       hideInventoryPath: (path) =>
         set((s) =>
           s.hiddenInventoryPaths.includes(path)
@@ -420,6 +436,8 @@ export const useAgents = create<AgentsState>()(
           hiddenInventoryPaths: s.hiddenInventoryPaths,
           collapsedInventoryRepos: s.collapsedInventoryRepos,
           inventorySections: s.inventorySections,
+          sectionHeights: s.sectionHeights,
+          hiddenSections: s.hiddenSections,
         }) as AgentsState,
       merge: (persisted, current) => ({
         ...current,
@@ -435,6 +453,8 @@ export const useAgents = create<AgentsState>()(
           (persisted as Partial<AgentsState> | undefined)?.collapsedInventoryRepos ?? {},
         inventorySections:
           (persisted as Partial<AgentsState> | undefined)?.inventorySections ?? {},
+        sectionHeights: sanitizeSectionHeights((persisted as Partial<AgentsState> | undefined)?.sectionHeights),
+        hiddenSections: sanitizeHiddenSections((persisted as Partial<AgentsState> | undefined)?.hiddenSections),
         detected: [],
         detectedAt: null,
         detecting: false,
