@@ -15,6 +15,7 @@ import { navigateToAgents } from '@/features/agents/agentsNavigate';
 import { resolveAgentStyle } from '@/features/agents/agentStyle';
 import { useAgents, type AgentTab } from '@/features/agents/store';
 import { createAgentWorktree as createWorktree } from '@/features/worktrees/createAgentWorktree';
+import { releaseOrchestraWorktree } from '@/features/worktrees/worktreeCleanup';
 import { statusKey, useOrchestra, type PendingPlan } from './store';
 import { modelArgs, resolveChoice, type OrchestraRoles, type RoleChoice } from './roles';
 import {
@@ -82,17 +83,31 @@ export function handlePaneProcessExit(tabId: string, paneId: string): void {
   useOrchestra.getState().setStatus(spec.runId, spec.callsign, 'exited', 'process exited');
 }
 
+function worktreeCwdForTarget(target: AgentTarget): string | null {
+  const tab = useAgents.getState().tabs.find((t) => t.id === target.tabId);
+  if (!tab) return null;
+  if (target.paneId) {
+    const pane = tab.panes?.find((p) => p.id === target.paneId);
+    return pane?.spec?.cwd ?? tab.repoPath;
+  }
+  return tab.repoPath;
+}
+
 function schedulePaneClose(run: string, callsign: string): void {
   const target = findTarget(run, callsign);
-  if (!target?.paneId) return;
+  if (!target) return;
   cancelPaneClose(run, callsign);
   const key = `${run}:${callsign}`;
+  const cwd = worktreeCwdForTarget(target);
   const timer = window.setTimeout(() => {
     closeTimers.delete(key);
     const state = useOrchestra.getState().statuses[statusKey(run, callsign)]?.state;
     if (state !== 'done') return;
     const current = findTarget(run, callsign);
-    if (current?.paneId) useAgents.getState().closeAgentPane(current.tabId, current.paneId);
+    if (!current) return;
+    if (current.paneId) useAgents.getState().closeAgentPane(current.tabId, current.paneId);
+    else useAgents.getState().closeAgent(current.tabId);
+    if (cwd) void releaseOrchestraWorktree(cwd);
   }, PANE_AUTO_CLOSE_MS);
   closeTimers.set(key, timer);
 }

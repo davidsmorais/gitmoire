@@ -92,6 +92,7 @@ import { forgeIssuePrompt, suggestForgeBranchName } from '@darkmagicstudios/core
 import { useSettings } from '@/features/settings/store';
 import { forgeNoun, pullRequestCheckoutSpec, remoteWebUrl } from '@darkmagicstudios/core';
 import { detectWorktreeCliAgents, openWorktreeCli } from '@/features/worktrees/openWorktreeAgent';
+import { cleanMergedWorktrees, pruneMergedWorktreeEntry } from '@/features/worktrees/worktreeCleanup';
 import type { BranchInfo, IssueInfo, PullRequestInfo, RemoteInfo, StashInfo, SubmoduleInfo, TagInfo, WorktreeInfo } from '@darkmagicstudios/core';
 import { capCount, isMac } from '@/shared/utils';
 import { killTerminalSession } from '@/features/terminal/sessions';
@@ -465,42 +466,26 @@ export function Sidebar() {
       destructive: true,
     });
     if (!ok) return;
-    if (!wt.isCurrent) {
-      await act(`Remove worktree ${wt.name}`, () => ipc.worktreeRemove(path, wt.name, dirty));
-    } else {
-      const main = worktrees.find((w) => w.isMain);
-      if (!main) return;
-      try {
-        await useRepo.getState().open(main.path);
-      } catch (error) {
-        toast.error(`Could not switch to ${main.name}: ${(error as { message?: string }).message ?? error}`);
-        return;
-      }
-      useUi.getState().closeRepoTab(wt.path);
-      killTerminalSession(wt.path);
-      useAgents.getState().closeAllForRepo(wt.path);
-      try {
-        await ipc.worktreeRemove(main.path, wt.name, dirty);
-      } catch (error) {
-        failToast('Remove worktree', error);
-        return;
-      }
-      try {
-        await ipc.deleteBranch(main.path, wt.branch, false);
-        toast.success(`Removed ${wt.name} and deleted ${wt.branch}`);
-      } catch (error) {
-        failToast(`Worktree removed, but deleting ${wt.branch}`, error);
-      }
-      await refreshAll();
-      return;
-    }
-    try {
-      await ipc.deleteBranch(path, wt.branch, false);
-      toast.success(`Removed ${wt.name} and deleted ${wt.branch}`);
-    } catch (error) {
-      failToast(`Worktree removed, but deleting ${wt.branch}`, error);
-    }
+    await pruneMergedWorktreeEntry(path, wt, dirty, worktrees);
     await refreshAll();
+  };
+
+  const cleanMergedWorktreesAction = async () => {
+    const targets = worktrees.filter(
+      (w) => !w.isMain && !w.isMissing && !w.isDetached && w.branch && w.isMerged,
+    );
+    if (targets.length === 0) return;
+    const ok = await confirmDialog({
+      title: `Clean ${targets.length} merged worktree${targets.length === 1 ? '' : 's'}?`,
+      description:
+        'Each merged worktree folder is removed and its branch is deleted. Unmerged worktrees are skipped.',
+      confirmLabel: 'Clean merged worktrees',
+      destructive: true,
+    });
+    if (!ok) return;
+    const count = await cleanMergedWorktrees(path, worktrees);
+    await refreshAll();
+    if (count > 0) toast.success(`Cleaned ${count} merged worktree${count === 1 ? '' : 's'}`);
   };
 
   const dropMerge = async (source: string, target: string, noFf: boolean) => {
@@ -1464,6 +1449,20 @@ export function Sidebar() {
               count={worktrees.length}
               action={
                 <span className="flex items-center">
+                  {worktrees.some(
+                    (w) => !w.isMain && !w.isMissing && !w.isDetached && w.branch && w.isMerged,
+                  ) && (
+                    <Hint label="Remove merged worktrees and delete their branches">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Clean merged worktrees"
+                        onClick={() => void cleanMergedWorktreesAction()}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </Hint>
+                  )}
                   {worktrees.some((w) => w.isMissing) && (
                     <Hint label="Forget worktrees whose folder is gone">
                       <Button
