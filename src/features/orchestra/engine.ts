@@ -1,6 +1,5 @@
 import { toast } from 'sonner';
 import type { CliAgentInfo } from '@darkmagicstudios/core';
-import { parentDirectory, suggestWorktreePath } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
@@ -8,6 +7,7 @@ import { agentSessions } from '@/features/agents/sessions';
 import { navigateToAgents } from '@/features/agents/agentsNavigate';
 import { resolveAgentStyle } from '@/features/agents/agentStyle';
 import { useAgents, type AgentTab } from '@/features/agents/store';
+import { createAgentWorktree as createWorktree } from '@/features/worktrees/createAgentWorktree';
 import { useOrchestra, type PendingPlan } from './store';
 import { modelArgs, resolveChoice, type OrchestraRoles, type RoleChoice } from './roles';
 import {
@@ -51,19 +51,6 @@ export async function pickAgent(agentId?: string | null): Promise<CliAgentInfo |
   return detected[0] ?? null;
 }
 
-async function createWorktree(repoPath: string, branch: string): Promise<string> {
-  const directory = suggestWorktreePath(parentDirectory(repoPath), repoLabel(repoPath), branch);
-  try {
-    return (await ipc.worktreeAdd(repoPath, { directory, branch, createBranch: true, base: null })) || directory;
-  } catch (firstError) {
-    try {
-      return (await ipc.worktreeAdd(repoPath, { directory, branch, createBranch: false, base: null })) || directory;
-    } catch {
-      throw firstError;
-    }
-  }
-}
-
 interface LaunchInput {
   run: string;
   callsign: string;
@@ -105,6 +92,8 @@ export interface OrchestratorInput {
   repoPath: string;
   roles: OrchestraRoles;
   installSkill: boolean;
+  /** When set, the orchestrator (and its run) lives in a fresh worktree on this branch. */
+  worktreeBranch?: string | null;
 }
 
 export function rolesForRun(run: string): OrchestraRoles {
@@ -120,6 +109,7 @@ function roleChoice(
 }
 
 export async function startOrchestrator(input: OrchestratorInput): Promise<string> {
+  const repoPath = input.worktreeBranch ? await createWorktree(input.repoPath, input.worktreeBranch) : input.repoPath;
   const run = newRunId();
   if (input.installSkill) {
     try {
@@ -131,7 +121,7 @@ export async function startOrchestrator(input: OrchestratorInput): Promise<strin
   useOrchestra.getState().addRun({
     id: run,
     task: input.task,
-    repoPath: input.repoPath,
+    repoPath,
     createdAt: Date.now(),
     workers: [],
     roles: input.roles,
@@ -140,11 +130,11 @@ export async function startOrchestrator(input: OrchestratorInput): Promise<strin
   await launchAgent({
     run,
     callsign: ORCHESTRATOR_CALLSIGN,
-    repoPath: input.repoPath,
-    cwd: input.repoPath,
+    repoPath,
+    cwd: repoPath,
     agentId: planner.agent,
     model: planner.model,
-    brief: buildOrchestratorBrief({ task: input.task, run, repoPath: input.repoPath }),
+    brief: buildOrchestratorBrief({ task: input.task, run, repoPath }),
   });
   navigateToAgents();
   return run;
