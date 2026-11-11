@@ -6,6 +6,62 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **The agents sidebar is yours to arrange.** Repositories, Installed, Agents,
+  Previous, Git and Working changes now stack in one column with draggable
+  dividers between them: heights persist, a double-click resets them, and a
+  visibility menu hides whatever you don't need. Graph is now Git, with compact
+  ref chips in History and a Working changes row pinned on top.
+
+- **Working changes without leaving the agents view.** A new section lists every
+  changed file for the selected repository with its status letter, a staged dot
+  and +/- counts, and shows `bin` for binaries. Click a row and gitmoire opens
+  the repository if needed, then shows that file's diff.
+
+- **Rows open a graph or a terminal.** Hover a repository, worktree or session
+  row for graph and terminal buttons, or use the command palette's new Worktree
+  actions group, which lists every live worktree by name.
+
+- **Agents get their own worktree.** Add agent and Orchestrator carry a "Run in
+  a new worktree" checkbox with a generated branch name — `agent/<name>-xxxx`
+  or `orchestrator/<task>-xxxx` — validated as you type and remembered per
+  dialog, so an agent can work without touching the branch you're on.
+
+- **Orchestrator workers run side by side.** A run's workers open as split panes
+  in a grid of up to four, each with its own status header and spawn spec.
+  Workers that finish close themselves after about five seconds; ones that
+  crash stay put and read `exited` instead of `done`.
+
+### 🐛 Fixes
+
+- **Cmd/Ctrl+B works in the agents view again.** The agents-scoped toggle shared
+  a command id with the repository one, so the keymap listed two entries under a
+  single name; it now has its own `agents.toggleSidebar` id.
+
+- **Windows worktrees get sane names.** Agent worktree paths were named from the
+  raw path string, so backslashes leaked into the branch name; paths are now
+  split on the platform separator.
+
+- **Orchestrator workers stay in their own worktree.** Worker environment and
+  brief pointed at the repository rather than the worktree the worker was
+  launched in; both now use the worker's own path.
+
+- **Binary files stop reporting fake line counts.** Working stats generated a
+  patch before checking the binary flag and reported nonsense additions and
+  deletions; detection now runs after patch generation.
+
+### ⚡ Performance
+
+- **Working stats only poll what you can see.** Nothing is fetched until a row
+  is on screen, cache entries are dropped once the last subscriber goes away,
+  and regaining window focus triggers one refresh instead of waiting for the
+  next tick.
+
+### 🔧 Internal
+
+- **`pnpm lint` runs Biome.** The hand-rolled lint script is replaced by a
+  Biome configuration covering sources, tests and packages.
 
 ## [0.13.1] — 2026-11-10
 
