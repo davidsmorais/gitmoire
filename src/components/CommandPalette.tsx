@@ -39,6 +39,7 @@ import {
   RotateCcw,
   Settings,
   SquareTerminal,
+  GitGraph,
   Sun,
   Tag as TagIcon,
   Trash2,
@@ -92,6 +93,7 @@ import { AgentIcon } from '@/features/agents/AgentIcon';
 import type { WizardAvatar } from '@/features/agents/wizard/types';
 import { useAgents } from '@/features/agents/store';
 import { navigateToAgents } from '@/features/agents/agentsNavigate';
+import { openPathGraph, openPathTerminal } from '@/features/agents/openRowTarget';
 import { formatCombo } from '@/shared/keymap';
 import { runCustomAction } from '@/features/actions/run';
 import { currentPullRequestUrl, basename, dirname, modKey } from '@/shared/utils';
@@ -1140,6 +1142,33 @@ export function CommandPalette({ onRefresh }: { onRefresh: () => Promise<void> }
                   }}
                 />
               ))}
+          </Command.Group>
+        )}
+
+        {worktrees.some((w) => !w.isMissing) && (
+          <Command.Group heading="Worktree actions">
+            {worktrees
+              .filter((w) => !w.isMissing)
+              .flatMap((w) => [
+                <PaletteItem
+                  key={`graph:${w.path}`}
+                  icon={<GitGraph />}
+                  label={`Open graph · ${w.name}`}
+                  onSelect={() => {
+                    close();
+                    openPathGraph(w.path);
+                  }}
+                />,
+                <PaletteItem
+                  key={`term:${w.path}`}
+                  icon={<SquareTerminal />}
+                  label={`Terminal in ${w.name}`}
+                  onSelect={() => {
+                    close();
+                    openPathTerminal(w.path);
+                  }}
+                />,
+              ])}
           </Command.Group>
         )}
 
