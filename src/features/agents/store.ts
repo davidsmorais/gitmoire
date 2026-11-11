@@ -12,6 +12,7 @@ import {
   type AgentsInventorySection,
   type SectionHeights,
 } from './sidebarLayout';
+import { hasFreePaneSlot, normalizePanes, type AgentPane } from './panes';
 
 export type AgentSessionStatus = 'running' | 'attention' | 'exited';
 
@@ -33,7 +34,7 @@ export interface AgentTab {
   customName?: string;
   autoTitle?: string;
   archived?: boolean;
-  panes?: string[];
+  panes?: AgentPane[];
 }
 
 export function displayTitle(tab: { customName?: string; autoTitle?: string; name: string }): string {
@@ -82,6 +83,23 @@ function sameLaunch(a: Pick<AgentTab, 'program' | 'args' | 'commandId'>, b: Agen
   return argsA.length === argsB.length && argsA.every((arg, i) => arg === argsB[i]);
 }
 
+function paneAsTab(pane: AgentPane, parent: AgentTab): AgentTab | null {
+  const spec = pane.spec;
+  if (!spec) return null;
+  return {
+    id: pane.id,
+    repoPath: spec.cwd,
+    name: spec.name,
+    program: spec.program,
+    args: spec.args,
+    commandId: spec.commandId,
+    color: spec.color,
+    icon: spec.icon,
+    avatar: spec.avatar,
+    status: parent.status,
+  };
+}
+
 function pushRecent(recents: AgentRecent[], tab: AgentTab, archived = false): AgentRecent[] {
   const entry: AgentRecent = {
     name: displayTitle(tab),
@@ -126,7 +144,9 @@ interface AgentsState {
   renameAgent: (id: string, name: string | null) => void;
   setAutoTitle: (id: string, title: string) => void;
   splitAgent: (id: string) => string | null;
+  openAgentPane: (tabId: string, repoPath: string, launch: AgentLaunch) => string | null;
   closeAgentPane: (id: string, paneId: string) => void;
+  markPaneExited: (id: string, paneId: string) => void;
   renameRecent: (closedAt: number, name: string | null) => void;
   setRecentArchived: (closedAt: number, archived: boolean) => void;
   closeActiveAgent: () => boolean;
@@ -137,7 +157,7 @@ interface AgentsState {
   ensureDetected: () => Promise<CliAgentInfo[]>;
   refreshDetected: () => Promise<CliAgentInfo[]>;
   resumeRecent: (repoPath: string, recent: AgentRecent) => string;
-  consumeInitialPrompt: (id: string) => string | null;
+  consumeInitialPrompt: (id: string, paneId?: string | null) => string | null;
   setLaunchPath: (path: string | null) => void;
   ensureLaunchPath: (path: string | undefined) => void;
   hiddenInventoryPaths: string[];
@@ -283,7 +303,7 @@ export const useAgents = create<AgentsState>()(
       },
       closeAgent: (id) => {
         const tab = get().tabs.find((t) => t.id === id);
-        if (tab) for (const paneId of tab.panes ?? []) killAgentSession(agentPaneKey(id, paneId));
+        if (tab) for (const pane of tab.panes ?? []) killAgentSession(agentPaneKey(id, pane.id));
         killAgentSession(id);
         set((s) => {
           const tabs = s.tabs.filter((t) => t.id !== id);
@@ -295,7 +315,7 @@ export const useAgents = create<AgentsState>()(
       },
       archiveAgent: (id) => {
         const tab = get().tabs.find((t) => t.id === id);
-        if (tab) for (const paneId of tab.panes ?? []) killAgentSession(agentPaneKey(id, paneId));
+        if (tab) for (const pane of tab.panes ?? []) killAgentSession(agentPaneKey(id, pane.id));
         killAgentSession(id);
         set((s) => {
           const tabs = s.tabs.filter((t) => t.id !== id);
@@ -320,18 +340,60 @@ export const useAgents = create<AgentsState>()(
         const tab = get().tabs.find((t) => t.id === id);
         if (!tab) return null;
         set((s) => ({
-          tabs: s.tabs.map((t) => (t.id === id ? { ...t, panes: [...(t.panes ?? []), paneId] } : t)),
+          tabs: s.tabs.map((t) =>
+            t.id === id ? { ...t, panes: [...normalizePanes(t.panes), { id: paneId }] } : t,
+          ),
+        }));
+        return paneId;
+      },
+      openAgentPane: (tabId, repoPath, launch) => {
+        const tab = get().tabs.find((t) => t.id === tabId);
+        if (!tab || !hasFreePaneSlot(tab)) return null;
+        const paneId = `pane-${crypto.randomUUID().slice(0, 8)}`;
+        const pane: AgentPane = {
+          id: paneId,
+          spec: {
+            name: launch.name,
+            program: launch.program,
+            args: launch.args ?? [],
+            cwd: repoPath,
+            ...(launch.commandId ? { commandId: launch.commandId } : {}),
+            ...(launch.color ? { color: launch.color } : {}),
+            ...(launch.icon ? { icon: launch.icon } : {}),
+            ...(launch.avatar ? { avatar: launch.avatar } : {}),
+            ...(launch.callsign ? { callsign: launch.callsign } : {}),
+            ...(launch.runId ? { runId: launch.runId } : {}),
+            ...(launch.env ? { env: launch.env } : {}),
+            ...(launch.initialPrompt ? { initialPrompt: launch.initialPrompt } : {}),
+          },
+        };
+        set((s) => ({
+          tabs: s.tabs.map((t) => (t.id === tabId ? { ...t, panes: [...(t.panes ?? []), pane] } : t)),
         }));
         return paneId;
       },
       closeAgentPane: (id, paneId) => {
+        const tab = get().tabs.find((t) => t.id === id);
+        const pane = tab?.panes?.find((p) => p.id === paneId);
         killAgentSession(agentPaneKey(id, paneId));
+        set((s) => {
+          const recorded = tab && pane ? paneAsTab(pane, tab) : null;
+          return {
+            recents: recorded ? pushRecent(s.recents, recorded) : s.recents,
+            tabs: s.tabs.map((t) =>
+              t.id === id ? { ...t, panes: (t.panes ?? []).filter((p) => p.id !== paneId) } : t,
+            ),
+          };
+        });
+      },
+      markPaneExited: (id, paneId) =>
         set((s) => ({
           tabs: s.tabs.map((t) =>
-            t.id === id ? { ...t, panes: (t.panes ?? []).filter((p) => p !== paneId) } : t,
+            t.id === id
+              ? { ...t, panes: (t.panes ?? []).map((p) => (p.id === paneId ? { ...p, exited: true } : p)) }
+              : t,
           ),
-        }));
-      },
+        })),
       renameRecent: (closedAt, name) =>
         set((s) => ({
           recents: s.recents.map((r) =>
@@ -358,7 +420,7 @@ export const useAgents = create<AgentsState>()(
       closeAllForRepo: (repoPath) => {
         const tabs = get().tabs.filter((t) => t.repoPath === repoPath);
         tabs.forEach((t) => {
-          for (const paneId of t.panes ?? []) killAgentSession(agentPaneKey(t.id, paneId));
+          for (const pane of t.panes ?? []) killAgentSession(agentPaneKey(t.id, pane.id));
           killAgentSession(t.id);
         });
         set((s) => {
@@ -416,12 +478,22 @@ export const useAgents = create<AgentsState>()(
           ...(recent.avatar ? { avatar: recent.avatar } : {}),
           ...(recent.customName ? { customName: recent.customName } : {}),
         }),
-      consumeInitialPrompt: (id) => {
+      consumeInitialPrompt: (id, paneId) => {
         const tab = get().tabs.find((t) => t.id === id);
-        const prompt = tab?.initialPrompt?.trim() ? tab.initialPrompt : null;
+        const source = paneId ? tab?.panes?.find((p) => p.id === paneId)?.spec : tab;
+        const prompt = source?.initialPrompt?.trim() ? source.initialPrompt : null;
         if (prompt) {
           set((s) => ({
-            tabs: s.tabs.map((t) => (t.id === id ? { ...t, initialPrompt: undefined } : t)),
+            tabs: s.tabs.map((t) => {
+              if (t.id !== id) return t;
+              if (!paneId) return { ...t, initialPrompt: undefined };
+              return {
+                ...t,
+                panes: (t.panes ?? []).map((p) =>
+                  p.id === paneId && p.spec ? { ...p, spec: { ...p.spec, initialPrompt: undefined } } : p,
+                ),
+              };
+            }),
           }));
         }
         return prompt;

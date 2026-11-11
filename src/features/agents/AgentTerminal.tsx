@@ -26,6 +26,8 @@ import { createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal }
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { agentPaneKey, agentSessions, killAgentSession, type AgentSession } from './sessions';
 import { displayTitle, useAgents, type AgentTab } from './store';
+import { paneGrid, type AgentPane } from './panes';
+import { AgentPaneHeader } from './AgentPaneHeader';
 import { DEFAULT_AGENT_STYLE } from './agentStyle';
 import { AgentIcon } from './AgentIcon';
 import { AgentSessionMenu, type AgentMenuEntry } from './AgentSessionMenu';
@@ -33,6 +35,7 @@ import { InlineRename } from './InlineRename';
 import { RepoBadge } from './RepoBadge';
 import { notifyAgentFinished, raiseAgentAttention } from './notify';
 import { statusKey, useOrchestra } from '@/features/orchestra/store';
+import { handlePaneProcessExit } from '@/features/orchestra/engine';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 
@@ -61,10 +64,45 @@ function cleanTitle(raw: string, program: string): string | null {
   return stripped.slice(0, 80);
 }
 
-function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): void {
+interface SpawnSpec {
+  tabId: string;
+  paneId: string | null;
+  name: string;
+  program: string;
+  args: string[];
+  env?: Record<string, string>;
+  initialPrompt?: string;
+}
+
+function specForTab(tab: AgentTab): SpawnSpec {
+  return {
+    tabId: tab.id,
+    paneId: null,
+    name: tab.name,
+    program: tab.program,
+    args: tab.args,
+    env: tab.env,
+    initialPrompt: tab.initialPrompt,
+  };
+}
+
+function specForPane(tab: AgentTab, pane: AgentPane): SpawnSpec | null {
+  if (!pane.spec) return null;
+  return {
+    tabId: tab.id,
+    paneId: pane.id,
+    name: pane.spec.name,
+    program: pane.spec.program,
+    args: pane.spec.args,
+    env: pane.spec.env,
+    initialPrompt: pane.spec.initialPrompt,
+  };
+}
+
+function spawnAgent(session: AgentSession, repoPath: string, tab: SpawnSpec): void {
   const { terminal } = session;
   const pendingPrompt = tab.initialPrompt?.trim() ? tab.initialPrompt : null;
-  if (pendingPrompt) useAgents.getState().consumeInitialPrompt(tab.id);
+  if (pendingPrompt) useAgents.getState().consumeInitialPrompt(tab.tabId, tab.paneId);
   if (!isTauri()) {
     terminal.writeln(`gitmoire demo — ${tab.name} agent terminal.`);
     if (pendingPrompt) terminal.writeln(pendingPrompt);
@@ -77,11 +115,12 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): voi
     return;
   }
   terminal.onBell(() => {
-    raiseAgentAttention(tab.id, { activeOnAgents: useAgents.getState().activeId === tab.id });
+    raiseAgentAttention(tab.tabId, { activeOnAgents: useAgents.getState().activeId === tab.tabId });
   });
   terminal.onTitleChange((raw) => {
+    if (tab.paneId) return;
     const title = cleanTitle(raw, tab.program);
-    if (title) useAgents.getState().setAutoTitle(tab.id, title);
+    if (title) useAgents.getState().setAutoTitle(tab.tabId, title);
   });
   void (async () => {
     try {
@@ -126,7 +165,10 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): voi
         window.setTimeout(pastePrompt, 5000);
       }
       const exitUnlisten = await listen(`term-exit-${id}`, () => {
-        useAgents.getState().markExited(tab.id);
+        if (tab.paneId) {
+          useAgents.getState().markPaneExited(tab.tabId, tab.paneId);
+          handlePaneProcessExit(tab.tabId, tab.paneId);
+        } else useAgents.getState().markExited(tab.tabId);
       });
       if (session.killed) {
         exitUnlisten();
@@ -141,7 +183,7 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: AgentTab): voi
       terminal.writeln(
         `\r\n[could not start ${tab.name}: ${(error as { message?: string }).message ?? error}]`,
       );
-      raiseAgentAttention(tab.id, { activeOnAgents: false });
+      raiseAgentAttention(tab.tabId, { activeOnAgents: false });
     }
   })();
 }
@@ -230,7 +272,10 @@ export function AgentTerminal() {
     [tabs, activeId],
   );
   const activeTabId = active?.id ?? null;
-  const panesKey = (active?.panes ?? []).join('|');
+  const activePanes = active?.panes;
+  const panesKey = (activePanes ?? []).map((p) => p.id).join('|');
+  const grid = paneGrid(1 + (activePanes?.length ?? 0));
+  const showPaneHeaders = (activePanes ?? []).some((p) => p.spec);
 
   const filteredRecents = useMemo(() => {
     const list = recents.filter((r) => !r.archived && (!launchPath || r.repoPath === launchPath));
@@ -279,39 +324,38 @@ export function AgentTerminal() {
     pendingFocusRef.current = undefined;
     if (pending !== undefined) focusedPaneRef.current = pending;
 
-    const row = document.createElement('div');
-    row.className = 'flex h-full min-h-0 w-full divide-x divide-border-subtle';
-    host.replaceChildren(row);
-
-    const paneIds: Array<string | null> = [null, ...(active.panes ?? [])];
+    const paneList = active.panes ?? [];
+    const entries: Array<{ paneId: string | null; pane?: AgentPane }> = [
+      { paneId: null },
+      ...paneList.map((pane) => ({ paneId: pane.id, pane })),
+    ];
     const cleanups: Array<() => void> = [];
-    for (const paneId of paneIds) {
+    for (const { paneId, pane } of entries) {
       const key = paneKeyFor(active.id, paneId);
+      const cell = host.querySelector<HTMLElement>(
+        `[data-agent-pane-id="${paneId ?? MAIN_PANE}"] [data-pane-body]`,
+      );
+      if (!cell) continue;
       let session = agentSessions.get(key);
       if (session?.exited) {
         killAgentSession(key);
         session = undefined;
       }
       const fresh = !session;
+      const cwd = pane?.spec?.cwd ?? active.repoPath;
       if (!session) {
         session = createXtermSession('agent');
-        session.repoPath = active.repoPath;
+        session.repoPath = cwd;
         agentSessions.set(key, session);
       }
       const attached = session;
-      const cell = document.createElement('div');
-      cell.className = 'relative min-h-0 min-w-0 flex-1';
-      cell.dataset.agentPaneId = paneId ?? MAIN_PANE;
-      cell.addEventListener('mousedown', () => {
-        focusedPaneRef.current = paneId;
-      });
       cell.appendChild(attached.container);
-      row.appendChild(cell);
       if (fresh) {
         attached.terminal.open(attached.container);
         attached.fit.fit();
-        if (paneId) spawnShellPane(attached, active.repoPath);
-        else spawnAgent(attached, active.repoPath, active);
+        const spec = pane ? specForPane(active, pane) : specForTab(active);
+        if (spec) spawnAgent(attached, cwd, spec);
+        else spawnShellPane(attached, cwd);
       } else {
         attached.terminal.options.theme = terminalThemeFromTokens('agent');
       }
@@ -628,9 +672,51 @@ export function AgentTerminal() {
           <div
             ref={hostRef}
             data-agents-terminal-host
-            className="terminal-host relative z-10 min-h-0 h-full"
+            className="terminal-host relative z-10 grid min-h-0 h-full"
+            style={{
+              gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
+              gridTemplateRows: `repeat(${grid.rows}, minmax(0, 1fr))`,
+            }}
             onContextMenu={openTerminalMenu}
-          />
+          >
+            {[null, ...(activePanes ?? [])].map((pane, index) => {
+              const paneId = pane ? pane.id : null;
+              const slot = grid.slots[index];
+              const runId = pane ? pane.spec?.runId : active.runId;
+              const callsign = pane ? pane.spec?.callsign : active.callsign;
+              const runState = runId && callsign ? runStatuses[statusKey(runId, callsign)]?.state : undefined;
+              const state = pane?.exited ? 'exited' : (runState ?? 'running');
+              return (
+                <div
+                  key={`${active.id}:${paneId ?? MAIN_PANE}`}
+                  data-agent-pane-id={paneId ?? MAIN_PANE}
+                  className={cn(
+                    'relative flex min-h-0 min-w-0 flex-col border-border-subtle',
+                    slot.col > 1 && 'border-l',
+                    slot.row > 1 && 'border-t',
+                    state === 'waiting' && 'ring-1 ring-inset ring-warning/60',
+                  )}
+                  style={{ gridColumn: slot.col, gridRow: `${slot.row} / span ${slot.rowSpan}` }}
+                  onMouseDown={() => {
+                    focusedPaneRef.current = paneId;
+                  }}
+                >
+                  {showPaneHeaders && (
+                    <AgentPaneHeader
+                      title={pane?.spec ? (pane.spec.callsign ?? pane.spec.name) : displayTitle(active)}
+                      state={state}
+                      color={pane ? pane.spec?.color : active.color}
+                      icon={pane ? pane.spec?.icon : active.icon}
+                      avatar={pane ? pane.spec?.avatar : active.avatar}
+                      commandId={pane ? pane.spec?.commandId : active.commandId}
+                      onClose={pane ? () => closeAgentPane(active.id, pane.id) : undefined}
+                    />
+                  )}
+                  <div data-pane-body className="relative min-h-0 min-w-0 flex-1" />
+                </div>
+              );
+            })}
+          </div>
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
