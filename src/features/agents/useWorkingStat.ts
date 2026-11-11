@@ -85,8 +85,13 @@ export const subscribeWorkingStat = (path: string): (() => void) => {
     if (released) return;
     released = true;
     const left = (subscribers.get(key) ?? 1) - 1;
-    if (left <= 0) subscribers.delete(key);
-    else subscribers.set(key, left);
+    if (left <= 0) {
+      subscribers.delete(key);
+      useWorkingStatStore.setState((s) => {
+        const { [key]: _removed, ...entries } = s.entries;
+        return { entries };
+      });
+    } else subscribers.set(key, left);
     if (subscribers.size === 0) stopPolling();
   };
 };

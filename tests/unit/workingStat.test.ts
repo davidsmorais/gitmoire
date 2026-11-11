@@ -70,4 +70,13 @@ describe('working stat cache', () => {
     await vi.advanceTimersByTimeAsync(WORKING_STAT_INTERVAL_MS * 2);
     expect(workingStat).toHaveBeenCalledTimes(2);
   });
+
+  it('drops the cached entry once the last subscriber leaves', async () => {
+    workingStat.mockResolvedValue(stat(1));
+    const off = subscribeWorkingStat('/gone');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useWorkingStatStore.getState().entries['/gone']?.stat).not.toBeNull();
+    off();
+    expect(useWorkingStatStore.getState().entries['/gone']).toBeUndefined();
+  });
 });
