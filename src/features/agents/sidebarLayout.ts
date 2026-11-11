@@ -9,13 +9,10 @@ export type AgentsInventorySection =
 export interface SidebarSectionMeta {
   id: AgentsInventorySection;
   title: string;
-  /** Minimum height in px while expanded (header excluded from the weight, included in the min). */
   minHeight: number;
-  /** Initial weight in px when the user has not resized yet. */
   defaultHeight: number;
 }
 
-/** Display order is the array order. The `graph` id is kept for persisted-state compatibility; it renders as "Git". */
 export const SIDEBAR_SECTIONS: readonly SidebarSectionMeta[] = [
   { id: 'repositories', title: 'Repositories', minHeight: 96, defaultHeight: 260 },
   { id: 'installed', title: 'Installed', minHeight: 72, defaultHeight: 120 },
@@ -35,24 +32,17 @@ export function sectionMeta(id: AgentsInventorySection): SidebarSectionMeta {
   return meta;
 }
 
-/** Sections that render, in display order, minus the user-hidden ones. */
 export function visibleSections(hidden: readonly AgentsInventorySection[]): SidebarSectionMeta[] {
   const hiddenSet = new Set(hidden);
   return SIDEBAR_SECTIONS.filter((s) => !hiddenSet.has(s.id));
 }
 
-/** Persisted weight for a section, falling back to its default and never below its minimum. */
 export function sectionWeight(meta: SidebarSectionMeta, heights: SectionHeights): number {
   const stored = heights[meta.id];
   const value = typeof stored === 'number' && Number.isFinite(stored) ? stored : meta.defaultHeight;
   return Math.max(meta.minHeight, value);
 }
 
-/**
- * Move a divider by `delta` px (positive = down). `sizes[index]` grows by delta and
- * `sizes[index + 1]` shrinks by delta; both are clamped to their minimums and the pair's
- * total is preserved, so the layout can never grow past the sidebar.
- */
 export function resizeAdjacent(
   sizes: readonly number[],
   index: number,
@@ -71,17 +61,14 @@ export function resizeAdjacent(
   return next;
 }
 
-/** True when a divider belongs between two neighbouring sections (both must be expanded). */
 export function dividerBetween(aOpen: boolean, bOpen: boolean): boolean {
   return aOpen && bOpen;
 }
 
-/** Whether `id` is expanded. Sections default to open; only an explicit `false` collapses them. */
 export function isSectionOpen(sections: Partial<Record<string, boolean>>, id: string): boolean {
   return sections[id] !== false;
 }
 
-/** Normalise untrusted persisted heights: keep known ids with finite positive numbers. */
 export function sanitizeSectionHeights(value: unknown): SectionHeights {
   if (!value || typeof value !== 'object') return {};
   const out: SectionHeights = {};
@@ -92,7 +79,6 @@ export function sanitizeSectionHeights(value: unknown): SectionHeights {
   return out;
 }
 
-/** Normalise untrusted persisted hidden-section ids. */
 export function sanitizeHiddenSections(value: unknown): AgentsInventorySection[] {
   if (!Array.isArray(value)) return [];
   const known = new Set<string>(SIDEBAR_SECTION_IDS);

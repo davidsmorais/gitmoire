@@ -464,7 +464,6 @@ interface Props {
   selected: boolean;
   laneWidth?: number;
   columns?: GraphColumns;
-  /** Width of the ref chip column; defaults to REF_COL_WIDTH. Compact views pass less. */
   refWidth?: number;
   showTail?: boolean;
   headBranch?: string | null;
