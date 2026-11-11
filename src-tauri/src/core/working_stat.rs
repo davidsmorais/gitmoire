@@ -75,6 +75,8 @@ fn status_flags(repo: &git2::Repository) -> AppResult<HashMap<String, (bool, boo
     Ok(map)
 }
 
+const MAX_STAT_BYTES: u64 = 2 * 1024 * 1024;
+
 pub fn working_stat(path: &str) -> AppResult<WorkingStat> {
     let repo = super::repo::open(path)?;
     let head_tree = match repo.head() {
@@ -101,14 +103,19 @@ pub fn working_stat(path: &str) -> AppResult<WorkingStat> {
         let Some(file_path) = new_path.or(old_path) else {
             continue;
         };
-        let is_binary = delta.flags().is_binary();
         let kind = kind_of(delta.status());
+        let oversized = delta.new_file().size().max(delta.old_file().size()) > MAX_STAT_BYTES;
+        let mut is_binary = oversized || delta.flags().is_binary();
         let (mut additions, mut deletions) = (0u32, 0u32);
-        if !is_binary {
+        if !oversized {
             if let Ok(Some(patch)) = Patch::from_diff(&diff, idx) {
-                let (_, a, d) = patch.line_stats()?;
-                additions = a as u32;
-                deletions = d as u32;
+                if patch.delta().flags().is_binary() {
+                    is_binary = true;
+                } else {
+                    let (_, a, d) = patch.line_stats()?;
+                    additions = a as u32;
+                    deletions = d as u32;
+                }
             }
         }
         let (staged, unstaged) = flags.get(file_path).copied().unwrap_or((false, true));
