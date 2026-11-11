@@ -132,7 +132,7 @@ async function launchAgent(input: LaunchInput): Promise<string> {
   const launch = {
     name: input.callsign,
     program: agent.path,
-    args: modelArgs(agent.id, input.model),
+    args: modelArgs(agent.id, input.model, agent.version),
     commandId: `detected:${agent.id}`,
     color: style.color,
     icon: style.icon,

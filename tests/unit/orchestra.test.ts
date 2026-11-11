@@ -151,6 +151,40 @@ describe('roles', () => {
     expect(supportsModel('unknown-cli')).toBe(false);
   });
 
+  it('maps each CLI to its own model flag and drops models it cannot take', () => {
+    expect(modelArgs('claude', 'sonnet')).toEqual(['--model', 'sonnet']);
+    expect(modelArgs('claude', 'gpt-5')).toEqual([]);
+    expect(modelArgs('codex', 'gpt-5.5')).toEqual(['--model', 'gpt-5.5']);
+    expect(modelArgs('codex', 'sonnet')).toEqual([]);
+    expect(modelArgs('gemini', 'gemini-2.5-pro')).toEqual(['-m', 'gemini-2.5-pro']);
+    expect(modelArgs('gemini', 'opus')).toEqual([]);
+    expect(modelArgs('cursor', 'sonnet-4.5')).toEqual(['--model', 'sonnet-4.5']);
+  });
+
+  it('only gives OpenCode a provider/model it can parse, never a bare alias', () => {
+    expect(modelArgs('opencode', 'sonnet')).toEqual([]);
+    expect(modelArgs('opencode', 'opencode-go/glm-5.2', 'opencode 1.4.0')).toEqual([
+      '--model',
+      'opencode-go/glm-5.2',
+    ]);
+    expect(modelArgs('opencode', 'opencode-go/glm-5.2', 'v2.2.5')).toEqual([]);
+  });
+
+  it('keeps an explicit agent and drops the role model that belonged to another agent', () => {
+    const role = { agent: 'opencode', model: 'opencode-go/glm-5.2' };
+    expect(resolveChoice(role, { agent: 'claude', model: 'sonnet' })).toEqual({ agent: 'claude', model: 'sonnet' });
+    expect(resolveChoice(role, { agent: 'claude' })).toEqual({ agent: 'claude', model: '' });
+  });
+
+  it('puts the CLI shim dir and exe on the agent env only when known', () => {
+    const base = { callsign: 'api', run: 'r1', repo: '/repo' };
+    expect(agentEnv(base)).toEqual({ GITMOIRE_AGENT: 'api', GITMOIRE_RUN: 'r1', GITMOIRE_REPO: '/repo' });
+    expect(agentEnv({ ...base, cli: { dir: 'C:/bin', exe: 'C:/g.exe' } })).toMatchObject({
+      GITMOIRE_CLI: 'C:/g.exe',
+      GITMOIRE_PATH_PREPEND: 'C:/bin',
+    });
+  });
+
   it('rejects models that could be read as flags or contain spaces', () => {
     expect(sanitizeModel('--yolo')).toBe('');
     expect(sanitizeModel('a b')).toBe('');
