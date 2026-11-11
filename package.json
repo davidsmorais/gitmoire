@@ -27,7 +27,7 @@
     "tauri:build": "node scripts/tauri-build.mjs",
     "release:mac": "pnpm tauri:build && open src-tauri/target/release/bundle/dmg",
     "install:mac": "rm -rf /Applications/gitmoire.app && ditto src-tauri/target/release/bundle/macos/gitmoire.app /Applications/gitmoire.app && open -a /Applications/gitmoire.app",
-    "lint": "pnpm -r lint",
+    "lint": "biome lint .",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
@@ -69,6 +69,7 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.6",
     "@playwright/test": "^1.49.0",
     "@tauri-apps/cli": "^2.1.0",
     "@types/node": "^22.10.0",
@@ -78,8 +79,8 @@
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
     "release-it": "^19.0.4",
-    "tailwindcss": "^3.4.16",
     "sharp": "^0.33.5",
+    "tailwindcss": "^3.4.16",
     "typescript": "^5.7.2",
     "vite": "^6.0.3",
     "vitest": "^2.1.8"
