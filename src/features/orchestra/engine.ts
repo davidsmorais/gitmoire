@@ -127,6 +127,7 @@ async function launchAgent(input: LaunchInput): Promise<string> {
     );
   }
   const briefPath = await ipc.orchestraWriteFile(input.run, input.callsign, input.brief);
+  const cli = await ipc.orchestraCliEnv().catch(() => null);
   const style = resolveAgentStyle(agent.id, useSettings.getState().builtinAgents[agent.id]);
   const launch = {
     name: input.callsign,
@@ -138,7 +139,7 @@ async function launchAgent(input: LaunchInput): Promise<string> {
     ...(style.avatar ? { avatar: style.avatar } : {}),
     callsign: input.callsign,
     runId: input.run,
-    env: agentEnv({ callsign: input.callsign, run: input.run, repo: input.repoPath }),
+    env: agentEnv({ callsign: input.callsign, run: input.run, repo: input.repoPath, cli }),
     initialPrompt: `${briefPointer(briefPath)}\r`,
   };
   cancelPaneClose(input.run, input.callsign);

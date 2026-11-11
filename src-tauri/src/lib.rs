@@ -121,6 +121,7 @@ pub fn run() {
                     .clone();
                 orchestra::spawn_tail(app.handle().clone(), state);
             }
+            std::thread::spawn(cli::refresh_on_startup);
             let args: Vec<String> = std::env::args().collect();
             if let Some(request) = cli::parse_args(&args, None) {
                 cli::queue(request);
@@ -313,6 +314,7 @@ pub fn run() {
             commands::cli_pending_open,
             commands::cli_status,
             commands::cli_install,
+            commands::orchestra_cli,
             commands::cli_uninstall,
             commands::editors_detect,
             commands::editor_open,

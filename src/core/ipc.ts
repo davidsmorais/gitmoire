@@ -89,6 +89,12 @@ export interface HostingAccount {
 export interface CliToolStatus {
   path: string;
   aliasPath?: string;
+  outdated?: boolean;
+}
+
+export interface OrchestraCliEnv {
+  dir: string;
+  exe: string;
 }
 
 export interface EditorInfo {
@@ -1141,6 +1147,10 @@ Subject: [PATCH] demo
   async cliStatus(): Promise<CliToolStatus | null> {
     if (!isTauri()) return demoCli;
     return invoke('cli_status');
+  },
+  async orchestraCliEnv(): Promise<OrchestraCliEnv | null> {
+    if (!isTauri()) return null;
+    return invoke('orchestra_cli');
   },
   async cliInstall(): Promise<CliToolStatus> {
     if (!isTauri()) {

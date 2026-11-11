@@ -1076,6 +1076,7 @@ gitmoire clone [-b branch] <url>`}
         <p className="mt-1 text-[11px] leading-relaxed text-faint">
           {status.path}
           {status.aliasPath && ' · also gitmo'}
+          {status.outdated && ' · out of date, press Install to update'}
         </p>
       )}
       {status && status.path.includes('/.local/bin/') && (

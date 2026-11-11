@@ -76,7 +76,7 @@ function protocol(callsign: string): string {
     '- Read your messages: `gitmoire agent inbox`',
     '- Wait on teammates: `gitmoire agent wait --for <callsign>[,<callsign>]`',
     '- Start another agent: `gitmoire agent start --name <callsign> [--role developer|reviewer] [--worktree <branch>] --prompt-file <file>`',
-    '- Full guide: the `gitmoire-orchestration` skill. If `gitmoire` is not on your PATH, ask the user to install the command line tool from gitmoire Settings.',
+    '- Full guide: the `gitmoire-orchestration` skill. If `gitmoire` is not found, run the same commands as `"$GITMOIRE_CLI" _agent <command>` (for example `"$GITMOIRE_CLI" _agent notify --to orchestrator --status done "..."`).',
   ].join('\n');
 }
 
@@ -171,10 +171,16 @@ export function formatInjection(message: Pick<OrchestraMessage, 'from' | 'kind' 
   return `[gitmoire] ${message.from} ${label}${text ? `: ${text}` : ''}`;
 }
 
-export function agentEnv(input: { callsign: string; run: string; repo: string }): Record<string, string> {
+export function agentEnv(input: {
+  callsign: string;
+  run: string;
+  repo: string;
+  cli?: { dir: string; exe: string } | null;
+}): Record<string, string> {
   return {
     GITMOIRE_AGENT: input.callsign,
     GITMOIRE_RUN: input.run,
     GITMOIRE_REPO: input.repo,
+    ...(input.cli ? { GITMOIRE_CLI: input.cli.exe, GITMOIRE_PATH_PREPEND: input.cli.dir } : {}),
   };
 }

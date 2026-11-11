@@ -1214,6 +1214,11 @@ pub fn cli_status() -> Option<crate::cli::CliToolStatus> {
 }
 
 #[tauri::command]
+pub fn orchestra_cli() -> AppResult<crate::cli::OrchestraCli> {
+    crate::cli::orchestra_cli()
+}
+
+#[tauri::command]
 pub fn cli_install() -> AppResult<crate::cli::CliToolStatus> {
     crate::cli::install()
 }
