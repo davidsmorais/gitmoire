@@ -83,7 +83,7 @@ export const KEYMAP = [
 
   { id: 'repo.toggleTerminal', keys: ['mod+`'], label: 'Toggle terminal', scope: 'repo', group: 'Panels' },
   { id: 'repo.toggleSidebar', keys: ['mod+b'], label: 'Toggle sidebar', scope: 'repo', group: 'Panels' },
-  { id: 'repo.toggleSidebar', keys: ['mod+b'], label: 'Toggle sidebar', scope: 'agents', group: 'Panels' },
+  { id: 'agents.toggleSidebar', keys: ['mod+b'], label: 'Toggle sidebar', scope: 'agents', group: 'Panels' },
   { id: 'repo.toggleInspector', keys: ['mod+shift+b'], label: 'Toggle right sidebar', scope: 'repo', group: 'Panels' },
   { id: 'repo.toggleExplorer', keys: ['mod+shift+e'], label: 'Toggle file explorer', scope: 'repo', group: 'Panels' },
   { id: 'repo.prevTab', keys: ['mod+shift+tab'], label: 'Previous tab', scope: 'repo', group: 'Panels' },
