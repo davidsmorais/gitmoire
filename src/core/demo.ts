@@ -2,6 +2,8 @@ import type { EditorInfo } from './ipc';
 import type { BlameHunk, FileBlame } from '@darkmagicstudios/core';
 import { splitCommitMessage } from '@darkmagicstudios/core';
 import type {
+  WorkingStat,
+  WorkingStatFile,
   BranchInfo,
   BatchCommit,
   BisectMark,
@@ -298,6 +300,48 @@ export function demoHistoryPosition(rev: string): { index: number; oid: string }
   const index = ALL_COMMITS.findIndex((c) => c.oid.startsWith(needle));
   return index === -1 ? null : { index, oid: ALL_COMMITS[index].oid };
 }
+
+const hashPath = (path: string): number => {
+  let h = 2166136261;
+  for (let i = 0; i < path.length; i++) h = Math.imul(h ^ path.charCodeAt(i), 16777619);
+  return h >>> 0;
+};
+
+const DEMO_STAT_FILES = [
+  'src/features/graph/CommitGraph.tsx',
+  'src/core/ipc.ts',
+  'src/features/agents/AgentsSidebar.tsx',
+  'src-tauri/src/core/stage.rs',
+  'README.md',
+  'src/assets/logo.png',
+];
+
+export const demoWorkingStat = (path: string): WorkingStat => {
+  const seed = hashPath(path);
+  const count = seed % 5;
+  const files: WorkingStatFile[] = [];
+  for (let i = 0; i < count; i++) {
+    const n = hashPath(`${path}:${i}`);
+    const name = DEMO_STAT_FILES[(seed + i) % DEMO_STAT_FILES.length];
+    const isBinary = name.endsWith('.png');
+    const status = n % 7 === 0 ? 'new' : n % 11 === 0 ? 'deleted' : 'modified';
+    files.push({
+      path: name,
+      oldPath: null,
+      status,
+      staged: n % 3 === 0,
+      unstaged: n % 3 !== 0 || n % 2 === 0,
+      additions: isBinary || status === 'deleted' ? 0 : 1 + (n % 60),
+      deletions: isBinary || status === 'new' ? 0 : n % 25,
+      isBinary,
+    });
+  }
+  return {
+    files,
+    additions: files.reduce((a, f) => a + f.additions, 0),
+    deletions: files.reduce((a, f) => a + f.deletions, 0),
+  };
+};
 
 export const demoStatus: StatusSummary = {
   files: [

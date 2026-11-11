@@ -142,6 +142,25 @@ export interface StatusSummary {
   behind: number;
 }
 
+export type WorkingStatKind = 'new' | 'modified' | 'deleted' | 'renamed';
+
+export interface WorkingStatFile {
+  path: string;
+  oldPath: string | null;
+  status: WorkingStatKind;
+  staged: boolean;
+  unstaged: boolean;
+  additions: number;
+  deletions: number;
+  isBinary: boolean;
+}
+
+export interface WorkingStat {
+  files: WorkingStatFile[];
+  additions: number;
+  deletions: number;
+}
+
 export type DiffLineKind = 'context' | 'addition' | 'deletion';
 
 export interface DiffLine {

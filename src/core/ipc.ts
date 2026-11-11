@@ -34,6 +34,7 @@ import type {
   SubmoduleInfo,
   TagInfo,
   WorkUnitFile,
+  WorkingStat,
   WorktreeAddRequest,
   WorktreeInfo,
 } from '@darkmagicstudios/core';
@@ -175,6 +176,10 @@ export const ipc = {
   async status(path: string): Promise<StatusSummary> {
     if (!isTauri()) return demo.demoStatus;
     return invoke('repo_status', { path });
+  },
+  async workingStat(path: string): Promise<WorkingStat> {
+    if (!isTauri()) return demo.demoWorkingStat(path);
+    return invoke('repo_working_stat', { path });
   },
   async stateCleanup(path: string): Promise<void> {
     if (!isTauri()) return;

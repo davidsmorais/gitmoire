@@ -464,6 +464,7 @@ interface Props {
   selected: boolean;
   laneWidth?: number;
   columns?: GraphColumns;
+  refWidth?: number;
   showTail?: boolean;
   headBranch?: string | null;
   worktrees?: ReadonlyMap<string, string>;
@@ -483,6 +484,7 @@ export const CommitRow = memo(function CommitRow({
   selected,
   laneWidth = LANE_WIDTH,
   columns = DEFAULT_GRAPH_COLUMNS,
+  refWidth = REF_COL_WIDTH,
   showTail = true,
   headBranch = null,
   worktrees,
@@ -502,7 +504,7 @@ export const CommitRow = memo(function CommitRow({
       isHead={commit.isHead}
       headBranch={headBranch}
       color={row.node.color}
-      width={REF_COL_WIDTH}
+      width={refWidth}
       worktrees={worktrees}
       resettableBranches={resettableBranches}
       onCheckoutRef={onCheckoutRef}

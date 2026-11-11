@@ -21,4 +21,5 @@ pub mod repo;
 pub mod sign;
 pub mod stage;
 pub mod types;
+pub mod working_stat;
 pub mod worktree;

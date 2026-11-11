@@ -82,6 +82,7 @@ pub mod test_api {
     pub use crate::core::types::RebaseTodoEntry;
     pub use crate::core::types::WorktreeAddRequest;
     pub use crate::core::types::{HistoryPage, HistoryQuery};
+    pub use crate::core::working_stat::{working_stat, WorkingStat, WorkingStatFile};
     pub use crate::core::worktree::{
         add as worktree_add, copy_env_files as worktree_copy_env, env_files as worktree_env_files,
         list as worktree_list, prune as worktree_prune, remove as worktree_remove,
@@ -161,6 +162,7 @@ pub fn run() {
             commands::repo_ref_fingerprint,
             commands::repo_init,
             commands::repo_status,
+            commands::repo_working_stat,
             commands::state_cleanup,
             commands::repo_clone,
             commands::recent_repositories,

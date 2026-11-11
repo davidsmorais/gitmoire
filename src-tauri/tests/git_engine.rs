@@ -4774,3 +4774,84 @@ fn pr_fetch_branch_creates_the_branch_without_moving_head() {
             .is_err()
     );
 }
+
+#[test]
+fn working_stat_combines_staged_unstaged_and_untracked() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\ntwo\nthree\n");
+    repo.write("gone.txt", "x\ny\n");
+    commit_all(&repo, "base");
+
+    let empty = core::working_stat(repo.path()).unwrap();
+    assert!(empty.files.is_empty());
+
+    repo.write("a.txt", "one\nTWO\nthree\nfour\n");
+    repo.write("new.txt", "1\n2\n3\n");
+    std::fs::remove_file(repo.dir.join("gone.txt")).unwrap();
+    Command::new("git")
+        .args(["-C", repo.path(), "add", "a.txt"])
+        .output()
+        .unwrap();
+
+    let stat = core::working_stat(repo.path()).unwrap();
+    let by = |p: &str| stat.files.iter().find(|f| f.path == p).unwrap();
+    assert_eq!((by("a.txt").additions, by("a.txt").deletions), (2, 1));
+    assert!(by("a.txt").staged && !by("a.txt").unstaged);
+    assert_eq!(by("new.txt").status, "new");
+    assert_eq!(by("new.txt").additions, 3);
+    assert!(by("new.txt").unstaged);
+    assert_eq!(by("gone.txt").status, "deleted");
+    assert_eq!(by("gone.txt").deletions, 2);
+    assert_eq!(stat.additions, 5);
+    assert_eq!(stat.deletions, 3);
+}
+
+#[test]
+fn working_stat_reports_binary_files_without_line_counts() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "base");
+
+    std::fs::write(repo.dir.join("blob.bin"), [0u8, 159, 146, 150, 0, 1, 2, 0, 255]).unwrap();
+
+    let stat = core::working_stat(repo.path()).unwrap();
+    let blob = stat.files.iter().find(|f| f.path == "blob.bin").unwrap();
+    assert!(blob.is_binary);
+    assert_eq!((blob.additions, blob.deletions), (0, 0));
+    assert_eq!((stat.additions, stat.deletions), (0, 0));
+}
+
+#[test]
+fn working_stat_treats_oversized_files_as_binary() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "base");
+
+    repo.write("big.txt", &"line\n".repeat(500_000));
+
+    let stat = core::working_stat(repo.path()).unwrap();
+    let big = stat.files.iter().find(|f| f.path == "big.txt").unwrap();
+    assert!(big.is_binary);
+    assert_eq!((big.additions, big.deletions), (0, 0));
+}
+
+#[test]
+fn working_stat_detects_renames() {
+    let repo = TempRepo::new();
+    repo.write("old.txt", "alpha\nbeta\ngamma\ndelta\nepsilon\n");
+    commit_all(&repo, "base");
+
+    Command::new("git")
+        .args(["-C", repo.path(), "mv", "old.txt", "renamed.txt"])
+        .output()
+        .unwrap();
+
+    let stat = core::working_stat(repo.path()).unwrap();
+    assert_eq!(stat.files.len(), 1);
+    let file = &stat.files[0];
+    assert_eq!(file.path, "renamed.txt");
+    assert_eq!(file.status, "renamed");
+    assert_eq!(file.old_path.as_deref(), Some("old.txt"));
+    assert!(file.staged);
+    assert_eq!((file.additions, file.deletions), (0, 0));
+}

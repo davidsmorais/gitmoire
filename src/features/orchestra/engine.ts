@@ -1,14 +1,21 @@
 import { toast } from 'sonner';
 import type { CliAgentInfo } from '@darkmagicstudios/core';
-import { parentDirectory, suggestWorktreePath } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
-import { agentSessions } from '@/features/agents/sessions';
+import { agentPaneKey, agentSessions } from '@/features/agents/sessions';
+import {
+  PANE_AUTO_CLOSE_MS,
+  findAgentTarget,
+  listRunTargets,
+  type AgentTarget,
+  type RunTarget,
+} from '@/features/agents/panes';
 import { navigateToAgents } from '@/features/agents/agentsNavigate';
 import { resolveAgentStyle } from '@/features/agents/agentStyle';
 import { useAgents, type AgentTab } from '@/features/agents/store';
-import { useOrchestra, type PendingPlan } from './store';
+import { createAgentWorktree as createWorktree } from '@/features/worktrees/createAgentWorktree';
+import { statusKey, useOrchestra, type PendingPlan } from './store';
 import { modelArgs, resolveChoice, type OrchestraRoles, type RoleChoice } from './roles';
 import {
   ORCHESTRATOR_CALLSIGN,
@@ -39,6 +46,57 @@ export function findTab(run: string, callsign: string): AgentTab | undefined {
   return useAgents.getState().tabs.find((t) => t.runId === run && t.callsign === callsign);
 }
 
+export function findTarget(run: string, callsign: string): AgentTarget | null {
+  return findAgentTarget(useAgents.getState().tabs, run, callsign);
+}
+
+function targetTab(target: AgentTarget): AgentTab | undefined {
+  return useAgents.getState().tabs.find((t) => t.id === target.tabId);
+}
+
+function targetSessionKey(target: AgentTarget): string {
+  return target.paneId ? agentPaneKey(target.tabId, target.paneId) : target.tabId;
+}
+
+const closeTimers = new Map<string, number>();
+
+function cancelPaneClose(run: string, callsign: string): void {
+  const key = `${run}:${callsign}`;
+  const timer = closeTimers.get(key);
+  if (timer === undefined) return;
+  window.clearTimeout(timer);
+  closeTimers.delete(key);
+}
+
+export function handlePaneProcessExit(tabId: string, paneId: string): void {
+  const tab = useAgents.getState().tabs.find((t) => t.id === tabId);
+  const spec = tab?.panes?.find((p) => p.id === paneId)?.spec;
+  if (!spec?.runId || !spec.callsign) return;
+  const state = useOrchestra.getState().statuses[statusKey(spec.runId, spec.callsign)]?.state;
+  if (state === 'waiting' || state === 'blocked') return;
+  if (state === 'done') {
+    schedulePaneClose(spec.runId, spec.callsign);
+    return;
+  }
+  cancelPaneClose(spec.runId, spec.callsign);
+  useOrchestra.getState().setStatus(spec.runId, spec.callsign, 'exited', 'process exited');
+}
+
+function schedulePaneClose(run: string, callsign: string): void {
+  const target = findTarget(run, callsign);
+  if (!target?.paneId) return;
+  cancelPaneClose(run, callsign);
+  const key = `${run}:${callsign}`;
+  const timer = window.setTimeout(() => {
+    closeTimers.delete(key);
+    const state = useOrchestra.getState().statuses[statusKey(run, callsign)]?.state;
+    if (state !== 'done') return;
+    const current = findTarget(run, callsign);
+    if (current?.paneId) useAgents.getState().closeAgentPane(current.tabId, current.paneId);
+  }, PANE_AUTO_CLOSE_MS);
+  closeTimers.set(key, timer);
+}
+
 export async function pickAgent(agentId?: string | null): Promise<CliAgentInfo | null> {
   const detected = await useAgents.getState().ensureDetected();
   if (agentId) {
@@ -49,19 +107,6 @@ export async function pickAgent(agentId?: string | null): Promise<CliAgentInfo |
     if (match) return match;
   }
   return detected[0] ?? null;
-}
-
-async function createWorktree(repoPath: string, branch: string): Promise<string> {
-  const directory = suggestWorktreePath(parentDirectory(repoPath), repoLabel(repoPath), branch);
-  try {
-    return (await ipc.worktreeAdd(repoPath, { directory, branch, createBranch: true, base: null })) || directory;
-  } catch (firstError) {
-    try {
-      return (await ipc.worktreeAdd(repoPath, { directory, branch, createBranch: false, base: null })) || directory;
-    } catch {
-      throw firstError;
-    }
-  }
 }
 
 interface LaunchInput {
@@ -83,7 +128,7 @@ async function launchAgent(input: LaunchInput): Promise<string> {
   }
   const briefPath = await ipc.orchestraWriteFile(input.run, input.callsign, input.brief);
   const style = resolveAgentStyle(agent.id, useSettings.getState().builtinAgents[agent.id]);
-  const tabId = useAgents.getState().openAgent(input.cwd, {
+  const launch = {
     name: input.callsign,
     program: agent.path,
     args: modelArgs(agent.id, input.model),
@@ -95,7 +140,12 @@ async function launchAgent(input: LaunchInput): Promise<string> {
     runId: input.run,
     env: agentEnv({ callsign: input.callsign, run: input.run, repo: input.repoPath }),
     initialPrompt: `${briefPointer(briefPath)}\r`,
-  });
+  };
+  cancelPaneClose(input.run, input.callsign);
+  const host =
+    input.callsign === ORCHESTRATOR_CALLSIGN ? undefined : findTab(input.run, ORCHESTRATOR_CALLSIGN);
+  const paneId = host ? useAgents.getState().openAgentPane(host.id, input.cwd, launch) : null;
+  const tabId = host && paneId ? host.id : useAgents.getState().openAgent(input.cwd, launch);
   useOrchestra.getState().setStatus(input.run, input.callsign, 'running');
   return tabId;
 }
@@ -105,6 +155,8 @@ export interface OrchestratorInput {
   repoPath: string;
   roles: OrchestraRoles;
   installSkill: boolean;
+  /** When set, the orchestrator (and its run) lives in a fresh worktree on this branch. */
+  worktreeBranch?: string | null;
 }
 
 export function rolesForRun(run: string): OrchestraRoles {
@@ -120,6 +172,7 @@ function roleChoice(
 }
 
 export async function startOrchestrator(input: OrchestratorInput): Promise<string> {
+  const repoPath = input.worktreeBranch ? await createWorktree(input.repoPath, input.worktreeBranch) : input.repoPath;
   const run = newRunId();
   if (input.installSkill) {
     try {
@@ -131,7 +184,7 @@ export async function startOrchestrator(input: OrchestratorInput): Promise<strin
   useOrchestra.getState().addRun({
     id: run,
     task: input.task,
-    repoPath: input.repoPath,
+    repoPath,
     createdAt: Date.now(),
     workers: [],
     roles: input.roles,
@@ -140,11 +193,11 @@ export async function startOrchestrator(input: OrchestratorInput): Promise<strin
   await launchAgent({
     run,
     callsign: ORCHESTRATOR_CALLSIGN,
-    repoPath: input.repoPath,
-    cwd: input.repoPath,
+    repoPath,
+    cwd: repoPath,
     agentId: planner.agent,
     model: planner.model,
-    brief: buildOrchestratorBrief({ task: input.task, run, repoPath: input.repoPath }),
+    brief: buildOrchestratorBrief({ task: input.task, run, repoPath }),
   });
   navigateToAgents();
   return run;
@@ -174,7 +227,7 @@ async function startFromMessage(message: OrchestraMessage): Promise<void> {
     await launchAgent({
       run: message.run,
       callsign: spec.name,
-      repoPath: spec.repo,
+      repoPath: cwd,
       cwd,
       agentId: choice.agent,
       model: choice.model,
@@ -268,11 +321,11 @@ async function deployTask(pending: PendingPlan, plan: Plan, task: PlanTask): Pro
   await launchAgent({
     run: pending.run,
     callsign: task.id,
-    repoPath: pending.repoPath,
+    repoPath: cwd,
     cwd,
     agentId: choice.agent,
     model: choice.model,
-    brief: buildWorkerBrief({ task, plan, run: pending.run, repoPath: pending.repoPath, branch }),
+    brief: buildWorkerBrief({ task, plan, run: pending.run, repoPath: cwd, branch }),
   });
 }
 
@@ -286,14 +339,14 @@ function notifyUser(title: string, body: string, id: string, tone: 'info' | 'suc
   }
 }
 
-function wakeTargets(message: OrchestraMessage): AgentTab[] {
-  const tabs = useAgents.getState().tabs.filter((t) => t.runId === message.run && t.callsign);
-  if (message.to === 'all') return tabs.filter((t) => t.callsign !== message.from);
-  return tabs.filter((t) => t.callsign === message.to);
+function wakeTargets(message: OrchestraMessage): RunTarget[] {
+  const targets = listRunTargets(useAgents.getState().tabs, message.run);
+  if (message.to === 'all') return targets.filter((t) => t.callsign !== message.from);
+  return targets.filter((t) => t.callsign === message.to);
 }
 
-function injectInto(tab: AgentTab, text: string): void {
-  const session = agentSessions.get(tab.id);
+function injectInto(target: AgentTarget, text: string): void {
+  const session = agentSessions.get(targetSessionKey(target));
   if (!session || session.killed) return;
   session.send?.(`${text}\r`);
 }
@@ -303,17 +356,20 @@ function handleStatus(message: OrchestraMessage): void {
   if (kind !== 'done' && kind !== 'waiting' && kind !== 'blocked' && kind !== 'info') return;
   const state = kind === 'info' ? 'running' : kind;
   useOrchestra.getState().setStatus(message.run, message.from, state, message.text);
-  const where = findTab(message.run, message.from);
+  const target = findTarget(message.run, message.from);
+  const where = target ? targetTab(target) : undefined;
   const body = `${message.from}${where ? ` — ${repoLabel(where.repoPath)}` : ''}${message.text ? `: ${message.text}` : ''}`;
   if (kind === 'waiting') {
     if (where) useAgents.getState().markNeedsAttention(where.id);
     notifyUser('Agent is waiting for you', body, message.id);
   }
+  if (kind === 'done') schedulePaneClose(message.run, message.from);
+  else cancelPaneClose(message.run, message.from);
   if (kind === 'blocked') notifyUser('Agent is blocked', body, message.id);
   if (kind === 'done') notifyUser('Agent finished its task', body, message.id, 'success');
-  if (message.wake) {
+  if (message.wake || (kind === 'done' && message.to === ORCHESTRATOR_CALLSIGN)) {
     const line = formatInjection(message);
-    for (const tab of wakeTargets(message)) injectInto(tab, line);
+    for (const t of wakeTargets(message)) injectInto(t, line);
   }
 }
 

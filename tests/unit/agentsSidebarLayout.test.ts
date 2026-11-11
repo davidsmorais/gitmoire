@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import {
+  dividerBetween,
+  isSectionOpen,
+  resizeAdjacent,
+  sanitizeHiddenSections,
+  sanitizeSectionHeights,
+  sectionMeta,
+  sectionWeight,
+  visibleSections,
+} from '@/features/agents/sidebarLayout';
+
+describe('resizeAdjacent', () => {
+  it('moves the divider and preserves the pair total', () => {
+    expect(resizeAdjacent([200, 200, 100], 0, 50, [80, 80, 80])).toEqual([250, 150, 100]);
+    expect(resizeAdjacent([200, 200, 100], 1, -30, [80, 80, 80])).toEqual([200, 170, 130]);
+  });
+
+  it('clamps to the minimum of either neighbour', () => {
+    expect(resizeAdjacent([200, 200], 0, 500, [80, 90])).toEqual([310, 90]);
+    expect(resizeAdjacent([200, 200], 0, -500, [80, 90])).toEqual([80, 320]);
+  });
+
+  it('ignores out-of-range dividers and impossible pairs', () => {
+    expect(resizeAdjacent([200, 200], 1, 10, [80, 80])).toEqual([200, 200]);
+    expect(resizeAdjacent([200, 200], -1, 10, [80, 80])).toEqual([200, 200]);
+    expect(resizeAdjacent([100, 100], 0, 10, [150, 150])).toEqual([100, 100]);
+  });
+
+  it('does not mutate its input', () => {
+    const sizes = [200, 200];
+    resizeAdjacent(sizes, 0, 40, [80, 80]);
+    expect(sizes).toEqual([200, 200]);
+  });
+});
+
+describe('section helpers', () => {
+  it('keeps the persisted graph id but titles it Git', () => {
+    expect(sectionMeta('graph').title).toBe('Git');
+  });
+
+  it('filters hidden sections and keeps order', () => {
+    const ids = visibleSections(['installed', 'previous']).map((s) => s.id);
+    expect(ids).toEqual(['repositories', 'sessions', 'graph', 'workingChanges']);
+  });
+
+  it('falls back to defaults and respects minimums', () => {
+    const meta = sectionMeta('installed');
+    expect(sectionWeight(meta, {})).toBe(meta.defaultHeight);
+    expect(sectionWeight(meta, { installed: 10 })).toBe(meta.minHeight);
+    expect(sectionWeight(meta, { installed: 300 })).toBe(300);
+    expect(sectionWeight(meta, { installed: Number.NaN })).toBe(meta.defaultHeight);
+  });
+
+  it('shows dividers only between two expanded sections', () => {
+    expect(dividerBetween(true, true)).toBe(true);
+    expect(dividerBetween(true, false)).toBe(false);
+    expect(dividerBetween(false, true)).toBe(false);
+  });
+
+  it('treats sections as open unless explicitly collapsed', () => {
+    expect(isSectionOpen({}, 'graph')).toBe(true);
+    expect(isSectionOpen({ graph: false }, 'graph')).toBe(false);
+  });
+});
+
+describe('persisted state sanitising', () => {
+  it('drops unknown ids and invalid heights', () => {
+    expect(sanitizeSectionHeights({ graph: 200, bogus: 5, installed: -4, sessions: 'x' })).toEqual({ graph: 200 });
+    expect(sanitizeSectionHeights(null)).toEqual({});
+  });
+
+  it('dedupes and filters hidden ids', () => {
+    expect(sanitizeHiddenSections(['graph', 'graph', 'nope', 3])).toEqual(['graph']);
+    expect(sanitizeHiddenSections('graph')).toEqual([]);
+  });
+});

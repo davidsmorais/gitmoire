@@ -50,7 +50,7 @@ export interface Plan {
   tasks: PlanTask[];
 }
 
-export type AgentRunState = 'running' | 'done' | 'waiting' | 'blocked';
+export type AgentRunState = 'running' | 'done' | 'waiting' | 'blocked' | 'exited';
 
 export interface StartSpec {
   name: string;

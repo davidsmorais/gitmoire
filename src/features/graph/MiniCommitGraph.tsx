@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { GitBranch } from 'lucide-react';
+import { GitBranch, Pencil } from 'lucide-react';
 import type { CommitInfo } from '@darkmagicstudios/core';
 import { layoutGraph } from '@darkmagicstudios/core';
 import { Spinner, cn } from '@darkmagicstudios/design-system';
@@ -11,11 +11,15 @@ import {
   laneWidthFor,
 } from '@/features/graph/GraphRow';
 import type { GraphColumns } from '@/features/ui/store';
+import { useWorkingStat } from '@/features/agents/useWorkingStat';
+import { WorkingStatCounts } from '@/features/agents/WorkingStatCounts';
 
 const LIMIT = 18;
+/** Compact ref chip column; the main graph uses REF_COL_WIDTH. */
+const MINI_REF_WIDTH = 92;
 
 const MINI_COLUMNS: GraphColumns = {
-  refs: false,
+  refs: true,
   message: true,
   author: false,
   hash: false,
@@ -34,6 +38,8 @@ export function MiniCommitGraph({
   const [commits, setCommits] = useState<CommitInfo[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { stat } = useWorkingStat(repoPath);
+  const wipFiles = stat?.files.length ?? 0;
 
   useEffect(() => {
     if (!repoPath) {
@@ -92,6 +98,20 @@ export function MiniCommitGraph({
         {repoPath && !error && commits.length === 0 && !loading && (
           <p className="px-3 py-3 text-[11px] text-faint">No commits yet.</p>
         )}
+        {repoPath && wipFiles > 0 && stat && (
+          <button
+            type="button"
+            onClick={() => onOpenCommit?.('')}
+            className="flex h-8 w-full items-center gap-2 border-b border-dashed border-primary/40 pl-4 pr-3 text-left text-xs transition-colors hover:bg-primary/10"
+            aria-label={`${wipFiles} uncommitted file change${wipFiles === 1 ? '' : 's'}`}
+          >
+            <Pencil className="size-3 shrink-0 text-primary" />
+            <span className="min-w-0 flex-1 truncate text-muted">
+              Working changes · {wipFiles} file{wipFiles === 1 ? '' : 's'}
+            </span>
+            <WorkingStatCounts additions={stat.additions} deletions={stat.deletions} />
+          </button>
+        )}
         {repoPath && commits.length > 0 && (
           <div className="py-1">
             <p className="truncate px-3 pb-1 font-mono text-[10px] text-faint" title={repoPath}>
@@ -109,6 +129,7 @@ export function MiniCommitGraph({
                   laneWidth={laneWidth}
                   selected={false}
                   columns={MINI_COLUMNS}
+                  refWidth={MINI_REF_WIDTH}
                   showTail={false}
                   onSelect={(oid) => onOpenCommit?.(oid)}
                   onContextMenu={(e) => e.preventDefault()}
