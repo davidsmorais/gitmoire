@@ -27,6 +27,11 @@ import { DEFAULT_AGENT_STYLE, resolveAgentStyle } from './agentStyle';
 import { AgentIcon } from './AgentIcon';
 import { summonShortcutLabel } from '@/shared/summonShortcut';
 import { basename } from '@/shared/utils';
+import { toast } from 'sonner';
+import { createAgentWorktree } from '@/features/worktrees/createAgentWorktree';
+import { WorktreeOption } from '@/features/worktrees/WorktreeOption';
+import { useWorktreeOption } from '@/features/worktrees/useWorktreeOption';
+import { branchNameError, shortId, suggestAgentBranch } from '@/features/worktrees/agentBranchName';
 
 export function AddAgentDialog() {
   const open = useUi((s) => s.dialog === 'addAgent');
@@ -44,10 +49,19 @@ export function AddAgentDialog() {
   const scanning = useAgents((s) => s.detecting);
   const refreshDetected = useAgents((s) => s.refreshDetected);
   const ensureDetected = useAgents((s) => s.ensureDetected);
+  const [useWorktree, setUseWorktree] = useWorktreeOption('addAgent');
+  const [branchEdit, setBranchEdit] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [branchId, setBranchId] = useState(shortId);
+  const branchInvalid = useWorktree && branchEdit.trim() !== '' && branchNameError(branchEdit) !== null;
 
   useEffect(() => {
     if (open) void ensureDetected();
     if (open) setSelectedRepo(repoPathOpen ?? launchPath);
+    if (open) {
+      setBranchEdit('');
+      setBranchId(shortId());
+    }
   }, [open, ensureDetected]);
 
   const repoGroups = useMemo(() => {
@@ -64,9 +78,23 @@ export function AddAgentDialog() {
     };
   }, [repoTabs, repoPathOpen, discoveries]);
 
-  const launch = (agent: AgentLaunch) => {
-    if (!repoPath) return;
-    useAgents.getState().openAgent(repoPath, agent);
+  const launch = async (agent: AgentLaunch) => {
+    if (!repoPath || creating || branchInvalid) return;
+    let cwd = repoPath;
+    if (useWorktree) {
+      setCreating(true);
+      try {
+        const branch = branchEdit.trim() || suggestAgentBranch(agent.name, branchId);
+        cwd = await createAgentWorktree(repoPath, branch);
+        if (repoPathOpen === repoPath) void useRepo.getState().refresh();
+      } catch (error) {
+        toast.error(`Could not create worktree: ${(error as { message?: string })?.message ?? String(error)}`);
+        return;
+      } finally {
+        setCreating(false);
+      }
+    }
+    useAgents.getState().openAgent(cwd, agent);
     closeDialog();
   };
 
@@ -140,6 +168,20 @@ export function AddAgentDialog() {
           </Select>
         </div>
 
+        <WorktreeOption
+          checked={useWorktree}
+          onCheckedChange={setUseWorktree}
+          branch={branchEdit}
+          onBranchChange={setBranchEdit}
+          placeholder={`agent/<agent>-${branchId} (automatic)`}
+          disabled={creating}
+        />
+        {creating && (
+          <div className="flex items-center gap-2 text-xs text-muted">
+            <Spinner /> Creating worktree…
+          </div>
+        )}
+
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted">Detected on this machine</span>
@@ -156,8 +198,8 @@ export function AddAgentDialog() {
           {detected.map((option) => (
             <button
               key={option.key}
-              onClick={() => launch(option)}
-              disabled={!repoPath}
+              onClick={() => void launch(option)}
+              disabled={!repoPath || creating || branchInvalid}
               className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-raised/40 p-3 text-left transition-colors hover:border-border disabled:opacity-50"
             >
               <AgentIcon
@@ -210,8 +252,8 @@ export function AddAgentDialog() {
           {custom.map((option) => (
             <button
               key={option.key}
-              onClick={() => launch(option)}
-              disabled={!repoPath}
+              onClick={() => void launch(option)}
+              disabled={!repoPath || creating || branchInvalid}
               className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-raised/40 p-3 text-left transition-colors hover:border-border disabled:opacity-50"
             >
               <AgentIcon
