@@ -3,6 +3,7 @@ import {
   Bot,
   ChevronRight,
   EyeOff,
+  FileDiff,
   FolderGit2,
   GitBranch,
   History,
@@ -38,7 +39,10 @@ import { useAgents } from './store';
 import { AgentsSidebarSessions } from './AgentsSidebarSessions';
 import { AgentsSidebarPrevious } from './AgentsSidebarPrevious';
 import { AgentsSidebarDetected } from './AgentsSidebarDetected';
-import { AgentsSidebarSection } from './AgentsSidebarSection';
+import { AgentsSidebarStack, type AgentsSidebarStackItem } from './AgentsSidebarStack';
+import { AgentsSidebarViewMenu } from './AgentsSidebarViewMenu';
+import { AgentsSidebarWorkingChanges } from './AgentsSidebarWorkingChanges';
+import { useWorkingStat } from './useWorkingStat';
 import { AgentsInventoryRepoRows } from './AgentsInventoryRepoRows';
 import {
   inventoryBasename,
@@ -48,10 +52,6 @@ import {
   type AgentsInventoryRow,
   type WorktreeListState,
 } from './agentsInventory';
-
-function inventorySectionOpen(sections: Partial<Record<string, boolean>>, id: string): boolean {
-  return sections[id] !== false;
-}
 
 export function AgentsSidebar({ className }: { className?: string }) {
   const discoveries = useProjects((s) => s.discoveries);
@@ -69,24 +69,19 @@ export function AgentsSidebar({ className }: { className?: string }) {
   const ensureLaunchPath = useAgents((s) => s.ensureLaunchPath);
   const hiddenInventoryPaths = useAgents((s) => s.hiddenInventoryPaths);
   const collapsedInventoryRepos = useAgents((s) => s.collapsedInventoryRepos);
-  const inventorySections = useAgents((s) => s.inventorySections);
   const hideInventoryPath = useAgents((s) => s.hideInventoryPath);
   const unhideInventoryPath = useAgents((s) => s.unhideInventoryPath);
   const toggleInventoryRepoCollapsed = useAgents((s) => s.toggleInventoryRepoCollapsed);
-  const setInventorySection = useAgents((s) => s.setInventorySection);
   const agentTabCount = useAgents((s) => (s.launchPath ? s.tabs.filter((t) => t.repoPath === s.launchPath).length : 0));
   const recentCount = useAgents((s) => s.recents.filter((r) => !r.archived).length);
   const detectedCount = useAgents((s) => s.detected.length);
   const detectingAgents = useAgents((s) => s.detecting);
+  const hiddenSections = useAgents((s) => s.hiddenSections);
+  const changesVisible = !hiddenSections.includes('workingChanges');
+  const changedFileCount = useWorkingStat(launchPath, { enabled: changesVisible }).stat?.files.length;
 
   const [lists, setLists] = useState<Record<string, WorktreeListState>>({});
   const [repoMenu, setRepoMenu] = useState<{ path: string; x: number; y: number } | null>(null);
-
-  const reposOpen = inventorySectionOpen(inventorySections, 'repositories');
-  const installedOpen = inventorySectionOpen(inventorySections, 'installed');
-  const sessionsOpen = inventorySectionOpen(inventorySections, 'sessions');
-  const previousOpen = inventorySectionOpen(inventorySections, 'previous');
-  const graphOpen = inventorySectionOpen(inventorySections, 'graph');
 
   const openMainPaths = useMemo(
     () => mainPathsForOpenTabs(repoTabs, worktreeTabs, worktreeMainPaths),
@@ -236,223 +231,208 @@ export function AgentsSidebar({ className }: { className?: string }) {
     setRepoMenu({ path, x: e.clientX, y: e.clientY });
   };
 
-  return (
-    <aside className={cn('flex h-full min-h-0 w-full flex-col bg-surface/40', className)}>
-      <AgentsSidebarSection
-        className={cn(reposOpen && 'min-h-0 flex-1')}
-        icon={<FolderGit2 className="size-3.5 shrink-0" />}
-        title="Repositories"
-        count={catalogRows.length + (openRows.length > 0 ? openRows.length : 0)}
-        open={reposOpen}
-        onToggle={() => setInventorySection('repositories', !reposOpen)}
-        action={
-          hiddenLabels.length > 0 ? (
-            <DropdownMenu>
-              <Hint label="Restore hidden repositories">
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" className="size-7 shrink-0" aria-label="Hidden repositories">
-                    <EyeOff className="size-3.5" />
-                  </Button>
-                </DropdownMenuTrigger>
-              </Hint>
-              <DropdownMenuContent align="end" className="max-h-64 overflow-y-auto">
-                <DropdownMenuLabel>Hidden from Agents</DropdownMenuLabel>
-                {hiddenLabels.map(({ path, label }) => (
-                  <DropdownMenuItem key={path} onClick={() => unhideInventoryPath(path)}>
-                    <span className="min-w-0 truncate">{label}</span>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : scanning ? (
-            <span className="pr-1 text-[10px] text-faint">Scanning…</span>
-          ) : undefined
-        }
-      >
-        <div className="p-2 pt-1">
-          {discoveries.length === 0 && repoTabs.length === 0 && (
-            <p className="px-2 py-4 text-xs leading-relaxed text-muted">
-              Add a project directory on Home so gitmoire can list repositories and worktrees here.
-            </p>
-          )}
-          {openRows.length > 0 && (
-            <div className="mb-3">
-              <div className="mb-1 flex items-center gap-2 px-2 py-1">
-                <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-faint">
-                  Open
-                </span>
-                <span className="rounded-sm bg-primary/15 px-1.5 font-mono text-[10px] text-primary">
-                  {repoTabs.filter((p) => !hiddenSet.has(p)).length}
-                </span>
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <AgentsInventoryRepoRows
-                  rows={openRows}
-                  openTabPaths={openTabPathSet}
-                  launchPath={launchPath}
-                  logos={logos}
-                  collapsedInventoryRepos={collapsedInventoryRepos}
-                  openTabsOnly
-                  onSelectPath={selectRepoPath}
-                  onToggleWorktrees={toggleInventoryRepoCollapsed}
-                  onContextMenu={openRepoMenu}
-                />
-              </div>
+  const openLaunchRepo = () => {
+    if (launchPath) void activateRepo(launchPath);
+  };
+
+  const items: AgentsSidebarStackItem[] = [
+    {
+      id: 'repositories',
+      icon: <FolderGit2 className="size-3.5 shrink-0" />,
+      count: catalogRows.length + (openRows.length > 0 ? openRows.length : 0),
+      action: (
+      hiddenLabels.length > 0 ? (
+        <DropdownMenu>
+          <Hint label="Restore hidden repositories">
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" className="size-7 shrink-0" aria-label="Hidden repositories">
+                <EyeOff className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+          </Hint>
+          <DropdownMenuContent align="end" className="max-h-64 overflow-y-auto">
+            <DropdownMenuLabel>Hidden from Agents</DropdownMenuLabel>
+            {hiddenLabels.map(({ path, label }) => (
+              <DropdownMenuItem key={path} onClick={() => unhideInventoryPath(path)}>
+                <span className="min-w-0 truncate">{label}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : scanning ? (
+        <span className="pr-1 text-[10px] text-faint">Scanning…</span>
+      ) : undefined
+      ),
+      body: (
+      <div className="p-2 pt-1">
+        {discoveries.length === 0 && repoTabs.length === 0 && (
+          <p className="px-2 py-4 text-xs leading-relaxed text-muted">
+            Add a project directory on Home so gitmoire can list repositories and worktrees here.
+          </p>
+        )}
+        {openRows.length > 0 && (
+          <div className="mb-3">
+            <div className="mb-1 flex items-center gap-2 px-2 py-1">
+              <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-faint">
+                Open
+              </span>
+              <span className="rounded-sm bg-primary/15 px-1.5 font-mono text-[10px] text-primary">
+                {repoTabs.filter((p) => !hiddenSet.has(p)).length}
+              </span>
             </div>
-          )}
-          {visibleRows.length === 0 && openRows.length === 0 && (discoveries.length > 0 || repoTabs.length > 0) && (
-            <p className="px-2 py-4 text-xs leading-relaxed text-muted">
-              Every repository is hidden. Use the eye button above to restore one.
-            </p>
-          )}
-          {catalogRows.length > 0 &&
-            segments.map((segment) => {
-              const rows = catalogRows.filter((row) => {
-                const gid =
-                  groupIdForPath(row.main.path, assignments, worktreeMainPaths) ?? UNGROUPED_TAB_GROUP;
-                return gid === segment.groupId;
-              });
-              if (rows.length === 0) return null;
-              const showLabel = repositoryGroups.length > 0;
-              const groupCollapsed = !!collapsedGroups[segment.groupId];
-              if (showLabel && groupCollapsed) {
-                return (
+            <div className="flex flex-col gap-0.5">
+              <AgentsInventoryRepoRows
+                rows={openRows}
+                openTabPaths={openTabPathSet}
+                launchPath={launchPath}
+                logos={logos}
+                collapsedInventoryRepos={collapsedInventoryRepos}
+                openTabsOnly
+                onSelectPath={selectRepoPath}
+                onToggleWorktrees={toggleInventoryRepoCollapsed}
+                onContextMenu={openRepoMenu}
+              />
+            </div>
+          </div>
+        )}
+        {visibleRows.length === 0 && openRows.length === 0 && (discoveries.length > 0 || repoTabs.length > 0) && (
+          <p className="px-2 py-4 text-xs leading-relaxed text-muted">
+            Every repository is hidden. Use the eye button above to restore one.
+          </p>
+        )}
+        {catalogRows.length > 0 &&
+          segments.map((segment) => {
+            const rows = catalogRows.filter((row) => {
+              const gid =
+                groupIdForPath(row.main.path, assignments, worktreeMainPaths) ?? UNGROUPED_TAB_GROUP;
+              return gid === segment.groupId;
+            });
+            if (rows.length === 0) return null;
+            const showLabel = repositoryGroups.length > 0;
+            const groupCollapsed = !!collapsedGroups[segment.groupId];
+            if (showLabel && groupCollapsed) {
+              return (
+                <button
+                  key={segment.groupId}
+                  type="button"
+                  onClick={() => toggleRepoTabGroupCollapsed(segment.groupId)}
+                  className={cn(
+                    'mb-2 flex h-8 w-full shrink-0 cursor-default items-center gap-1.5 rounded-md border border-transparent px-2.5 text-xs',
+                    'bg-surface-raised/40 text-muted hover:bg-surface-raised/70 hover:text-foreground',
+                  )}
+                >
+                  {segment.colorId && (
+                    <span className="size-2 shrink-0 rounded-full" style={groupColorStyle(segment.colorId)} />
+                  )}
+                  <span className="max-w-full truncate font-medium">{segment.label}</span>
+                  <span className="rounded-sm bg-primary/15 px-1.5 font-mono text-[10px] text-primary">
+                    {rows.length}
+                  </span>
+                </button>
+              );
+            }
+            return (
+              <div key={segment.groupId} className="mb-3 last:mb-0">
+                {showLabel && (
                   <button
-                    key={segment.groupId}
                     type="button"
                     onClick={() => toggleRepoTabGroupCollapsed(segment.groupId)}
-                    className={cn(
-                      'mb-2 flex h-8 w-full shrink-0 cursor-default items-center gap-1.5 rounded-md border border-transparent px-2.5 text-xs',
-                      'bg-surface-raised/40 text-muted hover:bg-surface-raised/70 hover:text-foreground',
-                    )}
+                    className="mb-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left hover:bg-surface-raised/50"
                   >
+                    <ChevronRight className="size-3 shrink-0 text-faint" />
                     {segment.colorId && (
-                      <span className="size-2 shrink-0 rounded-full" style={groupColorStyle(segment.colorId)} />
+                      <span
+                        className="size-1.5 shrink-0 rounded-full"
+                        style={groupColorStyle(segment.colorId)}
+                      />
                     )}
-                    <span className="max-w-full truncate font-medium">{segment.label}</span>
-                    <span className="rounded-sm bg-primary/15 px-1.5 font-mono text-[10px] text-primary">
-                      {rows.length}
+                    <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-faint">
+                      {segment.label}
                     </span>
                   </button>
-                );
-              }
-              return (
-                <div key={segment.groupId} className="mb-3 last:mb-0">
-                  {showLabel && (
-                    <button
-                      type="button"
-                      onClick={() => toggleRepoTabGroupCollapsed(segment.groupId)}
-                      className="mb-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left hover:bg-surface-raised/50"
-                    >
-                      <ChevronRight className="size-3 shrink-0 text-faint" />
-                      {segment.colorId && (
-                        <span
-                          className="size-1.5 shrink-0 rounded-full"
-                          style={groupColorStyle(segment.colorId)}
-                        />
-                      )}
-                      <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-faint">
-                        {segment.label}
-                      </span>
-                    </button>
-                  )}
-                  <div className="flex flex-col gap-0.5">
-                    <AgentsInventoryRepoRows
-                      rows={rows}
-                      openTabPaths={openTabPathSet}
-                      launchPath={launchPath}
-                      logos={logos}
-                      collapsedInventoryRepos={collapsedInventoryRepos}
-                      onSelectPath={selectRepoPath}
-                      onToggleWorktrees={toggleInventoryRepoCollapsed}
-                      onContextMenu={openRepoMenu}
-                    />
-                  </div>
+                )}
+                <div className="flex flex-col gap-0.5">
+                  <AgentsInventoryRepoRows
+                    rows={rows}
+                    openTabPaths={openTabPathSet}
+                    launchPath={launchPath}
+                    logos={logos}
+                    collapsedInventoryRepos={collapsedInventoryRepos}
+                    onSelectPath={selectRepoPath}
+                    onToggleWorktrees={toggleInventoryRepoCollapsed}
+                    onContextMenu={openRepoMenu}
+                  />
                 </div>
-              );
-            })}
-        </div>
-      </AgentsSidebarSection>
-
-      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border-subtle p-2">
-        <Hint label="Start an agent in the selected folder">
-          <Button
-            variant="secondary"
-            size="sm"
-            className="w-full justify-center"
-            disabled={!launchPath}
-            onClick={() => useUi.getState().openDialog('addAgent')}
-          >
-            <Plus className="size-3.5" /> Add agent
-          </Button>
-        </Hint>
-        <Hint label="Plan and deploy several agents">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full justify-center"
-            onClick={() => useUi.getState().openDialog('orchestrator')}
-          >
-            <Swords className="size-3.5" /> Orchestrator
-          </Button>
-        </Hint>
+              </div>
+            );
+          })}
       </div>
+      ),
+    },
+    {
+      id: 'installed',
+      icon: <Sparkles className="size-3.5 shrink-0" />,
+      count: detectedCount,
+      action:
+        detectingAgents && detectedCount === 0 ? (
+          <Spinner className="mr-2 size-3.5 shrink-0 text-primary" />
+        ) : undefined,
+      body: <AgentsSidebarDetected />,
+    },
+    {
+      id: 'sessions',
+      icon: <Bot className="size-3.5 shrink-0" />,
+      count: agentTabCount,
+      body: <AgentsSidebarSessions />,
+    },
+    {
+      id: 'previous',
+      icon: <History className="size-3.5 shrink-0" />,
+      count: recentCount,
+      body: <AgentsSidebarPrevious />,
+    },
+    {
+      id: 'graph',
+      icon: <GitBranch className="size-3.5 shrink-0" />,
+      body: <MiniCommitGraph repoPath={launchPath} className="h-full" onOpenCommit={openLaunchRepo} />,
+    },
+    {
+      id: 'workingChanges',
+      icon: <FileDiff className="size-3.5 shrink-0" />,
+      count: changedFileCount,
+      body: <AgentsSidebarWorkingChanges repoPath={launchPath} />,
+    },
+  ];
 
-      <div className="flex max-h-[55%] min-h-0 shrink flex-col overflow-y-auto">
-      <AgentsSidebarSection
-        className="shrink-0"
-        icon={<Sparkles className="size-3.5 shrink-0" />}
-        title="Installed"
-        count={detectedCount}
-        open={installedOpen}
-        onToggle={() => setInventorySection('installed', !installedOpen)}
-        action={
-          detectingAgents && detectedCount === 0 ? (
-            <Spinner className="mr-2 size-3.5 shrink-0 text-primary" />
-          ) : undefined
-        }
-      >
-        <AgentsSidebarDetected />
-      </AgentsSidebarSection>
+  return (
+    <aside className={cn('flex h-full min-h-0 w-full flex-col bg-surface/40', className)}>
+      <AgentsSidebarStack items={items} />
 
-      <AgentsSidebarSection
-        className="shrink-0"
-        icon={<Bot className="size-3.5 shrink-0" />}
-        title="Agents"
-        count={agentTabCount}
-        open={sessionsOpen}
-        onToggle={() => setInventorySection('sessions', !sessionsOpen)}
-      >
-        <AgentsSidebarSessions />
-      </AgentsSidebarSection>
-
-      <AgentsSidebarSection
-        className="shrink-0"
-        icon={<History className="size-3.5 shrink-0" />}
-        title="Previous"
-        count={recentCount}
-        open={previousOpen}
-        onToggle={() => setInventorySection('previous', !previousOpen)}
-      >
-        <AgentsSidebarPrevious />
-      </AgentsSidebarSection>
-
-      <AgentsSidebarSection
-        className="shrink-0"
-        icon={<GitBranch className="size-3.5 shrink-0" />}
-        title="Graph"
-        open={graphOpen}
-        onToggle={() => setInventorySection('graph', !graphOpen)}
-      >
-        <MiniCommitGraph
-          repoPath={graphOpen ? launchPath : null}
-          className="h-52 border-t border-border-subtle"
-          onOpenCommit={() => {
-            if (launchPath) void activateRepo(launchPath);
-          }}
-        />
-      </AgentsSidebarSection>
-
+      <div className="flex shrink-0 items-end gap-1.5 border-t border-border-subtle p-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <Hint label="Start an agent in the selected folder">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full justify-center"
+              disabled={!launchPath}
+              onClick={() => useUi.getState().openDialog('addAgent')}
+            >
+              <Plus className="size-3.5" /> Add agent
+            </Button>
+          </Hint>
+          <Hint label="Plan and deploy several agents">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full justify-center"
+              onClick={() => useUi.getState().openDialog('orchestrator')}
+            >
+              <Swords className="size-3.5" /> Orchestrator
+            </Button>
+          </Hint>
+        </div>
+        <AgentsSidebarViewMenu />
       </div>
 
       {repoMenu && (
