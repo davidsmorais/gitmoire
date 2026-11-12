@@ -51,6 +51,16 @@ export interface OpOutcome {
   message: string;
 }
 
+export interface PullPreview {
+  branch: string;
+  upstream: string;
+  ahead: number;
+  behind: number;
+  mode: 'up_to_date' | 'fast_forward' | 'merge' | 'rebase';
+  conflictFiles: string[];
+  dirtyFiles: string[];
+}
+
 export interface IpcError {
   code: string;
   message: string;
@@ -631,6 +641,21 @@ Subject: [PATCH] demo
       return { status: 'ok', message: `Fetched ${remote} (demo)` };
     }
     return invoke('remote_fetch', { path, remote, tags, prune });
+  },
+  async pullPreview(path: string, remote: string, mode?: 'merge' | 'rebase'): Promise<PullPreview> {
+    if (!isTauri()) {
+      await delay(300);
+      return {
+        branch: 'main',
+        upstream: `${remote}/main`,
+        ahead: 0,
+        behind: 0,
+        mode: 'up_to_date',
+        conflictFiles: [],
+        dirtyFiles: [],
+      };
+    }
+    return invoke('remote_pull_preview', { path, remote, mode: mode ?? null });
   },
   async pull(path: string, remote: string, mode?: 'merge' | 'rebase'): Promise<OpOutcome> {
     if (!isTauri()) {

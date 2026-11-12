@@ -67,7 +67,7 @@ pub mod test_api {
     pub use crate::core::reflog::{list as reflog_list, restore as reflog_restore};
     pub use crate::core::remote::{
         add as remote_add, checkout_remote_ref, fetch, fetch_remote_ref_branch,
-        list as remote_list, pull, push,
+        list as remote_list, pull, pull_preview, push,
     };
     pub use crate::core::repo::{
         cleanup_state, discover, info as repo_info, init, list_dir_entries, list_ignored_dirs,
@@ -246,6 +246,7 @@ pub fn run() {
             commands::remote_remove,
             commands::remote_fetch,
             commands::remote_pull,
+            commands::remote_pull_preview,
             commands::remote_pull_branch,
             commands::remote_push,
             commands::remote_push_tag,

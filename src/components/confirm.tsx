@@ -18,6 +18,7 @@ export interface ConfirmOptions {
   path?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  alternateLabel?: string;
   destructive?: boolean;
   doNotShowAgain?: {
     label?: string;
@@ -25,10 +26,12 @@ export interface ConfirmOptions {
   };
 }
 
+export type ConfirmChoice = 'confirm' | 'alternate' | 'cancel';
+
 interface ConfirmState {
-  request: (ConfirmOptions & { resolve: (value: boolean) => void }) | null;
-  ask: (options: ConfirmOptions) => Promise<boolean>;
-  settle: (value: boolean) => void;
+  request: (ConfirmOptions & { resolve: (value: ConfirmChoice) => void }) | null;
+  ask: (options: ConfirmOptions) => Promise<ConfirmChoice>;
+  settle: (value: ConfirmChoice) => void;
 }
 
 let confirmReturnFocus: HTMLElement | null = null;
@@ -36,12 +39,12 @@ let confirmReturnFocus: HTMLElement | null = null;
 const useConfirmStore = create<ConfirmState>((set, get) => ({
   request: null,
   ask: (options) =>
-    new Promise<boolean>((resolve) => {
+    new Promise<ConfirmChoice>((resolve) => {
       if (!get().request) {
         const active = document.activeElement;
         confirmReturnFocus = active instanceof HTMLElement ? active : null;
       }
-      get().request?.resolve(false);
+      get().request?.resolve('cancel');
       set({ request: { ...options, resolve } });
     }),
   settle: (value) => {
@@ -55,7 +58,11 @@ const useConfirmStore = create<ConfirmState>((set, get) => ({
   },
 }));
 
-export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
+export async function confirmDialog(options: ConfirmOptions): Promise<boolean> {
+  return (await useConfirmStore.getState().ask(options)) === 'confirm';
+}
+
+export function confirmChoiceDialog(options: ConfirmOptions): Promise<ConfirmChoice> {
   return useConfirmStore.getState().ask(options);
 }
 
@@ -82,7 +89,7 @@ export function ConfirmHost() {
   useEffect(() => {
     if (request) setHide(false);
   }, [request]);
-  const dismiss = (value: boolean) => {
+  const dismiss = (value: ConfirmChoice) => {
     doNotShowAgain?.onChange(hide);
     setHide(false);
     settle(value);
@@ -91,7 +98,7 @@ export function ConfirmHost() {
     <Dialog
       open={request !== null}
       onOpenChange={(open) => {
-        if (!open) dismiss(false);
+        if (!open) dismiss('cancel');
       }}
     >
       <DialogContent
@@ -116,14 +123,19 @@ export function ConfirmHost() {
           </label>
         )}
         <DialogFooter className="flex-wrap">
-          <Button variant="ghost" onClick={() => dismiss(false)}>
+          <Button variant="ghost" onClick={() => dismiss('cancel')}>
             {request?.cancelLabel ?? 'Cancel'}
           </Button>
+          {request?.alternateLabel && (
+            <Button variant="outline" className="min-w-0 max-w-full" onClick={() => dismiss('alternate')}>
+              <span className="min-w-0 truncate">{request.alternateLabel}</span>
+            </Button>
+          )}
           <Button
             ref={confirmRef}
             variant={request?.destructive ? 'danger' : 'default'}
             className="min-w-0 max-w-full"
-            onClick={() => dismiss(true)}
+            onClick={() => dismiss('confirm')}
           >
             <span className="min-w-0 truncate">{request?.confirmLabel ?? 'Confirm'}</span>
           </Button>

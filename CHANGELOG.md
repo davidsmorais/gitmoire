@@ -6,6 +6,14 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Pull warns before it hurts.** After fetching, Pull now dry-runs the merge or
+  rebase it is about to do. If it would conflict, or your local edits are in the
+  way, you get a prompt naming the files, with a choice to pull anyway, cancel,
+  or stash just those files and pull. Nothing in your tree is touched by the
+  preview. Ported from upstream v0.25.0.
+
 ### 🐛 Fixes
 
 - **Continuing a rebase no longer drops the commit it stopped on.** A rebase

@@ -672,6 +672,15 @@ pub async fn remote_fetch(
 }
 
 #[tauri::command]
+pub async fn remote_pull_preview(
+    path: String,
+    remote: String,
+    mode: Option<String>,
+) -> AppResult<PullPreview> {
+    blocking(move || remote::pull_preview(&path, &remote, mode.as_deref())).await
+}
+
+#[tauri::command]
 pub async fn remote_pull(
     path: String,
     remote: String,

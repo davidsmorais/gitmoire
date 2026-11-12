@@ -65,7 +65,7 @@ import {
   yoloAmend,
   applyQuickCommit,
 } from '@/features/commit/workingCopyActions';
-import { fetchAllRemotes, pullDefault, pushDefault, requestMergePicker, requestResetArm } from '@/features/repository/syncActions';
+import { fetchAllRemotes, pullDefault, pullWithPreview, pushDefault, requestMergePicker, requestResetArm } from '@/features/repository/syncActions';
 import { atomicCommitShortcut } from '@/features/commit/WorkingCopyPanel';
 import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow } from '@/features/repository/merge';
@@ -137,7 +137,6 @@ export function CommandPalette({
 
   const path = targetPath ?? repo?.path ?? '';
   const repoState = repo?.state ?? 'clean';
-  const remote = remotes[0]?.name ?? 'origin';
   const fetchLabel = remotes.length > 1 ? 'Fetch all remotes (with tags)' : 'Fetch (with tags)';
   const locals = useMemo(() => branches.filter((b) => !b.isRemote && !b.isHead), [branches]);
   const otherRepos = useMemo(() => recents.filter((r) => r.path !== path).slice(0, 8), [recents, path]);
@@ -824,7 +823,10 @@ export function CommandPalette({
           <PaletteItem
             icon={<ArrowDownToLine />}
             label="Pull with rebase"
-            onSelect={() => run('Pull (rebase)', () => ipc.pull(path, remote, 'rebase'))}
+            onSelect={() => {
+              close();
+              void pullWithPreview(onRefresh, 'rebase');
+            }}
           />
           <PaletteItem
             icon={<ArrowUpFromLine />}

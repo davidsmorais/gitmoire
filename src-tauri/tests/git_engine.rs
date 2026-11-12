@@ -4948,3 +4948,89 @@ fn rebase_continue_keeps_an_amended_commit_at_an_edit_stop() {
         vec!["third", "second amended", "first", "base"]
     );
 }
+
+fn diverged_pair() -> (TempRepo, TempRepo, PathBuf) {
+    let local = TempRepo::new();
+    local.write("a.txt", "base
+");
+    local.write("b.txt", "base
+");
+    commit_all(&local, "base");
+    let origin = bare_origin(&local);
+    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    let other = clone_of(&origin, &local, "other");
+    (local, other, origin)
+}
+
+#[test]
+fn pull_preview_reports_up_to_date_and_fast_forward() {
+    let (local, other, origin) = diverged_pair();
+    let preview = core::pull_preview(other.path(), "origin", None).unwrap();
+    assert_eq!(preview.mode, "up_to_date");
+
+    local.write("a.txt", "two
+");
+    commit_all(&local, "two");
+    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    other.write("b.txt", "dirty
+");
+    other.write("a.txt", "dirty too
+");
+    let preview = core::pull_preview(other.path(), "origin", None).unwrap();
+    assert_eq!(preview.mode, "fast_forward");
+    assert_eq!(preview.behind, 1);
+    assert_eq!(preview.dirty_files, vec!["a.txt".to_string()]);
+    assert!(preview.conflict_files.is_empty());
+    assert_eq!(other.read("a.txt"), "dirty too
+");
+    let _ = std::fs::remove_dir_all(&origin);
+}
+
+#[test]
+fn pull_preview_names_merge_conflicts_without_touching_the_tree() {
+    let (local, other, origin) = diverged_pair();
+    local.write("a.txt", "theirs
+");
+    commit_all(&local, "theirs");
+    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    other.write("a.txt", "mine
+");
+    commit_all(&other, "mine");
+
+    let preview = core::pull_preview(other.path(), "origin", Some("merge")).unwrap();
+    assert_eq!(preview.mode, "merge");
+    assert_eq!(preview.conflict_files, vec!["a.txt".to_string()]);
+    assert_eq!(core::repo_info(other.path()).unwrap().state, "clean");
+    assert_eq!(other.read("a.txt"), "mine
+");
+    assert_eq!(subjects(&other)[0], "mine");
+
+    let preview = core::pull_preview(other.path(), "origin", Some("rebase")).unwrap();
+    assert_eq!(preview.mode, "rebase");
+    assert_eq!(preview.conflict_files, vec!["a.txt".to_string()]);
+    assert_eq!(core::repo_info(other.path()).unwrap().state, "clean");
+    let _ = std::fs::remove_dir_all(&origin);
+}
+
+#[test]
+fn pull_preview_is_clean_for_independent_changes_and_lists_dirty_files_for_rebase() {
+    let (local, other, origin) = diverged_pair();
+    local.write("a.txt", "theirs
+");
+    commit_all(&local, "theirs");
+    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    other.write("b.txt", "mine
+");
+    commit_all(&other, "mine");
+    other.write("b.txt", "mine, edited
+");
+
+    let preview = core::pull_preview(other.path(), "origin", Some("merge")).unwrap();
+    assert!(preview.conflict_files.is_empty());
+    assert!(preview.dirty_files.is_empty());
+
+    let preview = core::pull_preview(other.path(), "origin", Some("rebase")).unwrap();
+    assert!(preview.conflict_files.is_empty());
+    assert_eq!(preview.dirty_files, vec!["b.txt".to_string()]);
+    let _ = std::fs::remove_dir_all(&origin);
+}

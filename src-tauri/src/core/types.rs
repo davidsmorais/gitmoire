@@ -262,6 +262,18 @@ pub struct ConflictFile {
     pub base_image: Option<String>,
 }
 
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PullPreview {
+    pub branch: String,
+    pub upstream: String,
+    pub ahead: usize,
+    pub behind: usize,
+    pub mode: String,
+    pub conflict_files: Vec<String>,
+    pub dirty_files: Vec<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpOutcome {

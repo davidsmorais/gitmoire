@@ -5,7 +5,16 @@ import { ipc } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { useUi, type MergePickerDirection } from '@/features/ui/store';
 import { ensureRepoProfile } from '@/features/settings/profiles';
-import { confirmDialog } from '@/components/confirm';
+import { confirmChoiceDialog, confirmDialog } from '@/components/confirm';
+import {
+  describePullPreview,
+  pullPreviewNeedsWarning,
+  pullStashMessage,
+} from '@/features/repository/pullPreview';
+
+class PullCancelled extends Error {}
+
+const swallowPullCancel: SyncErrorHandler = (error) => error instanceof PullCancelled;
 
 type SyncOutcome = { status: string; message: string } | void;
 type SyncErrorHandler = (error: unknown) => boolean;
@@ -77,10 +86,36 @@ export function fetchAllRemotes(onRefresh: () => Promise<void>): Promise<void> {
   );
 }
 
-export function pullDefault(onRefresh: () => Promise<void>): Promise<void> {
+export async function pullGuarded(path: string, remote: string, mode?: 'merge' | 'rebase') {
+  const preview = await ipc.pullPreview(path, remote, mode);
+  if (pullPreviewNeedsWarning(preview)) {
+    const canStash = preview.dirtyFiles.length > 0;
+    const choice = await confirmChoiceDialog({
+      title: 'Pull may not go cleanly',
+      description: describePullPreview(preview),
+      confirmLabel: 'Pull anyway',
+      alternateLabel: canStash ? 'Stash those files and pull' : undefined,
+    });
+    if (choice === 'cancel') throw new PullCancelled();
+    if (choice === 'alternate') {
+      await ipc.stashCreate(path, pullStashMessage(preview), false, preview.dirtyFiles);
+    }
+  }
+  return ipc.pull(path, remote, mode);
+}
+
+export function pullWithPreview(
+  onRefresh: () => Promise<void>,
+  mode?: 'merge' | 'rebase',
+): Promise<void> {
   const path = currentPath();
   if (!path) return Promise.resolve();
-  return runSyncOp('Pull', () => ipc.pull(path, currentRemote()), onRefresh);
+  const label = mode ? `Pull (${mode})` : 'Pull';
+  return runSyncOp(label, () => pullGuarded(path, currentRemote(), mode), onRefresh, swallowPullCancel);
+}
+
+export function pullDefault(onRefresh: () => Promise<void>): Promise<void> {
+  return pullWithPreview(onRefresh);
 }
 
 export function requestResetArm(): void {
