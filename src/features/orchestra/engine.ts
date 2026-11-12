@@ -173,6 +173,8 @@ export interface OrchestratorInput {
   installSkill: boolean;
   /** When set, the orchestrator (and its run) lives in a fresh worktree on this branch. */
   worktreeBranch?: string | null;
+  /** Branch or revision the worktree branch starts from; null keeps the current HEAD. */
+  worktreeBase?: string | null;
 }
 
 export function rolesForRun(run: string): OrchestraRoles {
@@ -188,7 +190,9 @@ function roleChoice(
 }
 
 export async function startOrchestrator(input: OrchestratorInput): Promise<string> {
-  const repoPath = input.worktreeBranch ? await createWorktree(input.repoPath, input.worktreeBranch) : input.repoPath;
+  const repoPath = input.worktreeBranch
+    ? await createWorktree(input.repoPath, input.worktreeBranch, input.worktreeBase ?? null)
+    : input.repoPath;
   const run = newRunId();
   if (input.installSkill) {
     try {

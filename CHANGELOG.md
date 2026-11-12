@@ -34,6 +34,13 @@ All notable changes to gitmoire are documented here. The format follows
   running in the current repository and its worktrees, titled by the session's
   own name, with a worktree marker for sessions started in a linked checkout.
 
+- **Agents start on the branch you pick.** Add agent now has a Branch menu, so a
+  session can open on any local or remote branch instead of whatever the folder
+  had checked out — the checkout is an undoable step like any other, and a dirty
+  tree that refuses it cancels the launch. Turn on "Run in a new worktree" and
+  the same dialog swaps to Start from, choosing the branch the generated agent
+  branch begins from. Orchestrator gets the same Start from picker.
+
 
 ## [0.13.2] — 2026-11-11
 

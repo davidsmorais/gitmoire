@@ -19,6 +19,7 @@ import { useAgents } from '@/features/agents/store';
 import { useSettings } from '@/features/settings/store';
 import { WorktreeOption } from '@/features/worktrees/WorktreeOption';
 import { useWorktreeOption } from '@/features/worktrees/useWorktreeOption';
+import { useRepoBranches } from '@/features/worktrees/useRepoBranches';
 import { branchNameError, shortId, suggestOrchestratorBranch } from '@/features/worktrees/agentBranchName';
 import { startOrchestrator } from './engine';
 import { RolePicker } from './RolePicker';
@@ -43,14 +44,17 @@ export function OrchestratorDialog() {
   const [useWorktree, setUseWorktree] = useWorktreeOption('orchestrator');
   const [branchEdit, setBranchEdit] = useState<string | null>(null);
   const [branchId, setBranchId] = useState(shortId);
+  const [baseBranch, setBaseBranch] = useState<string | null>(null);
   const suggestedBranch = useMemo(() => suggestOrchestratorBranch(task, branchId), [task, branchId]);
   const branch = branchEdit ?? suggestedBranch;
+  const { branches, headBranch } = useRepoBranches(repoPath, open);
 
   useEffect(() => {
     if (!open) return;
     setRoles(useSettings.getState().orchestraRoles);
     setBranchEdit(null);
     setBranchId(shortId());
+    setBaseBranch(null);
     void ensureDetected();
     void ipc.orchestraSkillStatus().then((s) => {
       setSkillInstalled(s.installed);
@@ -71,6 +75,7 @@ export function OrchestratorDialog() {
         roles,
         installSkill: installSkill && !skillInstalled,
         worktreeBranch: useWorktree ? branch.trim() : null,
+        worktreeBase: useWorktree ? baseBranch : null,
       });
       setTask('');
       closeDialog();
@@ -155,6 +160,10 @@ export function OrchestratorDialog() {
             branch={branch}
             onBranchChange={setBranchEdit}
             disabled={busy}
+            branches={branches}
+            base={baseBranch}
+            onBaseChange={setBaseBranch}
+            currentBranch={headBranch}
           />
           <label className="flex items-center gap-2 text-muted">
             <Checkbox

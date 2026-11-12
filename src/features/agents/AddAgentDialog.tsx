@@ -31,7 +31,11 @@ import { toast } from 'sonner';
 import { createAgentWorktree } from '@/features/worktrees/createAgentWorktree';
 import { WorktreeOption } from '@/features/worktrees/WorktreeOption';
 import { useWorktreeOption } from '@/features/worktrees/useWorktreeOption';
+import { StartBranchSelect } from '@/features/worktrees/StartBranchSelect';
+import { useRepoBranches } from '@/features/worktrees/useRepoBranches';
 import { branchNameError, shortId, suggestAgentBranch } from '@/features/worktrees/agentBranchName';
+import { useUndo } from '@/features/history/undoStore';
+import { ipc } from '@/core/ipc';
 
 export function AddAgentDialog() {
   const open = useUi((s) => s.dialog === 'addAgent');
@@ -51,9 +55,12 @@ export function AddAgentDialog() {
   const ensureDetected = useAgents((s) => s.ensureDetected);
   const [useWorktree, setUseWorktree] = useWorktreeOption('addAgent');
   const [branchEdit, setBranchEdit] = useState('');
+  const [startBranch, setStartBranch] = useState<string | null>(null);
+  const [baseBranch, setBaseBranch] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [branchId, setBranchId] = useState(shortId);
   const branchInvalid = useWorktree && branchEdit.trim() !== '' && branchNameError(branchEdit) !== null;
+  const { branches, headBranch } = useRepoBranches(repoPath, open);
 
   useEffect(() => {
     if (open) void ensureDetected();
@@ -63,6 +70,11 @@ export function AddAgentDialog() {
       setBranchId(shortId());
     }
   }, [open, ensureDetected]);
+
+  useEffect(() => {
+    setStartBranch(null);
+    setBaseBranch(null);
+  }, [repoPath]);
 
   const repoGroups = useMemo(() => {
     const openPaths = [...repoTabs];
@@ -85,10 +97,26 @@ export function AddAgentDialog() {
       setCreating(true);
       try {
         const branch = branchEdit.trim() || suggestAgentBranch(agent.name, branchId);
-        cwd = await createAgentWorktree(repoPath, branch);
+        cwd = await createAgentWorktree(repoPath, branch, baseBranch);
         if (repoPathOpen === repoPath) void useRepo.getState().refresh();
       } catch (error) {
         toast.error(`Could not create worktree: ${(error as { message?: string })?.message ?? String(error)}`);
+        return;
+      } finally {
+        setCreating(false);
+      }
+    } else if (startBranch && startBranch !== headBranch) {
+      setCreating(true);
+      try {
+        await useUndo.getState().tracked({
+          path: repoPath,
+          kind: 'checkout',
+          label: `Checkout ${startBranch}`,
+          action: () => ipc.checkout(repoPath, startBranch),
+        });
+        if (repoPathOpen === repoPath) void useRepo.getState().refresh();
+      } catch (error) {
+        toast.error(`Could not check out ${startBranch}: ${(error as { message?: string })?.message ?? String(error)}`);
         return;
       } finally {
         setCreating(false);
@@ -175,10 +203,25 @@ export function AddAgentDialog() {
           onBranchChange={setBranchEdit}
           placeholder={`agent/<agent>-${branchId} (automatic)`}
           disabled={creating}
+          branches={branches}
+          base={baseBranch}
+          onBaseChange={setBaseBranch}
+          currentBranch={headBranch}
         />
+        {!useWorktree && (
+          <StartBranchSelect
+            label="Branch"
+            branches={branches}
+            value={startBranch}
+            onChange={setStartBranch}
+            currentLabel={headBranch ? `Current branch · ${headBranch}` : 'Current checkout'}
+            hint="The agent starts on this branch. Your working tree switches to it."
+            disabled={creating}
+          />
+        )}
         {creating && (
           <div className="flex items-center gap-2 text-xs text-muted">
-            <Spinner /> Creating worktree…
+            <Spinner /> {useWorktree ? 'Creating worktree…' : 'Switching branch…'}
           </div>
         )}
 
