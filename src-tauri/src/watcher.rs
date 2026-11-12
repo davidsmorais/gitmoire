@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -14,7 +15,40 @@ use tauri::{AppHandle, Emitter};
 
 use crate::error::{AppError, AppResult};
 
-pub type WatcherSlot = Mutex<Option<Debouncer<RecommendedWatcher>>>;
+pub struct WatcherSlot<T = Debouncer<RecommendedWatcher>> {
+    epoch: AtomicU64,
+    current: Mutex<Option<T>>,
+}
+
+impl<T> Default for WatcherSlot<T> {
+    fn default() -> Self {
+        Self {
+            epoch: AtomicU64::new(0),
+            current: Mutex::new(None),
+        }
+    }
+}
+
+impl<T> WatcherSlot<T> {
+    pub fn begin(&self) -> u64 {
+        self.epoch.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    pub fn install(&self, ticket: u64, value: T) -> bool {
+        let mut current = self.current.lock().unwrap();
+        if self.epoch.load(Ordering::SeqCst) != ticket {
+            return false;
+        }
+        *current = Some(value);
+        true
+    }
+
+    pub fn clear(&self) {
+        let mut current = self.current.lock().unwrap();
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        *current = None;
+    }
+}
 
 #[derive(Default)]
 pub struct WatcherState(Arc<WatcherSlot>);
@@ -173,7 +207,7 @@ fn extra_watch_roots(root: &Path, gitdirs: &[PathBuf]) -> Vec<PathBuf> {
     roots
 }
 
-pub fn watch(app: &AppHandle, slot: &WatcherSlot, path: &str) -> AppResult<()> {
+pub fn watch(app: &AppHandle, slot: &WatcherSlot, ticket: u64, path: &str) -> AppResult<()> {
     let root = PathBuf::from(path);
     let emitter = app.clone();
     let gitdirs = git_directories(&root);
@@ -200,17 +234,36 @@ pub fn watch(app: &AppHandle, slot: &WatcherSlot, path: &str) -> AppResult<()> {
         let _ = debouncer.watcher().watch(&extra, RecursiveMode::Recursive);
     }
 
-    *slot.lock().unwrap() = Some(debouncer);
+    slot.install(ticket, debouncer);
     Ok(())
 }
 
 pub fn stop(slot: &WatcherSlot) {
-    *slot.lock().unwrap() = None;
+    slot.clear();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn late_setup_for_a_superseded_tab_is_discarded() {
+        let slot: WatcherSlot<&str> = WatcherSlot::default();
+        let first = slot.begin();
+        let second = slot.begin();
+        assert!(slot.install(second, "b"));
+        assert!(!slot.install(first, "a"));
+        assert_eq!(*slot.current.lock().unwrap(), Some("b"));
+    }
+
+    #[test]
+    fn setup_finishing_after_stop_is_discarded() {
+        let slot: WatcherSlot<&str> = WatcherSlot::default();
+        let ticket = slot.begin();
+        slot.clear();
+        assert!(!slot.install(ticket, "a"));
+        assert_eq!(*slot.current.lock().unwrap(), None);
+    }
 
     #[test]
     fn main_repo_metadata_filter_matches_previous_behaviour() {
