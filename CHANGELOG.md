@@ -29,6 +29,11 @@ All notable changes to gitmoire are documented here. The format follows
   terminal, with syntax highlighting, the Markdown preview toggle, save, and a
   Show diff button. Binary and deleted files still open their diff instead.
 
+- **The repository sidebar lists only its own agents.** The Agents section on
+  the graph screen showed every session in the app; it now keeps just the ones
+  running in the current repository and its worktrees, titled by the session's
+  own name, with a worktree marker for sessions started in a linked checkout.
+
 
 ## [0.13.2] — 2026-11-11
 

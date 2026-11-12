@@ -81,7 +81,13 @@ import { useCompare } from '@/features/compare/store';
 import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { SIDEBAR_ELEMENT_LABELS, useUi } from '@/features/ui/store';
-import { useAgents } from '@/features/agents/store';
+import { displayTitle, useAgents } from '@/features/agents/store';
+import { inventoryBasename } from '@/features/agents/agentsInventory';
+import {
+  repoSessionScope,
+  sessionsInRepoScope,
+  worktreeForSession,
+} from '@/features/agents/repoScope';
 import { useUndo, type UndoKind } from '@/features/history/undoStore';
 import { useForge } from '@/features/forge/store';
 import { PullRequestDetailDialog } from '@/features/forge/PullRequestDetailDialog';
@@ -275,6 +281,7 @@ export function Sidebar() {
   const setAgentActive = useAgents((s) => s.setActive);
   const setLaunchPath = useAgents((s) => s.setLaunchPath);
   const closeAgent = useAgents((s) => s.closeAgent);
+  const worktreeMainPaths = useUi((s) => s.worktreeMainPaths);
   const sidebarSections = useUi((s) => s.sidebarSections);
   const setSidebarSection = useUi((s) => s.setSidebarSection);
   const collapseEpoch = useUi((s) => s.sidebarCollapseEpoch);
@@ -363,7 +370,19 @@ export function Sidebar() {
 
   const path = repo?.path ?? '';
   const mainRepoPath = repo?.mainPath ?? repo?.path ?? '';
-  const agentTabs = agentTabsAll;
+  const agentScope = useMemo(
+    () =>
+      repoSessionScope(
+        mainRepoPath,
+        worktrees.filter((worktree) => !worktree.isMissing).map((worktree) => worktree.path),
+        worktreeMainPaths,
+      ),
+    [mainRepoPath, worktrees, worktreeMainPaths],
+  );
+  const agentTabs = useMemo(
+    () => sessionsInRepoScope(agentTabsAll, agentScope),
+    [agentTabsAll, agentScope],
+  );
 
   const heldBy = useMemo(() => {
     const map = new Map<string, WorktreeInfo>();
@@ -1384,57 +1403,68 @@ export function Sidebar() {
                   }
                 />
               )}
-              {agentTabs.map((tab) => (
-                <div
-                  key={tab.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => {
-                    setLaunchPath(tab.repoPath);
-                    setAgentActive(tab.id);
-                    navigate('/agents');
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
+              {agentTabs.map((tab) => {
+                const title = displayTitle(tab);
+                const worktree = worktreeForSession(tab.repoPath, agentScope);
+                const subtitle = worktree ? inventoryBasename(worktree) : inventoryBasename(tab.program);
+                const location = worktree ?? tab.program;
+                return (
+                  <div
+                    key={tab.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
                       setLaunchPath(tab.repoPath);
                       setAgentActive(tab.id);
                       navigate('/agents');
-                    }
-                  }}
-                  className={cn(
-                    'group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised',
-                    agentActiveId === tab.id ? 'text-primary' : 'text-foreground',
-                    tab.status === 'attention' && agentActiveId !== tab.id && 'bg-warning/10',
-                  )}
-                  title={`${tab.name} — ${tab.program}${tab.status === 'attention' ? ' — needs attention' : ''}`}
-                >
-                  <HeadMark active={agentActiveId === tab.id} />
-                  <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="min-w-0 truncate">{tab.name}</span>
-                      {tab.status === 'attention' && agentActiveId !== tab.id && (
-                        <span
-                          aria-label={`${tab.name} needs attention`}
-                          className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning"
-                        />
-                      )}
-                    </span>
-                    <span className="truncate font-mono text-[10px] text-faint">{tab.program}</span>
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-                    aria-label={`Close ${tab.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      closeAgent(tab.id);
                     }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        setLaunchPath(tab.repoPath);
+                        setAgentActive(tab.id);
+                        navigate('/agents');
+                      }
+                    }}
+                    className={cn(
+                      'group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised',
+                      agentActiveId === tab.id ? 'text-primary' : 'text-foreground',
+                      tab.status === 'attention' && agentActiveId !== tab.id && 'bg-warning/10',
+                    )}
+                    title={`${title} — ${location}${tab.status === 'attention' ? ' — needs attention' : ''}`}
                   >
-                    <X className="size-3.5" />
-                  </Button>
-                </div>
-              ))}
+                    <HeadMark active={agentActiveId === tab.id} />
+                    <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="min-w-0 truncate">{title}</span>
+                        {tab.status === 'attention' && agentActiveId !== tab.id && (
+                          <span
+                            aria-label={`${title} needs attention`}
+                            className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning"
+                          />
+                        )}
+                      </span>
+                      <span className="flex min-w-0 items-center gap-1 font-mono text-[10px] text-faint">
+                        {worktree && (
+                          <FolderTree className="size-2.5 shrink-0" aria-label="Worktree" />
+                        )}
+                        <span className="min-w-0 truncate">{subtitle}</span>
+                      </span>
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                      aria-label={`Close ${title}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeAgent(tab.id);
+                      }}
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  </div>
+                );
+              })}
             </Section>
             {spacerAfter('agents')}
           </>
