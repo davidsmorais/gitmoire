@@ -3,7 +3,7 @@ import type { DiffHunk, DiffLine, FileDiff } from '@darkmagicstudios/core';
 import { imageMimeFor } from '@darkmagicstudios/core';
 import { cn } from '@darkmagicstudios/design-system';
 import { useUi } from '@/features/ui/store';
-import { languageOf } from '@/shared/highlight';
+import { firstDiffLine, languageOf } from '@/shared/highlight';
 import {
   CodeLine,
   COMMENT_STATE_EAGER_LINES,
@@ -221,7 +221,7 @@ export function DiffViewer({
   const diffView = useUi((s) => s.diffView);
   const useWord = useUi((s) => s.wordDiff);
   const wrapLines = useUi((s) => s.wrapLines);
-  const language = useMemo(() => languageOf(diff.path), [diff.path]);
+  const language = useMemo(() => languageOf(diff.path, firstDiffLine(diff.hunks)), [diff.path, diff.hunks]);
   const eagerComments = useMemo(() => diffLineTotal(diff) <= COMMENT_STATE_EAGER_LINES, [diff]);
   if (eagerComments) prepareCommentStates(diff, language);
   const [commentsVersion, setCommentsVersion] = useState(0);

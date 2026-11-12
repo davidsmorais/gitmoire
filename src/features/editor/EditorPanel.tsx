@@ -147,7 +147,7 @@ export function EditorPanel({
     };
   });
 
-  const language = useMemo(() => languageOf(file), [file]);
+  const language = useMemo(() => languageOf(file, content?.split('\n', 1)[0]), [file, content]);
   const highlighted = useMemo(
     () => highlightCode(content ?? '', language),
     [content, language],

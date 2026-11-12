@@ -26,6 +26,7 @@ import properties from 'highlight.js/lib/languages/properties';
 import dockerfile from 'highlight.js/lib/languages/dockerfile';
 import makefile from 'highlight.js/lib/languages/makefile';
 import cmake from 'highlight.js/lib/languages/cmake';
+import perl from 'highlight.js/lib/languages/perl';
 
 hljs.registerLanguage('typescript', typescript);
 hljs.registerLanguage('javascript', javascript);
@@ -53,6 +54,7 @@ hljs.registerLanguage('properties', properties);
 hljs.registerLanguage('dockerfile', dockerfile);
 hljs.registerLanguage('makefile', makefile);
 hljs.registerLanguage('cmake', cmake);
+hljs.registerLanguage('perl', perl);
 
 const BASENAME_TO_LANG: Record<string, string> = {
   dockerfile: 'dockerfile',
@@ -263,13 +265,58 @@ function fileName(path: string): string {
   return (slash >= 0 ? path.slice(slash + 1) : path).toLowerCase();
 }
 
-export function languageOf(path: string): string | null {
+const SHEBANG = /^#!\s*(\S+)(?:\s+(.*))?$/;
+
+const INTERPRETER_TO_LANG: [RegExp, string][] = [
+  [/^python(?:\d+(?:\.\d+)*)?$/, 'python'],
+  [/^pypy\d*$/, 'python'],
+  [/^(?:ba|z|da|k|a)?sh$/, 'bash'],
+  [/^(?:node|nodejs|bun|deno)$/, 'javascript'],
+  [/^(?:ts-node|tsx)$/, 'typescript'],
+  [/^ruby\d*(?:\.\d+)*$/, 'ruby'],
+  [/^php\d*(?:\.\d+)*$/, 'php'],
+  [/^perl\d*(?:\.\d+)*$/, 'perl'],
+];
+
+function interpreterName(command: string): string {
+  const slash = command.lastIndexOf('/');
+  return (slash >= 0 ? command.slice(slash + 1) : command).toLowerCase();
+}
+
+export function languageFromShebang(firstLine: string | null | undefined): string | null {
+  if (!firstLine) return null;
+  const match = SHEBANG.exec(firstLine.replace(/^﻿/, '').trimEnd());
+  if (!match) return null;
+  let name = interpreterName(match[1]);
+  if (name === 'env') {
+    const args = (match[2] ?? '').split(/\s+/).filter(Boolean);
+    const target = args.find((arg) => !arg.startsWith('-') && !arg.includes('='));
+    if (!target) return null;
+    name = interpreterName(target);
+  }
+  for (const [pattern, language] of INTERPRETER_TO_LANG) {
+    if (pattern.test(name)) return language;
+  }
+  return null;
+}
+
+export function firstDiffLine(hunks: DiffHunk[]): string | null {
+  for (const hunk of hunks) {
+    for (const line of hunk.lines) {
+      if (line.kind !== 'deletion' && line.newLineNo === 1) return line.content;
+      if (line.kind !== 'addition' && line.oldLineNo === 1) return line.content;
+    }
+  }
+  return null;
+}
+
+export function languageOf(path: string, firstLine?: string | null): string | null {
   const name = fileName(path);
   const byName = BASENAME_TO_LANG[name];
   if (byName) return byName;
   const dot = name.lastIndexOf('.');
-  if (dot <= 0) return null;
-  return EXT_TO_LANG[name.slice(dot + 1)] ?? null;
+  if (dot > 0) return EXT_TO_LANG[name.slice(dot + 1)] ?? null;
+  return languageFromShebang(firstLine);
 }
 
 export function highlightCode(code: string, language: string | null): string {
