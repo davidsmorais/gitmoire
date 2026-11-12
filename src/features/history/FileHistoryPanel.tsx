@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Copy, GitCommitHorizontal, History, Link, Pencil, Search, TextSelect, UserRoundSearch, X } from 'lucide-react';
+import { Copy, GitCommitHorizontal, Hash, History, Link, Pencil, Search, TextSelect, UserRoundSearch, X } from 'lucide-react';
 import type { CommitInfo, FileDiff } from '@darkmagicstudios/core';
 import {
   Badge,
@@ -34,7 +34,7 @@ import { DiffViewControls } from '@/features/diff/DiffViewControls';
 import { wrapUnavailable } from '@/features/diff/diffShared';
 import { BlameView } from '@/features/blame/BlameView';
 import { useDiffFind } from '@/features/diff/diffSearch';
-import { useDiffSelectAll } from '@/features/diff/diffCopy';
+import { copyPathLine, pathLineRef, useDiffSelectAll } from '@/features/diff/diffCopy';
 import type { LineMenuInfo } from '@/features/diff/VirtualDiff';
 
 const HISTORY_PAGE = 500;
@@ -518,6 +518,12 @@ export function FileHistoryPanel({ file }: { file: string }) {
               }}
             >
               <Copy /> Copy line
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={pathLineRef(file, lineMenu.info.line) === null}
+              onClick={() => copyPathLine(file, lineMenu.info.line)}
+            >
+              <Hash /> Copy path:line
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={

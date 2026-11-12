@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
-import type { FileDiff } from '@darkmagicstudios/core';
+import type { DiffLine, FileDiff } from '@darkmagicstudios/core';
 import { useUi } from '@/features/ui/store';
 
 interface CaretState {
@@ -22,6 +22,22 @@ export function diffText(diff: FileDiff, side: DiffSide): string {
     }
   }
   return out.join('\n');
+}
+
+export function diffLineNumber(line: DiffLine): number | null {
+  return line.kind === 'deletion' ? line.oldLineNo : line.newLineNo;
+}
+
+export function pathLineRef(path: string, line: DiffLine): string | null {
+  const lineNo = diffLineNumber(line);
+  return lineNo === null ? null : `${path}:${lineNo}`;
+}
+
+export function copyPathLine(path: string, line: DiffLine): void {
+  const ref = pathLineRef(path, line);
+  if (ref === null) return;
+  void navigator.clipboard.writeText(ref);
+  toast.success(`Copied ${ref}`);
 }
 
 function copySide(diff: FileDiff, side: DiffSide): void {
