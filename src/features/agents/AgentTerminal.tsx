@@ -23,6 +23,7 @@ import { useUi } from '@/features/ui/store';
 import { terminalThemeFromTokens } from '@/features/terminal/theme';
 import { TerminalWallpaperLayer } from '@/features/terminal/TerminalWallpaperLayer';
 import { createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal } from '@/features/terminal/xterm';
+import { flushTerminalInput, sendTerminalInput } from '@/features/terminal/inputBuffer';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { agentPaneKey, agentSessions, killAgentSession, type AgentSession } from './sessions';
 import { displayTitle, useAgents, type AgentTab } from './store';
@@ -36,6 +37,7 @@ import { RepoBadge } from './RepoBadge';
 import { notifyAgentFinished, raiseAgentAttention } from './notify';
 import { statusKey, useOrchestra } from '@/features/orchestra/store';
 import { handlePaneProcessExit } from '@/features/orchestra/engine';
+import { isTerminalKeyClaim } from './terminalKeyClaim';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 
@@ -107,11 +109,12 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: SpawnSpec): vo
     terminal.writeln(`gitmoire demo — ${tab.name} agent terminal.`);
     if (pendingPrompt) terminal.writeln(pendingPrompt);
     terminal.write('$ ');
-    terminal.onData((data) => {
+    session.send = (data) => {
       if (data === '\r') terminal.write('\r\n$ ');
       else if (data === '\x7f') terminal.write('\b \b');
       else terminal.write(data);
-    });
+    };
+    flushTerminalInput(session);
     return;
   }
   terminal.onBell(() => {
@@ -138,6 +141,7 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: SpawnSpec): vo
       }
       session.termId = id;
       session.send = (data) => void ipc.termWrite(id, data);
+      flushTerminalInput(session);
       const dataUnlisten = await listen(`term-data-${id}`, (payload) => {
         terminal.write((payload as { data: string }).data);
       });
@@ -175,7 +179,6 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: SpawnSpec): vo
         return;
       }
       session.unlisteners.push(exitUnlisten);
-      terminal.onData((data) => void ipc.termWrite(id, data));
       terminal.onResize(({ cols, rows }) => void ipc.termResize(id, cols, rows));
     } catch (error) {
       if (session.killed) return;
@@ -193,11 +196,12 @@ function spawnShellPane(session: AgentSession, repoPath: string): void {
   if (!isTauri()) {
     terminal.writeln('gitmoire demo — shell pane.');
     terminal.write('$ ');
-    terminal.onData((data) => {
+    session.send = (data) => {
       if (data === '\r') terminal.write('\r\n$ ');
       else if (data === '\x7f') terminal.write('\b \b');
       else terminal.write(data);
-    });
+    };
+    flushTerminalInput(session);
     return;
   }
   void (async () => {
@@ -209,6 +213,7 @@ function spawnShellPane(session: AgentSession, repoPath: string): void {
       }
       session.termId = id;
       session.send = (data) => void ipc.termWrite(id, data);
+      flushTerminalInput(session);
       const dataUnlisten = await listen(`term-data-${id}`, (payload) => {
         terminal.write((payload as { data: string }).data);
       });
@@ -226,7 +231,6 @@ function spawnShellPane(session: AgentSession, repoPath: string): void {
         return;
       }
       session.unlisteners.push(exitUnlisten);
-      terminal.onData((data) => void ipc.termWrite(id, data));
       terminal.onResize(({ cols, rows }) => void ipc.termResize(id, cols, rows));
     } catch (error) {
       if (session.killed) return;
@@ -272,6 +276,8 @@ export function AgentTerminal() {
     [tabs, activeId],
   );
   const activeTabId = active?.id ?? null;
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const activePanes = active?.panes;
   const panesKey = (activePanes ?? []).map((p) => p.id).join('|');
   const grid = paneGrid(1 + (activePanes?.length ?? 0));
@@ -371,8 +377,10 @@ export function AgentTerminal() {
       cleanups.push(() => observer.disconnect());
     }
 
+    const focusedPane = focusedPaneRef.current;
+    if (focusedPane && !paneList.some((p) => p.id === focusedPane)) focusedPaneRef.current = null;
     const focusKey = paneKeyFor(active.id, focusedPaneRef.current);
-    const target = agentSessions.get(focusKey);
+    const target = agentSessions.get(focusKey) ?? agentSessions.get(active.id);
     if (target) focusSession(target);
 
     return () => cleanups.forEach((fn) => fn());
@@ -412,6 +420,24 @@ export function AgentTerminal() {
     [],
   );
   useShortcuts(shortcuts);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTerminalKeyClaim(event, event.target)) return;
+      const ui = useUi.getState();
+      if (ui.dialog || ui.paletteOpen || ui.conflictFile) return;
+      const tab = activeRef.current;
+      if (!tab) return;
+      const session =
+        agentSessions.get(paneKeyFor(tab.id, focusedPaneRef.current)) ?? agentSessions.get(tab.id);
+      if (!session || session.killed) return;
+      event.preventDefault();
+      sendTerminalInput(session, event.key);
+      focusSession(session);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const openTerminalMenu = (e: MouseEvent) => {
     e.preventDefault();

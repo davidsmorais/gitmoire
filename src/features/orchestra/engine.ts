@@ -16,6 +16,7 @@ import { resolveAgentStyle } from '@/features/agents/agentStyle';
 import { useAgents, type AgentTab } from '@/features/agents/store';
 import { createAgentWorktree as createWorktree } from '@/features/worktrees/createAgentWorktree';
 import { releaseOrchestraWorktree } from '@/features/worktrees/worktreeCleanup';
+import { sendTerminalInput } from '@/features/terminal/inputBuffer';
 import { statusKey, useOrchestra, type PendingPlan } from './store';
 import { launchWithPrompt } from '@/features/agents/agentLaunch';
 import { resolveChoice, type OrchestraRoles, type RoleChoice } from './roles';
@@ -374,8 +375,8 @@ function wakeTargets(message: OrchestraMessage): RunTarget[] {
 
 function injectInto(target: AgentTarget, text: string): void {
   const session = agentSessions.get(targetSessionKey(target));
-  if (!session || session.killed) return;
-  session.send?.(`${text}\r`);
+  if (!session || session.killed || session.exited) return;
+  sendTerminalInput(session, `${text}\r`);
 }
 
 function handleStatus(message: OrchestraMessage): void {

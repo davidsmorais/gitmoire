@@ -50,6 +50,7 @@ import {
   pasteClipboardIntoTerminal,
   terminalPaneNavHijack,
 } from './xterm';
+import { flushTerminalInput } from './inputBuffer';
 
 function spawnShell(session: TerminalSession, repoPath: string, paneId: string): void {
   const { terminal } = session;
@@ -63,11 +64,12 @@ function spawnShell(session: TerminalSession, repoPath: string, paneId: string):
       terminal.writeln('gitmoire demo terminal — PTY available in the desktop app.');
     }
     terminal.write('$ ');
-    terminal.onData((data) => {
+    session.send = (data) => {
       if (data === '\r') terminal.write('\r\n$ ');
       else if (data === '\x7f') terminal.write('\b \b');
       else terminal.write(data);
-    });
+    };
+    flushTerminalInput(session);
     return;
   }
   void (async () => {
@@ -85,6 +87,7 @@ function spawnShell(session: TerminalSession, repoPath: string, paneId: string):
       }
       session.termId = id;
       session.send = (data) => void ipc.termWrite(id, data);
+      flushTerminalInput(session);
       const dataUnlisten = await listen(`term-data-${id}`, (payload) => {
         terminal.write((payload as { data: string }).data);
       });
@@ -102,7 +105,6 @@ function spawnShell(session: TerminalSession, repoPath: string, paneId: string):
         return;
       }
       session.unlisteners.push(exitUnlisten);
-      terminal.onData((data) => void ipc.termWrite(id, data));
       terminal.onResize(({ cols, rows }) => void ipc.termResize(id, cols, rows));
     } catch (error) {
       if (session.killed) return;

@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { ipc } from '@/core/ipc';
 import { useSettings } from '@/features/settings/store';
+import { sendTerminalInput } from './inputBuffer';
 import { terminalThemeFromTokens, type TerminalSurfaceVariant } from './theme';
 
 const ALT_ARROW_FINAL: Record<string, string> = {
@@ -23,6 +24,7 @@ export interface XtermSession {
   exited: boolean;
   opened: boolean;
   send: ((data: string) => void) | null;
+  pendingInput: string[];
   repoPath: string | null;
 }
 
@@ -92,6 +94,7 @@ export function createXtermSession(variant: TerminalSurfaceVariant = 'dock'): Xt
     exited: false,
     opened: false,
     send: null,
+    pendingInput: [],
     repoPath: null,
   };
   container.addEventListener(
@@ -117,6 +120,7 @@ export function createXtermSession(variant: TerminalSurfaceVariant = 'dock'): Xt
   const fit = new FitAddon();
   session.fit = fit;
   terminal.loadAddon(fit);
+  terminal.onData((data) => sendTerminalInput(session, data));
   terminal.onSelectionChange(() => {
     if (!useSettings.getState().terminalCopyOnSelect) return;
     if (!terminal.hasSelection()) return;
@@ -128,16 +132,13 @@ export function createXtermSession(variant: TerminalSurfaceVariant = 'dock'): Xt
     if (event.type !== 'keydown') return true;
     if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
-      if (session.send) session.send('\n');
-      else terminal.write('\r\n');
+      sendTerminalInput(session, '\n');
       return false;
     }
     const altArrow = ALT_ARROW_FINAL[event.key];
     if (altArrow && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       event.preventDefault();
-      const sequence = `\x1b[1;3${altArrow}`;
-      if (session.send) session.send(sequence);
-      else terminal.paste(sequence);
+      sendTerminalInput(session, `\x1b[1;3${altArrow}`);
       return false;
     }
     const keyLower = event.key.toLowerCase();

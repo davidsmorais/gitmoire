@@ -67,6 +67,12 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### 🐛 Fixes
 
+- **Agent terminals keep the first keys you type.** Characters typed while a
+  session was still starting were dropped, so opening an agent and typing right
+  away could lose them. Typed input is now held until the PTY is ready and
+  replayed in order, and printable keys typed while focus has drifted to the
+  sidebar go to the active session.
+
 - **AI works on OpenAI's reasoning and newer models.** o-series and gpt-5 models
   reject `max_tokens` and `temperature`, so requests failed while Test
   connection looked fine. gitmoire now sends `max_completion_tokens`, leaves
