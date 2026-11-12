@@ -321,8 +321,65 @@ pub fn rebase(path: &str, upstream: &str) -> AppResult<OpOutcome> {
     })
 }
 
+fn interactive_rebase_dir(repo: &Repository) -> Option<std::path::PathBuf> {
+    let dir = repo.path().join("rebase-merge");
+    dir.join("interactive").exists().then_some(dir)
+}
+
+fn rebase_continue_via_cli(path: &str, repo: &Repository, dir: &std::path::Path) -> AppResult<OpOutcome> {
+    if repo.index()?.has_conflicts() {
+        return Ok(OpOutcome {
+            status: "conflicts".into(),
+            message: "Conflicts are still unresolved.".into(),
+        });
+    }
+    if dir.join("amend").exists() {
+        let head_tree = repo.head()?.peel_to_tree()?.id();
+        let index_tree = repo.index()?.write_tree()?;
+        if head_tree != index_tree {
+            super::commit::amend(path, None, true, false)?;
+        }
+    }
+    let output = crate::proc::hidden("git")
+        .args(["rebase", "--continue"])
+        .current_dir(path)
+        .env("GIT_EDITOR", "true")
+        .env("GIT_SEQUENCE_EDITOR", "true")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()
+        .map_err(|e| AppError::other(format!("could not run git: {e}")))?;
+    let repo = super::repo::open(path)?;
+    if repo.index()?.has_conflicts() {
+        return Ok(OpOutcome {
+            status: "conflicts".into(),
+            message: "Rebase paused on conflicts. Resolve them, then continue.".into(),
+        });
+    }
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(AppError::other(if stderr.is_empty() {
+            "git rebase --continue failed".to_string()
+        } else {
+            stderr
+        }));
+    }
+    if repo.path().join("rebase-merge").exists() {
+        return Ok(OpOutcome {
+            status: "ok".into(),
+            message: "Rebase stopped again. Make your changes, then continue.".into(),
+        });
+    }
+    Ok(OpOutcome {
+        status: "ok".into(),
+        message: "Rebase complete".into(),
+    })
+}
+
 pub fn rebase_continue(path: &str) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
+    if let Some(dir) = interactive_rebase_dir(&repo) {
+        return rebase_continue_via_cli(path, &repo, &dir);
+    }
     let sig = repo.signature()?;
     let mut rebase = repo.open_rebase(None)?;
 

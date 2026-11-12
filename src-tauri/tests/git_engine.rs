@@ -4855,3 +4855,96 @@ fn working_stat_detects_renames() {
     assert!(file.staged);
     assert_eq!((file.additions, file.deletions), (0, 0));
 }
+
+fn git_in(repo: &TempRepo, args: &[&str], envs: &[(&str, &str)]) {
+    let mut cmd = Command::new("git");
+    cmd.args(args).current_dir(repo.path());
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
+    let out = cmd.output().unwrap();
+    assert!(
+        out.status.success(),
+        "git {:?} failed: {}",
+        args,
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+fn subjects(repo: &TempRepo) -> Vec<String> {
+    let out = Command::new("git")
+        .args(["log", "--format=%s"])
+        .current_dir(repo.path())
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| l.to_string())
+        .collect()
+}
+
+fn rebase_stopped_on_edit(repo: &TempRepo) {
+    repo.write("f.txt", "base\n");
+    commit_all(repo, "base");
+    repo.write("a.txt", "one\n");
+    commit_all(repo, "first");
+    repo.write("b.txt", "two\n");
+    commit_all(repo, "second");
+    repo.write("c.txt", "three\n");
+    commit_all(repo, "third");
+    git_in(
+        repo,
+        &["rebase", "-i", "HEAD~3"],
+        &[(
+            "GIT_SEQUENCE_EDITOR",
+            "sed -i.bak '2s/^pick/edit/'",
+        )],
+    );
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "rebase");
+}
+
+#[test]
+fn rebase_continue_keeps_the_stopped_commit_on_an_edit_stop() {
+    let repo = TempRepo::new();
+    rebase_stopped_on_edit(&repo);
+
+    let outcome = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(outcome.status, "ok");
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
+    assert_eq!(subjects(&repo), vec!["third", "second", "first", "base"]);
+    assert_eq!(repo.read("b.txt"), "two\n");
+}
+
+#[test]
+fn rebase_continue_commits_staged_changes_left_at_an_edit_stop() {
+    let repo = TempRepo::new();
+    rebase_stopped_on_edit(&repo);
+
+    repo.write("extra.txt", "extra\n");
+    core::stage_all(repo.path()).unwrap();
+    let outcome = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(outcome.status, "ok");
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
+    let s = subjects(&repo);
+    assert!(s.contains(&"third".to_string()));
+    assert!(s.contains(&"second".to_string()));
+    assert!(s.contains(&"first".to_string()));
+    assert_eq!(repo.read("extra.txt"), "extra\n");
+    assert_eq!(repo.read("c.txt"), "three\n");
+}
+
+#[test]
+fn rebase_continue_keeps_an_amended_commit_at_an_edit_stop() {
+    let repo = TempRepo::new();
+    rebase_stopped_on_edit(&repo);
+
+    repo.write("b.txt", "two amended\n");
+    git_in(&repo, &["commit", "-a", "--amend", "-m", "second amended"], &[]);
+    let outcome = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(outcome.status, "ok");
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
+    assert_eq!(
+        subjects(&repo),
+        vec!["third", "second amended", "first", "base"]
+    );
+}

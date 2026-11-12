@@ -6,6 +6,13 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🐛 Fixes
+
+- **Continuing a rebase no longer drops the commit it stopped on.** A rebase
+  paused on an `edit` or `break` stop (or where you amended or staged changes)
+  now continues from that commit instead of failing or skipping it. Staged
+  changes left at an edit stop are folded into the stopped commit. Reported
+  upstream by `@ChrisLauinger77` (#88).
 
 ## [0.13.3] — 2026-11-12
 
