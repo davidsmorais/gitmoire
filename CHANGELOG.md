@@ -6,6 +6,24 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🐛 Fixes
+
+- **The file watcher no longer sticks to the wrong repository.** Switching tabs
+  while a slow watcher was still starting could leave the old repository's
+  watcher in charge, so the new tab stopped refreshing on file changes. A setup
+  that finishes after its tab has gone is now discarded. Upstream report by
+  `@ChrisLauinger77` (#79).
+
+- **Switching themes repaints everything at once.** Inputs and checkboxes no
+  longer fade from the old colours after the surfaces have already changed;
+  transitions pause for the instant of the switch.
+
+### ✨ Enhancements
+
+- **Secondary and faint text is readable in every theme.** Secondary text now
+  clears 4.5:1 and faint text 3:1 against the app surfaces in all themes,
+  including Nord, Tokyo Night, Midnight, Dracula and the light themes.
+
 
 ## [0.13.3] — 2026-11-12
 
