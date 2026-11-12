@@ -33,11 +33,15 @@ export function pathLineRef(path: string, line: DiffLine): string | null {
   return lineNo === null ? null : `${path}:${lineNo}`;
 }
 
-export function copyPathLine(path: string, line: DiffLine): void {
+export async function copyPathLine(path: string, line: DiffLine): Promise<void> {
   const ref = pathLineRef(path, line);
   if (ref === null) return;
-  void navigator.clipboard.writeText(ref);
-  toast.success(`Copied ${ref}`);
+  try {
+    await navigator.clipboard.writeText(ref);
+    toast.success(`Copied ${ref}`);
+  } catch {
+    toast.error('Could not copy to the clipboard');
+  }
 }
 
 function copySide(diff: FileDiff, side: DiffSide): void {

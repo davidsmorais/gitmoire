@@ -521,7 +521,7 @@ export function FileHistoryPanel({ file }: { file: string }) {
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={pathLineRef(file, lineMenu.info.line) === null}
-              onClick={() => copyPathLine(file, lineMenu.info.line)}
+              onClick={() => void copyPathLine(file, lineMenu.info.line)}
             >
               <Hash /> Copy path:line
             </DropdownMenuItem>

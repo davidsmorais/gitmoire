@@ -831,7 +831,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={pathLineRef(target.path, lineMenu.info.line) === null}
-              onClick={() => copyPathLine(target.path, lineMenu.info.line)}
+              onClick={() => void copyPathLine(target.path, lineMenu.info.line)}
             >
               <Hash /> Copy path:line
             </DropdownMenuItem>
