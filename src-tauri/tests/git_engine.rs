@@ -4713,13 +4713,10 @@ fn head_oid_of(repo: &TempRepo) -> String {
 #[test]
 fn compare_refs_accepts_commit_ids_for_two_graph_commits() {
     let repo = TempRepo::new();
-    repo.write("a.txt", "one
-");
+    repo.write("a.txt", "one\n");
     commit_all(&repo, "first");
     let older = head_oid_of(&repo);
-    repo.write("a.txt", "one
-two
-");
+    repo.write("a.txt", "one\ntwo\n");
     commit_all(&repo, "second");
     let newer = head_oid_of(&repo);
 
