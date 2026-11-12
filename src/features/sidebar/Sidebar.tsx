@@ -39,6 +39,7 @@ import {
   Pencil,
   Play,
   Plus,
+  SquareTerminal,
   RefreshCw,
   RotateCcw,
   Search,
@@ -83,6 +84,7 @@ import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { SIDEBAR_ELEMENT_LABELS, useUi } from '@/features/ui/store';
 import { displayTitle, useAgents } from '@/features/agents/store';
+import { openAgentsShell } from '@/features/agents/openAgentsShell';
 import { inventoryBasename } from '@/features/agents/agentsInventory';
 import {
   repoSessionScope,

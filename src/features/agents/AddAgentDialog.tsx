@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Settings2 } from 'lucide-react';
+import { RefreshCw, Settings2, SquareTerminal } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -36,6 +36,7 @@ import { useRepoBranches } from '@/features/worktrees/useRepoBranches';
 import { branchNameError, shortId, suggestAgentBranch } from '@/features/worktrees/agentBranchName';
 import { useUndo } from '@/features/history/undoStore';
 import { ipc } from '@/core/ipc';
+import { openAgentsShell } from './openAgentsShell';
 
 export function AddAgentDialog() {
   const open = useUi((s) => s.dialog === 'addAgent');
