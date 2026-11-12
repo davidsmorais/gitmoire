@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import type { CommitInfo } from '@darkmagicstudios/core';
 import {
+  aiCapabilities,
   buildRewordTodo,
   editMessageBlocker,
   joinCommitMessage,
@@ -16,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
   Spinner,
+  Hint,
   Textarea,
   cn,
 } from '@darkmagicstudios/design-system';
@@ -24,6 +27,10 @@ import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { useUi, type DialogContext } from '@/features/ui/store';
 import { useUndo } from '@/features/history/undoStore';
+import { aiConfigured, getAiProvider } from '@/features/ai/client';
+import { diffToText } from '@/features/ai/diffText';
+import { useSettings } from '@/features/settings/store';
+import { failToast } from '@/shared/copy';
 import { confirmForcePush } from '@/features/repository/syncActions';
 
 const DESCRIPTION_MIN = 72;
@@ -61,11 +68,15 @@ export function EditCommitMessageDialog() {
   const [body, setBody] = useState('');
   const [descriptionHeight, setDescriptionHeight] = useState<number | null>(null);
   const [resizing, setResizing] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const aiRunRef = useRef(0);
   const summaryRef = useRef<HTMLInputElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (!oid || !path) return;
+    aiRunRef.current += 1;
+    setAiBusy(false);
     setCommit(null);
     setSaving(false);
     setSummary('');
@@ -207,6 +218,40 @@ export function EditCommitMessageDialog() {
     }
   };
 
+  const generateMessage = async () => {
+    if (aiBusy) {
+      aiRunRef.current += 1;
+      setAiBusy(false);
+      return;
+    }
+    if (!commit || !path) return;
+    if (!aiConfigured()) {
+      toast.info('Configure an AI provider in Settings first');
+      return;
+    }
+    const target = commit;
+    const run = ++aiRunRef.current;
+    const stillRunning = () => aiRunRef.current === run && stillOpenFor(target.oid);
+    setAiBusy(true);
+    try {
+      const diffs = await ipc.diffCommit(path, target.oid);
+      if (!stillRunning()) return;
+      const generated = await aiCapabilities.generateCommitMessage(getAiProvider(), diffToText(diffs), {
+        style: useSettings.getState().effectiveCommitStyle(path),
+        branch: useRepo.getState().repo?.headBranch ?? null,
+      });
+      if (!stillRunning()) return;
+      const parts = splitCommitMessage(generated);
+      setSummary(parts.summary);
+      setBody(parts.body);
+      setDescriptionHeight(null);
+    } catch (error) {
+      if (stillRunning()) failToast('AI request', error);
+    } finally {
+      if (aiRunRef.current === run) setAiBusy(false);
+    }
+  };
+
   const onFieldKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
@@ -275,6 +320,18 @@ export function EditCommitMessageDialog() {
                   {summary.length}/72
                 </span>
               )}
+              <Hint label={aiBusy ? 'Stop generating' : 'Generate message from this commit'}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={aiBusy ? 'Stop generating' : 'Generate commit message with AI'}
+                  disabled={saving}
+                  onClick={() => void generateMessage()}
+                  className="mr-1"
+                >
+                  {aiBusy ? <Spinner /> : <Sparkles className="size-3.5 text-primary" />}
+                </Button>
+              </Hint>
             </div>
             <div className="mx-3 h-px bg-border-subtle" />
             <div className="relative">
@@ -313,7 +370,7 @@ export function EditCommitMessageDialog() {
           <Button variant="ghost" onClick={closeDialog} disabled={saving}>
             Cancel
           </Button>
-          <Button disabled={!canSave} onClick={() => void save()}>
+          <Button disabled={!canSave || aiBusy} onClick={() => void save()}>
             {saving && <Spinner className="text-primary-foreground" />}
             Save
           </Button>

@@ -33,6 +33,38 @@ async function postJson(
   }
 }
 
+const REASONING_MODEL = /^(o\d|gpt-5(?!-chat))/i;
+const REASONING_HEADROOM = 8192;
+const DEFAULT_MAX_TOKENS = 1024;
+
+export function isOpenAiReasoningModel(model: string): boolean {
+  return REASONING_MODEL.test(model.trim().replace(/^.*\//, ''));
+}
+
+export function openAiRequestBody(
+  id: AiProviderKind,
+  config: AiConfig,
+  request: AiCompletionRequest,
+  budget = request.maxTokens ?? DEFAULT_MAX_TOKENS,
+): Record<string, unknown> {
+  if (id === 'openai' && isOpenAiReasoningModel(config.model)) {
+    return {
+      model: config.model,
+      messages: request.messages,
+      max_completion_tokens: budget + REASONING_HEADROOM,
+      ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
+    };
+  }
+  return {
+    model: config.model,
+    messages: request.messages,
+    max_tokens: budget,
+    temperature: request.temperature ?? 0.4,
+  };
+}
+
+type ChatCompletion = { choices?: Array<{ message?: { content?: string }; finish_reason?: string }> };
+
 function openAiCompatible(
   id: AiProviderKind,
   label: string,
@@ -41,23 +73,26 @@ function openAiCompatible(
   defaultBaseUrl: string,
 ): AiProvider {
   const baseUrl = (config.baseUrl || defaultBaseUrl).replace(/\/$/, '');
+  const send = async (request: AiCompletionRequest, budget?: number) =>
+    (await postJson(
+      http,
+      `${baseUrl}/chat/completions`,
+      config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {},
+      openAiRequestBody(id, config, request, budget),
+      label,
+    )) as ChatCompletion;
   return {
     id,
     label,
     async complete(request: AiCompletionRequest): Promise<AiCompletionResult> {
-      const data = (await postJson(
-        http,
-        `${baseUrl}/chat/completions`,
-        config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {},
-        {
-          model: config.model,
-          messages: request.messages,
-          max_tokens: request.maxTokens ?? 1024,
-          temperature: request.temperature ?? 0.4,
-        },
-        label,
-      )) as { choices?: Array<{ message?: { content?: string } }> };
-      const text = data.choices?.[0]?.message?.content;
+      let data = await send(request);
+      let text = data.choices?.[0]?.message?.content;
+      const ranOut = data.choices?.[0]?.finish_reason === 'length';
+      const empty = typeof text !== 'string' || !text.trim();
+      if (empty && ranOut && id === 'openai' && isOpenAiReasoningModel(config.model)) {
+        data = await send(request, (request.maxTokens ?? DEFAULT_MAX_TOKENS) * 4);
+        text = data.choices?.[0]?.message?.content;
+      }
       if (typeof text !== 'string' || !text.trim()) throw new AiError(`${label} returned no content`, label);
       return { text, model: config.model, provider: id };
     },
