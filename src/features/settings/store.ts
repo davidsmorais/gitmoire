@@ -146,10 +146,14 @@ export function applyTheme(theme: Theme): void {
   const el = document.documentElement;
   const canDefer = typeof requestAnimationFrame === 'function';
   if (canDefer) el.classList.add(THEME_SWITCH_CLASS);
-  applyThemeClasses(theme);
-  if (!canDefer) return;
-  void el.offsetHeight;
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove(THEME_SWITCH_CLASS)));
+  try {
+    applyThemeClasses(theme);
+  } finally {
+    if (canDefer) {
+      void el.offsetHeight;
+      requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove(THEME_SWITCH_CLASS)));
+    }
+  }
 }
 
 export type AccentId = 'purple' | 'jade' | 'sapphire' | 'lotus' | 'crimson';
