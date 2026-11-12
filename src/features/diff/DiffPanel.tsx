@@ -435,11 +435,13 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
         <Hint label="File history">
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="sm"
+            className="h-7 gap-1.5 px-2"
             aria-label="File history"
             onClick={() => openFileHistory(target.path)}
           >
             <History className="size-3.5" />
+            History
           </Button>
         </Hint>
         <Hint
@@ -453,12 +455,14 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
         >
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="sm"
+            className="h-7 gap-1.5 px-2"
             aria-label="Blame"
             disabled={!blameable}
             onClick={() => openBlame(target.path, target.oid ?? null)}
           >
             <UserRoundSearch className="size-3.5" />
+            Blame
           </Button>
         </Hint>
         <ChangeNavButtons blocks={blocks} active={activeChange} onJump={jumpChange} />
