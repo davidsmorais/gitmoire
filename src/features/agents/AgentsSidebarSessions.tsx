@@ -8,6 +8,8 @@ import { DEFAULT_AGENT_STYLE } from './agentStyle';
 import { InlineRename } from './InlineRename';
 import { RepoBadge } from './RepoBadge';
 import { RowLineStat } from './RowLineStat';
+import { AgentRunBadge } from './AgentRunBadge';
+import { statusKey, useOrchestra } from '@/features/orchestra/store';
 
 export const AgentsSidebarSessions = () => {
   const allTabs = useAgents((s) => s.tabs);
@@ -17,6 +19,7 @@ export const AgentsSidebarSessions = () => {
   const closeAgent = useAgents((s) => s.closeAgent);
   const archiveAgent = useAgents((s) => s.archiveAgent);
   const renameAgent = useAgents((s) => s.renameAgent);
+  const runStatuses = useOrchestra((s) => s.statuses);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const tabs = launchPath ? allTabs.filter((t) => t.repoPath === launchPath) : [];
@@ -61,6 +64,8 @@ export const AgentsSidebarSessions = () => {
         const color = tab.color || DEFAULT_AGENT_STYLE.color;
         const title = displayTitle(tab);
         const icon = tab.icon || title.trim().charAt(0).toUpperCase() || '›';
+        const runStatus =
+          tab.callsign && tab.runId ? runStatuses[statusKey(tab.runId, tab.callsign)] : undefined;
         return (
           <div
             key={tab.id}
@@ -107,6 +112,7 @@ export const AgentsSidebarSessions = () => {
               </button>
             )}
             <RowLineStat path={tab.repoPath} />
+            <AgentRunBadge state={runStatus?.state} text={runStatus?.text} />
             {needsAttention && (
               <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning" aria-hidden />
             )}

@@ -13,7 +13,7 @@ import {
 } from '@/features/agents/panes';
 import { navigateToAgents } from '@/features/agents/agentsNavigate';
 import { resolveAgentStyle } from '@/features/agents/agentStyle';
-import { useAgents, type AgentTab } from '@/features/agents/store';
+import { displayTitle, useAgents, type AgentTab } from '@/features/agents/store';
 import { createAgentWorktree as createWorktree } from '@/features/worktrees/createAgentWorktree';
 import { releaseOrchestraWorktree } from '@/features/worktrees/worktreeCleanup';
 import { sendTerminalInput } from '@/features/terminal/inputBuffer';
@@ -98,6 +98,7 @@ function worktreeCwdForTarget(target: AgentTarget): string | null {
 function schedulePaneClose(run: string, callsign: string): void {
   const target = findTarget(run, callsign);
   if (!target) return;
+  if (!targetTab(target)?.orchestrated) return;
   cancelPaneClose(run, callsign);
   const key = `${run}:${callsign}`;
   const cwd = worktreeCwdForTarget(target);
@@ -163,6 +164,7 @@ async function launchAgent(input: LaunchInput): Promise<string> {
     callsign: input.callsign,
     runId: input.run,
     env: agentEnv({ callsign: input.callsign, run: input.run, repo: input.repoPath, cli }),
+    orchestrated: true,
     ...(initialPrompt ? { initialPrompt } : {}),
   };
   cancelPaneClose(input.run, input.callsign);
@@ -386,7 +388,8 @@ function handleStatus(message: OrchestraMessage): void {
   useOrchestra.getState().setStatus(message.run, message.from, state, message.text);
   const target = findTarget(message.run, message.from);
   const where = target ? targetTab(target) : undefined;
-  const body = `${message.from}${where ? ` — ${repoLabel(where.repoPath)}` : ''}${message.text ? `: ${message.text}` : ''}`;
+  const label = where ? displayTitle(where) : message.from;
+  const body = `${label}${where ? ` — ${repoLabel(where.repoPath)}` : ''}${message.text ? `: ${message.text}` : ''}`;
   if (kind === 'waiting') {
     if (where) useAgents.getState().markNeedsAttention(where.id);
     notifyUser('Agent is waiting for you', body, message.id);

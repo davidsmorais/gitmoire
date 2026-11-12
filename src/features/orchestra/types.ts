@@ -34,6 +34,8 @@ export interface OrchestraSkillStatus {
   path: string;
 }
 
+export type OpenCodePluginStatus = OrchestraSkillStatus;
+
 export interface PlanTask {
   id: string;
   title: string;

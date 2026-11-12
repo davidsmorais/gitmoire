@@ -158,6 +158,8 @@ pub fn run() {
             paste::paste_image_save,
             orchestra::orchestra_skill_status,
             orchestra::orchestra_install_skill,
+            orchestra::orchestra_opencode_plugin_status,
+            orchestra::orchestra_install_opencode_plugin,
             commands::repo_open,
             commands::repo_info,
             commands::repo_ref_fingerprint,

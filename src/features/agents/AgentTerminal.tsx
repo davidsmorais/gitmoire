@@ -29,6 +29,7 @@ import { agentPaneKey, agentSessions, killAgentSession, type AgentSession } from
 import { displayTitle, useAgents, type AgentTab } from './store';
 import { paneGrid, type AgentPane } from './panes';
 import { AgentPaneHeader } from './AgentPaneHeader';
+import { AgentRunBadge } from './AgentRunBadge';
 import { DEFAULT_AGENT_STYLE } from './agentStyle';
 import { AgentIcon } from './AgentIcon';
 import { AgentSessionMenu, type AgentMenuEntry } from './AgentSessionMenu';
@@ -55,6 +56,20 @@ function focusSession(session: AgentSession): void {
 
 function paneKeyFor(tabId: string, paneId: string | null): string {
   return paneId ? agentPaneKey(tabId, paneId) : tabId;
+}
+
+function isOpenCodeProgram(program: string): boolean {
+  const base = program.split(/[\\/]/).filter(Boolean).pop()?.toLowerCase() ?? '';
+  return base === 'opencode' || base.startsWith('opencode.');
+}
+
+async function agentEnvForSpawn(
+  env?: Record<string, string>,
+): Promise<Record<string, string> | undefined> {
+  if (!env?.GITMOIRE_AGENT || env.GITMOIRE_CLI || !isTauri()) return env;
+  const cli = await ipc.orchestraCliEnv().catch(() => null);
+  if (!cli) return env;
+  return { ...env, GITMOIRE_CLI: cli.exe, GITMOIRE_PATH_PREPEND: cli.dir };
 }
 
 function cleanTitle(raw: string, program: string): string | null {
@@ -127,13 +142,17 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: SpawnSpec): vo
   });
   void (async () => {
     try {
+      if (isOpenCodeProgram(tab.program)) {
+        await ipc.orchestraInstallOpenCodePlugin().catch(() => null);
+      }
+      const env = await agentEnvForSpawn(tab.env);
       const id = await ipc.termCreate(
         repoPath,
         terminal.cols,
         terminal.rows,
         tab.program,
         tab.args,
-        tab.env,
+        env,
       );
       if (session.killed) {
         void ipc.termKill(id);
@@ -564,10 +583,6 @@ export function AgentTerminal() {
             const exited = tab.status === 'exited';
             const runStatus =
               tab.callsign && tab.runId ? runStatuses[statusKey(tab.runId, tab.callsign)] : undefined;
-            const runBadge =
-              runStatus && runStatus.state !== 'running'
-                ? { done: 'done', waiting: 'waiting', blocked: 'blocked', exited: 'exited' }[runStatus.state]
-                : null;
             const titleSuffix =
               exited ? ' — finished' : needsAttention ? ' — needs attention' : '';
             return (
@@ -619,20 +634,7 @@ export function AgentTerminal() {
                     <RepoBadge repoPath={tab.repoPath} />
                   </button>
                 )}
-                {runBadge && (
-                  <span
-                    title={runStatus?.text || runBadge}
-                    className={cn(
-                      'shrink-0 rounded px-1 font-mono text-[9px] uppercase',
-                      runBadge === 'done' && 'bg-success/20 text-success',
-                      runBadge === 'waiting' && 'bg-warning/20 text-warning',
-                      runBadge === 'blocked' && 'bg-danger/20 text-danger',
-                      runBadge === 'exited' && 'bg-muted/20 text-muted',
-                    )}
-                  >
-                    {runBadge}
-                  </span>
-                )}
+                <AgentRunBadge state={runStatus?.state} text={runStatus?.text} />
                 {needsAttention && (
                   <span
                     aria-label={`${title} needs attention`}

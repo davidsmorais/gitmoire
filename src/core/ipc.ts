@@ -40,6 +40,7 @@ import type {
 } from '@darkmagicstudios/core';
 import type { CompareResult, DirListing, FileBlame, PatchSummary } from '@darkmagicstudios/core';
 import type {
+  OpenCodePluginStatus,
   OrchestraMessage,
   OrchestraSend,
   OrchestraSkillStatus,
@@ -986,6 +987,16 @@ Subject: [PATCH] demo
   async orchestraInstallSkill(): Promise<OrchestraSkillStatus> {
     if (!isTauri()) return { installed: true, path: '~/.claude/skills/gitmoire-orchestration' };
     return invoke('orchestra_install_skill');
+  },
+  async orchestraOpenCodePluginStatus(): Promise<OpenCodePluginStatus> {
+    if (!isTauri()) return { installed: false, path: '' };
+    return invoke('orchestra_opencode_plugin_status');
+  },
+  async orchestraInstallOpenCodePlugin(): Promise<OpenCodePluginStatus> {
+    if (!isTauri()) {
+      return { installed: true, path: '~/.config/opencode/plugins/gitmoire-notify' };
+    }
+    return invoke('orchestra_install_opencode_plugin');
   },
   async termWrite(id: number, data: string): Promise<void> {
     if (!isTauri()) return;

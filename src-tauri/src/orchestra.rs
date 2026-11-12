@@ -922,6 +922,67 @@ pub fn orchestra_write_file(run: String, name: String, contents: String) -> AppR
 
 pub const SKILL_BODY: &str = include_str!("../skills/gitmoire-orchestration/SKILL.md");
 
+pub const OPENCODE_PLUGIN_NAME: &str = "gitmoire-notify";
+pub const OPENCODE_PLUGIN_SERVER: &str = include_str!("../plugins/gitmoire-notify/index.ts");
+pub const OPENCODE_PLUGIN_TUI: &str = include_str!("../plugins/gitmoire-notify/tui.ts");
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpencodePluginStatus {
+    pub installed: bool,
+    pub path: String,
+}
+
+pub fn opencode_plugins_dir() -> Option<PathBuf> {
+    if let Some(base) = std::env::var_os("XDG_CONFIG_HOME").filter(|value| !value.is_empty()) {
+        return Some(PathBuf::from(base).join("opencode").join("plugins"));
+    }
+    crate::ai_cli::home_dir().map(|home| home.join(".config").join("opencode").join("plugins"))
+}
+
+fn opencode_plugin_dir() -> Option<PathBuf> {
+    opencode_plugins_dir().map(|dir| dir.join(OPENCODE_PLUGIN_NAME))
+}
+
+fn opencode_plugin_files() -> Vec<(PathBuf, &'static str)> {
+    opencode_plugin_dir()
+        .map(|dir| {
+            vec![
+                (dir.join("index.ts"), OPENCODE_PLUGIN_SERVER),
+                (dir.join("tui.ts"), OPENCODE_PLUGIN_TUI),
+            ]
+        })
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn orchestra_opencode_plugin_status() -> OpencodePluginStatus {
+    let dir = opencode_plugin_dir();
+    let files = opencode_plugin_files();
+    let installed = !files.is_empty()
+        && files
+            .iter()
+            .all(|(path, body)| fs::read_to_string(path).is_ok_and(|found| found == *body));
+    OpencodePluginStatus {
+        installed,
+        path: dir.map(|d| d.to_string_lossy().into_owned()).unwrap_or_default(),
+    }
+}
+
+#[tauri::command]
+pub fn orchestra_install_opencode_plugin() -> AppResult<OpencodePluginStatus> {
+    let dir = opencode_plugin_dir()
+        .ok_or_else(|| AppError::other("could not find your home directory"))?;
+    fs::create_dir_all(&dir)?;
+    for (path, body) in opencode_plugin_files() {
+        fs::write(path, body)?;
+    }
+    Ok(OpencodePluginStatus {
+        installed: true,
+        path: dir.to_string_lossy().into_owned(),
+    })
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillStatus {
@@ -1096,6 +1157,15 @@ mod tests {
         assert!(SKILL_BODY.starts_with("---
 name: gitmoire-orchestration
 "));
+    }
+
+    #[test]
+    fn opencode_plugin_reports_turns_and_permissions() {
+        assert!(OPENCODE_PLUGIN_TUI.contains("GITMOIRE_AGENT"));
+        assert!(OPENCODE_PLUGIN_TUI.contains("permission.asked"));
+        assert!(OPENCODE_PLUGIN_TUI.contains("session.idle"));
+        assert!(OPENCODE_PLUGIN_TUI.contains("_agent"));
+        assert!(OPENCODE_PLUGIN_SERVER.contains("Plugin.define"));
     }
 
     #[test]

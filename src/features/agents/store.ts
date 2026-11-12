@@ -31,6 +31,7 @@ export interface AgentTab {
   callsign?: string;
   runId?: string;
   env?: Record<string, string>;
+  orchestrated?: boolean;
   customName?: string;
   autoTitle?: string;
   archived?: boolean;
@@ -53,6 +54,7 @@ export interface AgentLaunch {
   callsign?: string;
   runId?: string;
   env?: Record<string, string>;
+  orchestrated?: boolean;
   customName?: string;
 }
 
@@ -81,6 +83,26 @@ function sameLaunch(a: Pick<AgentTab, 'program' | 'args' | 'commandId'>, b: Agen
   const argsA = a.args ?? [];
   const argsB = b.args ?? [];
   return argsA.length === argsB.length && argsA.every((arg, i) => arg === argsB[i]);
+}
+
+function launchIdentity(
+  repoPath: string,
+  id: string,
+  launch: AgentLaunch,
+): { callsign: string; runId: string; env: Record<string, string> } {
+  const suffix = id.replace(/-/g, '').slice(0, 8);
+  const callsign = launch.callsign ?? `agent-${suffix}`;
+  const runId = launch.runId ?? `local-${suffix}`;
+  return {
+    callsign,
+    runId,
+    env: {
+      ...(launch.env ?? {}),
+      GITMOIRE_AGENT: callsign,
+      GITMOIRE_RUN: runId,
+      GITMOIRE_REPO: repoPath,
+    },
+  };
 }
 
 function paneAsTab(pane: AgentPane, parent: AgentTab): AgentTab | null {
@@ -238,6 +260,7 @@ export const useAgents = create<AgentsState>()(
       setLaunchPath: (launchPath) => set({ launchPath }),
       openAgent: (repoPath, launch) => {
         const id = crypto.randomUUID();
+        const identity = launchIdentity(repoPath, id, launch);
         set((s) => ({
           launchPath: repoPath,
           tabs: [
@@ -254,9 +277,10 @@ export const useAgents = create<AgentsState>()(
               ...(launch.avatar ? { avatar: launch.avatar } : {}),
               status: 'running',
               initialPrompt: launch.initialPrompt,
-              ...(launch.callsign ? { callsign: launch.callsign } : {}),
-              ...(launch.runId ? { runId: launch.runId } : {}),
-              ...(launch.env ? { env: launch.env } : {}),
+              callsign: identity.callsign,
+              runId: identity.runId,
+              env: identity.env,
+              ...(launch.orchestrated ? { orchestrated: true } : {}),
               ...(launch.customName ? { customName: launch.customName } : {}),
             },
           ],
