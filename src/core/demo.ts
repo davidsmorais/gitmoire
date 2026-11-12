@@ -154,7 +154,7 @@ export const demoRepo: RepositoryInfo = {
 
 export const demoRepoAt = (path: string): RepositoryInfo => {
   if (!path || path === demoRepo.path) return demoRepo;
-  const name = path.split(/[\/]/).filter(Boolean).pop() ?? path;
+  const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   return { ...demoRepo, path, name };
 };
 
