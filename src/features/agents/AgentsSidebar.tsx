@@ -9,6 +9,7 @@ import {
   History,
   Plus,
   Sparkles,
+  SquareTerminal,
   Swords,
 } from 'lucide-react';
 import {
@@ -34,6 +35,7 @@ import {
   UNGROUPED_TAB_GROUP,
 } from '@/features/repository/repoGroups';
 import { useAgents } from './store';
+import { openAgentsShell } from './openAgentsShell';
 import { AgentsSidebarSessions } from './AgentsSidebarSessions';
 import { AgentsSidebarPrevious } from './AgentsSidebarPrevious';
 import { AgentsSidebarDetected } from './AgentsSidebarDetected';
@@ -208,12 +210,6 @@ export function AgentsSidebar({ className }: { className?: string }) {
   useEffect(() => {
     setRepoNavPaths(navPaths);
   }, [navPaths, setRepoNavPaths]);
-
-  useEffect(() => {
-    if (!launchPath) return;
-    const el = document.querySelector(`[data-agents-repo-path="${CSS.escape(launchPath)}"]`);
-    el?.scrollIntoView({ block: 'nearest' });
-  }, [launchPath]);
 
   const segments = useMemo(
     () =>
@@ -443,6 +439,17 @@ export function AgentsSidebar({ className }: { className?: string }) {
               onClick={() => useUi.getState().openDialog('addAgent')}
             >
               <Plus className="size-3.5" /> Add agent
+            </Button>
+          </Hint>
+          <Hint label="Open a shell in the selected folder">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full justify-center"
+              disabled={!launchPath}
+              onClick={() => openAgentsShell(launchPath)}
+            >
+              <SquareTerminal className="size-3.5" /> Add terminal
             </Button>
           </Hint>
           <Hint label="Plan and deploy several agents">

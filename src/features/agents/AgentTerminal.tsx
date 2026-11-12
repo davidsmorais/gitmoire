@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   Archive,
+  Bot,
   ClipboardPaste,
   Columns2,
   Copy,
@@ -11,11 +12,20 @@ import {
   Pencil,
   Plus,
   Settings,
+  SquareTerminal,
   Swords,
   TextSelect,
   X,
 } from 'lucide-react';
-import { Button, Hint, cn } from '@darkmagicstudios/design-system';
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Hint,
+  cn,
+} from '@darkmagicstudios/design-system';
 import '@xterm/xterm/css/xterm.css';
 import { ipc, isTauri, listen } from '@/core/ipc';
 import { useSettings } from '@/features/settings/store';
@@ -41,6 +51,7 @@ import { handlePaneProcessExit } from '@/features/orchestra/engine';
 import { isTerminalKeyClaim } from './terminalKeyClaim';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
+import { openAgentsShell } from './openAgentsShell';
 
 type MenuState =
   | { x: number; y: number; kind: 'terminal'; paneKey: string; paneId: string | null; hasSelection: boolean }
@@ -683,17 +694,42 @@ export function AgentTerminal() {
             <Settings className="size-3.5" />
           </Button>
         </Hint>
-        <Hint label="New agent session">
+        <Hint label="New terminal">
           <Button
             variant="ghost"
             size="icon-sm"
             className="shrink-0"
-            aria-label="Add agent"
-            onClick={() => useUi.getState().openDialog('addAgent')}
+            aria-label="Add terminal"
+            disabled={!launchPath}
+            onClick={() => openAgentsShell(launchPath)}
           >
-            <Plus className="size-3.5" />
+            <SquareTerminal className="size-3.5" />
           </Button>
         </Hint>
+        <DropdownMenu>
+          <Hint label="New session">
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="shrink-0"
+                aria-label="New session"
+              >
+                <Plus className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+          </Hint>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => useUi.getState().openDialog('addAgent')}>
+              <Bot className="size-3.5" />
+              Agent session
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!launchPath} onClick={() => openAgentsShell(launchPath)}>
+              <SquareTerminal className="size-3.5" />
+              Terminal
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {active ? (
         <div className="relative min-h-0 flex-1">
@@ -791,6 +827,15 @@ export function AgentTerminal() {
             onClick={() => useUi.getState().openDialog('addAgent')}
           >
             <Plus className="size-3.5" /> New agent session
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="w-full justify-center"
+            disabled={!launchPath}
+            onClick={() => openAgentsShell(launchPath)}
+          >
+            <SquareTerminal className="size-3.5" /> New terminal
           </Button>
           <Button
             variant="secondary"
