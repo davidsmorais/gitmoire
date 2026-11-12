@@ -357,6 +357,10 @@ fn rebase_continue_via_cli(
             message: "Conflicts are still unresolved.".into(),
         });
     }
+    crate::proc::hidden("git")
+        .arg("--version")
+        .output()
+        .map_err(|e| AppError::other(format!("could not run git: {e}")))?;
     if dir.join("amend").exists() {
         let head_tree = repo.head()?.peel_to_tree()?.id();
         let index_tree = repo.index()?.write_tree()?;
@@ -700,8 +704,12 @@ pub fn cherry_pick_many(path: &str, oids: &[String], record_origin: bool) -> App
     if oids.len() == 1 {
         return cherry_pick(path, &oids[0], record_origin);
     }
+    super::misc::with_submodule_sync(path, || cherry_pick_many_impl(path, oids, record_origin))
+}
+
+fn cherry_pick_many_impl(path: &str, oids: &[String], record_origin: bool) -> AppResult<OpOutcome> {
     for (applied, oid) in oids.iter().enumerate() {
-        let outcome = cherry_pick(path, oid, record_origin)?;
+        let outcome = cherry_pick_impl(path, oid, record_origin)?;
         if outcome.status == "conflicts" {
             let short = &oid[..8.min(oid.len())];
             let remaining = oids.len() - applied - 1;
@@ -726,7 +734,11 @@ pub fn cherry_pick_many(path: &str, oids: &[String], record_origin: bool) -> App
 }
 
 pub fn reset(path: &str, oid: &str, mode: &str) -> AppResult<()> {
-    super::misc::with_submodule_sync(path, || reset_impl(path, oid, mode))
+    if mode == "hard" {
+        super::misc::with_submodule_sync(path, || reset_impl(path, oid, mode))
+    } else {
+        reset_impl(path, oid, mode)
+    }
 }
 
 fn reset_impl(path: &str, oid: &str, mode: &str) -> AppResult<()> {

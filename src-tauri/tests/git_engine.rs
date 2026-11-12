@@ -3382,6 +3382,40 @@ fn head_summary_and_parents(repo: &TempRepo) -> (String, usize) {
 }
 
 #[test]
+fn pull_with_skip_fetch_does_not_touch_the_network() {
+    let local = TempRepo::new();
+    local.write(
+        "a.txt", "base
+",
+    );
+    commit_all(&local, "base");
+    let origin = bare_origin(&local);
+    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    let other = clone_of(&origin, &local, "other");
+
+    local.write(
+        "a.txt", "two
+",
+    );
+    commit_all(&local, "two");
+    core::push(local.path(), "origin", None, false, false, true).unwrap();
+
+    core::pull_with(other.path(), "origin", None, true).unwrap();
+    assert_eq!(
+        other.read("a.txt"),
+        "base
+"
+    );
+    core::pull_with(other.path(), "origin", None, false).unwrap();
+    assert_eq!(
+        other.read("a.txt"),
+        "two
+"
+    );
+    let _ = std::fs::remove_dir_all(&origin);
+}
+
+#[test]
 fn pull_rebases_when_asked_or_configured_and_merges_otherwise() {
     let local = TempRepo::new();
     local.write("a.txt", "base\n");
@@ -4812,7 +4846,11 @@ fn working_stat_reports_binary_files_without_line_counts() {
     repo.write("a.txt", "one\n");
     commit_all(&repo, "base");
 
-    std::fs::write(repo.dir.join("blob.bin"), [0u8, 159, 146, 150, 0, 1, 2, 0, 255]).unwrap();
+    std::fs::write(
+        repo.dir.join("blob.bin"),
+        [0u8, 159, 146, 150, 0, 1, 2, 0, 255],
+    )
+    .unwrap();
 
     let stat = core::working_stat(repo.path()).unwrap();
     let blob = stat.files.iter().find(|f| f.path == "blob.bin").unwrap();
@@ -4948,6 +4986,37 @@ fn rebase_continue_keeps_an_amended_commit_at_an_edit_stop() {
         subjects(&repo),
         vec!["third", "second amended", "first", "base"]
     );
+}
+
+#[test]
+fn rebase_continue_finishes_a_break_stop() {
+    let repo = TempRepo::new();
+    repo.write(
+        "f.txt", "base
+",
+    );
+    commit_all(&repo, "base");
+    repo.write(
+        "a.txt", "one
+",
+    );
+    commit_all(&repo, "first");
+    repo.write(
+        "b.txt", "two
+",
+    );
+    commit_all(&repo, "second");
+    git_in(
+        &repo,
+        &["rebase", "-i", "HEAD~2"],
+        &[("GIT_SEQUENCE_EDITOR", "sed -i.bak '2i break'")],
+    );
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "rebase");
+
+    let outcome = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(outcome.status, "ok");
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
+    assert_eq!(subjects(&repo), vec!["second", "first", "base"]);
 }
 
 fn diverged_pair() -> (TempRepo, TempRepo, PathBuf) {
@@ -5142,6 +5211,19 @@ fn submodule_follows_reset_and_checkout() {
     core::branch_create(fx.parent.path(), "old", Some(&fx.p1), false).unwrap();
     core::checkout_branch(fx.parent.path(), "old").unwrap();
     assert_eq!(sub_head(&fx), fx.l1);
+}
+
+#[test]
+fn soft_and_mixed_reset_leave_submodules_alone() {
+    let fx = submodule_fixture();
+    assert_eq!(sub_head(&fx), fx.l2);
+
+    core::reset(fx.parent.path(), &fx.p1, "soft").unwrap();
+    assert_eq!(sub_head(&fx), fx.l2);
+
+    core::reset(fx.parent.path(), &fx.p2, "hard").unwrap();
+    core::reset(fx.parent.path(), &fx.p1, "mixed").unwrap();
+    assert_eq!(sub_head(&fx), fx.l2);
 }
 
 #[test]

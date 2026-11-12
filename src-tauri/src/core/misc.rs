@@ -585,6 +585,8 @@ fn submodule_is_dirty(repo: &Repository, name: &str) -> bool {
         .unwrap_or(true)
 }
 
+const SUBMODULE_FETCH_BUDGET: std::time::Duration = std::time::Duration::from_secs(30);
+
 fn fetch_missing_commit(sub_repo: &Repository, target: Oid) -> bool {
     if sub_repo.find_commit(target).is_ok() {
         return true;
@@ -602,8 +604,12 @@ fn fetch_missing_commit(sub_repo: &Repository, target: Oid) -> bool {
     let Ok(mut remote) = sub_repo.find_remote(&remote_name) else {
         return false;
     };
+    let deadline = std::time::Instant::now() + SUBMODULE_FETCH_BUDGET;
+    let mut callbacks = super::remote::make_callbacks();
+    callbacks.transfer_progress(move |_| std::time::Instant::now() < deadline);
+    callbacks.sideband_progress(move |_| std::time::Instant::now() < deadline);
     let mut opts = git2::FetchOptions::new();
-    opts.remote_callbacks(super::remote::make_callbacks());
+    opts.remote_callbacks(callbacks);
     if remote.fetch(&[] as &[&str], Some(&mut opts), None).is_err() {
         return false;
     }
