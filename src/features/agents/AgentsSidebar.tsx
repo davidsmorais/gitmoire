@@ -33,8 +33,6 @@ import {
   groupIdForPath,
   UNGROUPED_TAB_GROUP,
 } from '@/features/repository/repoGroups';
-import { MiniCommitGraph } from '@/features/graph/MiniCommitGraph';
-import { activateRepo } from '@/features/repository/repoActions';
 import { useAgents } from './store';
 import { AgentsSidebarSessions } from './AgentsSidebarSessions';
 import { AgentsSidebarPrevious } from './AgentsSidebarPrevious';
@@ -42,7 +40,9 @@ import { AgentsSidebarDetected } from './AgentsSidebarDetected';
 import { AgentsSidebarStack, type AgentsSidebarStackItem } from './AgentsSidebarStack';
 import { AgentsSidebarViewMenu } from './AgentsSidebarViewMenu';
 import { AgentsSidebarWorkingChanges } from './AgentsSidebarWorkingChanges';
+import { AgentsSidebarGit } from './AgentsSidebarGit';
 import { useWorkingStat } from './useWorkingStat';
+import { selectAgentRepo } from './agentRepoNav';
 import { AgentsInventoryRepoRows } from './AgentsInventoryRepoRows';
 import {
   inventoryBasename,
@@ -67,6 +67,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
   const launchPath = useAgents((s) => s.launchPath);
   const setLaunchPath = useAgents((s) => s.setLaunchPath);
   const ensureLaunchPath = useAgents((s) => s.ensureLaunchPath);
+  const setRepoNavPaths = useAgents((s) => s.setRepoNavPaths);
   const statusVersion = useRepo((s) => s.statusVersion);
   const hiddenInventoryPaths = useAgents((s) => s.hiddenInventoryPaths);
   const collapsedInventoryRepos = useAgents((s) => s.collapsedInventoryRepos);
@@ -188,6 +189,32 @@ export function AgentsSidebar({ className }: { className?: string }) {
     return Array.from(paths);
   }, [repoTabs, visibleRows, collapsedInventoryRepos, hiddenSet]);
 
+  const navPaths = useMemo(() => {
+    const paths: string[] = [];
+    const seen = new Set<string>();
+    const push = (path: string) => {
+      if (seen.has(path) || hiddenSet.has(path)) return;
+      seen.add(path);
+      paths.push(path);
+    };
+    for (const tab of repoTabs) push(tab);
+    for (const row of visibleRows) {
+      push(row.main.path);
+      for (const worktree of row.linked) push(worktree.path);
+    }
+    return paths;
+  }, [repoTabs, visibleRows, hiddenSet]);
+
+  useEffect(() => {
+    setRepoNavPaths(navPaths);
+  }, [navPaths, setRepoNavPaths]);
+
+  useEffect(() => {
+    if (!launchPath) return;
+    const el = document.querySelector(`[data-agents-repo-path="${CSS.escape(launchPath)}"]`);
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [launchPath]);
+
   const segments = useMemo(
     () =>
       buildTabGroupSegments(
@@ -219,21 +246,10 @@ export function AgentsSidebar({ className }: { className?: string }) {
     [hiddenInventoryPaths],
   );
 
-  const selectRepoPath = (path: string) => {
-    setLaunchPath(path);
-    if (repoTabs.includes(path) && useRepo.getState().repo?.path !== path) {
-      void useRepo.getState().open(path).catch(() => undefined);
-    }
-  };
-
   const openRepoMenu = (path: string, e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setRepoMenu({ path, x: e.clientX, y: e.clientY });
-  };
-
-  const openLaunchRepo = () => {
-    if (launchPath) void activateRepo(launchPath);
   };
 
   const items: AgentsSidebarStackItem[] = [
@@ -289,7 +305,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
                 logos={logos}
                 collapsedInventoryRepos={collapsedInventoryRepos}
                 openTabsOnly
-                onSelectPath={selectRepoPath}
+                onSelectPath={selectAgentRepo}
                 onToggleWorktrees={toggleInventoryRepoCollapsed}
                 onContextMenu={openRepoMenu}
               />
@@ -359,7 +375,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
                     launchPath={launchPath}
                     logos={logos}
                     collapsedInventoryRepos={collapsedInventoryRepos}
-                    onSelectPath={selectRepoPath}
+                    onSelectPath={selectAgentRepo}
                     onToggleWorktrees={toggleInventoryRepoCollapsed}
                     onContextMenu={openRepoMenu}
                   />
@@ -396,11 +412,11 @@ export function AgentsSidebar({ className }: { className?: string }) {
       id: 'graph',
       icon: <GitBranch className="size-3.5 shrink-0" />,
       body: (
-        <MiniCommitGraph
+        <AgentsSidebarGit
           repoPath={launchPath}
           version={statusVersion}
-          className="h-full"
-          onOpenCommit={openLaunchRepo}
+          lists={lists}
+          onSelectPath={selectAgentRepo}
         />
       ),
     },

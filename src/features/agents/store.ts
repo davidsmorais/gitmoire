@@ -131,6 +131,8 @@ interface AgentsState {
   tabs: AgentTab[];
   activeId: string | null;
   launchPath: string | null;
+  repoNavPaths: string[];
+  setRepoNavPaths: (paths: string[]) => void;
   detected: CliAgentInfo[];
   detectedAt: number | null;
   detecting: boolean;
@@ -188,6 +190,8 @@ export const useAgents = create<AgentsState>()(
       tabs: [],
       activeId: null,
       launchPath: null,
+      repoNavPaths: [],
+      setRepoNavPaths: (repoNavPaths) => set({ repoNavPaths }),
       detected: [],
       detectedAt: null,
       detecting: false,
@@ -519,6 +523,7 @@ export const useAgents = create<AgentsState>()(
         activeId: null,
         launchPath:
           (persisted as Partial<AgentsState> | undefined)?.launchPath ?? current.launchPath ?? null,
+        repoNavPaths: [],
         hiddenInventoryPaths:
           (persisted as Partial<AgentsState> | undefined)?.hiddenInventoryPaths ?? [],
         collapsedInventoryRepos:

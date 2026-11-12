@@ -5,6 +5,7 @@ import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import type { MouseEvent } from 'react';
 import { RowActions } from './RowActions';
 import { RowLineStat } from './RowLineStat';
+import { openPathGraph } from './openRowTarget';
 import { inventoryBasename, type AgentsInventoryRow } from './agentsInventory';
 
 export function AgentsInventoryRepoRows({
@@ -66,7 +67,9 @@ export function AgentsInventoryRepoRows({
               <button
                 type="button"
                 onClick={() => onSelectPath(row.main.path)}
+                onDoubleClick={() => openPathGraph(row.main.path)}
                 onContextMenu={(e) => onContextMenu(row.main.path, e)}
+                data-agents-repo-path={row.main.path}
                 title={row.main.path}
                 className={cn(
                   'flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-2 pr-8 text-left text-xs transition-colors',
@@ -105,7 +108,9 @@ export function AgentsInventoryRepoRows({
                 <button
                   type="button"
                   onClick={() => onSelectPath(wt.path)}
+                  onDoubleClick={() => openPathGraph(wt.path)}
                   onContextMenu={(e) => onContextMenu(wt.path, e)}
+                  data-agents-repo-path={wt.path}
                   title={wt.path}
                   className={cn(
                     'flex w-full items-center gap-2 rounded-md py-1 pl-9 pr-8 text-left text-xs transition-colors',

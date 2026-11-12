@@ -112,6 +112,28 @@ export const KEYMAP = [
   { id: 'agent.nextTab', keys: ['alt+arrowright', 'ctrl+pagedown', 'ctrl+tab'], label: 'Next agent tab', scope: 'agents', group: 'Panels' },
   { id: 'agent.prevTab', keys: ['alt+arrowleft', 'ctrl+pageup', 'ctrl+shift+tab'], label: 'Previous agent tab', scope: 'agents', group: 'Panels' },
   {
+    id: 'agents.prevRepo',
+    keys: ['ctrl+shift+arrowup'],
+    label: 'Previous repository in the sidebar',
+    scope: 'agents',
+    group: 'Panels',
+  },
+  {
+    id: 'agents.nextRepo',
+    keys: ['ctrl+shift+arrowdown'],
+    label: 'Next repository in the sidebar',
+    scope: 'agents',
+    group: 'Panels',
+  },
+  {
+    id: 'agents.jumpRepo',
+    keys: ['ctrl+1', 'ctrl+2', 'ctrl+3', 'ctrl+4', 'ctrl+5', 'ctrl+6', 'ctrl+7', 'ctrl+8', 'ctrl+9'],
+    display: ['ctrl', '1…9'],
+    label: 'Focus repository 1–9 in the sidebar',
+    scope: 'agents',
+    group: 'Panels',
+  },
+  {
     id: 'agent.tabNumber',
     keys: ['alt+1', 'alt+2', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+8', 'alt+9'],
     display: ['Alt', '1…9'],
@@ -222,7 +244,15 @@ export function formatCombo(combo: string): string[] {
 
 /** Key caps per alternative combo; `display` wins when set. */
 export function bindingCaps(b: KeyBinding): string[][] {
-  if (b.display) return [b.display.map((cap) => (cap === 'mod' ? modKey() : cap))];
+  if (b.display) {
+    return [
+      b.display.map((cap) => {
+        if (cap === 'mod') return modKey();
+        if (cap === 'ctrl') return isMac ? '⌃' : 'Ctrl';
+        return cap;
+      }),
+    ];
+  }
   return b.keys.map(formatCombo);
 }
 

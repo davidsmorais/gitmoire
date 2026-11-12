@@ -13,6 +13,7 @@ import { OrchestratorDialog } from '@/features/orchestra/OrchestratorDialog';
 import { BattleplanDialog } from '@/features/orchestra/BattleplanDialog';
 import { useOrchestraBus } from '@/features/orchestra/useOrchestraBus';
 import { agentTabAction, useAgents } from '@/features/agents/store';
+import { cycleAgentRepo, focusAgentRepoSlot } from '@/features/agents/agentRepoNav';
 
 const RepositoryPage = lazy(() =>
   import('@/features/repository/RepositoryPage').then((m) => ({ default: m.RepositoryPage })),
@@ -101,6 +102,19 @@ function Shell() {
     return [
       { id: 'agent.nextTab', allowInInput: true, handler: () => agentTabAction.next() },
       { id: 'agent.prevTab', allowInInput: true, handler: () => agentTabAction.prev() },
+      {
+        id: 'agents.jumpRepo',
+        allowInInput: true,
+        handler: (event: KeyboardEvent) => {
+          const codeDigit = /^Digit([1-9])$/.exec(event.code ?? '');
+          const numpadDigit = /^Numpad([1-9])$/.exec(event.code ?? '');
+          const keyDigit = /^[1-9]$/.test(event.key) ? event.key : null;
+          const digit = codeDigit?.[1] ?? numpadDigit?.[1] ?? keyDigit;
+          if (digit) focusAgentRepoSlot(Number(digit));
+        },
+      },
+      { id: 'agents.prevRepo', allowInInput: true, handler: () => cycleAgentRepo(-1) },
+      { id: 'agents.nextRepo', allowInInput: true, handler: () => cycleAgentRepo(1) },
       {
         id: 'agent.tabNumber',
         allowInInput: true,
