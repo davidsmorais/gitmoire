@@ -92,6 +92,10 @@ pub fn rename(path: &str, old_name: &str, new_name: &str) -> AppResult<()> {
 }
 
 pub fn checkout_branch(path: &str, name: &str) -> AppResult<()> {
+    super::misc::with_submodule_sync(path, || checkout_branch_impl(path, name))
+}
+
+fn checkout_branch_impl(path: &str, name: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
 
     if let Ok(remote_branch) = repo.find_branch(name, BranchType::Remote) {
@@ -192,6 +196,10 @@ fn do_checkout(repo: &Repository, refname: &str) -> AppResult<()> {
 }
 
 pub fn checkout_detached(path: &str, rev: &str) -> AppResult<()> {
+    super::misc::with_submodule_sync(path, || checkout_detached_impl(path, rev))
+}
+
+fn checkout_detached_impl(path: &str, rev: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
     let obj = repo.revparse_single(rev)?;
     let commit = obj.peel(git2::ObjectType::Commit)?;
@@ -203,6 +211,10 @@ pub fn checkout_detached(path: &str, rev: &str) -> AppResult<()> {
 }
 
 pub fn merge(path: &str, branch: &str, no_ff: bool) -> AppResult<OpOutcome> {
+    super::misc::with_submodule_sync(path, || merge_impl(path, branch, no_ff))
+}
+
+fn merge_impl(path: &str, branch: &str, no_ff: bool) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
     let reference = resolve_branch_ref(&repo, branch)?;
     let annotated = repo.reference_to_annotated_commit(&reference)?;
@@ -270,6 +282,10 @@ pub fn abort_merge(path: &str) -> AppResult<()> {
 }
 
 pub fn merge_continue(path: &str) -> AppResult<OpOutcome> {
+    super::misc::with_submodule_sync(path, || merge_continue_impl(path))
+}
+
+fn merge_continue_impl(path: &str) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
     if repo.state() != git2::RepositoryState::Merge {
         return Err(AppError::other("Not in the middle of a merge"));
@@ -291,6 +307,10 @@ pub fn merge_continue(path: &str) -> AppResult<OpOutcome> {
 }
 
 pub fn rebase(path: &str, upstream: &str) -> AppResult<OpOutcome> {
+    super::misc::with_submodule_sync(path, || rebase_impl(path, upstream))
+}
+
+fn rebase_impl(path: &str, upstream: &str) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
     let reference = resolve_branch_ref(&repo, upstream)?;
     let upstream_annotated = repo.reference_to_annotated_commit(&reference)?;
@@ -326,7 +346,11 @@ fn interactive_rebase_dir(repo: &Repository) -> Option<std::path::PathBuf> {
     dir.join("interactive").exists().then_some(dir)
 }
 
-fn rebase_continue_via_cli(path: &str, repo: &Repository, dir: &std::path::Path) -> AppResult<OpOutcome> {
+fn rebase_continue_via_cli(
+    path: &str,
+    repo: &Repository,
+    dir: &std::path::Path,
+) -> AppResult<OpOutcome> {
     if repo.index()?.has_conflicts() {
         return Ok(OpOutcome {
             status: "conflicts".into(),
@@ -376,6 +400,10 @@ fn rebase_continue_via_cli(path: &str, repo: &Repository, dir: &std::path::Path)
 }
 
 pub fn rebase_continue(path: &str) -> AppResult<OpOutcome> {
+    super::misc::with_submodule_sync(path, || rebase_continue_impl(path))
+}
+
+fn rebase_continue_impl(path: &str) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
     if let Some(dir) = interactive_rebase_dir(&repo) {
         return rebase_continue_via_cli(path, &repo, &dir);
@@ -482,6 +510,10 @@ fn ensure_tracked_clean(repo: &Repository) -> AppResult<()> {
 }
 
 pub fn rebase_interactive(path: &str, base: &str, todo: &[RebaseTodoEntry]) -> AppResult<String> {
+    super::misc::with_submodule_sync(path, || rebase_interactive_impl(path, base, todo))
+}
+
+fn rebase_interactive_impl(path: &str, base: &str, todo: &[RebaseTodoEntry]) -> AppResult<String> {
     let repo = super::repo::open(path)?;
     let sig = super::commit::default_signature(&repo)?;
     ensure_tracked_clean(&repo)?;
@@ -619,6 +651,10 @@ fn append_pick_origin(message: &str, oid: git2::Oid) -> String {
 }
 
 pub fn cherry_pick(path: &str, oid: &str, record_origin: bool) -> AppResult<OpOutcome> {
+    super::misc::with_submodule_sync(path, || cherry_pick_impl(path, oid, record_origin))
+}
+
+fn cherry_pick_impl(path: &str, oid: &str, record_origin: bool) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
     let sig = super::commit::default_signature(&repo)?;
     let commit = repo.find_commit(git2::Oid::from_str(oid)?)?;
@@ -690,6 +726,10 @@ pub fn cherry_pick_many(path: &str, oids: &[String], record_origin: bool) -> App
 }
 
 pub fn reset(path: &str, oid: &str, mode: &str) -> AppResult<()> {
+    super::misc::with_submodule_sync(path, || reset_impl(path, oid, mode))
+}
+
+fn reset_impl(path: &str, oid: &str, mode: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
     let obj = repo.find_object(git2::Oid::from_str(oid)?, None)?;
     let kind = match mode {

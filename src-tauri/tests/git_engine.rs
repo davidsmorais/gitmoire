@@ -4895,10 +4895,7 @@ fn rebase_stopped_on_edit(repo: &TempRepo) {
     git_in(
         repo,
         &["rebase", "-i", "HEAD~3"],
-        &[(
-            "GIT_SEQUENCE_EDITOR",
-            "sed -i.bak '2s/^pick/edit/'",
-        )],
+        &[("GIT_SEQUENCE_EDITOR", "sed -i.bak '2s/^pick/edit/'")],
     );
     assert_eq!(core::repo_info(repo.path()).unwrap().state, "rebase");
 }
@@ -4939,7 +4936,11 @@ fn rebase_continue_keeps_an_amended_commit_at_an_edit_stop() {
     rebase_stopped_on_edit(&repo);
 
     repo.write("b.txt", "two amended\n");
-    git_in(&repo, &["commit", "-a", "--amend", "-m", "second amended"], &[]);
+    git_in(
+        &repo,
+        &["commit", "-a", "--amend", "-m", "second amended"],
+        &[],
+    );
     let outcome = core::rebase_continue(repo.path()).unwrap();
     assert_eq!(outcome.status, "ok");
     assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
@@ -4951,10 +4952,14 @@ fn rebase_continue_keeps_an_amended_commit_at_an_edit_stop() {
 
 fn diverged_pair() -> (TempRepo, TempRepo, PathBuf) {
     let local = TempRepo::new();
-    local.write("a.txt", "base
-");
-    local.write("b.txt", "base
-");
+    local.write(
+        "a.txt", "base
+",
+    );
+    local.write(
+        "b.txt", "base
+",
+    );
     commit_all(&local, "base");
     let origin = bare_origin(&local);
     core::push(local.path(), "origin", None, false, false, true).unwrap();
@@ -4968,41 +4973,58 @@ fn pull_preview_reports_up_to_date_and_fast_forward() {
     let preview = core::pull_preview(other.path(), "origin", None).unwrap();
     assert_eq!(preview.mode, "up_to_date");
 
-    local.write("a.txt", "two
-");
+    local.write(
+        "a.txt", "two
+",
+    );
     commit_all(&local, "two");
     core::push(local.path(), "origin", None, false, false, true).unwrap();
-    other.write("b.txt", "dirty
-");
-    other.write("a.txt", "dirty too
-");
+    other.write(
+        "b.txt", "dirty
+",
+    );
+    other.write(
+        "a.txt",
+        "dirty too
+",
+    );
     let preview = core::pull_preview(other.path(), "origin", None).unwrap();
     assert_eq!(preview.mode, "fast_forward");
     assert_eq!(preview.behind, 1);
     assert_eq!(preview.dirty_files, vec!["a.txt".to_string()]);
     assert!(preview.conflict_files.is_empty());
-    assert_eq!(other.read("a.txt"), "dirty too
-");
+    assert_eq!(
+        other.read("a.txt"),
+        "dirty too
+"
+    );
     let _ = std::fs::remove_dir_all(&origin);
 }
 
 #[test]
 fn pull_preview_names_merge_conflicts_without_touching_the_tree() {
     let (local, other, origin) = diverged_pair();
-    local.write("a.txt", "theirs
-");
+    local.write(
+        "a.txt", "theirs
+",
+    );
     commit_all(&local, "theirs");
     core::push(local.path(), "origin", None, false, false, true).unwrap();
-    other.write("a.txt", "mine
-");
+    other.write(
+        "a.txt", "mine
+",
+    );
     commit_all(&other, "mine");
 
     let preview = core::pull_preview(other.path(), "origin", Some("merge")).unwrap();
     assert_eq!(preview.mode, "merge");
     assert_eq!(preview.conflict_files, vec!["a.txt".to_string()]);
     assert_eq!(core::repo_info(other.path()).unwrap().state, "clean");
-    assert_eq!(other.read("a.txt"), "mine
-");
+    assert_eq!(
+        other.read("a.txt"),
+        "mine
+"
+    );
     assert_eq!(subjects(&other)[0], "mine");
 
     let preview = core::pull_preview(other.path(), "origin", Some("rebase")).unwrap();
@@ -5015,15 +5037,22 @@ fn pull_preview_names_merge_conflicts_without_touching_the_tree() {
 #[test]
 fn pull_preview_is_clean_for_independent_changes_and_lists_dirty_files_for_rebase() {
     let (local, other, origin) = diverged_pair();
-    local.write("a.txt", "theirs
-");
+    local.write(
+        "a.txt", "theirs
+",
+    );
     commit_all(&local, "theirs");
     core::push(local.path(), "origin", None, false, false, true).unwrap();
-    other.write("b.txt", "mine
-");
+    other.write(
+        "b.txt", "mine
+",
+    );
     commit_all(&other, "mine");
-    other.write("b.txt", "mine, edited
-");
+    other.write(
+        "b.txt",
+        "mine, edited
+",
+    );
 
     let preview = core::pull_preview(other.path(), "origin", Some("merge")).unwrap();
     assert!(preview.conflict_files.is_empty());
@@ -5033,4 +5062,132 @@ fn pull_preview_is_clean_for_independent_changes_and_lists_dirty_files_for_rebas
     assert!(preview.conflict_files.is_empty());
     assert_eq!(preview.dirty_files, vec!["b.txt".to_string()]);
     let _ = std::fs::remove_dir_all(&origin);
+}
+
+fn git_out(dir: &str, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(["-c", "protocol.file.allow=always"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {:?} failed: {}",
+        args,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+struct SubmoduleFixture {
+    parent: TempRepo,
+    lib: TempRepo,
+    sub_dir: String,
+    l1: String,
+    l2: String,
+    p1: String,
+    p2: String,
+}
+
+fn submodule_fixture() -> SubmoduleFixture {
+    let lib = TempRepo::new();
+    lib.write("lib.txt", "one\n");
+    let l1 = commit_all(&lib, "lib one");
+    lib.write("lib.txt", "two\n");
+    let l2 = commit_all(&lib, "lib two");
+    git_out(lib.path(), &["checkout", "-q", &l1]);
+
+    let parent = TempRepo::new();
+    parent.write("p.txt", "p\n");
+    commit_all(&parent, "parent base");
+    git_out(
+        parent.path(),
+        &["submodule", "add", "-q", lib.path(), "vendor/lib"],
+    );
+    let sub_dir = parent.dir.join("vendor/lib").to_str().unwrap().to_string();
+    git_out(&sub_dir, &["checkout", "-q", &l1]);
+    git_out(parent.path(), &["add", "-A"]);
+    let p1 = core::commit(parent.path(), "add submodule at one", false).unwrap();
+
+    git_out(&sub_dir, &["checkout", "-q", &l2]);
+    git_out(parent.path(), &["add", "-A"]);
+    let p2 = core::commit(parent.path(), "bump submodule to two", false).unwrap();
+    SubmoduleFixture {
+        parent,
+        lib,
+        sub_dir,
+        l1,
+        l2,
+        p1,
+        p2,
+    }
+}
+
+fn sub_head(fx: &SubmoduleFixture) -> String {
+    git_out(&fx.sub_dir, &["rev-parse", "HEAD"])
+}
+
+#[test]
+fn submodule_follows_reset_and_checkout() {
+    let fx = submodule_fixture();
+    assert_eq!(sub_head(&fx), fx.l2);
+
+    core::reset(fx.parent.path(), &fx.p1, "hard").unwrap();
+    assert_eq!(sub_head(&fx), fx.l1);
+
+    core::reset(fx.parent.path(), &fx.p2, "hard").unwrap();
+    assert_eq!(sub_head(&fx), fx.l2);
+
+    core::branch_create(fx.parent.path(), "old", Some(&fx.p1), false).unwrap();
+    core::checkout_branch(fx.parent.path(), "old").unwrap();
+    assert_eq!(sub_head(&fx), fx.l1);
+}
+
+#[test]
+fn submodule_sync_fetches_a_commit_it_does_not_have_yet() {
+    let fx = submodule_fixture();
+    git_out(fx.lib.path(), &["checkout", "-q", "master"]);
+    git_out(fx.lib.path(), &["reset", "-q", "--hard", &fx.l2]);
+    fx.lib.write("lib.txt", "three\n");
+    let l3 = commit_all(&fx.lib, "lib three");
+    git_out(
+        fx.parent.path(),
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("160000,{l3},vendor/lib"),
+        ],
+    );
+    let p3 = core::commit(fx.parent.path(), "bump submodule to three", false).unwrap();
+    git_out(fx.parent.path(), &["reset", "-q", "--hard", &fx.p2]);
+    assert_eq!(sub_head(&fx), fx.l2);
+
+    core::reset(fx.parent.path(), &p3, "hard").unwrap();
+    assert_eq!(sub_head(&fx), l3);
+}
+
+#[test]
+fn submodule_sync_skips_dirty_and_locally_moved_submodules() {
+    let fx = submodule_fixture();
+    std::fs::write(
+        std::path::Path::new(&fx.sub_dir).join("lib.txt"),
+        "local edit\n",
+    )
+    .unwrap();
+    core::reset(fx.parent.path(), &fx.p1, "hard").unwrap();
+    assert_eq!(sub_head(&fx), fx.l2);
+    assert_eq!(
+        std::fs::read_to_string(std::path::Path::new(&fx.sub_dir).join("lib.txt")).unwrap(),
+        "local edit\n"
+    );
+
+    git_out(&fx.sub_dir, &["checkout", "-q", "--", "lib.txt"]);
+    core::reset(fx.parent.path(), &fx.p2, "hard").unwrap();
+    assert_eq!(sub_head(&fx), fx.l2);
+    git_out(&fx.sub_dir, &["checkout", "-q", &fx.l1]);
+    let synced = core::submodule_autosync(fx.parent.path(), Some(fx.p2.as_str())).unwrap();
+    assert!(synced.is_empty());
+    assert_eq!(sub_head(&fx), fx.l1);
 }

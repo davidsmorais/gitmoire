@@ -53,7 +53,7 @@ pub mod test_api {
     };
     pub use crate::core::misc::{
         stash_create, stash_files, stash_list, stash_pop, stash_rename, stash_restore_files,
-        tag_create, tag_delete, tag_list,
+        submodule_autosync, tag_create, tag_delete, tag_list,
     };
     pub use crate::core::patch::{
         apply as patch_apply, format as patch_format, inspect as patch_inspect, PatchFile,

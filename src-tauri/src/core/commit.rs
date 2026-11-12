@@ -146,6 +146,10 @@ pub fn merge_message(path: &str) -> AppResult<Option<String>> {
 }
 
 pub fn revert(path: &str, oid: &str) -> AppResult<OpOutcome> {
+    super::misc::with_submodule_sync(path, || revert_impl(path, oid))
+}
+
+fn revert_impl(path: &str, oid: &str) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
     let sig = default_signature(&repo)?;
     let commit = repo.find_commit(git2::Oid::from_str(oid)?)?;

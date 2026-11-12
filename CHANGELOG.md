@@ -14,6 +14,12 @@ All notable changes to gitmoire are documented here. The format follows
   or stash just those files and pull. Nothing in your tree is touched by the
   preview. Ported from upstream v0.25.0.
 
+- **Submodules follow your checkout.** After a checkout, merge, rebase,
+  cherry-pick, revert, reset or stash pop, initialized submodules move to the
+  commit the parent now records, fetching it first when it is missing. A
+  submodule with uncommitted changes, or one you moved yourself, is left alone.
+  Ported from upstream v0.25.0 (`#80`).
+
 ### 🐛 Fixes
 
 - **Continuing a rebase no longer drops the commit it stopped on.** A rebase
