@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.13.3] — 2026-11-12
+
 ### ✨ Enhancements
 
 - **Agents start on the branch you pick.** Add agent now has a Branch menu, so a
@@ -47,7 +50,6 @@ All notable changes to gitmoire are documented here. The format follows
 - **The agents graph keeps up with your commits.** The Graph section in the
   agents sidebar fetched once when the repository loaded, so a quick commit left
   it stale; it now refreshes along with repository status.
-
 ## [0.13.2] — 2026-11-11
 
 ### ✨ Enhancements
