@@ -9,21 +9,16 @@ import { formatDate, timeAgo } from '@/shared/utils';
 import { DEFAULT_GRAPH_COLUMNS, type GraphColumns } from '@/features/ui/store';
 import {
   AVATAR_SIZE,
-  GUTTER_BASE,
-  GUTTER_MAX_WIDTH,
   LANE_WIDTH,
-  LANE_WIDTH_MIN,
   NODE_HALO,
   NODE_RING,
   ROW_HEIGHT,
   closingRailPath,
-  gutterWidthFor,
-  laneWidthFor,
   laneX,
   mergeRailPath,
   nodeInset,
   pinnedNodeBounds,
-} from './laneGeometry';
+} from '@/features/graph/laneGeometry';
 
 export const REF_COL_WIDTH = 150;
 export const GUTTER_GAP = 10;
@@ -36,17 +31,6 @@ const CHIP_PADDING = 18;
 const CHIP_ICON = 14;
 const NODE_RADIUS = 4;
 const TAIL_HEIGHT = 22;
-
-export {
-  GUTTER_BASE,
-  GUTTER_MAX_WIDTH,
-  LANE_WIDTH,
-  LANE_WIDTH_MIN,
-  ROW_HEIGHT,
-  gutterWidthFor,
-  laneWidthFor,
-  laneX,
-};
 
 export function laneColor(color: number): string {
   return `hsl(var(--graph-${color % 10}))`;

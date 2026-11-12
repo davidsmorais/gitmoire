@@ -34,15 +34,16 @@ import { useShallow } from 'zustand/react/shallow';
 import { useGraph } from './store';
 import { useUi } from '@/features/ui/store';
 import { useUndo, type UndoKind } from '@/features/history/undoStore';
-import { AUTHOR_COL_WIDTH, CommitRow, GUTTER_GAP, GraphTailDefs, REF_COL_WIDTH, ROW_HEIGHT } from './GraphRow';
+import { AUTHOR_COL_WIDTH, CommitRow, GUTTER_GAP, GraphTailDefs, REF_COL_WIDTH } from './GraphRow';
 import {
   LANE_WIDTH,
+  ROW_HEIGHT,
   clampGraphWidth,
   clampPan,
   contentWidthFor,
   panLimit,
   visibleGutterWidth,
-} from './laneGeometry';
+} from '@/features/graph/laneGeometry';
 import { WipRow } from './WipRow';
 import { confirmDialog } from '@/components/confirm';
 import { MenuShortcut } from '@/components/MenuShortcut';

@@ -6,7 +6,8 @@ import { Badge, HoverCard, HoverCardContent, HoverCardTrigger, cn } from '@darkm
 import { useRepo } from '@/features/repository/store';
 import { toggleCommitFocus } from '@/features/commit/workingCopyActions';
 import type { LaneRef } from '@darkmagicstudios/core';
-import { GUTTER_GAP, laneColor, laneX, REF_COL_WIDTH } from './GraphRow';
+import { GUTTER_GAP, laneColor, REF_COL_WIDTH } from './GraphRow';
+import { laneX } from '@/features/graph/laneGeometry';
 import { useGraph } from './store';
 import { useUi } from '@/features/ui/store';
 

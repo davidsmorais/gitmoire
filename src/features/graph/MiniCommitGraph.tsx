@@ -4,12 +4,8 @@ import type { CommitInfo } from '@darkmagicstudios/core';
 import { layoutGraph } from '@darkmagicstudios/core';
 import { Spinner, cn } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
-import {
-  CommitRow,
-  GraphTailDefs,
-  gutterWidthFor,
-  laneWidthFor,
-} from '@/features/graph/GraphRow';
+import { CommitRow, GraphTailDefs } from '@/features/graph/GraphRow';
+import { gutterWidthFor, laneWidthFor } from '@/features/graph/laneGeometry';
 import type { GraphColumns } from '@/features/ui/store';
 import { useWorkingStat } from '@/features/agents/useWorkingStat';
 import { WorkingStatCounts } from '@/features/agents/WorkingStatCounts';
