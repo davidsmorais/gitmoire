@@ -12,10 +12,10 @@ All notable changes to gitmoire are documented here. The format follows
   rebase it is about to do. If it would conflict, or your local edits are in the
   way, you get a prompt naming the files, with a choice to pull anyway, cancel,
   or stash just those files and pull. Nothing in your tree is touched by the
-  preview. Ported from upstream v0.25.0.
+  preview, and one Pull click does a single fetch. Ported from upstream v0.25.0.
 
 - **Submodules follow your checkout.** After a checkout, merge, rebase,
-  cherry-pick, revert, reset or stash pop, initialized submodules move to the
+  cherry-pick, revert, hard reset or stash pop, initialized submodules move to the
   commit the parent now records, fetching it first when it is missing. A
   submodule with uncommitted changes, or one you moved yourself, is left alone.
   Ported from upstream v0.25.0 (`#80`).
