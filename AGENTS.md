@@ -102,8 +102,8 @@ gitmoire/
 ## Rust Engine — `apps/desktop/src-tauri/src/`
 
 ```
-main.rs / lib.rs      ← builder: plugins(dialog, opener), setup sets accounts::CONFIG_DIR, manage(TerminalState, WatcherState), ~79 commands, pub mod test_api
-commands.rs           ← THIN Tauri layer; every git op via blocking() → spawn_blocking (incl. paths_exist → Vec<bool>); projects: projects_list/add_directory/remove_directory/scan/set_logo/clear_logo, repo_images, image_data_url; commit: commit_create/commit_amend/commit_amend_message/commit_revert; atomic: workdir_units/commit_batch; remote: remote_list/remote_add/remote_edit/remote_remove/remote_fetch/remote_pull/remote_pull_branch/remote_push/remote_push_tag
+main.rs / lib.rs      ← builder: plugins(dialog, opener), setup sets accounts::CONFIG_DIR, manage(TerminalState, WatcherState), ~80 commands, pub mod test_api
+commands.rs           ← THIN Tauri layer; every git op via blocking() → spawn_blocking (incl. paths_exist → Vec<bool>); projects: projects_list/add_directory/remove_directory/scan/set_logo/clear_logo, repo_images, image_data_url; commit: commit_create/commit_amend/commit_amend_message/commit_revert; atomic: workdir_units/commit_batch; remote: remote_list/remote_add/remote_edit/remote_remove/remote_fetch/remote_pull_preview/remote_pull/remote_pull_branch/remote_push/remote_push_tag
 error.rs              ← AppError → {code, message}; codes: conflict/auth/not_found/…
 state.rs              ← recent repositories JSON (app config dir)
 orchestra.rs          ← agent orchestration bus: append-only JSONL log in <config>/orchestration/messages.jsonl; headless `gitmoire agent start|notify|inbox|wait|plan|status` (dispatched as `_agent` before Tauri starts); app tail thread (400ms, heartbeat file) emits `orchestra-message`; commands orchestra_drain/send/history/write_file/skill_status/install_skill; skill source in `skills/gitmoire-orchestration/SKILL.md`

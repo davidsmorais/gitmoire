@@ -62,7 +62,7 @@ import { useBisect } from '@/features/bisect/store';
 import { useReflog } from '@/features/reflog/store';
 import { useSettings, type IdentityProfile } from '@/features/settings/store';
 import { applyProfileToRepo } from '@/features/settings/profiles';
-import { confirmForcePush, runPushOp, runSyncOp } from '@/features/repository/syncActions';
+import { confirmForcePush, runPushOp, runSyncOp, pullWithPreview } from '@/features/repository/syncActions';
 import { yoloAmend } from '@/features/commit/workingCopyActions';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { capCount, modKey } from '@/shared/utils';
@@ -494,7 +494,7 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
         onClose={() => setPushRejected(false)}
         onPullRebase={() => {
           setPushRejected(false);
-          run('Pull (rebase)', () => ipc.pull(repo.path, remote, 'rebase'));
+          void pullWithPreview(onRefresh, 'rebase');
         }}
         onForcePush={() => {
           setPushRejected(false);
@@ -542,7 +542,7 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
             className="rounded-r-none"
             disabled={!!busy}
             aria-keyshortcuts="l"
-            onClick={() => void run('Pull', () => ipc.pull(repo.path, remote))}
+            onClick={() => void pullWithPreview(onRefresh)}
           >
             <ArrowDownToLine />
             <ShortcutLabel text="Pull" shortcutKey="l" />
@@ -556,10 +556,10 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            <DropdownMenuItem onClick={() => void run('Pull (merge)', () => ipc.pull(repo.path, remote, 'merge'))}>
+            <DropdownMenuItem onClick={() => void pullWithPreview(onRefresh, 'merge')}>
               Pull with <ShortcutLabel text="merge" shortcutKey="m" />
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void run('Pull (rebase)', () => ipc.pull(repo.path, remote, 'rebase'))}>
+            <DropdownMenuItem onClick={() => void pullWithPreview(onRefresh, 'rebase')}>
               Pull with <ShortcutLabel text="rebase" shortcutKey="r" />
             </DropdownMenuItem>
           </DropdownMenuContent>

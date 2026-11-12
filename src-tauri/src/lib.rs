@@ -53,7 +53,7 @@ pub mod test_api {
     };
     pub use crate::core::misc::{
         stash_create, stash_files, stash_list, stash_pop, stash_rename, stash_restore_files,
-        tag_create, tag_delete, tag_list,
+        submodule_autosync, tag_create, tag_delete, tag_list,
     };
     pub use crate::core::patch::{
         apply as patch_apply, format as patch_format, inspect as patch_inspect, PatchFile,
@@ -67,7 +67,7 @@ pub mod test_api {
     pub use crate::core::reflog::{list as reflog_list, restore as reflog_restore};
     pub use crate::core::remote::{
         add as remote_add, checkout_remote_ref, fetch, fetch_remote_ref_branch,
-        list as remote_list, pull, push,
+        list as remote_list, pull, pull_preview, pull_with, push,
     };
     pub use crate::core::repo::{
         cleanup_state, discover, info as repo_info, init, list_dir_entries, list_ignored_dirs,
@@ -246,6 +246,7 @@ pub fn run() {
             commands::remote_remove,
             commands::remote_fetch,
             commands::remote_pull,
+            commands::remote_pull_preview,
             commands::remote_pull_branch,
             commands::remote_push,
             commands::remote_push_tag,

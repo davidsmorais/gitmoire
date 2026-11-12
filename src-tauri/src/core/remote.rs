@@ -11,7 +11,7 @@ use git2::{
 
 use crate::error::{AppError, AppResult};
 
-use super::types::{GeneratedKey, OpOutcome, RemoteInfo};
+use super::types::{GeneratedKey, OpOutcome, PullPreview, RemoteInfo};
 
 static CREDENTIAL_PREFS: OnceLock<RwLock<CredentialPrefs>> = OnceLock::new();
 
@@ -491,7 +491,18 @@ pub fn fetch(path: &str, remote_name: &str, tags: bool, prune: bool) -> AppResul
 }
 
 pub fn pull(path: &str, remote_name: &str, mode: Option<&str>) -> AppResult<OpOutcome> {
-    fetch(path, remote_name, false, false)?;
+    pull_with(path, remote_name, mode, false)
+}
+
+pub fn pull_with(
+    path: &str,
+    remote_name: &str,
+    mode: Option<&str>,
+    skip_fetch: bool,
+) -> AppResult<OpOutcome> {
+    if !skip_fetch {
+        fetch(path, remote_name, false, false)?;
+    }
 
     let repo = super::repo::open(path)?;
     let head = repo.head()?;
@@ -530,6 +541,146 @@ pub fn pull(path: &str, remote_name: &str, mode: Option<&str>) -> AppResult<OpOu
         return super::branch::rebase(path, &upstream_name);
     }
     super::branch::merge(path, &upstream_name, false)
+}
+
+fn tree_paths_between(
+    repo: &Repository,
+    from: &git2::Tree,
+    to: &git2::Tree,
+) -> AppResult<std::collections::HashSet<String>> {
+    let diff = repo.diff_tree_to_tree(Some(from), Some(to), None)?;
+    let mut paths = std::collections::HashSet::new();
+    for delta in diff.deltas() {
+        for file in [delta.old_file(), delta.new_file()] {
+            if let Some(p) = file.path() {
+                paths.insert(p.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    Ok(paths)
+}
+
+fn conflict_paths(index: &git2::Index) -> AppResult<Vec<String>> {
+    let mut paths = std::collections::BTreeSet::new();
+    for conflict in index.conflicts()? {
+        let conflict = conflict?;
+        let entry = conflict.our.or(conflict.their).or(conflict.ancestor);
+        if let Some(entry) = entry {
+            paths.insert(String::from_utf8_lossy(&entry.path).into_owned());
+        }
+    }
+    Ok(paths.into_iter().collect())
+}
+
+fn dry_run_rebase_conflicts(
+    repo: &Repository,
+    local: git2::Oid,
+    upstream: git2::Oid,
+) -> AppResult<Vec<String>> {
+    let mut walk = repo.revwalk()?;
+    walk.push(local)?;
+    walk.hide(upstream)?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::REVERSE)?;
+    let mut onto = repo.find_commit(upstream)?.tree()?;
+    for oid in walk {
+        let commit = repo.find_commit(oid?)?;
+        if commit.parent_count() != 1 {
+            continue;
+        }
+        let base = commit.parent(0)?.tree()?;
+        let theirs = commit.tree()?;
+        let mut index = repo.merge_trees(&base, &onto, &theirs, None)?;
+        if index.has_conflicts() {
+            return conflict_paths(&index);
+        }
+        onto = repo.find_tree(index.write_tree_to(repo)?)?;
+    }
+    Ok(Vec::new())
+}
+
+fn dirty_tracked_paths(repo: &Repository) -> AppResult<Vec<String>> {
+    let mut opts = git2::StatusOptions::new();
+    opts.include_untracked(false).include_ignored(false);
+    let statuses = repo.statuses(Some(&mut opts))?;
+    let mut paths: Vec<String> = statuses
+        .iter()
+        .filter(|entry| !entry.status().is_conflicted())
+        .filter_map(|entry| entry.path().map(String::from))
+        .collect();
+    paths.sort();
+    Ok(paths)
+}
+
+pub fn pull_preview(path: &str, remote_name: &str, mode: Option<&str>) -> AppResult<PullPreview> {
+    fetch(path, remote_name, false, false)?;
+    let repo = super::repo::open(path)?;
+    let head = repo.head()?;
+    let branch_name = head
+        .shorthand()
+        .ok_or_else(|| AppError::other("HEAD is detached; cannot pull"))?
+        .to_string();
+    let branch = repo.find_branch(&branch_name, git2::BranchType::Local)?;
+    let upstream = branch
+        .upstream()
+        .map_err(|_| AppError::other(format!("branch {branch_name} has no upstream")))?;
+    let upstream_name = upstream
+        .name()?
+        .ok_or_else(|| AppError::other("invalid upstream name"))?
+        .to_string();
+    let local_oid = branch
+        .get()
+        .target()
+        .ok_or_else(|| AppError::other("branch has no target"))?;
+    let upstream_oid = upstream
+        .get()
+        .target()
+        .ok_or_else(|| AppError::other("upstream has no target"))?;
+    let (ahead, behind) = repo.graph_ahead_behind(local_oid, upstream_oid)?;
+    let wants_rebase = match mode {
+        Some("rebase") => true,
+        Some(_) => false,
+        None => pull_rebase_configured(&repo),
+    };
+
+    let mut preview = PullPreview {
+        branch: branch_name,
+        upstream: upstream_name,
+        ahead,
+        behind,
+        mode: "up_to_date".into(),
+        conflict_files: Vec::new(),
+        dirty_files: Vec::new(),
+    };
+    if behind == 0 {
+        return Ok(preview);
+    }
+
+    let dirty = dirty_tracked_paths(&repo)?;
+    let local_commit = repo.find_commit(local_oid)?;
+    let upstream_commit = repo.find_commit(upstream_oid)?;
+    if ahead == 0 {
+        preview.mode = "fast_forward".into();
+        let incoming = tree_paths_between(&repo, &local_commit.tree()?, &upstream_commit.tree()?)?;
+        preview.dirty_files = dirty.into_iter().filter(|p| incoming.contains(p)).collect();
+        return Ok(preview);
+    }
+
+    let base_oid = repo.merge_base(local_oid, upstream_oid)?;
+    if wants_rebase {
+        preview.mode = "rebase".into();
+        preview.conflict_files = dry_run_rebase_conflicts(&repo, local_oid, upstream_oid)?;
+        preview.dirty_files = dirty;
+    } else {
+        preview.mode = "merge".into();
+        let index = repo.merge_commits(&local_commit, &upstream_commit, None)?;
+        if index.has_conflicts() {
+            preview.conflict_files = conflict_paths(&index)?;
+        }
+        let base_tree = repo.find_commit(base_oid)?.tree()?;
+        let incoming = tree_paths_between(&repo, &base_tree, &upstream_commit.tree()?)?;
+        preview.dirty_files = dirty.into_iter().filter(|p| incoming.contains(p)).collect();
+    }
+    Ok(preview)
 }
 
 fn pull_rebase_configured(repo: &Repository) -> bool {

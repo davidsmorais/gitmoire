@@ -233,6 +233,10 @@ fn file_mode(_meta: &std::fs::Metadata) -> u32 {
 }
 
 pub fn stash_apply(path: &str, index: usize) -> AppResult<()> {
+    with_submodule_sync(path, || stash_apply_impl(path, index))
+}
+
+fn stash_apply_impl(path: &str, index: usize) -> AppResult<()> {
     let mut repo = super::repo::open(path)?;
     let mut opts = StashApplyOptions::new();
     match repo.stash_apply(index, Some(&mut opts)) {
@@ -243,6 +247,10 @@ pub fn stash_apply(path: &str, index: usize) -> AppResult<()> {
 }
 
 pub fn stash_pop(path: &str, index: usize) -> AppResult<()> {
+    with_submodule_sync(path, || stash_pop_impl(path, index))
+}
+
+fn stash_pop_impl(path: &str, index: usize) -> AppResult<()> {
     let mut repo = super::repo::open(path)?;
     let mut opts = StashApplyOptions::new();
     match repo.stash_pop(index, Some(&mut opts)) {
@@ -550,4 +558,123 @@ pub fn submodule_update(path: &str, name: &str) -> AppResult<()> {
     opts.fetch(fetch);
     sub.update(true, Some(&mut opts))?;
     Ok(())
+}
+
+fn head_commit_id(repo: &Repository) -> Option<Oid> {
+    repo.head().ok()?.peel_to_commit().ok().map(|c| c.id())
+}
+
+pub fn with_submodule_sync<T>(path: &str, op: impl FnOnce() -> AppResult<T>) -> AppResult<T> {
+    let before = super::repo::open(path)
+        .ok()
+        .and_then(|repo| head_commit_id(&repo));
+    let outcome = op()?;
+    let _ = submodule_autosync(path, before.map(|oid| oid.to_string()).as_deref());
+    Ok(outcome)
+}
+
+fn submodule_is_dirty(repo: &Repository, name: &str) -> bool {
+    repo.submodule_status(name, git2::SubmoduleIgnore::Unspecified)
+        .map(|status| {
+            status.intersects(
+                git2::SubmoduleStatus::WD_INDEX_MODIFIED
+                    | git2::SubmoduleStatus::WD_WD_MODIFIED
+                    | git2::SubmoduleStatus::WD_UNTRACKED,
+            )
+        })
+        .unwrap_or(true)
+}
+
+const SUBMODULE_FETCH_BUDGET: std::time::Duration = std::time::Duration::from_secs(30);
+
+fn fetch_missing_commit(sub_repo: &Repository, target: Oid) -> bool {
+    if sub_repo.find_commit(target).is_ok() {
+        return true;
+    }
+    let remote_name = match sub_repo.find_remote("origin") {
+        Ok(_) => Some("origin".to_string()),
+        Err(_) => sub_repo
+            .remotes()
+            .ok()
+            .and_then(|names| names.iter().flatten().next().map(String::from)),
+    };
+    let Some(remote_name) = remote_name else {
+        return false;
+    };
+    let Ok(mut remote) = sub_repo.find_remote(&remote_name) else {
+        return false;
+    };
+    let deadline = std::time::Instant::now() + SUBMODULE_FETCH_BUDGET;
+    let mut callbacks = super::remote::make_callbacks();
+    callbacks.transfer_progress(move |_| std::time::Instant::now() < deadline);
+    callbacks.sideband_progress(move |_| std::time::Instant::now() < deadline);
+    let mut opts = git2::FetchOptions::new();
+    opts.remote_callbacks(callbacks);
+    if remote.fetch(&[] as &[&str], Some(&mut opts), None).is_err() {
+        return false;
+    }
+    sub_repo.find_commit(target).is_ok()
+}
+
+pub fn submodule_autosync(path: &str, before: Option<&str>) -> AppResult<Vec<String>> {
+    let repo = super::repo::open(path)?;
+    if repo.index()?.has_conflicts() {
+        return Ok(Vec::new());
+    }
+    let submodules = repo.submodules()?;
+    if submodules.is_empty() {
+        return Ok(Vec::new());
+    }
+    let previous_tree = before
+        .and_then(|oid| Oid::from_str(oid).ok())
+        .and_then(|oid| repo.find_commit(oid).ok())
+        .and_then(|commit| commit.tree().ok());
+    let mut synced = Vec::new();
+    for sub in submodules {
+        let Some(target) = sub.head_id() else {
+            continue;
+        };
+        let Ok(sub_repo) = sub.open() else {
+            continue;
+        };
+        let Some(current) = head_commit_id(&sub_repo) else {
+            continue;
+        };
+        if current == target {
+            continue;
+        }
+        if let Some(tree) = &previous_tree {
+            if let Ok(entry) = tree.get_path(sub.path()) {
+                if entry.id() != current {
+                    continue;
+                }
+            }
+        }
+        if submodule_is_dirty(&repo, sub.name().unwrap_or("")) {
+            continue;
+        }
+        if !fetch_missing_commit(&sub_repo, target) {
+            continue;
+        }
+        let Ok(commit) = sub_repo.find_commit(target) else {
+            continue;
+        };
+        let mut builder = git2::build::CheckoutBuilder::new();
+        builder.safe();
+        if sub_repo
+            .checkout_tree(commit.as_object(), Some(&mut builder))
+            .is_err()
+        {
+            continue;
+        }
+        if sub_repo.set_head_detached(target).is_err() {
+            continue;
+        }
+        synced.push(
+            sub.path()
+                .to_string_lossy()
+                .replace(std::path::MAIN_SEPARATOR, "/"),
+        );
+    }
+    Ok(synced)
 }

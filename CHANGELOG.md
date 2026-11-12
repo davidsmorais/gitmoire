@@ -76,6 +76,26 @@ All notable changes to gitmoire are documented here. The format follows
   history back.
 
 
+- **Pull warns before it hurts.** After fetching, Pull now dry-runs the merge or
+  rebase it is about to do. If it would conflict, or your local edits are in the
+  way, you get a prompt naming the files, with a choice to pull anyway, cancel,
+  or stash just those files and pull. Nothing in your tree is touched by the
+  preview, and one Pull click does a single fetch. Ported from upstream v0.25.0.
+
+- **Submodules follow your checkout.** After a checkout, merge, rebase,
+  cherry-pick, revert, hard reset or stash pop, initialized submodules move to the
+  commit the parent now records, fetching it first when it is missing. A
+  submodule with uncommitted changes, or one you moved yourself, is left alone.
+  Ported from upstream v0.25.0 (`#80`).
+
+### 🐛 Fixes
+
+- **Continuing a rebase no longer drops the commit it stopped on.** A rebase
+  paused on an `edit` or `break` stop (or where you amended or staged changes)
+  now continues from that commit instead of failing or skipping it. Staged
+  changes left at an edit stop are folded into the stopped commit. Reported
+  upstream by `@ChrisLauinger77` (#88).
+
 ## [0.13.3] — 2026-11-12
 
 ### ✨ Enhancements
