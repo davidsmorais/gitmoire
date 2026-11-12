@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { basename } from '@/shared/utils';
+import { clampGraphWidth } from '@/features/graph/laneGeometry';
 
 export type DiffViewMode = 'inline' | 'split';
 
@@ -228,6 +229,7 @@ interface UiState {
   commitBoxHeight: number | null;
   graphColumns: GraphColumns;
   graphTail: boolean;
+  graphWidth: number | null;
 
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
@@ -278,6 +280,7 @@ interface UiState {
   setCommitBoxHeight: (height: number | null) => void;
   setGraphColumn: (column: keyof GraphColumns, on: boolean) => void;
   setGraphTail: (on: boolean) => void;
+  setGraphWidth: (width: number | null) => void;
   setFileTree: (on: boolean) => void;
   setFileFilterOpen: (open: boolean) => void;
   setShowIgnoredFiles: (on: boolean) => void;
@@ -354,6 +357,7 @@ export const useUi = create<UiState>()(
   commitBoxHeight: null,
   graphColumns: DEFAULT_GRAPH_COLUMNS,
   graphTail: true,
+  graphWidth: null,
 
   toggleSidebar: () =>
     set((s) =>
@@ -634,6 +638,7 @@ export const useUi = create<UiState>()(
   setGraphColumn: (column, on) =>
     set((s) => ({ graphColumns: { ...s.graphColumns, [column]: on } })),
   setGraphTail: (graphTail) => set({ graphTail }),
+  setGraphWidth: (width) => set({ graphWidth: width === null ? null : clampGraphWidth(width) }),
   setFileTree: (fileTree) => set({ fileTree }),
   setShowIgnoredFiles: (showIgnoredFiles) => set({ showIgnoredFiles }),
   focusInspector: () => set((s) => ({ inspectorFocusSeq: s.inspectorFocusSeq + 1 })),
@@ -673,6 +678,7 @@ export const useUi = create<UiState>()(
         commitBoxHeight: state.commitBoxHeight,
         graphColumns: state.graphColumns,
         graphTail: state.graphTail,
+        graphWidth: state.graphWidth,
       }),
     },
   ),

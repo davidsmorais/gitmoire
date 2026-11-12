@@ -7,8 +7,9 @@ import { hiddenRefsFor } from './hiddenRefs';
 const PAGE_SIZE = 200;
 const RELOAD_MAX = 1000;
 
-interface GraphFilters {
+export interface GraphFilters {
   branch: string;
+  matchesOnly: boolean;
 }
 
 export interface FindQuery {
@@ -55,11 +56,23 @@ interface GraphState {
 
 let requestSeq = 0;
 let findSeq = 0;
+let findAfterReload = false;
 
 const errorText = (error: unknown) =>
   (error as { message?: string } | undefined)?.message ?? String(error);
 
-const emptyFilters = (): GraphFilters => ({ branch: '' });
+const emptyFilters = (): GraphFilters => ({ branch: '', matchesOnly: false });
+
+export const matchFilterOf = (
+  filters: GraphFilters,
+  find: FindQuery | null,
+): { search?: string; author?: string } => {
+  if (!filters.matchesOnly || !find) return {};
+  return { search: find.text || undefined, author: find.author || undefined };
+};
+
+const positionsOf = (commits: CommitInfo[]): HistoryPosition[] =>
+  commits.map((commit, index) => ({ index, oid: commit.oid }));
 
 const sameQuery = (a: FindQuery | null, b: FindQuery) => a !== null && a.text === b.text && a.author === b.author;
 
@@ -68,6 +81,7 @@ export const useGraph = create<GraphState>((set, get) => {
     const { commits, version } = get();
     layout.add(page.commits);
     for (const commit of page.commits) commits.push(commit);
+    const { filters, find } = get();
     set({
       version: version + 1,
       rows: layout.getRows(),
@@ -75,11 +89,14 @@ export const useGraph = create<GraphState>((set, get) => {
       hasMore: page.hasMore,
       loading: false,
       error: null,
+      ...(filters.matchesOnly && find
+        ? { find: { ...find, matches: positionsOf(commits), truncated: page.hasMore } }
+        : {}),
     });
   };
 
   const fetchMore = async (path: string, limit: number): Promise<boolean> => {
-    const { commits, filters, layout } = get();
+    const { commits, filters, find, layout } = get();
     const seq = ++requestSeq;
     set({ loading: true });
     try {
@@ -87,6 +104,7 @@ export const useGraph = create<GraphState>((set, get) => {
         skip: commits.length,
         limit,
         branch: filters.branch || undefined,
+        ...matchFilterOf(filters, find),
       });
       if (seq !== requestSeq || get().lastPath !== path || get().layout !== layout) return false;
       appendPage(page, layout);
@@ -141,8 +159,10 @@ export const useGraph = create<GraphState>((set, get) => {
           pendingScrollIndex: null,
         });
       }
-      const { filters } = get();
-      const loadedCount = samePath && !filters.branch ? get().commits.length : 0;
+      const { filters, find } = get();
+      const matchFilter = matchFilterOf(filters, find);
+      const narrowed = Boolean(filters.branch || matchFilter.search || matchFilter.author);
+      const loadedCount = samePath && !narrowed ? get().commits.length : 0;
       const seq = ++requestSeq;
       set({ loading: true });
       try {
@@ -151,6 +171,7 @@ export const useGraph = create<GraphState>((set, get) => {
           skip: 0,
           limit: Math.min(RELOAD_MAX, Math.max(PAGE_SIZE, loadedCount)),
           branch: filters.branch || undefined,
+          ...matchFilter,
         });
         if (seq !== requestSeq || get().lastPath !== path) return;
         const layout = new GraphLayout();
@@ -182,7 +203,10 @@ export const useGraph = create<GraphState>((set, get) => {
         .reload(path)
         .then(() => {
           const find = get().find;
-          if (find && get().lastPath === path) void get().setFind(path, { text: find.text, author: find.author });
+          if (find && get().lastPath === path) {
+            findAfterReload = true;
+            void get().setFind(path, { text: find.text, author: find.author });
+          }
         });
     },
 
@@ -190,8 +214,12 @@ export const useGraph = create<GraphState>((set, get) => {
       const text = query.text.trim();
       const author = query.author.trim();
       findSeq += 1;
+      const narrowsList = get().filters.matchesOnly && !findAfterReload;
+      findAfterReload = false;
       if (!text && !author) {
+        const hadFilter = narrowsList && get().find !== null;
         set({ find: null, locatedOid: null });
+        if (hadFilter) await get().reload(path);
         return null;
       }
       const seq = findSeq;
@@ -207,6 +235,14 @@ export const useGraph = create<GraphState>((set, get) => {
         },
       }));
       try {
+        if (narrowsList) {
+          await get().reload(path);
+          if (seq !== findSeq || get().lastPath !== path) return null;
+          const { commits, hasMore } = get();
+          set({ find: { ...wanted, matches: positionsOf(commits), truncated: hasMore, active: 0, loading: false } });
+          if (commits.length === 0) return null;
+          return get().goToMatch(path, 0);
+        }
         const result = await ipc.historySearch(path, {
           search: text,
           author: author || undefined,
@@ -227,12 +263,13 @@ export const useGraph = create<GraphState>((set, get) => {
       const target = find?.matches[index];
       if (!find || !target) return null;
       set({ find: { ...find, active: index } });
-      const ok = await ensureLoaded(path, target.index);
+      const wanted = get().filters.matchesOnly ? index : target.index;
+      const ok = await ensureLoaded(path, wanted);
       if (!ok || get().lastPath !== path) return null;
       const commits = get().commits;
       const at =
-        commits[target.index]?.oid === target.oid
-          ? target.index
+        commits[wanted]?.oid === target.oid
+          ? wanted
           : commits.findIndex((c) => c.oid === target.oid);
       if (at === -1) return null;
       get().select(target.oid);
@@ -257,8 +294,13 @@ export const useGraph = create<GraphState>((set, get) => {
     },
 
     stepFind: async (path, direction) => {
-      const find = get().find;
+      let find = get().find;
       if (!find || find.matches.length === 0) return null;
+      if (get().filters.matchesOnly && direction > 0 && find.active === find.matches.length - 1 && get().hasMore) {
+        await get().loadMore(path);
+        find = get().find;
+        if (!find) return null;
+      }
       return get().goToMatch(path, (find.active + direction + find.matches.length) % find.matches.length);
     },
 

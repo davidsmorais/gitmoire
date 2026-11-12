@@ -25,11 +25,13 @@ pub struct CompareResult {
 }
 
 fn resolve(repo: &Repository, name: &str) -> AppResult<Oid> {
-    let reference = match super::branch::resolve_branch_ref(repo, name) {
-        Ok(r) => r,
-        Err(_) => repo.find_reference(name)?,
-    };
-    Ok(reference.peel_to_commit()?.id())
+    if let Ok(reference) = super::branch::resolve_branch_ref(repo, name) {
+        return Ok(reference.peel_to_commit()?.id());
+    }
+    if let Ok(reference) = repo.find_reference(name) {
+        return Ok(reference.peel_to_commit()?.id());
+    }
+    Ok(repo.revparse_single(name)?.peel_to_commit()?.id())
 }
 
 fn exclusive_commits(

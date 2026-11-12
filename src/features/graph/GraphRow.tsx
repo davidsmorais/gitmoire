@@ -7,8 +7,19 @@ import { Avatar } from '@/components/Avatar';
 import { toast } from 'sonner';
 import { formatDate, timeAgo } from '@/shared/utils';
 import { DEFAULT_GRAPH_COLUMNS, type GraphColumns } from '@/features/ui/store';
+import {
+  AVATAR_SIZE,
+  LANE_WIDTH,
+  NODE_HALO,
+  NODE_RING,
+  ROW_HEIGHT,
+  closingRailPath,
+  laneX,
+  mergeRailPath,
+  nodeInset,
+  pinnedNodeBounds,
+} from '@/features/graph/laneGeometry';
 
-export const ROW_HEIGHT = 32;
 export const REF_COL_WIDTH = 150;
 export const GUTTER_GAP = 10;
 export const AUTHOR_COL_WIDTH = 112;
@@ -18,22 +29,16 @@ const REF_STACK_ALIGN_OFFSET = -5;
 const CHAR_WIDTH = 6.4;
 const CHIP_PADDING = 18;
 const CHIP_ICON = 14;
-export const LANE_WIDTH = 20;
-export const LANE_WIDTH_MIN = 11;
-export const GUTTER_MAX_WIDTH = 190;
-export const GUTTER_BASE = 18;
 const NODE_RADIUS = 4;
-const AVATAR_SIZE = 20;
 const TAIL_HEIGHT = 22;
-const NODE_RING = 2;
-const NODE_HALO = 1.5;
 
 export function laneColor(color: number): string {
   return `hsl(var(--graph-${color % 10}))`;
 }
 
-export const laneX = (lane: number, laneWidth: number = LANE_WIDTH) =>
-  AVATAR_SIZE / 2 + NODE_RING + NODE_HALO + 1 + lane * laneWidth;
+export function laneTint(color: number, alpha: number): string {
+  return `hsl(var(--graph-${color % 10}) / ${alpha})`;
+}
 
 export function GraphTailDefs() {
   return (
@@ -58,14 +63,6 @@ export function GraphTailDefs() {
   );
 }
 
-export function laneWidthFor(maxLane: number): number {
-  const fit = Math.floor((GUTTER_MAX_WIDTH - GUTTER_BASE) / (maxLane + 1));
-  return Math.max(LANE_WIDTH_MIN, Math.min(LANE_WIDTH, fit));
-}
-
-export function gutterWidthFor(maxLane: number, laneWidth: number): number {
-  return GUTTER_BASE + (maxLane + 1) * laneWidth;
-}
 const CY = ROW_HEIGHT / 2;
 
 function StashNode({ color }: { color?: number }) {
@@ -89,6 +86,7 @@ function StashNode({ color }: { color?: number }) {
 function GraphGutter({
   row,
   width,
+  contentWidth,
   laneWidth,
   author,
   oid,
@@ -98,6 +96,7 @@ function GraphGutter({
 }: {
   row: GraphRowData;
   width: number;
+  contentWidth: number;
   laneWidth: number;
   author: CommitInfo['author'];
   oid: string;
@@ -107,97 +106,107 @@ function GraphGutter({
 }) {
   const { node, passing } = row;
   const x = (lane: number) => laneX(lane, laneWidth);
-  const nx = Math.min(x(node.lane), width - AVATAR_SIZE / 2 - NODE_RING - NODE_HALO - 1);
+  const nx = Math.min(x(node.lane), contentWidth - nodeInset);
   const total = width + GUTTER_GAP;
+  const span = Math.max(contentWidth, width) + GUTTER_GAP;
+  const pan = 'var(--graph-pan, 0px)';
+  const bounds = pinnedNodeBounds(width);
+  const avatarLeft = `clamp(${bounds.min}px, calc(${nx - AVATAR_SIZE / 2}px - ${pan}), ${bounds.max}px)`;
+  const connectorWidth = `clamp(0px, calc(${nx}px - ${pan}), ${width}px)`;
   return (
-    <div className="relative shrink-0 overflow-hidden" style={{ width: total, height: ROW_HEIGHT }}>
+    <div
+      className="relative shrink-0 overflow-hidden"
+      style={{ width: total, height: ROW_HEIGHT }}
+      data-graph-gutter
+    >
       <svg width={total} height={ROW_HEIGHT} aria-hidden>
-        {showTail && (
-          <>
-            <rect
-              data-graph-tail
-              x={nx}
-              y={CY - TAIL_HEIGHT / 2}
-              width={Math.max(0, total - nx - 1)}
-              height={TAIL_HEIGHT}
-              rx={TAIL_HEIGHT / 2}
-              fill={`url(#graph-tail-${node.color % 10})`}
-            />
-            <rect
-              x={nx + 0.5}
-              y={CY - TAIL_HEIGHT / 2 + 0.5}
-              width={Math.max(0, total - nx - 2)}
-              height={TAIL_HEIGHT - 1}
-              rx={(TAIL_HEIGHT - 1) / 2}
-              fill="none"
-              stroke={`url(#graph-tail-edge-${node.color % 10})`}
-              strokeWidth={1}
-            />
-          </>
-        )}
         {hasRefs && (
-          <line
-            x1={0}
-            y1={CY}
-            x2={nx}
-            y2={CY}
-            stroke={laneColor(node.color)}
-            strokeOpacity={0.45}
-            strokeWidth={1}
+          <rect
+            x={0}
+            y={CY}
+            height={1}
+            fill={laneColor(node.color)}
+            fillOpacity={0.45}
+            style={{ width: connectorWidth }}
           />
         )}
-        {passing.map((p) => (
-          <line
-            key={`p${p.lane}`}
-            x1={x(p.lane)}
-            y1={0}
-            x2={x(p.lane)}
-            y2={ROW_HEIGHT}
-            stroke={laneColor(p.color)}
-            strokeWidth={2}
-          />
-        ))}
-        {node.closing.map((c) => (
-          <path
-            key={`c${c.lane}`}
-            d={`M ${x(c.lane)} 0 C ${x(c.lane)} ${CY}, ${nx} ${CY * 0.4}, ${nx} ${CY}`}
-            stroke={laneColor(c.color)}
-            strokeWidth={2}
-            fill="none"
-          />
-        ))}
-        {node.merges.map((m) => (
-          <path
-            key={`m${m.lane}`}
-            d={`M ${nx} ${CY} C ${x(m.lane)} ${CY * 1.6}, ${x(m.lane)} ${CY}, ${x(m.lane)} ${ROW_HEIGHT}`}
-            stroke={laneColor(m.color)}
-            strokeWidth={2}
-            fill="none"
-          />
-        ))}
-        {node.hasIncoming && (
-          <line x1={nx} y1={0} x2={nx} y2={CY} stroke={laneColor(node.color)} strokeWidth={2} />
-        )}
-        {node.continues && (
-          <line x1={nx} y1={CY} x2={nx} y2={ROW_HEIGHT} stroke={laneColor(node.color)} strokeWidth={2} />
-        )}
-        {node.isMerge && (
-          <circle
-            cx={nx}
-            cy={CY}
-            r={NODE_RADIUS - 0.5}
-            fill="hsl(var(--surface))"
-            stroke={laneColor(node.color)}
-            strokeWidth={2}
-          />
-        )}
+        <g style={{ transform: `translateX(calc(${pan} * -1))` }}>
+          {showTail && (
+            <>
+              <rect
+                data-graph-tail
+                x={nx}
+                y={CY - TAIL_HEIGHT / 2}
+                width={Math.max(0, span - nx - 1)}
+                height={TAIL_HEIGHT}
+                rx={TAIL_HEIGHT / 2}
+                fill={`url(#graph-tail-${node.color % 10})`}
+              />
+              <rect
+                x={nx + 0.5}
+                y={CY - TAIL_HEIGHT / 2 + 0.5}
+                width={Math.max(0, span - nx - 2)}
+                height={TAIL_HEIGHT - 1}
+                rx={(TAIL_HEIGHT - 1) / 2}
+                fill="none"
+                stroke={`url(#graph-tail-edge-${node.color % 10})`}
+                strokeWidth={1}
+              />
+            </>
+          )}
+          {passing.map((p) => (
+            <line
+              key={`p${p.lane}`}
+              x1={x(p.lane)}
+              y1={0}
+              x2={x(p.lane)}
+              y2={ROW_HEIGHT}
+              stroke={laneColor(p.color)}
+              strokeWidth={2}
+            />
+          ))}
+          {node.closing.map((c) => (
+            <path
+              key={`c${c.lane}`}
+              d={closingRailPath(x(c.lane), nx, CY)}
+              stroke={laneColor(c.color)}
+              strokeWidth={2}
+              fill="none"
+            />
+          ))}
+          {node.merges.map((m) => (
+            <path
+              key={`m${m.lane}`}
+              d={mergeRailPath(nx, x(m.lane), CY, ROW_HEIGHT)}
+              stroke={laneColor(m.color)}
+              strokeWidth={2}
+              fill="none"
+            />
+          ))}
+          {node.hasIncoming && (
+            <line x1={nx} y1={0} x2={nx} y2={CY} stroke={laneColor(node.color)} strokeWidth={2} />
+          )}
+          {node.continues && (
+            <line x1={nx} y1={CY} x2={nx} y2={ROW_HEIGHT} stroke={laneColor(node.color)} strokeWidth={2} />
+          )}
+          {node.isMerge && (
+            <circle
+              cx={nx}
+              cy={CY}
+              r={NODE_RADIUS - 0.5}
+              fill="hsl(var(--surface))"
+              stroke={laneColor(node.color)}
+              strokeWidth={2}
+            />
+          )}
+        </g>
       </svg>
       {!node.isMerge && (
         <span
           className="absolute overflow-hidden rounded-full"
           title={isStash ? 'Stash' : author.name}
           style={{
-            left: nx - AVATAR_SIZE / 2,
+            left: avatarLeft,
             top: CY - AVATAR_SIZE / 2,
             width: AVATAR_SIZE,
             height: AVATAR_SIZE,
@@ -287,6 +296,7 @@ function fitGroups(groups: RefGroup[], available: number, isHead: boolean): RefG
 
 function RefChip({
   group,
+  color,
   head,
   worktree,
   separated,
@@ -295,6 +305,7 @@ function RefChip({
   onResetToRemote,
 }: {
   group: RefGroup;
+  color: number;
   head: boolean;
   worktree?: string;
   separated: boolean;
@@ -307,6 +318,11 @@ function RefChip({
       tone={group.stash ? 'neutral' : group.tag || group.detachedHead ? 'primary' : group.local ? 'success' : 'info'}
       head={head}
       dashed={group.stash}
+      style={
+        head || group.tag || group.stash || group.detachedHead
+          ? undefined
+          : { color: laneColor(color), borderColor: laneTint(color, 0.45), backgroundColor: laneTint(color, 0.15) }
+      }
       className={cn(
         'min-w-0 shrink whitespace-nowrap',
         !group.tag && !group.stash &&
@@ -396,6 +412,7 @@ function RefCell({
     <RefChip
       key={group.primary.name}
       group={group}
+      color={color}
       head={head}
       worktree={group.local ? worktrees?.get(group.label) : undefined}
       separated={group.remote && !group.local && (resettableBranches?.has(group.label) ?? false)}
@@ -461,6 +478,7 @@ interface Props {
   commit: CommitInfo;
   row: GraphRowData;
   gutterWidth: number;
+  contentWidth?: number;
   selected: boolean;
   laneWidth?: number;
   columns?: GraphColumns;
@@ -481,6 +499,7 @@ export const CommitRow = memo(function CommitRow({
   commit,
   row,
   gutterWidth,
+  contentWidth,
   selected,
   laneWidth = LANE_WIDTH,
   columns = DEFAULT_GRAPH_COLUMNS,
@@ -539,6 +558,7 @@ export const CommitRow = memo(function CommitRow({
       <GraphGutter
         row={row}
         width={gutterWidth}
+        contentWidth={contentWidth ?? gutterWidth}
         laneWidth={laneWidth}
         author={commit.author}
         oid={commit.oid}

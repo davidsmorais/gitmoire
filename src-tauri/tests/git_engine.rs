@@ -4693,6 +4693,42 @@ fn compare_refs_reports_ahead_behind_and_merge_base_files() {
     assert!(core::compare_refs(repo.path(), "nope", "feature").is_err());
 }
 
+fn head_oid_of(repo: &TempRepo) -> String {
+    core::history(
+        repo.path(),
+        core::HistoryQuery {
+            skip: 0,
+            limit: 1,
+            search: None,
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap()
+    .commits[0]
+        .oid
+        .clone()
+}
+
+#[test]
+fn compare_refs_accepts_commit_ids_for_two_graph_commits() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "first");
+    let older = head_oid_of(&repo);
+    repo.write("a.txt", "one\ntwo\n");
+    commit_all(&repo, "second");
+    let newer = head_oid_of(&repo);
+
+    let result = core::compare_refs(repo.path(), &older, &newer).unwrap();
+    assert_eq!(result.base_oid, older);
+    assert_eq!(result.head_oid, newer);
+    assert_eq!(result.ahead_count, 1);
+    assert_eq!(result.behind_count, 0);
+    assert_eq!(result.files.len(), 1);
+    assert!(core::compare_refs(repo.path(), "deadbeef00", &newer).is_err());
+}
+
 #[test]
 fn hidden_refs_drop_their_exclusive_commits_from_the_graph() {
     let repo = TempRepo::new();

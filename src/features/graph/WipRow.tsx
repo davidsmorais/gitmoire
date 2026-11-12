@@ -6,7 +6,8 @@ import { Badge, HoverCard, HoverCardContent, HoverCardTrigger, cn } from '@darkm
 import { useRepo } from '@/features/repository/store';
 import { toggleCommitFocus } from '@/features/commit/workingCopyActions';
 import type { LaneRef } from '@darkmagicstudios/core';
-import { GUTTER_GAP, laneColor, laneX, REF_COL_WIDTH } from './GraphRow';
+import { GUTTER_GAP, laneColor, REF_COL_WIDTH } from './GraphRow';
+import { laneX } from '@/features/graph/laneGeometry';
 import { useGraph } from './store';
 import { useUi } from '@/features/ui/store';
 
@@ -18,6 +19,7 @@ function fileState(file: { staged: unknown; unstaged: unknown }): string {
 
 export function WipRow({
   gutterWidth,
+  contentWidth,
   laneWidth,
   headLane,
   passing = [],
@@ -25,6 +27,7 @@ export function WipRow({
   showRefs = true,
 }: {
   gutterWidth: number;
+  contentWidth?: number;
   laneWidth: number;
   headLane: number;
   passing?: readonly LaneRef[];
@@ -69,7 +72,7 @@ export function WipRow({
 
   const files = status?.files ?? [];
   const x = (lane: number) => laneX(lane, laneWidth);
-  const nx = Math.min(x(headLane), gutterWidth - 10 - 1);
+  const nx = Math.min(x(headLane), (contentWidth ?? gutterWidth) - 10 - 1);
 
   return (
     <div
@@ -90,37 +93,39 @@ export function WipRow({
     >
       {showRefs && <span className="h-full shrink-0" style={{ width: REF_COL_WIDTH }} />}
       <svg width={gutterWidth} height={36} className="shrink-0" style={{ marginRight: GUTTER_GAP }} aria-hidden>
-        {passing.map((p) => (
-          <line
-            key={`p${p.lane}`}
-            x1={x(p.lane)}
-            y1={0}
-            x2={x(p.lane)}
-            y2={36}
-            stroke={laneColor(p.color)}
-            strokeWidth={2}
-          />
-        ))}
-        {headDirectlyBelow && (
-          <line
-            x1={nx}
-            y1={18}
-            x2={nx}
-            y2={36}
+        <g style={{ transform: 'translateX(calc(var(--graph-pan, 0px) * -1))' }}>
+          {passing.map((p) => (
+            <line
+              key={`p${p.lane}`}
+              x1={x(p.lane)}
+              y1={0}
+              x2={x(p.lane)}
+              y2={36}
+              stroke={laneColor(p.color)}
+              strokeWidth={2}
+            />
+          ))}
+          {headDirectlyBelow && (
+            <line
+              x1={nx}
+              y1={18}
+              x2={nx}
+              y2={36}
+              stroke="hsl(var(--primary))"
+              strokeWidth={2}
+              strokeDasharray="3 3"
+            />
+          )}
+          <circle
+            cx={nx}
+            cy={18}
+            r={4.5}
+            fill="hsl(var(--surface))"
             stroke="hsl(var(--primary))"
             strokeWidth={2}
-            strokeDasharray="3 3"
+            strokeDasharray="3 2.5"
           />
-        )}
-        <circle
-          cx={nx}
-          cy={18}
-          r={4.5}
-          fill="hsl(var(--surface))"
-          stroke="hsl(var(--primary))"
-          strokeWidth={2}
-          strokeDasharray="3 2.5"
-        />
+        </g>
       </svg>
       <Pencil className="size-3.5 shrink-0 text-primary" />
       <span className="font-mono text-xs text-primary">{STATUS.wip}</span>
