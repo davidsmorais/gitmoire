@@ -71,6 +71,9 @@ export const matchFilterOf = (
   return { search: find.text || undefined, author: find.author || undefined };
 };
 
+const positionsOf = (commits: CommitInfo[]): HistoryPosition[] =>
+  commits.map((commit, index) => ({ index, oid: commit.oid }));
+
 const sameQuery = (a: FindQuery | null, b: FindQuery) => a !== null && a.text === b.text && a.author === b.author;
 
 export const useGraph = create<GraphState>((set, get) => {
@@ -78,6 +81,7 @@ export const useGraph = create<GraphState>((set, get) => {
     const { commits, version } = get();
     layout.add(page.commits);
     for (const commit of page.commits) commits.push(commit);
+    const { filters, find } = get();
     set({
       version: version + 1,
       rows: layout.getRows(),
@@ -85,6 +89,9 @@ export const useGraph = create<GraphState>((set, get) => {
       hasMore: page.hasMore,
       loading: false,
       error: null,
+      ...(filters.matchesOnly && find
+        ? { find: { ...find, matches: positionsOf(commits), truncated: page.hasMore } }
+        : {}),
     });
   };
 
@@ -231,6 +238,10 @@ export const useGraph = create<GraphState>((set, get) => {
         if (narrowsList) {
           await get().reload(path);
           if (seq !== findSeq || get().lastPath !== path) return null;
+          const { commits, hasMore } = get();
+          set({ find: { ...wanted, matches: positionsOf(commits), truncated: hasMore, active: 0, loading: false } });
+          if (commits.length === 0) return null;
+          return get().goToMatch(path, 0);
         }
         const result = await ipc.historySearch(path, {
           search: text,
@@ -283,8 +294,13 @@ export const useGraph = create<GraphState>((set, get) => {
     },
 
     stepFind: async (path, direction) => {
-      const find = get().find;
+      let find = get().find;
       if (!find || find.matches.length === 0) return null;
+      if (get().filters.matchesOnly && direction > 0 && find.active === find.matches.length - 1 && get().hasMore) {
+        await get().loadMore(path);
+        find = get().find;
+        if (!find) return null;
+      }
       return get().goToMatch(path, (find.active + direction + find.matches.length) % find.matches.length);
     },
 
