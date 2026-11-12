@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
-import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, ExternalLink, Eye, EyeOff, FileDiff, GitCompareArrows, FastForward, Filter, FolderTree, GitBranchPlus, Pencil, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, ExternalLink, Eye, EyeOff, FileDiff, GitCompareArrows, FastForward, Filter, FolderTree, ListFilter, GitBranchPlus, Pencil, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
 import type { CommitInfo, RefInfo } from '@darkmagicstudios/core';
 import { editMessageBlocker, editMessagePublishedHint } from '@darkmagicstudios/core';
 import {
@@ -34,7 +34,15 @@ import { useShallow } from 'zustand/react/shallow';
 import { useGraph } from './store';
 import { useUi } from '@/features/ui/store';
 import { useUndo, type UndoKind } from '@/features/history/undoStore';
-import { AUTHOR_COL_WIDTH, CommitRow, GUTTER_GAP, GraphTailDefs, REF_COL_WIDTH, ROW_HEIGHT, gutterWidthFor, laneWidthFor } from './GraphRow';
+import { AUTHOR_COL_WIDTH, CommitRow, GUTTER_GAP, GraphTailDefs, REF_COL_WIDTH, ROW_HEIGHT } from './GraphRow';
+import {
+  LANE_WIDTH,
+  clampGraphWidth,
+  clampPan,
+  contentWidthFor,
+  panLimit,
+  visibleGutterWidth,
+} from './laneGeometry';
 import { WipRow } from './WipRow';
 import { confirmDialog } from '@/components/confirm';
 import { MenuShortcut } from '@/components/MenuShortcut';
@@ -135,6 +143,12 @@ export function CommitGraph() {
   const graphTail = useUi((s) => s.graphTail);
   const setGraphTail = useUi((s) => s.setGraphTail);
   const setGraphColumn = useUi((s) => s.setGraphColumn);
+  const graphWidthSetting = useUi((s) => s.graphWidth);
+  const setGraphWidth = useUi((s) => s.setGraphWidth);
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const panRef = useRef(0);
+  const thumbRef = useRef<HTMLSpanElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [refMenu, setRefMenu] = useState<RefMenuState | null>(null);
@@ -250,8 +264,80 @@ export function CommitGraph() {
     clearPendingScroll();
   }, [pendingScrollIndex, rows.length, virtualizer, clearPendingScroll]);
 
-  const laneWidth = laneWidthFor(maxLane);
-  const gutterWidth = gutterWidthFor(maxLane, laneWidth);
+  const laneWidth = LANE_WIDTH;
+  const contentWidth = contentWidthFor(maxLane);
+  const gutterWidth = visibleGutterWidth(dragWidth ?? graphWidthSetting, maxLane);
+
+  const applyPan = useCallback(
+    (value: number) => {
+      const next = clampPan(value, contentWidth, gutterWidth);
+      panRef.current = next;
+      sectionRef.current?.style.setProperty('--graph-pan', `${next}px`);
+      const thumb = thumbRef.current;
+      if (!thumb) return;
+      const limit = panLimit(contentWidth, gutterWidth);
+      if (limit === 0) {
+        thumb.style.display = 'none';
+        return;
+      }
+      const thumbWidth = Math.max(12, (gutterWidth * gutterWidth) / contentWidth);
+      thumb.style.display = 'block';
+      thumb.style.width = `${thumbWidth}px`;
+      thumb.style.left = `${(next / limit) * (gutterWidth - thumbWidth)}px`;
+    },
+    [contentWidth, gutterWidth],
+  );
+
+  useEffect(() => {
+    applyPan(panRef.current);
+  }, [applyPan]);
+
+  useEffect(() => {
+    applyPan(0);
+  }, [path]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (contentWidth <= gutterWidth) return;
+      const horizontal = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      if (!horizontal) return;
+      if (!e.shiftKey) {
+        const rect = el.querySelector('[data-graph-gutter]')?.getBoundingClientRect();
+        if (!rect || e.clientX < rect.left || e.clientX > rect.right) return;
+      }
+      e.preventDefault();
+      applyPan(panRef.current + (e.deltaX !== 0 ? e.deltaX : e.deltaY));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [applyPan, contentWidth, gutterWidth]);
+
+  const startResize = (event: React.PointerEvent<HTMLSpanElement>) => {
+    event.preventDefault();
+    const target = event.currentTarget;
+    const startX = event.clientX;
+    const startWidth = gutterWidth;
+    let latest = startWidth;
+    let moved = false;
+    target.setPointerCapture(event.pointerId);
+    const move = (e: PointerEvent) => {
+      moved = true;
+      latest = clampGraphWidth(startWidth + e.clientX - startX);
+      setDragWidth(latest);
+    };
+    const finish = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', finish);
+      target.removeEventListener('pointercancel', finish);
+      if (moved) setGraphWidth(latest);
+      setDragWidth(null);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', finish);
+    target.addEventListener('pointercancel', finish);
+  };
   const headWipAnchor = useMemo(() => {
     const idx = commits.findIndex((c) => c.isHead);
     if (idx < 0) return { lane: 0, passing: [], directlyBelow: false };
@@ -260,7 +346,7 @@ export function CommitGraph() {
     const passing = idx === 0 ? headRow.passing : (rows[0]?.passing ?? []);
     return { lane: headRow.node.lane, passing, directlyBelow: idx === 0 };
   }, [commits, rows, version]);
-  const filtersActive = Boolean(filters.branch);
+  const filtersActive = Boolean(filters.branch) || (filters.matchesOnly && find !== null);
 
   const moveSelection = useCallback(
     (step: 1 | -1 | 'home' | 'end') => {
@@ -507,6 +593,14 @@ export function CommitGraph() {
     };
   }, [menu, selectedOids, commits, version]);
 
+  const compareSelection = useMemo(() => {
+    if (!menu || selectedOids.length !== 2 || !selectedOids.includes(menu.commit.oid)) return null;
+    const indices = selectedOids.map((oid) => commits.findIndex((c) => c.oid === oid));
+    if (indices.some((i) => i < 0)) return null;
+    if (indices.some((i) => commits[i].refs.some((ref) => ref.kind === 'stash'))) return null;
+    return { base: commits[Math.max(...indices)].oid, head: commits[Math.min(...indices)].oid };
+  }, [menu, selectedOids, commits, version]);
+
   const pickSelection = useMemo(() => {
     if (!menu || selectedOids.length < 2 || !selectedOids.includes(menu.commit.oid)) return null;
     const indices = selectedOids.map((oid) => commits.findIndex((c) => c.oid === oid));
@@ -650,7 +744,7 @@ export function CommitGraph() {
   );
 
   return (
-    <section className="relative flex h-full flex-col overflow-hidden bg-background" aria-label="Commit history">
+    <section ref={sectionRef} className="relative flex h-full flex-col overflow-hidden bg-background" aria-label="Commit history">
       <GraphTailDefs />
       {aiActivity && (
         <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-background/85 backdrop-blur-[2px]">
@@ -721,6 +815,18 @@ export function CommitGraph() {
               </Hint>
             </span>
           ))}
+        <Hint label={filters.matchesOnly ? 'Showing only matching commits' : 'Show only matching commits'}>
+          <Button
+            variant={filters.matchesOnly ? 'secondary' : 'ghost'}
+            size="icon-sm"
+            className="h-7 w-7"
+            aria-label="Show only commits matching the search"
+            aria-pressed={filters.matchesOnly}
+            onClick={() => setFilters(path, { matchesOnly: !filters.matchesOnly })}
+          >
+            <ListFilter className="size-3.5" />
+          </Button>
+        </Hint>
         <div className="relative w-44">
           <User className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
           <Input
@@ -847,8 +953,19 @@ export function CommitGraph() {
             Branch / tag
           </span>
         )}
-        <span className="shrink-0 truncate" style={{ width: gutterWidth, marginRight: GUTTER_GAP }}>
-          Graph
+        <span className="relative h-full shrink-0 leading-6" style={{ width: gutterWidth, marginRight: GUTTER_GAP }}>
+          <span className="block truncate pr-2">Graph</span>
+          <span
+            ref={thumbRef}
+            className="pointer-events-none absolute bottom-0 h-0.5 rounded-full bg-primary/60"
+            style={{ display: 'none' }}
+          />
+          <span
+            className="absolute -right-1 top-0 h-full w-2 cursor-col-resize touch-none hover:bg-primary/40"
+            title="Drag to resize the graph column, double-click to reset"
+            onPointerDown={startResize}
+            onDoubleClick={() => setGraphWidth(null)}
+          />
         </span>
         {graphColumns.message && (
           <span className="min-w-0 flex-1 truncate">
@@ -871,6 +988,7 @@ export function CommitGraph() {
       <div ref={scrollRef} tabIndex={-1} className="relative z-[1] min-h-0 flex-1 overflow-y-auto bg-transparent outline-none" role="table" aria-label="Commits">
         <WipRow
           gutterWidth={gutterWidth}
+          contentWidth={contentWidth}
           laneWidth={laneWidth}
           headLane={headWipAnchor.lane}
           passing={headWipAnchor.passing}
@@ -892,7 +1010,7 @@ export function CommitGraph() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setFilters(path, { branch: '' })}
+                  onClick={() => setFilters(path, { branch: '', matchesOnly: false })}
                 >
                   Clear filters
                 </Button>
@@ -927,6 +1045,7 @@ export function CommitGraph() {
                     commit={commit}
                     row={row}
                     gutterWidth={gutterWidth}
+                    contentWidth={contentWidth}
                     selected={selectedOid === commit.oid || selectedOids.includes(commit.oid)}
                     laneWidth={laneWidth}
                     columns={graphColumns}
@@ -1186,6 +1305,13 @@ export function CommitGraph() {
             >
               <Undo2 /> <ShortcutLabel text="Revert commit" shortcutKey="v" />
             </DropdownMenuItem>
+            {compareSelection && (
+              <DropdownMenuItem
+                onClick={() => useCompare.getState().openCompare(compareSelection.base, compareSelection.head)}
+              >
+                <GitCompareArrows /> Compare these 2 commits…
+              </DropdownMenuItem>
+            )}
             {multiSelection?.contiguous && (
               <DropdownMenuItem
                 onClick={() =>

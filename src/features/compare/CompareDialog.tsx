@@ -24,6 +24,8 @@ import { useCompare } from './store';
 
 type Tab = 'files' | 'ahead' | 'behind';
 
+export const displayRef = (ref: string): string => (/^[0-9a-f]{40}$/.test(ref) ? ref.slice(0, 7) : ref);
+
 function CommitList({ commits, total }: { commits: CommitInfo[]; total: number }) {
   if (commits.length === 0) return <p className="px-4 py-8 text-center text-sm text-faint">Nothing here.</p>;
   return (
@@ -103,12 +105,17 @@ export function CompareDialog() {
       });
   }, [path, result, selectedFile]);
 
-  const baseOptions = useMemo(() => branches.filter((b) => b.name !== head).map((b) => b.name), [branches, head]);
+  const baseOptions = useMemo(() => {
+    const names = branches.filter((b) => b.name !== head).map((b) => b.name);
+    return names.includes(baseName) || !baseName ? names : [baseName, ...names];
+  }, [branches, head, baseName]);
+  const baseLabel = displayRef(baseName);
+  const headLabel = displayRef(head);
 
   const tabs: Array<{ id: Tab; label: string; count: number | null }> = [
     { id: 'files', label: 'Files', count: result?.files.length ?? null },
-    { id: 'ahead', label: `Ahead of ${baseName}`, count: result?.aheadCount ?? null },
-    { id: 'behind', label: `Behind ${baseName}`, count: result?.behindCount ?? null },
+    { id: 'ahead', label: `Ahead of ${baseLabel}`, count: result?.aheadCount ?? null },
+    { id: 'behind', label: `Behind ${baseLabel}`, count: result?.behindCount ?? null },
   ];
 
   return (
@@ -116,7 +123,7 @@ export function CompareDialog() {
       <DialogContent className="flex h-[80vh] max-w-6xl flex-col gap-3">
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2">
-            <span className="max-w-64 truncate font-mono">{head}</span>
+            <span className="max-w-64 truncate font-mono">{headLabel}</span>
             <span className="text-muted">compared with</span>
             <Select value={baseName} onValueChange={setBaseName}>
               <SelectTrigger className="h-8 w-56 font-mono text-sm">
@@ -125,14 +132,14 @@ export function CompareDialog() {
               <SelectContent>
                 {baseOptions.map((name) => (
                   <SelectItem key={name} value={name}>
-                    {name}
+                    {displayRef(name)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </DialogTitle>
           <DialogDescription>
-            Read-only. Files show what {head} changed since it split from {baseName}.
+            Read-only. Files show what {headLabel} changed since it split from {baseLabel}.
             {result && (
               <>
                 {' '}

@@ -6,6 +6,29 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Graph lanes read as rails.** Branch and merge lines now turn with square
+  corners instead of long curves, branch and remote chips take the colour of the
+  lane they sit on, and lane spacing no longer squeezes together as history
+  loads more branches.
+
+- **Resize the graph column and pan wide graphs.** Drag the edge of the Graph
+  header to set its width (double-click to go back to automatic), and Shift+wheel
+  or a sideways trackpad swipe over the graph pans lanes that do not fit. Panning
+  never repaints the rows, and each avatar stays pinned at the column edge while
+  its lane is scrolled out of view. The width is remembered.
+
+- **Compare two commits from the graph.** Select exactly two commits, right-click
+  and choose Compare these 2 commits… to open the compare view between them —
+  older as the base, newer as the head — with the files they differ in and a
+  diff for each. Requested upstream by `@robertorinaldi-dev` (#55).
+
+- **Show only commits that match your search.** The new filter button beside the
+  graph search hides every commit that does not match the text or author you are
+  looking for, instead of only highlighting matches; turn it off to get the full
+  history back.
+
 
 ## [0.13.3] — 2026-11-12
 
