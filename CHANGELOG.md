@@ -6,6 +6,21 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Write a reworded commit message with AI.** Edit commit message now has a
+  sparkle button that drafts a message from the selected commit's own diff, not
+  your working copy, using your commit style and prefix rules. Stop it any time
+  and keep editing. Ported from upstream `@alcalaperez` (#83).
+
+### 🐛 Fixes
+
+- **AI works on OpenAI's reasoning and newer models.** o-series and gpt-5 models
+  reject `max_tokens` and `temperature`, so requests failed while Test
+  connection looked fine. gitmoire now sends `max_completion_tokens`, leaves
+  out `temperature`, and gives reasoning models extra room, retrying once if one
+  runs out while thinking. Reported upstream by `@dongbingliu` (#86).
+
 
 ## [0.13.3] — 2026-11-12
 

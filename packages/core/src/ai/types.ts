@@ -72,6 +72,8 @@ export type CliRunner = (request: CliRunRequest) => Promise<CliRunResult>;
 
 export type AiConnectionStatus = 'untested' | 'stale' | 'ok' | 'fail';
 
+export type AiReasoningEffort = 'minimal' | 'low' | 'medium' | 'high';
+
 export interface AiConfig {
   provider: AiProviderKind;
   apiKey: string;
@@ -79,6 +81,7 @@ export interface AiConfig {
   baseUrl?: string;
   cliAgent?: CliAgentId;
   cliPath?: string;
+  reasoningEffort?: AiReasoningEffort;
 }
 
 export class AiError extends Error {
