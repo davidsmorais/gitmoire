@@ -657,12 +657,17 @@ Subject: [PATCH] demo
     }
     return invoke('remote_pull_preview', { path, remote, mode: mode ?? null });
   },
-  async pull(path: string, remote: string, mode?: 'merge' | 'rebase'): Promise<OpOutcome> {
+  async pull(
+    path: string,
+    remote: string,
+    mode?: 'merge' | 'rebase',
+    skipFetch?: boolean,
+  ): Promise<OpOutcome> {
     if (!isTauri()) {
       await delay(400);
       return { status: 'ok', message: 'Already up to date (demo)' };
     }
-    return invoke('remote_pull', { path, remote, mode: mode ?? null });
+    return invoke('remote_pull', { path, remote, mode: mode ?? null, skipFetch: skipFetch ?? false });
   },
   async push(
     path: string,

@@ -685,8 +685,12 @@ pub async fn remote_pull(
     path: String,
     remote: String,
     mode: Option<String>,
+    skip_fetch: Option<bool>,
 ) -> AppResult<OpOutcome> {
-    blocking(move || remote::pull(&path, &remote, mode.as_deref())).await
+    blocking(move || {
+        remote::pull_with(&path, &remote, mode.as_deref(), skip_fetch.unwrap_or(false))
+    })
+    .await
 }
 
 #[tauri::command]

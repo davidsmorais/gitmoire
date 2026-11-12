@@ -12,7 +12,8 @@ export const summarizeFiles = (files: string[]): string => {
 };
 
 export const describePullPreview = (preview: PullPreview): string => {
-  const verb = preview.mode === 'rebase' ? 'rebase onto' : 'merge';
+  const verb =
+    preview.mode === 'rebase' ? 'rebase onto' : preview.mode === 'fast_forward' ? 'fast-forward to' : 'merge';
   const parts: string[] = [];
   if (preview.conflictFiles.length > 0) {
     parts.push(

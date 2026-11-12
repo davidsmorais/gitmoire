@@ -491,7 +491,18 @@ pub fn fetch(path: &str, remote_name: &str, tags: bool, prune: bool) -> AppResul
 }
 
 pub fn pull(path: &str, remote_name: &str, mode: Option<&str>) -> AppResult<OpOutcome> {
-    fetch(path, remote_name, false, false)?;
+    pull_with(path, remote_name, mode, false)
+}
+
+pub fn pull_with(
+    path: &str,
+    remote_name: &str,
+    mode: Option<&str>,
+    skip_fetch: bool,
+) -> AppResult<OpOutcome> {
+    if !skip_fetch {
+        fetch(path, remote_name, false, false)?;
+    }
 
     let repo = super::repo::open(path)?;
     let head = repo.head()?;

@@ -101,7 +101,7 @@ export async function pullGuarded(path: string, remote: string, mode?: 'merge' |
       await ipc.stashCreate(path, pullStashMessage(preview), false, preview.dirtyFiles);
     }
   }
-  return ipc.pull(path, remote, mode);
+  return ipc.pull(path, remote, mode, true);
 }
 
 export function pullWithPreview(

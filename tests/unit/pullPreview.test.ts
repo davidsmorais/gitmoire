@@ -28,6 +28,12 @@ describe('pull preview copy', () => {
     expect(describePullPreview(p)).toContain('merge origin/main would conflict in a.txt, b.txt');
   });
 
+  it('does not say merge for a fast-forward', () => {
+    const text = describePullPreview(preview({ mode: 'fast_forward', conflictFiles: ['a.txt'] }));
+    expect(text).toContain('fast-forward to origin/main');
+    expect(text).not.toContain('merge');
+  });
+
   it('explains dirty files differently for rebase', () => {
     const text = describePullPreview(preview({ mode: 'rebase', dirtyFiles: ['x.ts'] }));
     expect(text).toContain('rebase needs a clean tree');
