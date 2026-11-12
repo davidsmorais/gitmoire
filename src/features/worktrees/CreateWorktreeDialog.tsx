@@ -35,6 +35,7 @@ import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { useSettings } from '@/features/settings/store';
 import { useAgents } from '@/features/agents/store';
+import { launchWithPrompt } from '@/features/agents/agentLaunch';
 import { resolveAgentStyle } from '@/features/agents/agentStyle';
 import { useLinear } from '@/features/linear/store';
 import { useForge } from '@/features/forge/store';
@@ -273,15 +274,16 @@ export function CreateWorktreeDialog() {
             toast.info('No AI CLI detected — open an agent from the sidebar to use the issue prompt.');
           } else {
             const style = resolveAgentStyle(agent.id, useSettings.getState().builtinAgents[agent.id]);
+            const launch = launchWithPrompt(agent.id, null, agent.version, issuePrompt);
             useAgents.getState().focusOrOpenAgent(created, {
               name: agent.label,
               program: agent.path,
-              args: [],
+              args: launch.args,
               commandId: `detected:${agent.id}`,
               color: style.color,
               icon: style.icon,
               avatar: style.avatar,
-              initialPrompt: issuePrompt,
+              ...(launch.initialPrompt ? { initialPrompt: launch.initialPrompt } : {}),
             });
           }
         }

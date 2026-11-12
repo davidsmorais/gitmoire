@@ -17,7 +17,8 @@ import { useAgents, type AgentTab } from '@/features/agents/store';
 import { createAgentWorktree as createWorktree } from '@/features/worktrees/createAgentWorktree';
 import { releaseOrchestraWorktree } from '@/features/worktrees/worktreeCleanup';
 import { statusKey, useOrchestra, type PendingPlan } from './store';
-import { modelArgs, resolveChoice, type OrchestraRoles, type RoleChoice } from './roles';
+import { launchWithPrompt } from '@/features/agents/agentLaunch';
+import { resolveChoice, type OrchestraRoles, type RoleChoice } from './roles';
 import {
   ORCHESTRATOR_CALLSIGN,
   agentEnv,
@@ -144,10 +145,16 @@ async function launchAgent(input: LaunchInput): Promise<string> {
   const briefPath = await ipc.orchestraWriteFile(input.run, input.callsign, input.brief);
   const cli = await ipc.orchestraCliEnv().catch(() => null);
   const style = resolveAgentStyle(agent.id, useSettings.getState().builtinAgents[agent.id]);
+  const { args, initialPrompt } = launchWithPrompt(
+    agent.id,
+    input.model,
+    agent.version,
+    briefPointer(briefPath),
+  );
   const launch = {
     name: input.callsign,
     program: agent.path,
-    args: modelArgs(agent.id, input.model, agent.version),
+    args,
     commandId: `detected:${agent.id}`,
     color: style.color,
     icon: style.icon,
@@ -155,7 +162,7 @@ async function launchAgent(input: LaunchInput): Promise<string> {
     callsign: input.callsign,
     runId: input.run,
     env: agentEnv({ callsign: input.callsign, run: input.run, repo: input.repoPath, cli }),
-    initialPrompt: `${briefPointer(briefPath)}\r`,
+    ...(initialPrompt ? { initialPrompt } : {}),
   };
   cancelPaneClose(input.run, input.callsign);
   const host =
@@ -242,8 +249,8 @@ async function startFromMessage(message: OrchestraMessage): Promise<void> {
   try {
     const cwd = spec.worktree ? await createWorktree(spec.repo, spec.worktree) : spec.repo;
     const choice = spec.role
-      ? roleChoice(message.run, spec.role, { agent: spec.agent, model: spec.model })
-      : { agent: spec.agent ?? '', model: spec.model ?? '' };
+      ? roleChoice(message.run, spec.role, { model: spec.model })
+      : roleChoice(message.run, 'developer', { agent: spec.agent, model: spec.model });
     await launchAgent({
       run: message.run,
       callsign: spec.name,
@@ -337,7 +344,7 @@ export async function approvePlan(pending: PendingPlan, plan: Plan): Promise<str
 async function deployTask(pending: PendingPlan, plan: Plan, task: PlanTask): Promise<void> {
   const branch = task.isolated ? workerBranch(pending.run, task) : null;
   const cwd = branch ? await createWorktree(pending.repoPath, branch) : pending.repoPath;
-  const choice = roleChoice(pending.run, 'developer', { agent: task.agent, model: task.model });
+  const choice = roleChoice(pending.run, 'developer', { model: task.model });
   await launchAgent({
     run: pending.run,
     callsign: task.id,

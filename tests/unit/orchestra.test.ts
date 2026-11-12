@@ -12,6 +12,7 @@ import {
 } from '@/features/orchestra/prompts';
 import { filterModels, mergeModels } from '@/features/orchestra/cliModels';
 import { statusKey, useOrchestra } from '@/features/orchestra/store';
+import { launchWithPrompt } from '@/features/agents/agentLaunch';
 import { DEFAULT_ROLES, modelArgs, resolveChoice, sanitizeModel, sanitizeRoles, supportsModel } from '@/features/orchestra/roles';
 import type { OrchestraMessage } from '@/features/orchestra/types';
 
@@ -137,6 +138,19 @@ describe('orchestra store', () => {
     expect(useOrchestra.getState().record(message)).toBe(false);
     useOrchestra.getState().setStatus('r', 'a', 'done', 'ok');
     expect(useOrchestra.getState().statuses[statusKey('r', 'a')]?.state).toBe('done');
+  });
+});
+
+describe('agentLaunch', () => {
+  it('passes the initial prompt as a positional arg for the Cursor CLI', () => {
+    const prompt = 'refactor the auth module';
+    expect(launchWithPrompt('cursor', 'sonnet-4.5', null, prompt)).toEqual({
+      args: ['--model', 'sonnet-4.5', prompt],
+    });
+    expect(launchWithPrompt('claude', 'opus', null, prompt)).toEqual({
+      args: ['--model', 'opus'],
+      initialPrompt: `${prompt}\r`,
+    });
   });
 });
 
