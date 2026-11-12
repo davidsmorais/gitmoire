@@ -23,7 +23,7 @@ import {
   Undo2,
   UserRoundSearch,
 } from 'lucide-react';
-import type { CommitFileInfo, CommitInfo, FileDiff } from '@darkmagicstudios/core';
+import type { CommitFileInfo, CommitInfo } from '@darkmagicstudios/core';
 import { aiCapabilities, editMessageBlocker, editMessagePublishedHint, filterFiles } from '@darkmagicstudios/core';
 import {
   Badge,
@@ -51,6 +51,7 @@ import { useSettings } from '@/features/settings/store';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { aiConfigured, getAiProvider } from '@/features/ai/client';
 import { AiText } from '@/features/ai/AiText';
+import { diffToText } from '@/features/ai/diffText';
 import { AiResultDialog } from '@/features/ai/AiResultDialog';
 import { explainKeyFor, useAiWork } from '@/features/ai/workStore';
 import { Avatar } from '@/components/Avatar';
@@ -102,18 +103,6 @@ function ChangeSummary({ diffs }: { diffs: CommitFileInfo[] }) {
       ))}
     </span>
   );
-}
-
-function diffToText(diffs: FileDiff[]): string {
-  return diffs
-    .map(
-      (d) =>
-        `--- ${d.oldPath ?? d.path}\n+++ ${d.path}\n` +
-        d.hunks
-          .map((h) => `${h.header}\n${h.lines.map((l) => `${l.kind === 'addition' ? '+' : l.kind === 'deletion' ? '-' : ' '}${l.content}`).join('\n')}`)
-          .join('\n'),
-    )
-    .join('\n\n');
 }
 
 function VirtualFileRows({
