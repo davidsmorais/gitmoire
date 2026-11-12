@@ -197,6 +197,25 @@ export function AddAgentDialog() {
           </Select>
         </div>
 
+        <button
+          type="button"
+          onClick={() => {
+            if (!repoPath) return;
+            openAgentsShell(repoPath);
+            closeDialog();
+          }}
+          disabled={!repoPath || creating}
+          className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-raised/40 p-3 text-left transition-colors hover:border-border disabled:opacity-50"
+        >
+          <span className="flex size-8 items-center justify-center rounded-md bg-surface text-foreground">
+            <SquareTerminal className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block text-sm font-medium text-foreground">Terminal only</span>
+            <span className="block text-[11px] text-muted">Plain shell in the selected repository — no AI agent.</span>
+          </span>
+        </button>
+
         <WorktreeOption
           checked={useWorktree}
           onCheckedChange={setUseWorktree}

@@ -1387,19 +1387,48 @@ export function Sidebar() {
                       <Maximize2 className="size-3.5" />
                     </Button>
                   </Hint>
-                  <Hint label="Add agent">
+                  <Hint label="Add terminal">
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label="Add agent"
+                      aria-label="Add terminal"
                       onClick={() => {
                         openAgentsView();
-                        openDialog('addAgent');
+                        openAgentsShell(path);
                       }}
                     >
-                      <Plus className="size-3.5" />
+                      <SquareTerminal className="size-3.5" />
                     </Button>
                   </Hint>
+                  <DropdownMenu>
+                    <Hint label="New session">
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon-sm" aria-label="New agent or terminal session">
+                          <Plus className="size-3.5" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                    </Hint>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        onClick={() => {
+                          openAgentsView();
+                          openDialog('addAgent');
+                        }}
+                      >
+                        <Bot className="size-3.5" />
+                        Agent session
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => {
+                          openAgentsView();
+                          openAgentsShell(path);
+                        }}
+                      >
+                        <SquareTerminal className="size-3.5" />
+                        Terminal
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </span>
               }
             >
@@ -1428,6 +1457,17 @@ export function Sidebar() {
                         }}
                       >
                         <Plus className="size-3.5" /> Add agent
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="w-full justify-center"
+                        onClick={() => {
+                          openAgentsView();
+                          openAgentsShell(path);
+                        }}
+                      >
+                        <SquareTerminal className="size-3.5" /> Add terminal
                       </Button>
                     </span>
                   }
