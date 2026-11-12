@@ -152,6 +152,12 @@ export const demoRepo: RepositoryInfo = {
   mainPath: null,
 };
 
+export const demoRepoAt = (path: string): RepositoryInfo => {
+  if (!path || path === demoRepo.path) return demoRepo;
+  const name = path.split(/[\/]/).filter(Boolean).pop() ?? path;
+  return { ...demoRepo, path, name };
+};
+
 export const demoRecents: RecentRepository[] = [
   { path: '/Users/demo/projects/gitmoire', name: 'gitmoire', lastOpenedAt: 1754200000 },
   { path: '/Users/demo/projects/temple-ui', name: 'temple-ui', lastOpenedAt: 1754100000 },
