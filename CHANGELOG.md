@@ -21,6 +21,21 @@ All notable changes to gitmoire are documented here. The format follows
   out `temperature`, and gives reasoning models extra room, retrying once if one
   runs out while thinking. Reported upstream by `@dongbingliu` (#86).
 
+- **Extensionless scripts get syntax highlighting.** Files like `bin/deploy` or
+  `run` now pick their language from the `#!` line (Python, bash/sh/zsh, Node,
+  Bun, Deno, Ruby, Perl, PHP, `env`-wrapped or not) in the diff, blame and the
+  editor. Thanks to `@noyobo` (`#81`).
+
+- **Copy `path:line` from the diff.** The right-click menu in the diff and the
+  file history now has Copy path:line, giving `src/app.ts:42` for the line under
+  the cursor — the old line number for removed lines, the new one otherwise.
+  Thanks to `@lilixiong2018` (`#90`).
+
+- **A calmer diff.** Added and removed lines use a softer background tint and
+  word-level highlights are lighter, in every theme. The diff header also labels
+  its Inline, Split, History and Blame buttons instead of leaving them as bare
+  icons.
+
 
 ## [0.13.3] — 2026-11-12
 

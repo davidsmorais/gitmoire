@@ -3,7 +3,9 @@ import type { DiffHunk, DiffLine, FileDiff } from '@darkmagicstudios/core';
 import { imageMimeFor } from '@darkmagicstudios/core';
 import { cn } from '@darkmagicstudios/design-system';
 import { useUi } from '@/features/ui/store';
-import { languageOf } from '@/shared/highlight';
+import { firstDiffLine, languageOf, needsShebangProbe } from '@/shared/highlight';
+import { ipc } from '@/core/ipc';
+import { useRepo } from '@/features/repository/store';
 import {
   CodeLine,
   COMMENT_STATE_EAGER_LINES,
@@ -221,7 +223,27 @@ export function DiffViewer({
   const diffView = useUi((s) => s.diffView);
   const useWord = useUi((s) => s.wordDiff);
   const wrapLines = useUi((s) => s.wrapLines);
-  const language = useMemo(() => languageOf(diff.path), [diff.path]);
+  const repoPath = useRepo((s) => s.repo?.path);
+  const hunkFirstLine = useMemo(() => firstDiffLine(diff.hunks), [diff.hunks]);
+  const [probed, setProbed] = useState<{ key: string; line: string | null } | null>(null);
+  const probeKey = `${repoPath ?? ''}|${diff.path}`;
+  useEffect(() => {
+    if (!repoPath || !needsShebangProbe(diff.path, hunkFirstLine)) return;
+    let cancelled = false;
+    void ipc
+      .readFile(repoPath, diff.path)
+      .then((text) => {
+        if (!cancelled) setProbed({ key: probeKey, line: text.split('\n', 1)[0] });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [repoPath, diff.path, hunkFirstLine, probeKey]);
+  const language = useMemo(
+    () => languageOf(diff.path, hunkFirstLine ?? (probed?.key === probeKey ? probed.line : null)),
+    [diff.path, hunkFirstLine, probed, probeKey],
+  );
   const eagerComments = useMemo(() => diffLineTotal(diff) <= COMMENT_STATE_EAGER_LINES, [diff]);
   if (eagerComments) prepareCommentStates(diff, language);
   const [commentsVersion, setCommentsVersion] = useState(0);

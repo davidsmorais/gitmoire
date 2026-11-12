@@ -113,7 +113,7 @@ function segmentsToHtml(
       const highlighted = highlightLineState(seg.text, language, state);
       state = highlighted.endsInComment;
       if (seg.kind === 'equal') return highlighted.html;
-      const cls = side === 'old' ? 'bg-diff-del/40 rounded-sm' : 'bg-diff-add/40 rounded-sm';
+      const cls = side === 'old' ? 'bg-diff-del/30 rounded-sm' : 'bg-diff-add/30 rounded-sm';
       return `<span class="${cls}">${highlighted.html}</span>`;
     })
     .join('');
@@ -168,8 +168,8 @@ export function stableHunkId(hunk: DiffHunk): string {
 }
 
 export function lineBg(kind: DiffLine['kind']): string {
-  if (kind === 'addition') return 'bg-diff-add/15';
-  if (kind === 'deletion') return 'bg-diff-del/15';
+  if (kind === 'addition') return 'bg-diff-add/10';
+  if (kind === 'deletion') return 'bg-diff-del/10';
   return '';
 }
 

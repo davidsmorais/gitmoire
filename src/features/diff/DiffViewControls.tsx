@@ -44,23 +44,27 @@ export function DiffViewControls({
       <Hint label="Inline diff">
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="sm"
           aria-label="Inline diff"
-          className={cn(diffView === 'inline' && 'bg-surface-raised text-foreground')}
+          aria-pressed={diffView === 'inline'}
+          className={cn('h-7 gap-1.5 px-2', diffView === 'inline' && 'bg-surface-raised text-foreground')}
           onClick={() => setDiffView('inline')}
         >
           <Rows3 className="size-3.5" />
+          Inline
         </Button>
       </Hint>
       <Hint label="Side-by-side diff">
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="sm"
           aria-label="Side-by-side diff"
-          className={cn(diffView === 'split' && 'bg-surface-raised text-foreground')}
+          aria-pressed={diffView === 'split'}
+          className={cn('h-7 gap-1.5 px-2', diffView === 'split' && 'bg-surface-raised text-foreground')}
           onClick={() => setDiffView('split')}
         >
           <Columns2 className="size-3.5" />
+          Split
         </Button>
       </Hint>
       <DropdownMenu>

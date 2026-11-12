@@ -2,7 +2,7 @@ import { failToast, DONE } from '@/shared/copy';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Check, ChevronLeft, ChevronRight, Copy, GitMerge, History, Minus, Pencil, Plus, RotateCcw, Search, TextSelect, Trash2, UserRoundSearch, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, GitMerge, Hash, History, Minus, Pencil, Plus, RotateCcw, Search, TextSelect, Trash2, UserRoundSearch, X } from 'lucide-react';
 import type { CommitFileInfo, FileDiff } from '@darkmagicstudios/core';
 import { hasCommittedHistory } from '@darkmagicstudios/core';
 import {
@@ -32,7 +32,7 @@ import { useUi, type CenterDiffTarget } from '@/features/ui/store';
 import { DiffViewer } from './DiffViewer';
 import { stableHunkId, wrapUnavailable } from './diffShared';
 import { useDiffFind } from './diffSearch';
-import { useDiffSelectAll } from './diffCopy';
+import { copyPathLine, pathLineRef, useDiffSelectAll } from './diffCopy';
 import { changeBlocks, DiffMinimap, scrollToFraction } from './DiffMinimap';
 import { ChangeNavButtons, registerChangeJump, useChangeJump } from './changeNav';
 import { DiffViewControls, MenuNote } from './DiffViewControls';
@@ -435,11 +435,13 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
         <Hint label="File history">
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="sm"
+            className="h-7 gap-1.5 px-2"
             aria-label="File history"
             onClick={() => openFileHistory(target.path)}
           >
             <History className="size-3.5" />
+            History
           </Button>
         </Hint>
         <Hint
@@ -453,12 +455,14 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
         >
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="sm"
+            className="h-7 gap-1.5 px-2"
             aria-label="Blame"
             disabled={!blameable}
             onClick={() => openBlame(target.path, target.oid ?? null)}
           >
             <UserRoundSearch className="size-3.5" />
+            Blame
           </Button>
         </Hint>
         <ChangeNavButtons blocks={blocks} active={activeChange} onJump={jumpChange} />
@@ -824,6 +828,12 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
               }}
             >
               <Copy /> Copy line
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={pathLineRef(target.path, lineMenu.info.line) === null}
+              onClick={() => void copyPathLine(target.path, lineMenu.info.line)}
+            >
+              <Hash /> Copy path:line
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => selectSide(lineMenu.info.side ?? 'new')}

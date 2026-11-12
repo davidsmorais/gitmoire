@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { DiffLine } from '@darkmagicstudios/core';
+import type { DiffHunk, DiffLine } from '@darkmagicstudios/core';
 import {
   embeddedDiffLanguages,
   embeddedLanguages,
+  firstDiffLine,
   highlightLineState,
   languageOf,
+  needsShebangProbe,
   supportsBlockComments,
 } from '@/shared/highlight';
 
@@ -178,5 +180,65 @@ describe('astro frontmatter', () => {
     const template = embeddedDiffLanguages([hunk([ctx(40, 40, '<e />'), add(41, '<f />')])], 'astro');
     expect(template!.size).toBe(0);
     expect(embeddedDiffLanguages([hunk(lines)], 'css')).toBeNull();
+  });
+});
+
+describe('shebang language detection', () => {
+  it('maps common interpreters on extensionless files', () => {
+    expect(languageOf('bin/deploy', '#!/usr/bin/env python')).toBe('python');
+    expect(languageOf('bin/deploy', '#!/usr/bin/python3.11')).toBe('python');
+    expect(languageOf('run', '#!/bin/bash')).toBe('bash');
+    expect(languageOf('run', '#!/bin/sh')).toBe('bash');
+    expect(languageOf('run', '#!/usr/bin/env -S node --harmony')).toBe('javascript');
+    expect(languageOf('run', '#!/usr/bin/env ruby')).toBe('ruby');
+    expect(languageOf('run', '#!/usr/bin/perl -w')).toBe('perl');
+    expect(languageOf('run', '#! /usr/bin/env zsh\r')).toBe('bash');
+  });
+
+  it('ignores unknown interpreters, non-shebang lines and missing input', () => {
+    expect(languageOf('run', '#!/usr/bin/env lua')).toBeNull();
+    expect(languageOf('run', '#!/usr/bin/env')).toBeNull();
+    expect(languageOf('run', '# comment')).toBeNull();
+    expect(languageOf('run', null)).toBeNull();
+    expect(languageOf('run')).toBeNull();
+  });
+
+  it('lets the extension or basename win over the shebang', () => {
+    expect(languageOf('script.rb', '#!/bin/bash')).toBe('ruby');
+    expect(languageOf('Dockerfile', '#!/bin/bash')).toBe('dockerfile');
+    expect(languageOf('.gitignore')).toBeNull();
+    expect(languageOf('.envrc', '#!/bin/bash')).toBe('bash');
+  });
+
+  it('finds the first line of a diff', () => {
+    const hunks = [
+      {
+        header: '@@ -1,2 +1,2 @@',
+        oldStart: 1,
+        oldLines: 2,
+        newStart: 1,
+        newLines: 2,
+        lines: [
+          { kind: 'context', oldLineNo: 1, newLineNo: 1, content: '#!/usr/bin/env python' },
+          { kind: 'addition', oldLineNo: null, newLineNo: 2, content: 'x' },
+        ],
+      },
+    ] as DiffHunk[];
+    expect(firstDiffLine(hunks)).toBe('#!/usr/bin/env python');
+    expect(firstDiffLine([{ ...hunks[0], lines: [{ kind: 'context', oldLineNo: 5, newLineNo: 5, content: 'y' }] }])).toBeNull();
+  });
+
+  it('only probes the file head for extensionless paths with no hunk first line', () => {
+    expect(needsShebangProbe('bin/deploy', null)).toBe(true);
+    expect(needsShebangProbe('bin/deploy', '#!/bin/sh')).toBe(false);
+    expect(needsShebangProbe('src/app.ts', null)).toBe(false);
+    expect(needsShebangProbe('Dockerfile', null)).toBe(false);
+    expect(needsShebangProbe('.gitignore', null)).toBe(true);
+  });
+
+  it('highlights an extensionless script edited far from line 1 using the file head', () => {
+    const probe = '#!/usr/bin/env bash';
+    expect(languageOf('bin/deploy', null)).toBeNull();
+    expect(languageOf('bin/deploy', probe)).toBe('bash');
   });
 });
