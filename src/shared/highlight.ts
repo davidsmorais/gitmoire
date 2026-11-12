@@ -310,6 +310,12 @@ export function firstDiffLine(hunks: DiffHunk[]): string | null {
   return null;
 }
 
+export function needsShebangProbe(path: string, hunkFirstLine: string | null): boolean {
+  if (hunkFirstLine !== null) return false;
+  const name = fileName(path);
+  return !BASENAME_TO_LANG[name] && name.lastIndexOf('.') <= 0;
+}
+
 export function languageOf(path: string, firstLine?: string | null): string | null {
   const name = fileName(path);
   const byName = BASENAME_TO_LANG[name];

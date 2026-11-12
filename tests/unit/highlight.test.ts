@@ -6,6 +6,7 @@ import {
   firstDiffLine,
   highlightLineState,
   languageOf,
+  needsShebangProbe,
   supportsBlockComments,
 } from '@/shared/highlight';
 
@@ -225,5 +226,19 @@ describe('shebang language detection', () => {
     ] as DiffHunk[];
     expect(firstDiffLine(hunks)).toBe('#!/usr/bin/env python');
     expect(firstDiffLine([{ ...hunks[0], lines: [{ kind: 'context', oldLineNo: 5, newLineNo: 5, content: 'y' }] }])).toBeNull();
+  });
+
+  it('only probes the file head for extensionless paths with no hunk first line', () => {
+    expect(needsShebangProbe('bin/deploy', null)).toBe(true);
+    expect(needsShebangProbe('bin/deploy', '#!/bin/sh')).toBe(false);
+    expect(needsShebangProbe('src/app.ts', null)).toBe(false);
+    expect(needsShebangProbe('Dockerfile', null)).toBe(false);
+    expect(needsShebangProbe('.gitignore', null)).toBe(true);
+  });
+
+  it('highlights an extensionless script edited far from line 1 using the file head', () => {
+    const probe = '#!/usr/bin/env bash';
+    expect(languageOf('bin/deploy', null)).toBeNull();
+    expect(languageOf('bin/deploy', probe)).toBe('bash');
   });
 });
