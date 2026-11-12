@@ -1034,17 +1034,14 @@ pub async fn watch_repo(
     path: String,
 ) -> AppResult<()> {
     let slot = state.slot();
-    blocking(move || crate::watcher::watch(&app, &slot, &path)).await
+    let ticket = slot.begin();
+    blocking(move || crate::watcher::watch(&app, &slot, ticket, &path)).await
 }
 
 #[tauri::command]
 pub async fn watch_stop(state: State<'_, crate::watcher::WatcherState>) -> AppResult<()> {
-    let slot = state.slot();
-    blocking(move || {
-        crate::watcher::stop(&slot);
-        Ok(())
-    })
-    .await
+    crate::watcher::stop(&state.slot());
+    Ok(())
 }
 
 #[tauri::command]
