@@ -6,22 +6,42 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🚀 Major Features
+
+- **The Agents view can run the repository without leaving it.** Choose a
+  repository or worktree in the sidebar and its working changes are right there,
+  with staging, commit prefixes, discard, commit and AI atomic commits.
+  Double-clicking a row opens its graph, Ctrl+Shift+Up/Down cycles repositories,
+  and Ctrl+1-9 jumps to one. The Git section lists the selected repository's
+  worktrees, and the Agents header in the repository sidebar now opens the full
+  Agents view instead of only offering Add agent.
+
+- **Agents report back when a turn ends.** An installed OpenCode TUI plugin
+  feeds waiting, done and blocked states to the orchestra bus, and every agent
+  session carries a run identity, so tabs and sidebar rows show a live badge —
+  needs you, blocked, done, exited. Auto-close on completion stays scoped to
+  orchestrated runs, so a session you started yourself is never taken away.
+
 ### ✨ Enhancements
+
+- **A plain shell is one click away.** New terminal opens an ordinary shell tab
+  from the Agents header, the + menu, the sidebar and the empty state, beside
+  your agent sessions.
 
 - **Write a reworded commit message with AI.** Edit commit message now has a
   sparkle button that drafts a message from the selected commit's own diff, not
   your working copy, using your commit style and prefix rules. Stop it any time
-  and keep editing. Ported from upstream `@alcalaperez` (#83).
+  and keep editing.
 
 - **Extensionless scripts get syntax highlighting.** Files like `bin/deploy` or
   `run` now pick their language from the `#!` line (Python, bash/sh/zsh, Node,
   Bun, Deno, Ruby, Perl, PHP, `env`-wrapped or not) in the diff, blame and the
-  editor. Thanks to `@noyobo` (`#81`).
+  editor.
 
 - **Copy `path:line` from the diff.** The right-click menu in the diff and the
   file history now has Copy path:line, giving `src/app.ts:42` for the line under
-  the cursor — the old line number for removed lines, the new one otherwise.
-  Thanks to `@lilixiong2018` (`#90`).
+  the cursor — the old line number for removed lines, the new one otherwise. A
+  clipboard that refuses the write now says so instead of failing silently.
 
 - **A calmer diff.** Added and removed lines use a softer background tint and
   word-level highlights are lighter, in every theme. The diff header also labels
@@ -46,24 +66,24 @@ All notable changes to gitmoire are documented here. The format follows
 - **Compare two commits from the graph.** Select exactly two commits, right-click
   and choose Compare these 2 commits… to open the compare view between them —
   older as the base, newer as the head — with the files they differ in and a
-  diff for each. Requested upstream by `@robertorinaldi-dev` (#55).
+  diff for each.
 
 - **Show only commits that match your search.** The new filter button beside the
   graph search hides every commit that does not match the text or author you are
   looking for, instead of only highlighting matches; turn it off to get the full
-  history back.
+  history back. Changing the search costs one history request, so filtering
+  stays quick.
 
 - **Pull warns before it hurts.** After fetching, Pull now dry-runs the merge or
   rebase it is about to do. If it would conflict, or your local edits are in the
   way, you get a prompt naming the files, with a choice to pull anyway, cancel,
   or stash just those files and pull. Nothing in your tree is touched by the
-  preview, and one Pull click does a single fetch. Ported from upstream v0.25.0.
+  preview, and one Pull click does a single fetch.
 
 - **Submodules follow your checkout.** After a checkout, merge, rebase,
   cherry-pick, revert, hard reset or stash pop, initialized submodules move to the
   commit the parent now records, fetching it first when it is missing. A
   submodule with uncommitted changes, or one you moved yourself, is left alone.
-  Ported from upstream v0.25.0 (`#80`).
 
 ### 🐛 Fixes
 
@@ -75,15 +95,14 @@ All notable changes to gitmoire are documented here. The format follows
 
 - **AI works on OpenAI's reasoning and newer models.** o-series and gpt-5 models
   reject `max_tokens` and `temperature`, so requests failed while Test
-  connection looked fine. gitmoire now sends `max_completion_tokens`, leaves
-  out `temperature`, and gives reasoning models extra room, retrying once if one
-  runs out while thinking. Reported upstream by `@dongbingliu` (#86).
+  connection looked fine. gitmoire now sends `max_completion_tokens`, leaves out
+  `temperature`, and gives reasoning models extra room, retrying once if one
+  runs out while thinking.
 
 - **The file watcher no longer sticks to the wrong repository.** Switching tabs
   while a slow watcher was still starting could leave the old repository's
   watcher in charge, so the new tab stopped refreshing on file changes. A setup
-  that finishes after its tab has gone is now discarded. Upstream report by
-  `@ChrisLauinger77` (#79).
+  that finishes after its tab has gone is now discarded.
 
 - **Switching themes repaints everything at once.** Inputs and checkboxes no
   longer fade from the old colours after the surfaces have already changed;
@@ -92,9 +111,18 @@ All notable changes to gitmoire are documented here. The format follows
 - **Continuing a rebase no longer drops the commit it stopped on.** A rebase
   paused on an `edit` or `break` stop (or where you amended or staged changes)
   now continues from that commit instead of failing or skipping it. Staged
-  changes left at an edit stop are folded into the stopped commit. Reported
-  upstream by `@ChrisLauinger77` (#88).
+  changes left at an edit stop are folded into the stopped commit.
 
+- **Each session badge takes its repository's own colour.** The repository name
+  beside a session in the Agents sidebar showed the global accent; it now uses
+  that repository's extracted logo accent, hue-shifted for worktrees, so two
+  repositories never read as the same place.
+
+- **Orchestrated runs use the roles you picked.** Workers and role-based starts
+  now follow the planner, developer and reviewer roles chosen in the
+  Orchestrator dialog instead of falling back to battle-plan agent fields, and
+  Cursor agents receive their brief as a positional argument, so the run starts
+  with its prompt.
 
 ## [0.13.3] — 2026-11-12
 
