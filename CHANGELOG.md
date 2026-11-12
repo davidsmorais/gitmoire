@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.14.0] — 2026-11-12
+
 ### 🚀 Major Features
 
 - **The Agents view can run the repository without leaving it.** Choose a
@@ -123,7 +126,6 @@ All notable changes to gitmoire are documented here. The format follows
   Orchestrator dialog instead of falling back to battle-plan agent fields, and
   Cursor agents receive their brief as a positional argument, so the run starts
   with its prompt.
-
 ## [0.13.3] — 2026-11-12
 
 ### ✨ Enhancements
