@@ -33,6 +33,7 @@ import {
   MoveRight,
   ListRestart,
   Lock,
+  Maximize2,
   MoreHorizontal,
   GitBranchPlus,
   Pencil,
@@ -383,6 +384,11 @@ export function Sidebar() {
     () => sessionsInRepoScope(agentTabsAll, agentScope),
     [agentTabsAll, agentScope],
   );
+
+  const openAgentsView = () => {
+    if (path) setLaunchPath(path);
+    navigate('/agents');
+  };
 
   const heldBy = useMemo(() => {
     const map = new Map<string, WorktreeInfo>();
@@ -1368,19 +1374,31 @@ export function Sidebar() {
               title="Agents"
               count={agentTabs.length}
               action={
-                <Hint label="Add agent">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Add agent"
-                    onClick={() => {
-                      navigate('/agents');
-                      openDialog('addAgent');
-                    }}
-                  >
-                    <Plus className="size-3.5" />
-                  </Button>
-                </Hint>
+                <span className="flex items-center">
+                  <Hint label="Open Agents view (Alt+A)">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Open Agents view"
+                      onClick={openAgentsView}
+                    >
+                      <Maximize2 className="size-3.5" />
+                    </Button>
+                  </Hint>
+                  <Hint label="Add agent">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Add agent"
+                      onClick={() => {
+                        openAgentsView();
+                        openDialog('addAgent');
+                      }}
+                    >
+                      <Plus className="size-3.5" />
+                    </Button>
+                  </Hint>
+                </span>
               }
             >
               {agentTabs.length === 0 && (
@@ -1389,17 +1407,27 @@ export function Sidebar() {
                   title="Run an agent"
                   description="Open the Agents tab with Alt+A, pick a folder, and start a session."
                   action={
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      className="w-full justify-center"
-                      onClick={() => {
-                        navigate('/agents');
-                        openDialog('addAgent');
-                      }}
-                    >
-                      <Plus className="size-3.5" /> Add agent
-                    </Button>
+                    <span className="flex w-full flex-col gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="w-full justify-center"
+                        onClick={openAgentsView}
+                      >
+                        <Maximize2 className="size-3.5" /> Open Agents view
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="w-full justify-center"
+                        onClick={() => {
+                          openAgentsView();
+                          openDialog('addAgent');
+                        }}
+                      >
+                        <Plus className="size-3.5" /> Add agent
+                      </Button>
+                    </span>
                   }
                 />
               )}
