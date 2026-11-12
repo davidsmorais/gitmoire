@@ -13,14 +13,6 @@ All notable changes to gitmoire are documented here. The format follows
   your working copy, using your commit style and prefix rules. Stop it any time
   and keep editing. Ported from upstream `@alcalaperez` (#83).
 
-### 🐛 Fixes
-
-- **AI works on OpenAI's reasoning and newer models.** o-series and gpt-5 models
-  reject `max_tokens` and `temperature`, so requests failed while Test
-  connection looked fine. gitmoire now sends `max_completion_tokens`, leaves
-  out `temperature`, and gives reasoning models extra room, retrying once if one
-  runs out while thinking. Reported upstream by `@dongbingliu` (#86).
-
 - **Extensionless scripts get syntax highlighting.** Files like `bin/deploy` or
   `run` now pick their language from the `#!` line (Python, bash/sh/zsh, Node,
   Bun, Deno, Ruby, Perl, PHP, `env`-wrapped or not) in the diff, blame and the
@@ -35,20 +27,6 @@ All notable changes to gitmoire are documented here. The format follows
   word-level highlights are lighter, in every theme. The diff header also labels
   its Inline, Split, History and Blame buttons instead of leaving them as bare
   icons.
-
-### 🐛 Fixes
-
-- **The file watcher no longer sticks to the wrong repository.** Switching tabs
-  while a slow watcher was still starting could leave the old repository's
-  watcher in charge, so the new tab stopped refreshing on file changes. A setup
-  that finishes after its tab has gone is now discarded. Upstream report by
-  `@ChrisLauinger77` (#79).
-
-- **Switching themes repaints everything at once.** Inputs and checkboxes no
-  longer fade from the old colours after the surfaces have already changed;
-  transitions pause for the instant of the switch.
-
-### ✨ Enhancements
 
 - **Secondary and faint text is readable in every theme.** Secondary text now
   clears 4.5:1 and faint text 3:1 against the app surfaces in all themes,
@@ -75,7 +53,6 @@ All notable changes to gitmoire are documented here. The format follows
   looking for, instead of only highlighting matches; turn it off to get the full
   history back.
 
-
 - **Pull warns before it hurts.** After fetching, Pull now dry-runs the merge or
   rebase it is about to do. If it would conflict, or your local edits are in the
   way, you get a prompt naming the files, with a choice to pull anyway, cancel,
@@ -90,11 +67,28 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### 🐛 Fixes
 
+- **AI works on OpenAI's reasoning and newer models.** o-series and gpt-5 models
+  reject `max_tokens` and `temperature`, so requests failed while Test
+  connection looked fine. gitmoire now sends `max_completion_tokens`, leaves
+  out `temperature`, and gives reasoning models extra room, retrying once if one
+  runs out while thinking. Reported upstream by `@dongbingliu` (#86).
+
+- **The file watcher no longer sticks to the wrong repository.** Switching tabs
+  while a slow watcher was still starting could leave the old repository's
+  watcher in charge, so the new tab stopped refreshing on file changes. A setup
+  that finishes after its tab has gone is now discarded. Upstream report by
+  `@ChrisLauinger77` (#79).
+
+- **Switching themes repaints everything at once.** Inputs and checkboxes no
+  longer fade from the old colours after the surfaces have already changed;
+  transitions pause for the instant of the switch.
+
 - **Continuing a rebase no longer drops the commit it stopped on.** A rebase
   paused on an `edit` or `break` stop (or where you amended or staged changes)
   now continues from that commit instead of failing or skipping it. Staged
   changes left at an edit stop are folded into the stopped commit. Reported
   upstream by `@ChrisLauinger77` (#88).
+
 
 ## [0.13.3] — 2026-11-12
 
