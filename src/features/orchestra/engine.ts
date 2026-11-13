@@ -349,7 +349,7 @@ export async function approvePlan(pending: PendingPlan, plan: Plan): Promise<str
 async function deployTask(pending: PendingPlan, plan: Plan, task: PlanTask): Promise<void> {
   const branch = task.isolated ? workerBranch(pending.run, task) : null;
   const cwd = branch ? await createWorktree(pending.repoPath, branch) : pending.repoPath;
-  const choice = roleChoice(pending.run, 'developer', { model: task.model });
+  const choice = roleChoice(pending.run, 'developer', { agent: task.agent, model: task.model });
   await launchAgent({
     run: pending.run,
     callsign: task.id,
