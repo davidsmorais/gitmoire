@@ -6,6 +6,22 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **The Agents Git section is the home for your tree.** Working changes now live
+  inside Git instead of a separate stack, worktree rows carry the repository logo
+  and each worktree's own hue, and every open repository lists its worktrees
+  beneath it. Click a worktree to open it as a tab so the next agent or terminal
+  session starts there.
+
+- **Open repositories follow your tab groups from Home.** Repositories you have
+  open in the Agents sidebar are grouped and coloured the same way as on the
+  welcome screen, with collapsible group headers, so a busy multi-repo setup
+  stays scannable.
+
+- **An agent tab pulls focus to its repository.** Switching to another session
+  tab now selects that session's repository for working changes and launch
+  context, so the sidebar always matches the agent you are talking to.
 
 ## [0.14.0] — 2026-11-12
 
