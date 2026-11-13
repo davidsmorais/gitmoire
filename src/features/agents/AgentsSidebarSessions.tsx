@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Archive, Pencil, X } from 'lucide-react';
 import { Button, cn } from '@darkmagicstudios/design-system';
 import { displayTitle, useAgents } from './store';
+import { activateAgentTab } from './agentRepoNav';
 import { AgentIcon } from './AgentIcon';
 import { AgentSessionMenu, type AgentMenuEntry } from './AgentSessionMenu';
 import { DEFAULT_AGENT_STYLE } from './agentStyle';
@@ -15,7 +16,6 @@ export const AgentsSidebarSessions = () => {
   const allTabs = useAgents((s) => s.tabs);
   const launchPath = useAgents((s) => s.launchPath);
   const activeId = useAgents((s) => s.activeId);
-  const setActive = useAgents((s) => s.setActive);
   const closeAgent = useAgents((s) => s.closeAgent);
   const archiveAgent = useAgents((s) => s.archiveAgent);
   const renameAgent = useAgents((s) => s.renameAgent);
@@ -103,7 +103,7 @@ export const AgentsSidebarSessions = () => {
             ) : (
               <button
                 type="button"
-                onClick={() => setActive(tab.id)}
+                onClick={() => activateAgentTab(tab.id)}
                 title={`${title} · ${tab.repoPath}`}
                 className="min-w-0 flex-1 text-left"
               >

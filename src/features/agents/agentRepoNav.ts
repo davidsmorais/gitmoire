@@ -37,3 +37,10 @@ export function focusAgentRepoSlot(slot: number): void {
     null;
   if (path) selectAgentRepo(path);
 }
+
+export function activateAgentTab(tabId: string): void {
+  const agents = useAgents.getState();
+  agents.setActive(tabId);
+  const tab = agents.tabs.find((t) => t.id === tabId);
+  if (tab && agents.launchPath !== tab.repoPath) selectAgentRepo(tab.repoPath);
+}

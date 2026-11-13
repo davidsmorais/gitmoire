@@ -37,6 +37,7 @@ import { flushTerminalInput, sendTerminalInput } from '@/features/terminal/input
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { agentPaneKey, agentSessions, killAgentSession, type AgentSession } from './sessions';
 import { displayTitle, useAgents, type AgentTab } from './store';
+import { activateAgentTab } from './agentRepoNav';
 import { paneGrid, type AgentPane } from './panes';
 import { AgentPaneHeader } from './AgentPaneHeader';
 import { AgentRunBadge } from './AgentRunBadge';
@@ -638,7 +639,7 @@ export function AgentTerminal() {
                 ) : (
                   <button
                     className="min-w-0 flex-1 text-left"
-                    onClick={() => setActive(tab.id)}
+                    onClick={() => activateAgentTab(tab.id)}
                     title={`${title} — ${tab.program}`}
                   >
                     <span className="block truncate">{title}</span>
