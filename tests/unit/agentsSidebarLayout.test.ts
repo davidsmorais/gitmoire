@@ -44,6 +44,10 @@ describe('section helpers', () => {
     expect(ids).toEqual(['repositories', 'sessions', 'graph']);
   });
 
+  it('returns nothing when every section is hidden', () => {
+    expect(visibleSections(['repositories', 'installed', 'sessions', 'previous', 'graph'])).toEqual([]);
+  });
+
   it('falls back to defaults and respects minimums', () => {
     const meta = sectionMeta('installed');
     expect(sectionWeight(meta, {})).toBe(meta.defaultHeight);

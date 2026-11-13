@@ -195,6 +195,7 @@ interface AgentsState {
   hiddenSections: AgentsInventorySection[];
   setSectionHeights: (heights: SectionHeights) => void;
   resetSectionHeights: () => void;
+  resetHiddenSections: () => void;
   setSectionHidden: (id: AgentsInventorySection, hidden: boolean) => void;
 }
 
@@ -226,6 +227,7 @@ export const useAgents = create<AgentsState>()(
       setSectionHeights: (heights) =>
         set((s) => ({ sectionHeights: { ...s.sectionHeights, ...heights } })),
       resetSectionHeights: () => set({ sectionHeights: {} }),
+      resetHiddenSections: () => set({ hiddenSections: [] }),
       setSectionHidden: (id, hidden) =>
         set((s) => {
           const has = s.hiddenSections.includes(id);

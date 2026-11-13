@@ -1,5 +1,7 @@
 import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import { cn } from '@darkmagicstudios/design-system';
+import { RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { Button, cn } from '@darkmagicstudios/design-system';
+import { AgentsSidebarEmpty } from './AgentsSidebarEmpty';
 import { useAgents } from './store';
 import { AgentsSidebarSection } from './AgentsSidebarSection';
 import {
@@ -19,11 +21,6 @@ export interface AgentsSidebarStackItem {
   body: ReactNode;
 }
 
-/**
- * Vertical stack of collapsible sidebar sections. Expanded sections share the height by
- * weight (flex-grow), so the stack never overflows the sidebar; dividers between two
- * neighbouring expanded sections resize them, and double-click resets every height.
- */
 export function AgentsSidebarStack({ items }: { items: AgentsSidebarStackItem[] }) {
   const inventorySections = useAgents((s) => s.inventorySections);
   const sectionHeights = useAgents((s) => s.sectionHeights);
@@ -31,6 +28,7 @@ export function AgentsSidebarStack({ items }: { items: AgentsSidebarStackItem[] 
   const setInventorySection = useAgents((s) => s.setInventorySection);
   const setSectionHeights = useAgents((s) => s.setSectionHeights);
   const resetSectionHeights = useAgents((s) => s.resetSectionHeights);
+  const resetHiddenSections = useAgents((s) => s.resetHiddenSections);
   const nodes = useRef(new Map<AgentsInventorySection, HTMLDivElement>());
 
   const byId = new Map(items.map((item) => [item.id, item]));
@@ -64,6 +62,23 @@ export function AgentsSidebarStack({ items }: { items: AgentsSidebarStackItem[] 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
+      {visible.length === 0 && (
+        <AgentsSidebarEmpty
+          icon={<SlidersHorizontal />}
+          title="All sidebar sections are hidden"
+          description="Customize or restore sidebar sections to display repositories, agents, or git."
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full justify-center"
+              onClick={resetHiddenSections}
+            >
+              <RotateCcw className="size-3.5" /> Show all sections
+            </Button>
+          }
+        />
+      )}
       {visible.map((meta, i) => {
         const item = byId.get(meta.id);
         if (!item) return null;

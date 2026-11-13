@@ -1,4 +1,4 @@
-import { SlidersHorizontal } from 'lucide-react';
+import { RotateCcw, SlidersHorizontal } from 'lucide-react';
 import {
   Button,
   DropdownMenu,
@@ -17,6 +17,7 @@ export function AgentsSidebarViewMenu() {
   const hiddenSections = useAgents((s) => s.hiddenSections);
   const setSectionHidden = useAgents((s) => s.setSectionHidden);
   const resetSectionHeights = useAgents((s) => s.resetSectionHeights);
+  const resetHiddenSections = useAgents((s) => s.resetHiddenSections);
 
   return (
     <DropdownMenu>
@@ -40,6 +41,10 @@ export function AgentsSidebarViewMenu() {
           </DropdownMenuCheckboxItem>
         ))}
         <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={resetHiddenSections}>
+          <RotateCcw />
+          <span>Reset to defaults</span>
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={resetSectionHeights}>Reset section sizes</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
