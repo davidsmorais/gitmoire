@@ -12,7 +12,8 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { PartyPopper } from 'lucide-react';
-import { appVersion } from '@/core/ipc';
+import { appVersion, openExternal } from '@/core/ipc';
+import { renderMarkdown } from '@/features/editor/markdown';
 import changelogRaw from '../../../CHANGELOG.md?raw';
 import { findChangelogEntry, parseChangelog, type ChangelogEntry } from './changelog';
 import { useUpdater } from './store';
@@ -21,7 +22,17 @@ export function openWhatsNew(): void {
   useUpdater.getState().setWhatsNewOpen(true);
 }
 
+const openChangelogLink = (event: React.MouseEvent) => {
+  const anchor = (event.target as HTMLElement).closest?.('a[data-md-link]') as HTMLAnchorElement | null;
+  if (!anchor) return;
+  event.preventDefault();
+  const href = anchor.getAttribute('href') ?? '';
+  if (/^(https?:\/\/|mailto:)/i.test(href)) void openExternal(href);
+};
+
 function EntryCard({ entry, highlight }: { entry: ChangelogEntry; highlight: boolean }) {
+  const bodyHtml = useMemo(() => renderMarkdown(entry.body), [entry.body]);
+
   return (
     <section
       className={cn(
@@ -34,7 +45,11 @@ function EntryCard({ entry, highlight }: { entry: ChangelogEntry; highlight: boo
         {highlight && <Badge tone="primary">This version</Badge>}
         {entry.date && <span className="text-[11px] text-faint">{entry.date}</span>}
       </header>
-      <p className="whitespace-pre-wrap text-xs leading-relaxed text-muted">{entry.body}</p>
+      <div
+        className="text-xs leading-relaxed text-muted [overflow-wrap:anywhere] [&_h3]:mb-1 [&_h3]:mt-2 [&_h3]:text-xs [&_h3]:font-semibold [&_li]:my-0.5 [&_ol]:my-1.5 [&_p]:my-1.5 [&_p]:text-xs [&_p]:leading-relaxed [&_ul]:my-1.5"
+        onClick={openChangelogLink}
+        dangerouslySetInnerHTML={{ __html: bodyHtml }}
+      />
     </section>
   );
 }
