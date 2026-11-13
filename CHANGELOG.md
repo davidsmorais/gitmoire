@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.14.2] — 2026-11-13
+
 ### ✨ Enhancements
 
 - **Previous agent sessions link back to their CLI conversation.** gitmoire reads
@@ -71,7 +74,6 @@ All notable changes to gitmoire are documented here. The format follows
   prompt pasted into the terminal right after launch, so an orchestrated
   OpenCode session started with no instructions. The brief is now passed with
   `--prompt`, and the session begins knowing what it was asked to do.
-
 ## [0.14.1] — 2026-11-13
 
 ### ✨ Enhancements
