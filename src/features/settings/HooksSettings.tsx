@@ -11,9 +11,9 @@ import { useSettings } from '@/features/settings/store';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { SettingCard, SettingEmpty, SettingRow } from './SettingCard';
 
-export function HooksSettings() {
-  const repo = useRepo((s) => s.repo);
-  const path = repo?.path ?? '';
+export function HooksSettings({ repoPath: repoPathOverride }: { repoPath?: string | null }) {
+  const openRepo = useRepo((s) => s.repo);
+  const path = repoPathOverride ?? openRepo?.path ?? '';
   const runHooks = useSettings((s) => s.effectiveRunHooks(path || null));
   const setRepoRunHooks = useSettings((s) => s.setRepoRunHooks);
   const editorId = useSettings((s) => s.editorId);

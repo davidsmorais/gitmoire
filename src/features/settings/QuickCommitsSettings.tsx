@@ -26,6 +26,7 @@ import {
   type ScopedQuickCommit,
 } from './store';
 import { Field, SettingCard, SettingEmpty } from './SettingCard';
+import { useSettingsDialogRepo, useSettingsPickedRepo } from './settingsDialogRepo';
 
 function QuickCommitEditor({
   initial,
@@ -86,25 +87,40 @@ function QuickCommitEditor({
   );
 }
 
-export function QuickCommitsCard() {
-  const repo = useRepo((s) => s.repo);
+export function QuickCommitsCard({
+  settingId = 'quick-commits',
+  repositoryOnly = false,
+}: {
+  settingId?: string;
+  repositoryOnly?: boolean;
+}) {
+  const { scope } = useSettingsDialogRepo();
+  const picked = useSettingsPickedRepo();
+  const openRepo = useRepo((s) => s.repo);
   const globalCommits = useSettings((s) => s.quickCommits);
   const repoMap = useSettings((s) => s.repoQuickCommits);
-  const mainPath = repo?.mainPath ?? repo?.path ?? null;
+  const mainPath =
+    scope === 'repository' ? (picked?.path ?? null) : repositoryOnly ? null : (openRepo?.mainPath ?? openRepo?.path ?? null);
+  const repoName = scope === 'repository' ? (picked?.name ?? null) : openRepo?.name ?? null;
   const repoList = mainPath ? (repoMap[mainPath] ?? []) : [];
   const customized = repoList.length > 0;
-  const commits = useMemo(
-    () => effectiveQuickCommitsFor(globalCommits, repoMap, mainPath),
-    [globalCommits, repoMap, mainPath],
-  );
+  const commits = useMemo(() => {
+    if (scope === 'repository' && mainPath) {
+      return effectiveQuickCommitsFor(globalCommits, repoMap, mainPath).filter((entry) => entry.scope === 'repo');
+    }
+    if (repositoryOnly) return [];
+    return scope === 'global'
+      ? globalCommits.map((commit) => ({ ...commit, scope: 'global' as const }))
+      : effectiveQuickCommitsFor(globalCommits, repoMap, mainPath);
+  }, [globalCommits, mainPath, repoMap, repositoryOnly, scope]);
 
   const [summary, setSummary] = useState('');
   const [body, setBody] = useState('');
-  const [scope, setScope] = useState<'global' | 'repo'>('global');
+  const [commitScope, setCommitScope] = useState<'global' | 'repo'>(repositoryOnly || scope === 'repository' ? 'repo' : 'global');
   const [editing, setEditing] = useState<ScopedQuickCommit | null>(null);
   const summaryRef = useRef<HTMLInputElement>(null);
 
-  const targetList = scope === 'repo' && mainPath ? repoList : globalCommits;
+  const targetList = commitScope === 'repo' && mainPath ? repoList : globalCommits;
   const canAdd = summary.trim().length > 0 && targetList.length < QUICK_COMMIT_MAX;
 
   const add = () => {
@@ -112,7 +128,7 @@ export function QuickCommitsCard() {
     if (!trimmed || targetList.length >= QUICK_COMMIT_MAX) return;
     useSettings
       .getState()
-      .addQuickCommit(trimmed, body.trim(), scope === 'repo' ? mainPath : null);
+      .addQuickCommit(trimmed, body.trim(), commitScope === 'repo' ? mainPath : null);
     setSummary('');
     setBody('');
   };
@@ -136,7 +152,7 @@ export function QuickCommitsCard() {
   };
 
   const customizeForRepo = () => {
-    setScope('repo');
+    setCommitScope('repo');
     requestAnimationFrame(() => summaryRef.current?.focus());
   };
 
@@ -146,7 +162,7 @@ export function QuickCommitsCard() {
 
   return (
     <SettingCard
-      settingId="quick-commits"
+      settingId={settingId}
       title="Quick commits"
       description="Reusable summaries saved from the commit box. Global entries appear in every repository. Use {{name}} for inputs asked when the quick commit is applied."
     >
@@ -154,15 +170,17 @@ export function QuickCommitsCard() {
         <div className="flex items-center justify-between gap-4 rounded-md border border-border-subtle bg-surface-raised/40 px-2.5 py-1.5">
           <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
             <span className="truncate">
-              {repo ? `Quick commits for ${repo.name}` : 'Default quick commits'}
+              {repoName && (commitScope === 'repo' || scope === 'repository')
+                ? `Quick commits for ${repoName}`
+                : 'Default quick commits'}
             </span>
-            {repo && (
+            {mainPath && (scope === 'repository' || commitScope === 'repo') && (
               <Badge tone={customized ? 'primary' : 'neutral'}>
                 {customized ? 'Customized' : 'Inherited'}
               </Badge>
             )}
           </span>
-          {repo ? (
+          {mainPath && scope === 'repository' ? (
             customized ? (
               <Button variant="ghost" size="sm" onClick={resetToDefault}>
                 Reset to default
@@ -265,9 +283,9 @@ export function QuickCommitsCard() {
               />
             </Field>
           </div>
-          {repo && (
+          {scope === 'global' && openRepo && !repositoryOnly && (
             <Field label="Save to">
-              <Select value={scope} onValueChange={(value) => setScope(value as 'global' | 'repo')}>
+              <Select value={commitScope} onValueChange={(value) => setCommitScope(value as 'global' | 'repo')}>
                 <SelectTrigger className="h-9 w-32">
                   <SelectValue />
                 </SelectTrigger>
