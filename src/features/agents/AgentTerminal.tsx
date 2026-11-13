@@ -47,6 +47,7 @@ import { AgentSessionMenu, type AgentMenuEntry } from './AgentSessionMenu';
 import { InlineRename } from './InlineRename';
 import { RepoBadge } from './RepoBadge';
 import { notifyAgentFinished, raiseAgentAttention } from './notify';
+import { hookFamily, notifyArgsFor } from './notifyHooks';
 import { statusKey, useOrchestra } from '@/features/orchestra/store';
 import { handlePaneProcessExit } from '@/features/orchestra/engine';
 import { isTerminalKeyClaim } from './terminalKeyClaim';
@@ -158,12 +159,16 @@ function spawnAgent(session: AgentSession, repoPath: string, tab: SpawnSpec): vo
         await ipc.orchestraInstallOpenCodePlugin().catch(() => null);
       }
       const env = await agentEnvForSpawn(tab.env);
+      if (hookFamily(tab.program) === 'cursor') {
+        await ipc.orchestraInstallCursorHooks().catch(() => null);
+      }
+      const args = [...(tab.args ?? []), ...notifyArgsFor(tab.program, tab.args ?? [], env)];
       const id = await ipc.termCreate(
         repoPath,
         terminal.cols,
         terminal.rows,
         tab.program,
-        tab.args,
+        args,
         env,
       );
       if (session.killed) {

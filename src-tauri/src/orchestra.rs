@@ -331,6 +331,7 @@ pub enum AgentCommand {
         kind: String,
         text: String,
         wake: bool,
+        hook: bool,
     },
     Inbox {
         peek: bool,
@@ -448,6 +449,7 @@ pub fn parse_command(args: &[String]) -> Result<AgentCommand, String> {
         "notify" => {
             let (mut to, mut kind) = (None, None);
             let mut wake = false;
+            let mut hook = false;
             let mut text: Vec<&str> = Vec::new();
             while i < rest.len() {
                 match rest[i].as_str() {
@@ -455,6 +457,7 @@ pub fn parse_command(args: &[String]) -> Result<AgentCommand, String> {
                     "--to" => to = Some(take_value(rest, &mut i, "--to")?.to_string()),
                     "--status" => kind = Some(take_value(rest, &mut i, "--status")?.to_string()),
                     "--wake" => wake = true,
+                    "--hook" => hook = true,
                     flag if flag.starts_with("--") => {
                         return Err(format!("notify: unknown argument: {flag}"))
                     }
@@ -467,11 +470,21 @@ pub fn parse_command(args: &[String]) -> Result<AgentCommand, String> {
             if !matches!(kind.as_str(), "done" | "waiting" | "blocked" | "info") {
                 return Err("notify: --status must be done, waiting, blocked or info".into());
             }
+            let text = if hook {
+                // Hook payloads (JSON) arrive as extra args or stdin; never treat them as text.
+                match kind.as_str() {
+                    "waiting" => "Needs your input".to_string(),
+                    _ => "Finished this turn".to_string(),
+                }
+            } else {
+                text.join(" ")
+            };
             Ok(AgentCommand::Notify {
                 to,
                 kind,
-                text: text.join(" "),
+                text,
                 wake,
+                hook,
             })
         }
         "inbox" => {
@@ -680,7 +693,11 @@ pub fn execute(
             kind,
             text,
             wake,
+            hook,
         } => {
+            if hook && me.name.is_empty() {
+                return 0;
+            }
             let run = if me.run.is_empty() { "adhoc" } else { &me.run };
             match bus.send(run, from, &to, &kind, &text, wake, Value::Null) {
                 Ok(_) => {
@@ -983,6 +1000,64 @@ pub fn orchestra_install_opencode_plugin() -> AppResult<OpencodePluginStatus> {
     })
 }
 
+fn cursor_hooks_path() -> Option<PathBuf> {
+    crate::ai_cli::home_dir().map(|home| home.join(".cursor").join("hooks.json"))
+}
+
+fn cursor_hook_command(exe: &str) -> String {
+    format!(
+        "\"{}\" _agent notify --to user --status done --hook",
+        exe.replace('\\', "/")
+    )
+}
+
+/// Merges a `stop` hook into Cursor's user-level hooks.json. The hook is a no-op outside
+/// gitmoire-launched sessions (it exits early when `$GITMOIRE_AGENT` is unset).
+fn merge_cursor_hooks(existing: Option<&str>, command: &str) -> Result<String, String> {
+    let mut root: Value = match existing.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(text) => serde_json::from_str(text).map_err(|e| format!("hooks.json: {e}"))?,
+        None => serde_json::json!({}),
+    };
+    let obj = root.as_object_mut().ok_or("hooks.json is not an object")?;
+    obj.entry("version").or_insert(serde_json::json!(1));
+    let hooks = obj
+        .entry("hooks")
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
+        .ok_or("hooks.json: `hooks` is not an object")?;
+    let stop = hooks
+        .entry("stop")
+        .or_insert_with(|| serde_json::json!([]))
+        .as_array_mut()
+        .ok_or("hooks.json: `stop` is not an array")?;
+    let ours = |h: &Value| {
+        h.get("command")
+            .and_then(Value::as_str)
+            .is_some_and(|c| c.contains("_agent notify") && c.contains("--hook"))
+    };
+    stop.retain(|h| !ours(h));
+    stop.push(serde_json::json!({ "command": command }));
+    serde_json::to_string_pretty(&root).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn orchestra_install_cursor_hooks() -> AppResult<()> {
+    let path = cursor_hooks_path()
+        .ok_or_else(|| AppError::other("could not find your home directory"))?;
+    let exe = std::env::current_exe()?;
+    let command = cursor_hook_command(&exe.to_string_lossy());
+    let existing = fs::read_to_string(&path).ok();
+    let merged = merge_cursor_hooks(existing.as_deref(), &command).map_err(AppError::other)?;
+    if existing.as_deref() == Some(merged.as_str()) {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, merged)?;
+    Ok(())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillStatus {
@@ -1108,7 +1183,22 @@ mod tests {
                 to: "orchestrator".into(),
                 kind: "done".into(),
                 text: "all green".into(),
-                wake: false
+                wake: false,
+                hook: false
+            }
+        );
+        let hooked = parse_command(&args(&[
+            "notify", "--to", "user", "--status", "waiting", "--hook", "{\"x\":1}",
+        ]))
+        .unwrap();
+        assert_eq!(
+            hooked,
+            AgentCommand::Notify {
+                to: "user".into(),
+                kind: "waiting".into(),
+                text: "Needs your input".into(),
+                wake: false,
+                hook: true
             }
         );
         assert!(parse_command(&args(&["notify", "--to", "a", "--status", "nope"])).is_err());
@@ -1166,6 +1256,16 @@ name: gitmoire-orchestration
         assert!(OPENCODE_PLUGIN_TUI.contains("session.idle"));
         assert!(OPENCODE_PLUGIN_TUI.contains("_agent"));
         assert!(OPENCODE_PLUGIN_SERVER.contains("Plugin.define"));
+    }
+
+    #[test]
+    fn cursor_hooks_merge_keeps_user_hooks_and_is_idempotent() {
+        let existing = r#"{"version":1,"hooks":{"stop":[{"command":"mine"}],"afterFileEdit":[{"command":"fmt"}]}}"#;
+        let once = merge_cursor_hooks(Some(existing), "\"x\" _agent notify --hook").unwrap();
+        let twice = merge_cursor_hooks(Some(&once), "\"x\" _agent notify --hook").unwrap();
+        assert_eq!(once, twice);
+        assert!(once.contains("mine") && once.contains("afterFileEdit"));
+        assert!(merge_cursor_hooks(Some("[]"), "c").is_err());
     }
 
     #[test]

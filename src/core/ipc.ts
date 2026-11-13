@@ -998,6 +998,10 @@ Subject: [PATCH] demo
     }
     return invoke('orchestra_install_opencode_plugin');
   },
+  async orchestraInstallCursorHooks(): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('orchestra_install_cursor_hooks');
+  },
   async termWrite(id: number, data: string): Promise<void> {
     if (!isTauri()) return;
     return invoke('term_write', { id, data });

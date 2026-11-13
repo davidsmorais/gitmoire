@@ -160,6 +160,7 @@ pub fn run() {
             orchestra::orchestra_install_skill,
             orchestra::orchestra_opencode_plugin_status,
             orchestra::orchestra_install_opencode_plugin,
+            orchestra::orchestra_install_cursor_hooks,
             commands::repo_open,
             commands::repo_info,
             commands::repo_ref_fingerprint,
