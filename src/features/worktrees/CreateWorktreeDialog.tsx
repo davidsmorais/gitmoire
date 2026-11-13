@@ -67,7 +67,8 @@ export function CreateWorktreeDialog() {
     !('message' in rawContext) &&
     !('section' in rawContext) &&
     !('direction' in rawContext) &&
-    !('url' in rawContext)
+    !('url' in rawContext) &&
+    !('issue' in rawContext)
       ? rawContext
       : null;
 

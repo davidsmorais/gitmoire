@@ -3,6 +3,7 @@ import {
   agentEnv,
   buildOrchestratorBrief,
   buildWorkerBrief,
+  composeOrchestratorTask,
   formatInjection,
   isCallsign,
   parsePlan,
@@ -98,6 +99,15 @@ describe('helpers', () => {
       '[gitmoire] ui is waiting for the user',
     );
   });
+
+  it('composes the issue text with the user instructions', () => {
+    expect(composeOrchestratorTask(null, '  ship it  ')).toBe('ship it');
+    expect(composeOrchestratorTask('issue text', '   ')).toBe('issue text');
+    const combined = composeOrchestratorTask('issue text', 'only touch the graph');
+    expect(combined.startsWith('issue text')).toBe(true);
+    expect(combined).toContain('## Additional instructions from the user');
+    expect(combined.endsWith('only touch the graph')).toBe(true);
+  });
 });
 
 describe('briefs', () => {
@@ -106,6 +116,24 @@ describe('briefs', () => {
     expect(brief).toContain('ENG-1');
     expect(brief).toContain('gitmoire agent plan battleplan.json');
     expect(brief).toContain('Linear');
+  });
+
+  it('carries the delivered issue and the user instructions', () => {
+    const brief = buildOrchestratorBrief({
+      task: composeOrchestratorTask('Work on Linear ENG-7: Fix lanes', 'Keep the graph stable.'),
+      run: 'r1',
+      repoPath: '/repo',
+      issue: {
+        source: 'Linear',
+        label: 'ENG-7',
+        title: 'Fix lanes',
+        url: 'https://linear.app/x/issue/ENG-7',
+      },
+    });
+    expect(brief).toContain('Linear ENG-7: Fix lanes');
+    expect(brief).toContain('https://linear.app/x/issue/ENG-7');
+    expect(brief).toContain('Keep the graph stable.');
+    expect(brief).not.toContain('fetch the issue yourself');
   });
 
   it('worker brief lists teammates, dependencies and its branch', () => {

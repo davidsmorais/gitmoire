@@ -52,6 +52,13 @@ export interface Plan {
   tasks: PlanTask[];
 }
 
+export interface OrchestraIssueRef {
+  source: string;
+  label: string;
+  title: string;
+  url: string;
+}
+
 export type AgentRunState = 'running' | 'done' | 'waiting' | 'blocked' | 'exited';
 
 export interface StartSpec {

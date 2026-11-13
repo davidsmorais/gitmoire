@@ -1,5 +1,5 @@
 import { isRoleId, sanitizeModel } from './roles';
-import type { OrchestraMessage, Plan, PlanTask, StartSpec } from './types';
+import type { OrchestraIssueRef, OrchestraMessage, Plan, PlanTask, StartSpec } from './types';
 
 export const ORCHESTRATOR_CALLSIGN = 'orchestrator';
 
@@ -17,6 +17,14 @@ export function slugify(value: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 48)
     .replace(/-+$/g, '');
+}
+
+export function composeOrchestratorTask(issue: string | null, instructions: string): string {
+  const issueText = issue?.trim() ?? '';
+  const extra = instructions.trim();
+  if (!issueText) return extra;
+  if (!extra) return issueText;
+  return [issueText, '', '## Additional instructions from the user', '', extra].join('\n');
 }
 
 export function isCallsign(value: unknown): value is string {
@@ -80,7 +88,21 @@ function protocol(callsign: string): string {
   ].join('\n');
 }
 
-export function buildOrchestratorBrief(input: { task: string; run: string; repoPath: string }): string {
+export function buildOrchestratorBrief(input: {
+  task: string;
+  run: string;
+  repoPath: string;
+  issue?: OrchestraIssueRef | null;
+}): string {
+  const issue = input.issue;
+  const issueNote = issue
+    ? [
+        '## The issue the user delivered',
+        `${issue.source} ${issue.label}: ${issue.title}`,
+        issue.url,
+        'Its text is in the task above — treat that as the source of truth and do not fetch it again.',
+      ].join('\n')
+    : 'If the task above is a Linear issue ID or URL, fetch the issue yourself (Linear MCP or CLI) before anything else. If you cannot, ask the user to paste the text.';
   return [
     '# You are the gitmoire orchestrator',
     '',
@@ -90,7 +112,7 @@ export function buildOrchestratorBrief(input: { task: string; run: string; repoP
     '## The task',
     input.task.trim(),
     '',
-    'If the task above is a Linear issue ID or URL, fetch the issue yourself (Linear MCP or CLI) before anything else. If you cannot, ask the user to paste the text.',
+    issueNote,
     '',
     protocol(ORCHESTRATOR_CALLSIGN),
     '',

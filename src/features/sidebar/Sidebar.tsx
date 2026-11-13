@@ -44,6 +44,7 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Swords,
   Tag as TagIcon,
   Trash2,
   Undo2,
@@ -684,6 +685,16 @@ export function Sidebar() {
       branch: suggestForgeBranchName(issue),
       forgeIssueNumber: issue.number,
     });
+  };
+
+  const deliverLinearIssue = (issue: LinearIssue) => {
+    setLinearMenu(null);
+    openDialog('orchestrator', { issue: { kind: 'linear', id: issue.id } });
+  };
+
+  const deliverForgeIssue = (issue: IssueInfo) => {
+    setIssueMenu(null);
+    openDialog('orchestrator', { issue: { kind: 'forge', id: String(issue.number) } });
   };
 
   const localTree = useMemo(() => buildBranchTree(locals), [locals]);
@@ -2239,6 +2250,9 @@ export function Sidebar() {
             <DropdownMenuItem onClick={() => startWorktreeFromForgeIssue(issueMenu.issue)}>
               <FolderTree /> <ShortcutLabel text="New worktree" shortcutKey="w" />
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => deliverForgeIssue(issueMenu.issue)}>
+              <Swords /> Deliver to orchestrator
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => void openExternal(issueMenu.issue.url)}>
               <Cloud /> <ShortcutLabel text="Open in browser" shortcutKey="o" />
@@ -2274,6 +2288,9 @@ export function Sidebar() {
             </DropdownMenuLabel>
             <DropdownMenuItem onClick={() => startWorktreeFromLinearIssue(linearMenu.issue)}>
               <FolderTree /> <ShortcutLabel text="New worktree" shortcutKey="w" />
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => deliverLinearIssue(linearMenu.issue)}>
+              <Swords /> Deliver to orchestrator
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => void openExternal(linearMenu.issue.url)}>

@@ -33,7 +33,7 @@ import {
   parseStartSpec,
   workerBranch,
 } from './prompts';
-import type { OrchestraMessage, Plan, PlanTask, StartSpec } from './types';
+import type { OrchestraIssueRef, OrchestraMessage, Plan, PlanTask, StartSpec } from './types';
 
 const GITMOIRE = 'gitmoire';
 
@@ -181,6 +181,8 @@ export interface OrchestratorInput {
   repoPath: string;
   roles: OrchestraRoles;
   installSkill: boolean;
+  /** Issue the task was built from, when the user picked one. */
+  issue?: OrchestraIssueRef | null;
   /** When set, the orchestrator (and its run) lives in a fresh worktree on this branch. */
   worktreeBranch?: string | null;
   /** Branch or revision the worktree branch starts from; null keeps the current HEAD. */
@@ -227,7 +229,7 @@ export async function startOrchestrator(input: OrchestratorInput): Promise<strin
     cwd: repoPath,
     agentId: planner.agent,
     model: planner.model,
-    brief: buildOrchestratorBrief({ task: input.task, run, repoPath }),
+    brief: buildOrchestratorBrief({ task: input.task, run, repoPath, issue: input.issue ?? null }),
   });
   navigateToAgents();
   return run;

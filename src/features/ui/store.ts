@@ -142,6 +142,10 @@ export interface CreateWorktreePreset {
   forgeIssueNumber?: number;
 }
 
+export interface OrchestratorPreset {
+  issue: { kind: 'linear' | 'forge'; id: string };
+}
+
 export interface StashPreset {
   paths: string[];
 }
@@ -180,6 +184,7 @@ export type DialogContext =
   | EditCommitMessagePreset
   | CherryPickPreset
   | CreateWorktreePreset
+  | OrchestratorPreset
   | StashPreset
   | StashBranchPreset
   | StashRenamePreset
