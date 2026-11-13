@@ -111,7 +111,7 @@ describe('handlePaneProcessExit', () => {
     vi.doMock('@/features/agents/store', () => ({
       useAgents: {
         getState: () => ({
-          tabs: [{ id: 't1', runId: 'r1', callsign: 'orchestrator', panes: [{ id: 'p1', spec: spec('worker-a') }] }],
+          tabs: [{ id: 't1', runId: 'r1', callsign: 'orchestrator', orchestrated: true, panes: [{ id: 'p1', spec: spec('worker-a') }] }],
           closeAgentPane,
         }),
       },
