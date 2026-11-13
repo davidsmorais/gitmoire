@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { renderMarkdown } from '@/features/editor/markdown';
 import { findChangelogEntry, parseChangelog } from '@/features/updater/changelog';
 
 const SAMPLE = `# Changelog
@@ -47,6 +48,20 @@ describe('parseChangelog', () => {
 
   it('returns an empty list when there are no version sections', () => {
     expect(parseChangelog('# Changelog\n\nNothing yet.\n')).toEqual([]);
+  });
+});
+
+describe('changelog entry markdown preview', () => {
+  it('renders lists, bold text, and links instead of raw markdown', () => {
+    const entries = parseChangelog(SAMPLE);
+    const html = renderMarkdown(entries[0].body);
+    expect(html).not.toContain('**Quick commits**');
+    expect(html).toContain('<strong');
+    expect(html).toContain('<ul');
+    const linked = renderMarkdown('- See [docs](https://example.com).\n');
+    expect(linked).not.toContain('[docs]');
+    expect(linked).toContain('data-md-link');
+    expect(linked).toContain('https://example.com');
   });
 });
 
