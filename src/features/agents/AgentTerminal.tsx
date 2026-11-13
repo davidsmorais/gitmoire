@@ -131,7 +131,7 @@ function specForPane(tab: AgentTab, pane: AgentPane): SpawnSpec | null {
 
 function spawnAgent(session: AgentSession, repoPath: string, tab: SpawnSpec): void {
   const { terminal } = session;
-  const pendingPrompt = tab.initialPrompt?.trim() ? tab.initialPrompt : null;
+  const pendingPrompt = tab.initialPrompt ? tab.initialPrompt : null;
   if (pendingPrompt) useAgents.getState().consumeInitialPrompt(tab.tabId, tab.paneId);
   if (!isTauri()) {
     terminal.writeln(`gitmoire demo — ${tab.name} agent terminal.`);

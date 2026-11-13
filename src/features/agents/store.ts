@@ -509,7 +509,7 @@ export const useAgents = create<AgentsState>()(
       consumeInitialPrompt: (id, paneId) => {
         const tab = get().tabs.find((t) => t.id === id);
         const source = paneId ? tab?.panes?.find((p) => p.id === paneId)?.spec : tab;
-        const prompt = source?.initialPrompt?.trim() ? source.initialPrompt : null;
+        const prompt = source?.initialPrompt ? source.initialPrompt : null;
         if (prompt) {
           set((s) => ({
             tabs: s.tabs.map((t) => {

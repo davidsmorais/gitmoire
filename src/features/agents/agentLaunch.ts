@@ -12,5 +12,10 @@ export function launchWithPrompt(
   if (agentId === 'cursor') {
     return { args: [...base, text] };
   }
+  if (agentId === 'opencode') {
+    // The TUI drops text pasted into the terminal before it is ready, so hand the prompt over via
+    // --prompt and only send Enter afterwards, in case it pre-fills instead of submitting.
+    return { args: [...base, '--prompt', text], initialPrompt: '\r' };
+  }
   return { args: base, initialPrompt: `${text}\r` };
 }
