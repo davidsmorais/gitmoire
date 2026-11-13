@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   agentEnv,
   buildOrchestratorBrief,
+  buildStartBrief,
   buildWorkerBrief,
   composeOrchestratorTask,
   formatInjection,
@@ -14,7 +15,7 @@ import {
 import { filterModels, mergeModels } from '@/features/orchestra/cliModels';
 import { statusKey, useOrchestra } from '@/features/orchestra/store';
 import { launchWithPrompt } from '@/features/agents/agentLaunch';
-import { DEFAULT_ROLES, modelArgs, resolveChoice, sanitizeModel, sanitizeRoles, supportsModel } from '@/features/orchestra/roles';
+import { DEFAULT_ROLES, ROLE_IDS, isRoleId, modelArgs, resolveChoice, sanitizeModel, sanitizeRoles, supportsModel } from '@/features/orchestra/roles';
 import type { OrchestraMessage } from '@/features/orchestra/types';
 
 const task = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -34,6 +35,9 @@ describe('parsePlan', () => {
     expect(parsePlan(null)).toBeNull();
     expect(parsePlan({ tasks: [] })).toBeNull();
     expect(parsePlan({ tasks: [task('orchestrator')] })).toBeNull();
+    expect(parsePlan({ tasks: [task('planner')] })).toBeNull();
+    expect(parsePlan({ tasks: [task('reviewer')] })).toBeNull();
+    expect(parsePlan({ tasks: [task('fixer')] })).toBeNull();
     expect(parsePlan({ tasks: [task('Bad Id')] })).toBeNull();
     expect(parsePlan({ tasks: [{ id: 'x', prompt: '   ' }] })).toBeNull();
   });
@@ -62,6 +66,14 @@ describe('start specs', () => {
       name: 'api',
       worktree: 'feat/x',
     });
+  });
+
+  it('accepts the fixer and orchestrator roles and drops unknown ones', () => {
+    expect(parseStartSpec(base({ name: 'fixer-api', prompt: 'go', repo: '/r', role: 'fixer' }))?.role).toBe('fixer');
+    expect(parseStartSpec(base({ name: 'orchestrator', prompt: 'go', repo: '/r', role: 'orchestrator' }))?.role).toBe(
+      'orchestrator',
+    );
+    expect(parseStartSpec(base({ name: 'api', prompt: 'go', repo: '/r', role: 'boss' }))?.role).toBeNull();
   });
 
   it('rejects missing prompt, repo or bad names', () => {
@@ -146,6 +158,32 @@ describe('briefs', () => {
     expect(brief).toContain('gitmoire agent wait --for api');
     expect(brief).toContain('agent/r1-ui');
     expect(brief).toContain('--to orchestrator --status done');
+  });
+
+  it('lets the orchestrator delegate the plan and close the review loop', () => {
+    const brief = buildOrchestratorBrief({ task: 'ship it', run: 'r1', repoPath: '/repo' });
+    expect(brief).toContain('--name planner --role planner');
+    expect(brief).toContain('wait --for planner');
+    expect(brief).toContain('--name reviewer --role reviewer');
+    expect(brief).toContain('--name fixer-<task> --role fixer --worktree <branch>');
+    expect(brief).toContain('Three rounds maximum');
+  });
+
+  it('tells a spawned agent to stay in the worktree it was given', () => {
+    const spec = parseStartSpec({
+      id: '2',
+      ts: 0,
+      run: 'r',
+      from: 'orchestrator',
+      to: 'gitmoire',
+      kind: 'start',
+      text: '',
+      wake: false,
+      data: { name: 'fixer-api', prompt: 'fix it', repo: '/repo', worktree: 'feat/api' },
+    })!;
+    const brief = buildStartBrief(spec, 'r1');
+    expect(brief).toContain('feat/api');
+    expect(brief).toContain('never switch branches');
   });
 });
 
@@ -236,10 +274,25 @@ describe('roles', () => {
   it('sanitizes persisted roles', () => {
     expect(sanitizeRoles(undefined)).toEqual(DEFAULT_ROLES);
     expect(sanitizeRoles({ planner: { agent: 'claude', model: 'opus' }, reviewer: { agent: 'BAD AGENT', model: '-x' } })).toEqual({
+      orchestrator: { agent: '', model: '' },
       planner: { agent: 'claude', model: 'opus' },
       developer: { agent: '', model: '' },
       reviewer: { agent: '', model: '' },
+      fixer: { agent: '', model: '' },
     });
+  });
+
+  it('keeps the orchestrator and fixer roles', () => {
+    const roles = sanitizeRoles({
+      orchestrator: { agent: 'claude', model: 'opus' },
+      fixer: { agent: 'codex', model: 'gpt-5.5' },
+    });
+    expect(roles.orchestrator).toEqual({ agent: 'claude', model: 'opus' });
+    expect(roles.fixer).toEqual({ agent: 'codex', model: 'gpt-5.5' });
+    expect(ROLE_IDS).toEqual(['orchestrator', 'planner', 'developer', 'reviewer', 'fixer']);
+    expect(isRoleId('fixer')).toBe(true);
+    expect(isRoleId('orchestrator')).toBe(true);
+    expect(isRoleId('boss')).toBe(false);
   });
 
   it('keeps the role model unless the agent is overridden', () => {

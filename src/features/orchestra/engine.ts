@@ -201,6 +201,31 @@ function roleChoice(
   return resolveChoice(rolesForRun(run)[role], override);
 }
 
+/** A configured orchestrator wins; otherwise the planner role keeps older setups running. */
+function orchestratorChoice(
+  run: string,
+  override?: { agent?: string | null; model?: string | null },
+): RoleChoice {
+  const configured = rolesForRun(run).orchestrator;
+  if (configured?.agent || configured?.model) return resolveChoice(configured, override);
+  return roleChoice(run, 'planner', override);
+}
+
+async function agentWorktree(repo: string, branch?: string | null): Promise<string> {
+  if (!branch) return repo;
+  const existing = await ipc.worktrees(repo, false).catch(() => []);
+  const held = existing.find((w) => w.branch === branch && !w.isMissing);
+  if (held) return held.path;
+  return createWorktree(repo, branch);
+}
+
+function startChoice(run: string, spec: StartSpec): RoleChoice {
+  const override = { agent: spec.agent, model: spec.model };
+  if (!spec.role) return roleChoice(run, 'developer', override);
+  if (spec.role === 'orchestrator') return orchestratorChoice(run, override);
+  return roleChoice(run, spec.role, override);
+}
+
 export async function startOrchestrator(input: OrchestratorInput): Promise<string> {
   const repoPath = input.worktreeBranch
     ? await createWorktree(input.repoPath, input.worktreeBranch, input.worktreeBase ?? null)
@@ -221,14 +246,14 @@ export async function startOrchestrator(input: OrchestratorInput): Promise<strin
     workers: [],
     roles: input.roles,
   });
-  const planner = roleChoice(run, 'planner');
+  const orchestrator = orchestratorChoice(run);
   await launchAgent({
     run,
     callsign: ORCHESTRATOR_CALLSIGN,
     repoPath,
     cwd: repoPath,
-    agentId: planner.agent,
-    model: planner.model,
+    agentId: orchestrator.agent,
+    model: orchestrator.model,
     brief: buildOrchestratorBrief({ task: input.task, run, repoPath, issue: input.issue ?? null }),
   });
   navigateToAgents();
@@ -252,10 +277,8 @@ async function startFromMessage(message: OrchestraMessage): Promise<void> {
   const spec: StartSpec | null = parseStartSpec(message);
   if (!spec) return;
   try {
-    const cwd = spec.worktree ? await createWorktree(spec.repo, spec.worktree) : spec.repo;
-    const choice = spec.role
-      ? roleChoice(message.run, spec.role, { model: spec.model })
-      : roleChoice(message.run, 'developer', { agent: spec.agent, model: spec.model });
+    const cwd = await agentWorktree(spec.repo, spec.worktree);
+    const choice = startChoice(message.run, spec);
     await launchAgent({
       run: message.run,
       callsign: spec.name,
@@ -348,7 +371,7 @@ export async function approvePlan(pending: PendingPlan, plan: Plan): Promise<str
 
 async function deployTask(pending: PendingPlan, plan: Plan, task: PlanTask): Promise<void> {
   const branch = task.isolated ? workerBranch(pending.run, task) : null;
-  const cwd = branch ? await createWorktree(pending.repoPath, branch) : pending.repoPath;
+  const cwd = await agentWorktree(pending.repoPath, branch);
   const choice = roleChoice(pending.run, 'developer', { agent: task.agent, model: task.model });
   await launchAgent({
     run: pending.run,

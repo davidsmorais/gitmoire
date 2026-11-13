@@ -4,7 +4,7 @@ import type { OrchestraIssueRef, OrchestraMessage, Plan, PlanTask, StartSpec } f
 export const ORCHESTRATOR_CALLSIGN = 'orchestrator';
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,47}$/;
-const RESERVED = new Set(['orchestrator', 'all', 'user']);
+const RESERVED = new Set(['orchestrator', 'planner', 'reviewer', 'fixer', 'all', 'user']);
 
 export function newRunId(): string {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 8);
@@ -83,7 +83,7 @@ function protocol(callsign: string): string {
     '- Report to a teammate: `gitmoire agent notify --to <callsign> --status <done|waiting|blocked|info> "message"`',
     '- Read your messages: `gitmoire agent inbox`',
     '- Wait on teammates: `gitmoire agent wait --for <callsign>[,<callsign>]`',
-    '- Start another agent: `gitmoire agent start --name <callsign> [--role developer|reviewer] [--worktree <branch>] --prompt-file <file>`',
+    '- Start another agent: `gitmoire agent start --name <callsign> [--role orchestrator|planner|developer|reviewer|fixer] [--worktree <branch>] --prompt-file <file>`',
     '- Full guide: the `gitmoire-orchestration` skill. If `gitmoire` is not found, run the same commands as `"$GITMOIRE_CLI" _agent <command>` (for example `"$GITMOIRE_CLI" _agent notify --to orchestrator --status done "..."`).',
   ].join('\n');
 }
@@ -118,9 +118,13 @@ export function buildOrchestratorBrief(input: {
     '',
     '## Your job, in order',
     '1. **Interrogate.** Explore the repo, then ask the user clarifying questions in this terminal, a few at a time. Cover scope, acceptance criteria, constraints, and anything that changes how the work splits. Stop when you could plan without guessing.',
-    '2. **Battleplan.** Write `battleplan.json` (summary + tasks with id, title, prompt, branch, isolated, dependsOn) in the current directory and run `gitmoire agent plan battleplan.json`. Do not set `agent` on tasks — gitmoire launches workers with the feature-developer provider the user picked. It blocks until the user approves or rejects the plan in gitmoire; on approval gitmoire starts every worker in its own worktree. On rejection, read the feedback and resubmit.',
-    '3. **Supervise.** Use `gitmoire agent wait --for <ids>` until the workers are done. A `waiting` worker needs the user: say which tab.',
-    '4. **Review.** Write `review.md` (which branches to review, what to check, how to report) and run `gitmoire agent start --name reviewer --role reviewer --prompt-file review.md`, then `gitmoire agent wait --for reviewer`. gitmoire picks the reviewer provider and model the user chose; do not pass `--agent` or `--model` unless asked. Then summarise the result for the user. Do not merge or push unless asked.',
+    '2. **Split the work.** You own the session, so decide how many agents to run and in what order. For a small task, write `battleplan.json` (summary + tasks with id, title, prompt, branch, isolated, dependsOn) in the current directory yourself. For a larger task, write `plan-brief.md` and run `gitmoire agent start --name planner --role planner --prompt-file plan-brief.md`, then `gitmoire agent wait --for planner`; ask the planner to submit the plan and report the worker callsigns and branches back to you. Do not set `agent` on tasks — gitmoire launches workers with the feature-developer provider the user picked.',
+    '3. **Run the battleplan.** If the planner submitted it, you only wait for the approval answer; otherwise run `gitmoire agent plan battleplan.json` yourself. Either way it blocks until the user approves or rejects the plan in gitmoire; on approval gitmoire starts every worker in its own worktree. On rejection, take the feedback, revise and resubmit.',
+    '4. **Supervise.** Use `gitmoire agent status` and `gitmoire agent wait --for <ids>` until the workers are done. A `waiting` worker needs the user: say which tab. Do not re-run finished work yourself.',
+    '5. **Review, then fix.** Write `review.md` (which branches to review, what to check, how to report) and run `gitmoire agent start --name reviewer --role reviewer --prompt-file review.md`, then `gitmoire agent wait --for reviewer`. If the review finds issues, write `fix.md` per branch and run `gitmoire agent start --name fixer-<task> --role fixer --worktree <branch> --prompt-file fix.md`; gitmoire reuses the branch’s worktree so the fixer lands in the same checkout as the worker. Wait for the fixers, run the reviewer again over what changed, and repeat until the review is clean. Three rounds maximum — then report what is still open instead of looping.',
+    '6. **Report.** Summarise what changed, which branches are ready, and what the last review said. Do not merge or push unless asked.',
+    '',
+    'gitmoire picks the provider and model the user chose for each role. Do not pass `--agent` or `--model` unless asked.',
     '',
     'Each task prompt must stand alone: workers have not seen this conversation.',
     '',
@@ -172,9 +176,16 @@ export function buildWorkerBrief(input: {
 }
 
 export function buildStartBrief(spec: StartSpec, run: string): string {
+  const where = spec.worktree
+    ? [
+        `Your branch: \`${spec.worktree}\`. Work inside that worktree only, commit there, and never switch branches.`,
+        '',
+      ]
+    : [];
   return [
     spec.prompt.trim(),
     '',
+    ...where,
     protocol(spec.name),
     `When finished run: \`gitmoire agent notify --to orchestrator --status done "<summary>"\`. Run: ${run}.`,
     '',

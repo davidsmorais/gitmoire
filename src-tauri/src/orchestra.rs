@@ -358,9 +358,10 @@ pub const AGENT_HELP: &str = "Usage:
       --name <slug>          Callsign other agents use to reach it
       --agent <id>           claude, codex, gemini, ... (default: the role's provider)
       --model <name>         Model for that agent (default: the role's model)
-      --role <role>          planner | developer | reviewer: use the provider and model the
-                             user chose for that role in gitmoire
-      --worktree <branch>    Run it in its own worktree on this (new) branch
+      --role <role>          orchestrator | planner | developer | reviewer | fixer: use the
+                             provider and model the user chose for that role in gitmoire
+      --worktree <branch>    Run it on this branch: its own worktree when the branch is free,
+                             or the worktree already holding it (a fixer joining a worker)
       --repo <path>          Repository (default: $GITMOIRE_REPO or the current directory)
   gitmoire agent notify --to <name|all|orchestrator> --status <done|waiting|blocked|info> [text]
       --wake                 Also type the message into the target agent's terminal
@@ -430,8 +431,14 @@ pub fn parse_command(args: &[String]) -> Result<AgentCommand, String> {
                 }
             }
             if let Some(r) = &role {
-                if !matches!(r.as_str(), "planner" | "developer" | "reviewer") {
-                    return Err("start: --role must be planner, developer or reviewer".into());
+                if !matches!(
+                    r.as_str(),
+                    "orchestrator" | "planner" | "developer" | "reviewer" | "fixer"
+                ) {
+                    return Err(
+                        "start: --role must be orchestrator, planner, developer, reviewer or fixer"
+                            .into(),
+                    );
                 }
             }
             Ok(AgentCommand::Start {
@@ -1163,6 +1170,9 @@ mod tests {
         assert!(parse_command(&args(&["start", "--prompt", "x", "--role", "boss"])).is_err());
         assert!(parse_command(&args(&["start", "--prompt", "x", "--model", "--yolo"])).is_err());
         assert!(parse_command(&args(&["start", "--prompt", "x", "--model", "a b"])).is_err());
+        for role in ["orchestrator", "planner", "developer", "fixer"] {
+            assert!(parse_command(&args(&["start", "--prompt", "x", "--role", role])).is_ok());
+        }
     }
 
     #[test]

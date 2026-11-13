@@ -1,4 +1,4 @@
-export type RoleId = 'planner' | 'developer' | 'reviewer';
+export type RoleId = 'orchestrator' | 'planner' | 'developer' | 'reviewer' | 'fixer';
 
 export interface RoleChoice {
   agent: string;
@@ -7,27 +7,43 @@ export interface RoleChoice {
 
 export type OrchestraRoles = Record<RoleId, RoleChoice>;
 
-export const ROLE_IDS: readonly RoleId[] = ['planner', 'developer', 'reviewer'];
+export const ROLE_IDS: readonly RoleId[] = [
+  'orchestrator',
+  'planner',
+  'developer',
+  'reviewer',
+  'fixer',
+];
 
 export const ROLE_META: Record<RoleId, { label: string; hint: string }> = {
+  orchestrator: {
+    label: 'Orchestrator',
+    hint: 'Runs the session: questions you, decides the split, spawns and supervises the other agents.',
+  },
   planner: {
     label: 'Planner',
-    hint: 'The orchestrator: questions you, draws the battleplan, supervises.',
+    hint: 'Draws the battleplan when the orchestrator delegates it.',
   },
   developer: {
-    label: 'Feature developer',
-    hint: 'Implements each battleplan task in its own worktree.',
+    label: 'Worker',
+    hint: 'Feature developer: implements each battleplan task in its own worktree.',
   },
   reviewer: {
     label: 'Reviewer',
-    hint: 'Reviews the finished branches before you merge.',
+    hint: 'Reviews the finished branches and reports what must change.',
+  },
+  fixer: {
+    label: 'Fixer',
+    hint: 'Fixes what the review found, then hands the branch back to the reviewer.',
   },
 };
 
 export const DEFAULT_ROLES: OrchestraRoles = {
+  orchestrator: { agent: '', model: '' },
   planner: { agent: '', model: '' },
   developer: { agent: '', model: '' },
   reviewer: { agent: '', model: '' },
+  fixer: { agent: '', model: '' },
 };
 
 interface ModelSpec {
@@ -97,14 +113,16 @@ function sanitizeChoice(value: unknown): RoleChoice {
 export function sanitizeRoles(value: unknown): OrchestraRoles {
   const rec = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
   return {
+    orchestrator: sanitizeChoice(rec.orchestrator),
     planner: sanitizeChoice(rec.planner),
     developer: sanitizeChoice(rec.developer),
     reviewer: sanitizeChoice(rec.reviewer),
+    fixer: sanitizeChoice(rec.fixer),
   };
 }
 
 export function isRoleId(value: unknown): value is RoleId {
-  return value === 'planner' || value === 'developer' || value === 'reviewer';
+  return ROLE_IDS.includes(value as RoleId);
 }
 
 /** An explicit agent or model on a task/start wins; a model never leaks onto a different agent. */

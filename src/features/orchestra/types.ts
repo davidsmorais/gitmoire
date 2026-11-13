@@ -1,3 +1,5 @@
+import type { RoleId } from './roles';
+
 export type OrchestraKind =
   | 'start'
   | 'plan'
@@ -66,7 +68,7 @@ export interface StartSpec {
   prompt: string;
   agent?: string | null;
   model?: string | null;
-  role?: 'planner' | 'developer' | 'reviewer' | null;
+  role?: RoleId | null;
   worktree?: string | null;
   repo: string;
 }

@@ -8,7 +8,7 @@ export function OrchestrationRolesCard() {
   return (
     <SettingCard
       title="Orchestration roles"
-      description="Which agent CLI and model plays each role when you orchestrate a task. You can override these per session in the Orchestrator dialog. Model names are passed to the CLI as --model; leave blank for its default."
+      description="Which agent CLI and model plays each role when you orchestrate a task. The orchestrator owns the session, splits the work and spawns the planner, workers, reviewer and fixer; the fixer closes the review loop. You can override these per session in the Orchestrator dialog. Model names are passed to the CLI as --model; leave blank for its default."
     >
       <RolePicker value={roles} onChange={setRole} />
     </SettingCard>
