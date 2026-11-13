@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { shiftHexHue, worktreeHueFor } from '@darkmagicstudios/core';
+import { shiftHexHue, worktreeGroupHueFor } from '@darkmagicstudios/core';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { useUi } from '@/features/ui/store';
 import { extractAccentFromImage } from './logoAccent';
@@ -14,7 +14,7 @@ export function useRepoAccentColor(repoPath: string): string | null {
   );
   const base = useSettings((s) => themeBase(s.theme));
   const source = logo ?? mainLogo;
-  const hue = mainPath ? worktreeHueFor(repoPath) : 0;
+  const hue = mainPath ? worktreeGroupHueFor(repoPath, mainPath) : 0;
   const [accent, setAccent] = useState<string | null>(null);
 
   useEffect(() => {

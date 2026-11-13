@@ -1,8 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const worktreeAdd = vi.hoisted(() => vi.fn());
+const repoInfo = vi.hoisted(() => vi.fn());
+const worktreeRoot = vi.hoisted(() => ({ value: null as string | null }));
 
-vi.mock('@/core/ipc', () => ({ ipc: { worktreeAdd } }));
+vi.mock('@/core/ipc', () => ({ ipc: { worktreeAdd, repoInfo } }));
+vi.mock('@/features/settings/store', () => ({
+  useSettings: { getState: () => ({ worktreeRoot: worktreeRoot.value }) },
+}));
 
 import { createAgentWorktree, repoLabel } from '@/features/worktrees/createAgentWorktree';
 
@@ -19,8 +24,14 @@ describe('repoLabel', () => {
 });
 
 describe('createAgentWorktree', () => {
-  it('creates the agent branch from the chosen base branch', async () => {
+  beforeEach(() => {
     worktreeAdd.mockReset();
+    repoInfo.mockReset();
+    repoInfo.mockResolvedValue({ path: '/tmp/repo', mainPath: null });
+    worktreeRoot.value = null;
+  });
+
+  it('creates the agent branch from the chosen base branch', async () => {
     worktreeAdd.mockResolvedValue('/tmp/repo-agent');
     await createAgentWorktree('/tmp/repo', 'agent/claude-1234', 'origin/main');
     expect(worktreeAdd).toHaveBeenCalledTimes(1);
@@ -35,7 +46,6 @@ describe('createAgentWorktree', () => {
   });
 
   it('keeps the current HEAD when no base is given', async () => {
-    worktreeAdd.mockReset();
     worktreeAdd.mockResolvedValue('/tmp/repo-agent');
     await createAgentWorktree('/tmp/repo', 'agent/claude-1234');
     expect(worktreeAdd).toHaveBeenCalledWith(
@@ -44,8 +54,38 @@ describe('createAgentWorktree', () => {
     );
   });
 
+  it('creates the folder beside the repository when no root is configured', async () => {
+    worktreeAdd.mockResolvedValue('/tmp/repo-agent-claude-1234');
+    await createAgentWorktree('/tmp/repo', 'agent/claude-1234');
+    expect(worktreeAdd).toHaveBeenCalledWith(
+      '/tmp/repo',
+      expect.objectContaining({ directory: '/tmp/repo-agent-claude-1234' }),
+    );
+  });
+
+  it('uses the configured worktrees folder and groups it per repository', async () => {
+    worktreeRoot.value = '/wt';
+    repoInfo.mockResolvedValue({ path: '/tmp/repo', mainPath: null });
+    worktreeAdd.mockResolvedValue('/wt/repo/agent-claude-1234');
+    await createAgentWorktree('/tmp/repo', 'agent/claude-1234');
+    expect(worktreeAdd).toHaveBeenCalledWith(
+      '/tmp/repo',
+      expect.objectContaining({ directory: '/wt/repo/agent-claude-1234' }),
+    );
+  });
+
+  it('groups worktrees under the main repository when started from a worktree', async () => {
+    worktreeRoot.value = '/wt';
+    repoInfo.mockResolvedValue({ path: '/wt/repo/feature-a', mainPath: '/tmp/repo' });
+    worktreeAdd.mockResolvedValue('/wt/repo/agent-claude-1234');
+    await createAgentWorktree('/wt/repo/feature-a', 'agent/claude-1234');
+    expect(worktreeAdd).toHaveBeenCalledWith(
+      '/wt/repo/feature-a',
+      expect.objectContaining({ directory: '/wt/repo/agent-claude-1234' }),
+    );
+  });
+
   it('falls back to checking out an existing branch', async () => {
-    worktreeAdd.mockReset();
     worktreeAdd.mockRejectedValueOnce(new Error('branch exists'));
     worktreeAdd.mockResolvedValueOnce('/tmp/repo-agent');
     await createAgentWorktree('/tmp/repo', 'agent/claude-1234', 'main');

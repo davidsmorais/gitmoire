@@ -1197,6 +1197,15 @@ pub async fn ai_cli_models(
 }
 
 #[tauri::command]
+pub async fn ai_cli_sessions(
+    agent_id: String,
+    program: String,
+    repo_path: String,
+) -> AppResult<Vec<crate::ai_sessions::CliSession>> {
+    blocking(move || crate::ai_sessions::list(&agent_id, &program, &repo_path)).await
+}
+
+#[tauri::command]
 pub async fn ai_cli_run(
     request: crate::ai_cli::CliRunRequest,
 ) -> AppResult<crate::ai_cli::CliRunResult> {

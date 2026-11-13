@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { basename } from '@/shared/utils';
 import { clampGraphWidth } from '@/features/graph/laneGeometry';
+import { groupWorktreeTab, regroupWorktreeTabs } from '@/features/repository/worktreeTabOrder';
 
 export type DiffViewMode = 'inline' | 'split';
 
@@ -603,6 +604,10 @@ export const useUi = create<UiState>()(
       return {
         worktreeTabs: isWorktree ? [...s.worktreeTabs, path] : s.worktreeTabs.filter((t) => t !== path),
         worktreeMainPaths,
+        repoTabs:
+          isWorktree && mainPath
+            ? groupWorktreeTab(s.repoTabs, path, mainPath, worktreeMainPaths)
+            : s.repoTabs,
       };
     }),
   toggleRepoTabGroupCollapsed: (groupId) =>
@@ -656,9 +661,11 @@ export const useUi = create<UiState>()(
       name: 'gitmoire-ui',
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<UiState>;
+        const worktreeMainPaths = saved.worktreeMainPaths ?? {};
         return {
           ...current,
           ...saved,
+          repoTabs: regroupWorktreeTabs(saved.repoTabs ?? current.repoTabs, worktreeMainPaths),
           graphColumns: { ...DEFAULT_GRAPH_COLUMNS, ...(saved.graphColumns ?? {}) },
           sidebarElements: { ...DEFAULT_SIDEBAR_ELEMENTS, ...(saved.sidebarElements ?? {}) },
         };

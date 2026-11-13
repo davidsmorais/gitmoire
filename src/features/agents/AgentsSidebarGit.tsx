@@ -1,6 +1,6 @@
 import { FolderTree, GitBranch } from 'lucide-react';
 import { cn } from '@darkmagicstudios/design-system';
-import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
+import { worktreeGroupHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { MiniCommitGraph } from '@/features/graph/MiniCommitGraph';
 import { useUi } from '@/features/ui/store';
@@ -46,7 +46,9 @@ export function AgentsSidebarGit({
               const logo =
                 logoFromMap(logos, worktree.path) ??
                 (mainPath ? logoFromMap(logos, mainPath) : undefined);
-              const filter = worktree.isMain ? undefined : worktreeLogoFilter(worktreeHueFor(worktree.path));
+              const filter = worktree.isMain
+                ? undefined
+                : worktreeLogoFilter(worktreeGroupHueFor(worktree.path, mainPath));
               return (
                 <li key={worktree.path} className="px-1">
                   <button

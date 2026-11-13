@@ -22,7 +22,7 @@ import {
   TabsTrigger,
   cn,
 } from '@darkmagicstudios/design-system';
-import { parentDirectory, suggestWorktreePath } from '@darkmagicstudios/core';
+import { parentDirectory, suggestWorktreeLocation, suggestWorktreePath } from '@darkmagicstudios/core';
 import {
   forgeIssuePrompt,
   linearIssuePrompt,
@@ -78,7 +78,6 @@ export function CreateWorktreeDialog() {
   const setupPreview = useSettings((s) =>
     s.effectiveWorktreeSetupScript(repo?.mainPath ?? repo?.path ?? null).trim(),
   );
-  const defaultParent = worktreeRoot ?? parentDirectory(mainPath);
 
   const [mode, setMode] = useState<Mode>('new');
   const [existingBranch, setExistingBranch] = useState('');
@@ -206,8 +205,8 @@ export function CreateWorktreeDialog() {
 
   useEffect(() => {
     if (!open || directoryTouched.current) return;
-    setDirectory(suggestWorktreePath(defaultParent, repoName, effectiveBranch || 'new'));
-  }, [open, defaultParent, repoName, effectiveBranch]);
+    setDirectory(suggestWorktreeLocation(worktreeRoot, mainPath, effectiveBranch || 'new'));
+  }, [open, worktreeRoot, mainPath, effectiveBranch]);
 
   const canSubmit = !busy && branch.length > 0 && directory.trim().length > 0;
 
@@ -226,7 +225,9 @@ export function CreateWorktreeDialog() {
         createBranch: mode === 'new',
         base: mode === 'new' ? baseOid : null,
       });
-      setWorktreeRoot(parentDirectory(created));
+      if (!worktreeRoot && parentDirectory(created) !== parentDirectory(mainPath)) {
+        setWorktreeRoot(parentDirectory(created));
+      }
       let copiedEnv: string[] = [];
       if (copyEnv && envFiles.length > 0 && mainPath) {
         try {
@@ -396,7 +397,8 @@ export function CreateWorktreeDialog() {
               </Button>
             </div>
             <span className="text-[11px] text-faint">
-              Created next to the repository by default. The folder must not exist yet.
+              Created in the worktrees folder from Settings, otherwise beside the repository. The
+              folder must not exist yet.
             </span>
           </label>
 

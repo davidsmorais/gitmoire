@@ -34,7 +34,7 @@ import {
   useSettings,
 } from '@/features/settings/store';
 import { extractAccentFromImage, extractPaletteFromImage, type AccentBase } from '@/features/settings/logoAccent';
-import { shiftHexHue, worktreeHueFor } from '@darkmagicstudios/core';
+import { shiftHexHue, worktreeGroupHueFor } from '@darkmagicstudios/core';
 import { GRAPH_COLOR_COUNT } from '@/features/settings/graphColors';
 import { useUi, type ClonePreset } from '@/features/ui/store';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
@@ -388,7 +388,7 @@ export function App() {
   const logo = repoPath
     ? (logoFromMap(logos, repoPath) ?? (isWorktree && mainPath ? logoFromMap(logos, mainPath) : undefined))
     : undefined;
-  const worktreeHue = isWorktree && repoPath ? worktreeHueFor(repoPath) : 0;
+  const worktreeHue = isWorktree && repoPath ? worktreeGroupHueFor(repoPath, mainPath) : 0;
   const graphPreset = useSettings((s) => s.graphPreset);
   const interfaceFont = useSettings((s) => s.interfaceFont);
   const terminalFont = useSettings((s) => s.terminalFont);

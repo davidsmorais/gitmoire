@@ -1,7 +1,7 @@
 import { ChevronRight, FolderTree } from 'lucide-react';
 import { cn } from '@darkmagicstudios/design-system';
 import { logoFromMap } from '@/features/home/projectsStore';
-import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
+import { worktreeGroupHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import type { MouseEvent } from 'react';
 import { RowActions } from './RowActions';
 import { RowLineStat } from './RowLineStat';
@@ -91,7 +91,7 @@ export function AgentsInventoryRepoRows({
             </div>
             {showLinked.map((wt) => {
               const sel = launchPath === wt.path;
-              const hue = worktreeHueFor(wt.path);
+              const hue = worktreeGroupHueFor(wt.path, row.main.path);
               let wtLogo = logoFromMap(logos, wt.path);
               if (!wtLogo) wtLogo = logoFromMap(logos, row.main.path);
               return (

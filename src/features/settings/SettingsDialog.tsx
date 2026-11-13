@@ -1930,7 +1930,7 @@ function WorktreeLocationCard() {
     <SettingCard
       settingId="worktree-root"
       title="Worktrees location"
-      description="Parent folder for new worktrees. Empty means beside the repository."
+      description="Parent folder for new worktrees. Each repository gets its own folder inside. Empty means beside the repository."
       action={
         <Button
           size="sm"

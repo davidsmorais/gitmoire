@@ -6,6 +6,12 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Previous agent sessions link back to their CLI conversation.** gitmoire reads
+  Claude Code, OpenCode, Codex, Cursor and Antigravity session stores, matches
+  each Previous entry by title and close time, and offers a Resume button that
+  reopens the exact conversation with the provider's own resume flags.
 
 ## [0.14.1] — 2026-11-13
 

@@ -70,6 +70,15 @@ export interface CliRunResult {
 
 export type CliRunner = (request: CliRunRequest) => Promise<CliRunResult>;
 
+export interface CliSessionInfo {
+  id: string;
+  title: string;
+  updatedAt: number | null;
+  createdAt: number | null;
+  cwd: string;
+  resumeArgs: string[];
+}
+
 export type AiConnectionStatus = 'untested' | 'stale' | 'ok' | 'fail';
 
 export type AiReasoningEffort = 'minimal' | 'low' | 'medium' | 'high';

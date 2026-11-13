@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { CliAgentInfo } from '@darkmagicstudios/core';
+import type { CliAgentInfo, CliSessionInfo } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
 import { agentPaneKey, killAgentSession } from './sessions';
 import { sanitizeWizardAvatar } from './wizard/sanitize';
@@ -30,6 +30,7 @@ export interface AgentTab {
   initialPrompt?: string;
   callsign?: string;
   runId?: string;
+  sessionId?: string;
   env?: Record<string, string>;
   orchestrated?: boolean;
   customName?: string;
@@ -53,6 +54,7 @@ export interface AgentLaunch {
   initialPrompt?: string;
   callsign?: string;
   runId?: string;
+  sessionId?: string;
   env?: Record<string, string>;
   orchestrated?: boolean;
   customName?: string;
@@ -68,6 +70,7 @@ export interface AgentRecent {
   avatar?: WizardAvatar;
   repoPath: string;
   closedAt: number;
+  sessionId?: string;
   customName?: string;
   archived?: boolean;
 }
@@ -77,7 +80,8 @@ const RECENT_MAX = 50;
 export type { AgentsInventorySection } from './sidebarLayout';
 export const AGENTS_INVENTORY_SECTIONS = SIDEBAR_SECTION_IDS;
 
-function sameLaunch(a: Pick<AgentTab, 'program' | 'args' | 'commandId'>, b: AgentLaunch): boolean {
+function sameLaunch(a: Pick<AgentTab, 'program' | 'args' | 'commandId' | 'sessionId'>, b: AgentLaunch): boolean {
+  if ((a.sessionId ?? null) !== (b.sessionId ?? null)) return false;
   if (a.commandId && b.commandId) return a.commandId === b.commandId;
   if (a.program !== b.program) return false;
   const argsA = a.args ?? [];
@@ -134,6 +138,7 @@ function pushRecent(recents: AgentRecent[], tab: AgentTab, archived = false): Ag
     closedAt: Date.now(),
   };
   if (tab.avatar) entry.avatar = tab.avatar;
+  if (tab.sessionId) entry.sessionId = tab.sessionId;
   if (tab.customName) entry.customName = tab.customName;
   if (archived) entry.archived = true;
   return [entry, ...recents].slice(0, RECENT_MAX);
@@ -181,6 +186,11 @@ interface AgentsState {
   ensureDetected: () => Promise<CliAgentInfo[]>;
   refreshDetected: () => Promise<CliAgentInfo[]>;
   resumeRecent: (repoPath: string, recent: AgentRecent) => string;
+  resumeRecentSession: (
+    repoPath: string,
+    recent: AgentRecent,
+    session: CliSessionInfo,
+  ) => string;
   consumeInitialPrompt: (id: string, paneId?: string | null) => string | null;
   setLaunchPath: (path: string | null) => void;
   ensureLaunchPath: (path: string | undefined) => void;
@@ -281,6 +291,7 @@ export const useAgents = create<AgentsState>()(
               initialPrompt: launch.initialPrompt,
               callsign: identity.callsign,
               runId: identity.runId,
+              ...(launch.sessionId ? { sessionId: launch.sessionId } : {}),
               env: identity.env,
               ...(launch.orchestrated ? { orchestrated: true } : {}),
               ...(launch.customName ? { customName: launch.customName } : {}),
@@ -507,6 +518,18 @@ export const useAgents = create<AgentsState>()(
           icon: recent.icon,
           ...(recent.avatar ? { avatar: recent.avatar } : {}),
           ...(recent.customName ? { customName: recent.customName } : {}),
+        }),
+      resumeRecentSession: (repoPath, recent, session) =>
+        get().focusOrOpenAgent(repoPath, {
+          name: recent.name,
+          program: recent.program,
+          args: session.resumeArgs,
+          commandId: recent.commandId,
+          color: recent.color,
+          icon: recent.icon,
+          ...(recent.avatar ? { avatar: recent.avatar } : {}),
+          ...(recent.customName ? { customName: recent.customName } : {}),
+          sessionId: session.id,
         }),
       consumeInitialPrompt: (id, paneId) => {
         const tab = get().tabs.find((t) => t.id === id);

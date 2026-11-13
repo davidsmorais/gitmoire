@@ -1,18 +1,45 @@
-export function worktreeFolderName(repoName: string, branch: string): string {
-  const slug = branch
+export function worktreeBranchSlug(branch: string): string {
+  return branch
     .trim()
     .replace(/^refs\/heads\//, '')
     .replace(/[^A-Za-z0-9._-]+/g, '-')
     .replace(/^[-.]+|[-.]+$/g, '')
     .replace(/-{2,}/g, '-');
+}
+
+export function worktreeFolderName(repoName: string, branch: string): string {
+  const slug = worktreeBranchSlug(branch);
   const base = repoName.trim() || 'worktree';
   return slug ? `${base}-${slug}` : base;
 }
 
+function pathSeparator(path: string): string {
+  return path.includes('\\') && !path.includes('/') ? '\\' : '/';
+}
+
+export function joinPath(parent: string, child: string): string {
+  const trimmed = parent.replace(/[\\/]+$/, '');
+  const separator = pathSeparator(parent);
+  return trimmed ? `${trimmed}${separator}${child}` : `${separator}${child}`;
+}
+
+export function pathLeaf(path: string): string {
+  return path.replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean).pop() ?? '';
+}
+
 export function suggestWorktreePath(parentDir: string, repoName: string, branch: string): string {
-  const parent = parentDir.replace(/[\\/]+$/, '');
-  const separator = parent.includes('\\') && !parent.includes('/') ? '\\' : '/';
-  return `${parent}${separator}${worktreeFolderName(repoName, branch)}`;
+  return joinPath(parentDir, worktreeFolderName(repoName, branch));
+}
+
+export function suggestWorktreeLocation(
+  worktreeRoot: string | null | undefined,
+  repoPath: string,
+  branch: string,
+): string {
+  const repoName = pathLeaf(repoPath) || 'worktree';
+  const root = (worktreeRoot ?? '').trim();
+  if (!root) return suggestWorktreePath(parentDirectory(repoPath), repoName, branch);
+  return joinPath(joinPath(root, repoName), worktreeBranchSlug(branch) || repoName);
 }
 
 export function parentDirectory(path: string): string {
@@ -33,6 +60,11 @@ export function worktreeHueFor(key: string): number {
 
 export function worktreeLogoFilter(hue: number): string {
   return `hue-rotate(${Math.round(hue)}deg)`;
+}
+
+export function worktreeGroupHueFor(worktreePath: string, mainPath?: string | null): number {
+  const key = mainPath && mainPath !== worktreePath ? mainPath : worktreePath;
+  return worktreeHueFor(key);
 }
 
 function parseHexToHsl(hex: string): { h: number; s: number; l: number } | null {

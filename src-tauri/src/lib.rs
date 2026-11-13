@@ -3,6 +3,7 @@
 mod account_check;
 mod actions;
 mod ai_cli;
+mod ai_sessions;
 mod cli;
 mod commands;
 mod core;
@@ -311,6 +312,7 @@ pub fn run() {
             commands::pr_fetch_branch,
             commands::ai_cli_detect,
             commands::ai_cli_models,
+            commands::ai_cli_sessions,
             commands::ai_cli_run,
             commands::hooks_list,
             commands::hook_read,

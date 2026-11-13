@@ -26,7 +26,7 @@ import {
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
-import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
+import { worktreeGroupHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import { isMac } from '@/shared/utils';
 import { useAgents } from '@/features/agents/store';
 
@@ -44,6 +44,7 @@ function RepoTabChip({
   active,
   modHeld,
   isWt,
+  mainPath,
   logo,
   draggingTab,
   dropTab,
@@ -61,6 +62,7 @@ function RepoTabChip({
   active: boolean;
   modHeld: boolean;
   isWt: boolean;
+  mainPath: string | null;
   logo: string | undefined;
   draggingTab: string | null;
   dropTab: string | null;
@@ -73,7 +75,7 @@ function RepoTabChip({
   onClose: (path: string) => void;
   onContextMenu: (path: string, e: React.MouseEvent) => void;
 }) {
-  const hue = isWt ? worktreeHueFor(path) : 0;
+  const hue = isWt ? worktreeGroupHueFor(path, mainPath) : 0;
   const label = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   return (
     <div
@@ -398,6 +400,10 @@ export function RepoTabs({
                   active={path === repo?.path}
                   modHeld={modHeld}
                   isWt={worktreeTabs.includes(path)}
+                  mainPath={
+                    worktreeMainPaths[path] ??
+                    (repo?.isWorktree && repo.path === path ? (repo.mainPath ?? null) : null)
+                  }
                   logo={logoFor(path)}
                   draggingTab={draggingTab}
                   dropTab={dropTab}

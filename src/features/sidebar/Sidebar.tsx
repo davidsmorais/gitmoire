@@ -76,7 +76,7 @@ import {
 import { BranchCleanupDialog, type CleanupScope } from './BranchCleanupDialog';
 import { ipc, openExternal } from '@/core/ipc';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
-import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
+import { worktreeGroupHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import { confirmDialog } from '@/components/confirm';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
@@ -904,7 +904,7 @@ export function Sidebar() {
       : wt.isDetached
         ? `detached @ ${wt.headOid?.slice(0, 8) ?? '?'}`
         : wt.branch ?? 'no branch';
-    const hue = wt.isMain ? 0 : worktreeHueFor(wt.path);
+    const hue = wt.isMain ? 0 : worktreeGroupHueFor(wt.path, repo?.mainPath ?? repo?.path ?? null);
     return (
       <div
         key={wt.path}

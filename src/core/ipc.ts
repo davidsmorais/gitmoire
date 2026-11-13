@@ -6,6 +6,7 @@ import type {
   CliAgentInfo,
   CliRunRequest,
   CliRunResult,
+  CliSessionInfo,
   CommitFileInfo,
   CommitInfo,
   ConflictFile,
@@ -951,6 +952,14 @@ Subject: [PATCH] demo
   async aiCliModels(agentId: string, program: string): Promise<{ id: string; label: string }[]> {
     if (!isTauri()) return [];
     return invoke('ai_cli_models', { agentId, program });
+  },
+  async aiCliSessions(
+    agentId: string,
+    program: string,
+    repoPath: string,
+  ): Promise<CliSessionInfo[]> {
+    if (!isTauri()) return [];
+    return invoke('ai_cli_sessions', { agentId, program, repoPath });
   },
   async orchestraDrain(): Promise<OrchestraMessage[]> {
     if (!isTauri()) return [];
