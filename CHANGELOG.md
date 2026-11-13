@@ -9,9 +9,68 @@ All notable changes to gitmoire are documented here. The format follows
 ### ✨ Enhancements
 
 - **Previous agent sessions link back to their CLI conversation.** gitmoire reads
-  Claude Code, OpenCode, Codex, Cursor and Antigravity session stores, matches
-  each Previous entry by title and close time, and offers a Resume button that
-  reopens the exact conversation with the provider's own resume flags.
+  the Claude Code, OpenCode, Codex, Cursor and Antigravity session stores and
+  matches each Previous entry by saved id, then by title and close time. A row
+  with a match gets a Play button that reopens that exact conversation with the
+  provider's own resume flags, so the sidebar history becomes a way back into
+  the session instead of just a record of it.
+
+- **A battleplan step picks its own agent and model.** Every step in the
+  battleplan dialog now carries a provider and a model of its own, chosen from
+  the models the CLI actually lists, so one plan can send refactors to a strong
+  model and small fixes to a cheap one. A model that belongs to another vendor
+  is dropped rather than passed to a CLI that would reject it.
+
+- **The orchestrator and the fixer are roles you configure.** Two roles now sit
+  beside the planner, worker and reviewer: the orchestrator runs the session and
+  can hand the plan to a planner, and the fixer joins the worker's worktree to
+  close the review loop. Leaving the orchestrator unset falls back to the
+  planner's choice.
+
+- **Send an issue straight to the orchestrator.** Pick a Linear or repository
+  issue in the Orchestrator dialog and its text is delivered alongside your own
+  instructions, with the branch suggestion following the issue and the brief
+  telling the orchestrator not to fetch it again. Right-clicking an issue in the
+  sidebar sends it to the dialog in one step.
+
+- **Claude, Codex, Cursor and Antigravity say when they need you.** Each launch
+  now carries a notification hook — `--settings` for Claude and Antigravity,
+  `-c notify` for Codex, a merged stop hook for Cursor — so those sessions light
+  up the same needs-you and finished badges as OpenCode. Cursor's hook stays
+  quiet outside a gitmoire-launched session.
+
+- **Settings splits into Global and Repository scopes.** The dialog is wider,
+  with a scope switch and a repository picker, so Hooks and Issues sit next to
+  the repository they affect while appearance, accounts and AI stay global.
+  Search still crosses scopes: picking a hit switches scope for you.
+
+- **The Agents sidebar hides and restores sections like the repository one.**
+  The View menu toggles Repositories, Agents, Git and Previous, and Reset to
+  defaults brings every section back. Hiding all of them shows an empty state
+  with a Show all sections button instead of a blank panel.
+
+- **What's New reads like the changelog.** Release notes render as markdown —
+  headings, lists and links — and a link opens in your browser without
+  navigating the app away from what you were doing.
+
+- **Theme names get shorter.** Variant themes drop the Dark Magic prefix in
+  Settings and the command palette, while stored theme ids stay exactly the
+  same, so the theme you already picked does not move.
+
+- **A new worktree tab sits with its repository.** Opening a worktree inserts
+  its tab next to the main repository's tab and gives it the family's hue, so
+  tabs for one project stay together — including after a restart.
+
+- **Worktrees default to the folder you set.** New worktrees land in the
+  worktrees folder from Settings when there is one and beside the repository
+  otherwise, and the dialog says which applies before you hit create.
+
+### 🐛 Fixes
+
+- **OpenCode actually receives the orchestrator brief.** The TUI discarded the
+  prompt pasted into the terminal right after launch, so an orchestrated
+  OpenCode session started with no instructions. The brief is now passed with
+  `--prompt`, and the session begins knowing what it was asked to do.
 
 ## [0.14.1] — 2026-11-13
 
