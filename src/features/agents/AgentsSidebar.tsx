@@ -202,16 +202,77 @@ export function AgentsSidebar({ className }: { className?: string }) {
     setRepoNavPaths(navPaths);
   }, [navPaths, setRepoNavPaths]);
 
-  const segments = useMemo(
-    () =>
-      buildTabGroupSegments(
-        catalogRows.map((r) => r.main.path),
-        repositoryGroups,
-        assignments,
-        worktreeMainPaths,
-      ),
-    [catalogRows, repositoryGroups, assignments, worktreeMainPaths],
-  );
+  const segmentsFor = (rows: AgentsInventoryRow[]) =>
+    buildTabGroupSegments(
+      rows.map((r) => r.main.path),
+      repositoryGroups,
+      assignments,
+      worktreeMainPaths,
+    );
+
+  const renderGrouped = (rows: AgentsInventoryRow[], keyPrefix: string) =>
+    segmentsFor(rows).map((segment) => {
+      const segRows = rows.filter((row) => {
+        const gid = groupIdForPath(row.main.path, assignments, worktreeMainPaths) ?? UNGROUPED_TAB_GROUP;
+        return gid === segment.groupId;
+      });
+      if (segRows.length === 0) return null;
+      const collapseKey = segment.groupId;
+      const showLabel = repositoryGroups.length > 0;
+      const groupCollapsed = !!collapsedGroups[collapseKey];
+      if (showLabel && groupCollapsed) {
+        return (
+          <button
+            key={`${keyPrefix}-${segment.groupId}`}
+            type="button"
+            onClick={() => toggleRepoTabGroupCollapsed(collapseKey)}
+            className={cn(
+              'mb-2 flex h-8 w-full shrink-0 cursor-default items-center gap-1.5 rounded-md border border-transparent px-2.5 text-xs',
+              'bg-surface-raised/40 text-muted hover:bg-surface-raised/70 hover:text-foreground',
+            )}
+          >
+            {segment.colorId && (
+              <span className="size-2 shrink-0 rounded-full" style={groupColorStyle(segment.colorId)} />
+            )}
+            <span className="max-w-full truncate font-medium">{segment.label}</span>
+            <span className="rounded-sm bg-primary/15 px-1.5 font-mono text-[10px] text-primary">
+              {segRows.length}
+            </span>
+          </button>
+        );
+      }
+      return (
+        <div key={`${keyPrefix}-${segment.groupId}`} className="mb-3 last:mb-0">
+          {showLabel && (
+            <button
+              type="button"
+              onClick={() => toggleRepoTabGroupCollapsed(collapseKey)}
+              className="mb-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left hover:bg-surface-raised/50"
+            >
+              <ChevronRight className="size-3 shrink-0 text-faint" />
+              {segment.colorId && (
+                <span className="size-1.5 shrink-0 rounded-full" style={groupColorStyle(segment.colorId)} />
+              )}
+              <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-faint">
+                {segment.label}
+              </span>
+            </button>
+          )}
+          <div className="flex flex-col gap-0.5">
+            <AgentsInventoryRepoRows
+              rows={segRows}
+              launchPath={launchPath}
+              logos={logos}
+              collapsedInventoryRepos={collapsedInventoryRepos}
+              onSelectPath={selectAgentRepo}
+              onSelectWorktree={selectAgentWorktree}
+              onToggleWorktrees={toggleInventoryRepoCollapsed}
+              onContextMenu={openRepoMenu}
+            />
+          </div>
+        </div>
+      );
+    });
 
   useEffect(() => {
     if (selectablePaths.length === 0) {
@@ -284,18 +345,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
                 {repoTabs.filter((p) => !hiddenSet.has(p)).length}
               </span>
             </div>
-            <div className="flex flex-col gap-0.5">
-              <AgentsInventoryRepoRows
-                rows={openRows}
-                launchPath={launchPath}
-                logos={logos}
-                collapsedInventoryRepos={collapsedInventoryRepos}
-                onSelectPath={selectAgentRepo}
-                onSelectWorktree={selectAgentWorktree}
-                onToggleWorktrees={toggleInventoryRepoCollapsed}
-                onContextMenu={openRepoMenu}
-              />
-            </div>
+            {renderGrouped(openRows, 'open')}
           </div>
         )}
         {visibleRows.length === 0 && openRows.length === 0 && (discoveries.length > 0 || repoTabs.length > 0) && (
@@ -303,72 +353,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
             Every repository is hidden. Use the eye button above to restore one.
           </p>
         )}
-        {catalogRows.length > 0 &&
-          segments.map((segment) => {
-            const rows = catalogRows.filter((row) => {
-              const gid =
-                groupIdForPath(row.main.path, assignments, worktreeMainPaths) ?? UNGROUPED_TAB_GROUP;
-              return gid === segment.groupId;
-            });
-            if (rows.length === 0) return null;
-            const showLabel = repositoryGroups.length > 0;
-            const groupCollapsed = !!collapsedGroups[segment.groupId];
-            if (showLabel && groupCollapsed) {
-              return (
-                <button
-                  key={segment.groupId}
-                  type="button"
-                  onClick={() => toggleRepoTabGroupCollapsed(segment.groupId)}
-                  className={cn(
-                    'mb-2 flex h-8 w-full shrink-0 cursor-default items-center gap-1.5 rounded-md border border-transparent px-2.5 text-xs',
-                    'bg-surface-raised/40 text-muted hover:bg-surface-raised/70 hover:text-foreground',
-                  )}
-                >
-                  {segment.colorId && (
-                    <span className="size-2 shrink-0 rounded-full" style={groupColorStyle(segment.colorId)} />
-                  )}
-                  <span className="max-w-full truncate font-medium">{segment.label}</span>
-                  <span className="rounded-sm bg-primary/15 px-1.5 font-mono text-[10px] text-primary">
-                    {rows.length}
-                  </span>
-                </button>
-              );
-            }
-            return (
-              <div key={segment.groupId} className="mb-3 last:mb-0">
-                {showLabel && (
-                  <button
-                    type="button"
-                    onClick={() => toggleRepoTabGroupCollapsed(segment.groupId)}
-                    className="mb-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left hover:bg-surface-raised/50"
-                  >
-                    <ChevronRight className="size-3 shrink-0 text-faint" />
-                    {segment.colorId && (
-                      <span
-                        className="size-1.5 shrink-0 rounded-full"
-                        style={groupColorStyle(segment.colorId)}
-                      />
-                    )}
-                    <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-faint">
-                      {segment.label}
-                    </span>
-                  </button>
-                )}
-                <div className="flex flex-col gap-0.5">
-                  <AgentsInventoryRepoRows
-                    rows={rows}
-                    launchPath={launchPath}
-                    logos={logos}
-                    collapsedInventoryRepos={collapsedInventoryRepos}
-                    onSelectPath={selectAgentRepo}
-                    onSelectWorktree={selectAgentWorktree}
-                    onToggleWorktrees={toggleInventoryRepoCollapsed}
-                    onContextMenu={openRepoMenu}
-                  />
-                </div>
-              </div>
-            );
-          })}
+        {catalogRows.length > 0 && renderGrouped(catalogRows, 'catalog')}
       </div>
       ),
     },
