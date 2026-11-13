@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.14.1] — 2026-11-13
+
 ### ✨ Enhancements
 
 - **The Agents Git section is the home for your tree.** Working changes now live
@@ -22,7 +25,6 @@ All notable changes to gitmoire are documented here. The format follows
 - **An agent tab pulls focus to its repository.** Switching to another session
   tab now selects that session's repository for working changes and launch
   context, so the sidebar always matches the agent you are talking to.
-
 ## [0.14.0] — 2026-11-12
 
 ### 🚀 Major Features
