@@ -8,9 +8,9 @@ import { useSettings } from '@/features/settings/store';
 import { Field, SettingCard } from '@/features/settings/SettingCard';
 import { useLinear } from './store';
 
-export function LinearSettings() {
+export function LinearSettings({ mainPath: mainPathOverride }: { mainPath?: string | null }) {
   const repo = useRepo((s) => s.repo);
-  const mainPath = repo?.mainPath ?? repo?.path ?? null;
+  const mainPath = mainPathOverride ?? repo?.mainPath ?? repo?.path ?? null;
   const linearProjectFor = useSettings((s) => s.linearProjectFor);
   const setLinearProject = useSettings((s) => s.setLinearProject);
   const projects = useLinear((s) => s.projects);

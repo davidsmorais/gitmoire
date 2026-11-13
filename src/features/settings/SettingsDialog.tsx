@@ -122,7 +122,6 @@ import { RepoJumpShortcutsCard } from './RepoJumpShortcutsCard';
 import { HooksSettings } from './HooksSettings';
 import { ActionsSettings } from '@/features/actions/ActionsSettings';
 import { UpdatesSettings } from '@/features/updater/UpdatesSettings';
-import { IssuesSettings } from '@/features/issues/IssuesSettings';
 import { getAiProvider } from '@/features/ai/client';
 import { modKey } from '@/shared/utils';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
@@ -139,7 +138,22 @@ import { AgentStyleCard } from '@/features/agents/AgentStyleCard';
 import { useAgents } from '@/features/agents/store';
 import { QuickCommitsCard } from './QuickCommitsSettings';
 import { OrchestrationRolesCard } from '@/features/orchestra/OrchestrationRolesCard';
-import { filterSettingHits } from './settingsSearch';
+import { filterSettingHits, type SettingsSectionId } from './settingsSearch';
+import {
+  firstSectionForScope,
+  scopeForSearchHit,
+  scopeForSectionIntent,
+  sectionsForScope,
+  type SettingsScope,
+} from './settingsScope';
+import {
+  SettingsDialogRepoProvider,
+  useSettingsEditRepoPath,
+  useSettingsPickedRepo,
+  type SettingsPickedRepo,
+} from './settingsDialogRepo';
+import { LinearSettings } from '@/features/linear/LinearSettings';
+import { useForge } from '@/features/forge/store';
 
 type SectionId = 'appearance' | 'git' | 'incantations' | 'worktrees' | 'hooks' | 'actions' | 'accounts' | 'ai' | 'issues' | 'updates' | 'shortcuts';
 
@@ -642,9 +656,11 @@ function BuiltinAgentsCard() {
   );
 }
 
-function CommitPrefixCard() {
-  const repo = useRepo((s) => s.repo);
-  const repoPath = repo?.path ?? null;
+function CommitPrefixCard({ settingId = 'commit-prefix' }: { settingId?: string }) {
+  const editPath = useSettingsEditRepoPath();
+  const picked = useSettingsPickedRepo();
+  const repoPath = editPath;
+  const repoName = picked?.name ?? null;
   const globalLists = useSettings((s) => s.commitPrefixes);
   const listsOverrides = useSettings((s) => s.commitPrefixesOverrides);
   const globalTemplate = useSettings((s) => s.commitPrefixTemplate);
@@ -711,7 +727,7 @@ function CommitPrefixCard() {
 
   return (
     <SettingCard
-      settingId="commit-prefix"
+      settingId={settingId}
       title="Commit prefix lists"
       description={`Up to ${COMMIT_PREFIX_MAX} lists you pick from the commit box. Focusing the commit box opens the first list — type to search it, Esc skips to the next list, and typing a value that doesn't exist offers to add it. Choosing a value advances to the next list, then to the summary. A template shapes how the picked values are combined.`}
       action={
@@ -729,15 +745,15 @@ function CommitPrefixCard() {
         <div className="flex items-center justify-between gap-4 rounded-md border border-border-subtle bg-surface-raised/40 px-2.5 py-1.5">
           <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
             <span className="truncate">
-              {repo ? `Prefixes for ${repo.name}` : 'Default prefixes'}
+              {repoName ? `Prefixes for ${repoName}` : 'Default prefixes'}
             </span>
-            {repo && (
+            {repoPath && (
               <Badge tone={overridden ? 'primary' : 'neutral'}>
                 {overridden ? 'Overridden' : 'Inherited'}
               </Badge>
             )}
           </span>
-          {repo ? (
+          {repoPath ? (
             overridden ? (
               <Button variant="ghost" size="sm" onClick={resetToDefault}>
                 Reset to default
@@ -843,14 +859,24 @@ function CommitPrefixCard() {
   );
 }
 
-function CommitStyleCard() {
+function CommitStyleCard({
+  settingId = 'commit-style',
+  rulesOnly = false,
+}: {
+  settingId?: string;
+  rulesOnly?: boolean;
+}) {
   const commit = useSettings((s) => s.aiStyle.commit);
   const setCommitStyle = useSettings((s) => s.setCommitStyle);
   const rulesOverrides = useSettings((s) => s.prefixRulesOverrides);
   const setRepoRules = useSettings((s) => s.setRepoPrefixRules);
-  const repo = useRepo((s) => s.repo);
-  const branch = useRepo((s) => s.status?.branch ?? null);
-  const repoPath = repo?.path ?? null;
+  const editPath = useSettingsEditRepoPath();
+  const picked = useSettingsPickedRepo();
+  const openRepo = useRepo((s) => s.repo);
+  const branch =
+    editPath && openRepo?.path === editPath ? (useRepo.getState().status?.branch ?? null) : null;
+  const repoPath = editPath;
+  const repoName = picked?.name ?? null;
   const overriddenRules = repoPath
     ? Object.prototype.hasOwnProperty.call(rulesOverrides, repoPath)
     : false;
@@ -872,29 +898,31 @@ function CommitStyleCard() {
 
   return (
     <SettingCard
-      settingId="commit-style"
+      settingId={settingId}
       title="Commit message style"
       description={COMMIT_STYLE_PRESETS[commit.preset].description}
       action={
-        <Select
-          value={commit.preset}
-          onValueChange={(value) => setCommitStyle({ preset: value as CommitStylePreset })}
-        >
-          <SelectTrigger className="h-8 w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(Object.keys(COMMIT_STYLE_PRESETS) as CommitStylePreset[]).map((preset) => (
-              <SelectItem key={preset} value={preset}>
-                {COMMIT_STYLE_PRESETS[preset].label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        rulesOnly ? undefined : (
+          <Select
+            value={commit.preset}
+            onValueChange={(value) => setCommitStyle({ preset: value as CommitStylePreset })}
+          >
+            <SelectTrigger className="h-8 w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(COMMIT_STYLE_PRESETS) as CommitStylePreset[]).map((preset) => (
+                <SelectItem key={preset} value={preset}>
+                  {COMMIT_STYLE_PRESETS[preset].label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )
       }
     >
       <div className="flex flex-col gap-3">
-        {commit.preset === 'custom' && (
+        {!rulesOnly && commit.preset === 'custom' && (
           <Field label="Your convention, in plain words">
             <Textarea
               value={commit.instructions}
@@ -910,15 +938,15 @@ function CommitStyleCard() {
           <div className="flex items-center justify-between gap-4 rounded-md border border-border-subtle bg-surface-raised/40 px-2.5 py-1.5">
             <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
               <span className="truncate">
-                {repo ? `Branch rules for ${repo.name}` : 'Branch prefix rules'}
+                {repoName ? `Branch rules for ${repoName}` : 'Branch prefix rules'}
               </span>
-              {repo && (
+              {repoPath && (
                 <Badge tone={overriddenRules ? 'primary' : 'neutral'}>
                   {overriddenRules ? 'Overridden' : 'Inherited'}
                 </Badge>
               )}
             </span>
-            {repo ? (
+            {repoPath ? (
               overriddenRules ? (
                 <Button
                   variant="ghost"
@@ -936,7 +964,9 @@ function CommitStyleCard() {
                   Customize for this repo
                 </Button>
               )
-            ) : null}
+            ) : rulesOnly ? null : (
+              <span className="shrink-0 text-[11px] text-faint">Open a repository to override per repo</span>
+            )}
           </div>
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted">
@@ -1898,6 +1928,7 @@ function WorktreeLocationCard() {
   useEffect(() => setDraft(worktreeRoot ?? ''), [worktreeRoot]);
   return (
     <SettingCard
+      settingId="worktree-root"
       title="Worktrees location"
       description="Parent folder for new worktrees. Empty means beside the repository."
       action={
@@ -1952,11 +1983,13 @@ function WorktreeSetupScriptCard() {
   const setScript = useSettings((s) => s.setWorktreeSetupScript);
   const [draft, setDraft] = useState(script);
   const [testing, setTesting] = useState(false);
-  const repo = useRepo((s) => s.repo);
+  const openRepo = useRepo((s) => s.repo);
+  const picked = useSettingsPickedRepo();
   useEffect(() => setDraft(script), [script]);
   const dirty = draft !== script;
   const runNow = async () => {
-    if (!repo) {
+    const testPath = openRepo?.path ?? picked?.path ?? null;
+    if (!testPath) {
       toast.info('Open a repository to test the script — it runs with the repo as the working folder.');
       return;
     }
@@ -1964,7 +1997,7 @@ function WorktreeSetupScriptCard() {
     if (!value) return;
     setTesting(true);
     try {
-      const output = await ipc.worktreeRunSetup(repo.path, value);
+      const output = await ipc.worktreeRunSetup(testPath, value);
       toast.success('Setup script finished', { description: output.trim().slice(0, 300) || value });
     } catch (error) {
       failToast('Setup', error);
@@ -2002,8 +2035,10 @@ function WorktreeSetupScriptCard() {
 }
 
 function WorktreeSetupScriptOverrideCard() {
-  const repo = useRepo((s) => s.repo);
-  const mainPath = repo?.mainPath ?? repo?.path ?? null;
+  const picked = useSettingsPickedRepo();
+  const openRepo = useRepo((s) => s.repo);
+  const mainPath = picked?.path ?? openRepo?.mainPath ?? openRepo?.path ?? null;
+  const repoName = picked?.name ?? openRepo?.name ?? null;
   const globalScript = useSettings((s) => s.worktreeSetupScript);
   const override = useSettings((s) =>
     mainPath ? (s.worktreeSetupScripts[mainPath] ?? null) : null,
@@ -2011,9 +2046,10 @@ function WorktreeSetupScriptOverrideCard() {
   const setOverride = useSettings((s) => s.setWorktreeSetupScriptForRepo);
   const [draft, setDraft] = useState(override ?? '');
   useEffect(() => setDraft(override ?? ''), [override, mainPath]);
-  if (!repo || !mainPath) {
+  if (!mainPath) {
     return (
       <SettingCard
+        settingId="worktree-setup-repo"
         title="This repository's setup script"
         description="Open a repository to set a setup script just for it. Linked worktrees inherit the owning repository's hook."
       />
@@ -2026,8 +2062,9 @@ function WorktreeSetupScriptOverrideCard() {
   };
   return (
     <SettingCard
+      settingId="worktree-setup-repo"
       title="This repository's setup script"
-      description={`Overrides the global setup script for ${repo.name}. Linked worktrees inherit this hook by the owning repository's path.`}
+      description={`Overrides the global setup script for ${repoName ?? 'this repository'}. Linked worktrees inherit this hook by the owning repository's path.`}
       action={
         <span className="flex gap-2">
           {override !== null && (
@@ -2061,13 +2098,17 @@ function WorktreeSetupScriptOverrideCard() {
 }
 
 function WorktreeManageCard() {
-  const repo = useRepo((s) => s.repo);
+  const picked = useSettingsPickedRepo();
+  const openRepo = useRepo((s) => s.repo);
   const worktrees = useRepo((s) => s.worktrees);
   const status = useRepo((s) => s.status);
   const refresh = useRepo((s) => s.refresh);
   const openDialog = useUi((s) => s.openDialog);
-  const path = repo?.path ?? '';
-  const linked = worktrees.filter((w) => !w.isMain);
+  const path = picked?.path ?? '';
+  const isOpenRepo = Boolean(openRepo && picked && openRepo.path === picked.path);
+  const activeWorktrees = isOpenRepo ? worktrees : [];
+  const activeStatus = isOpenRepo ? status : null;
+  const linked = activeWorktrees.filter((w) => !w.isMain);
   const remove = async (name: string, wtPath: string, isCurrent: boolean, isMissing: boolean, dirty: boolean) => {
     if (isMissing) {
       try {
@@ -2091,13 +2132,13 @@ function WorktreeManageCard() {
     if (!ok) return;
     try {
       if (isCurrent) {
-        const main = worktrees.find((w) => w.isMain);
+        const main = activeWorktrees.find((w) => w.isMain);
         if (main) {
           await useRepo.getState().open(main.path);
           useUi.getState().closeRepoTab(wtPath);
         }
       }
-      await ipc.worktreeRemove(isCurrent ? (worktrees.find((w) => w.isMain)?.path ?? path) : path, name, dirty);
+      await ipc.worktreeRemove(isCurrent ? (activeWorktrees.find((w) => w.isMain)?.path ?? path) : path, name, dirty);
       toast.success(`Removed worktree ${name}`);
       await useRepo.getState().refresh();
     } catch (error) {
@@ -2120,15 +2161,23 @@ function WorktreeManageCard() {
       failToast('Delete', error);
     }
   };
-  if (!repo) {
+  if (!picked) {
     return (
-      <SettingCard title="Worktrees" description="Open a repository to manage its linked worktrees." />
+      <SettingCard title="Worktrees" description="Pick a repository to manage its linked worktrees." />
+    );
+  }
+  if (!isOpenRepo) {
+    return (
+      <SettingCard
+        title="Worktrees"
+        description={`Open ${picked.name} to inspect and remove linked worktrees from here.`}
+      />
     );
   }
   return (
     <SettingCard
       title="Worktrees"
-      description={`${linked.length} linked worktree${linked.length === 1 ? '' : 's'} in this repository. Deleting a branch never deletes the folder.`}
+      description={`${linked.length} linked worktree${linked.length === 1 ? '' : 's'} in ${picked.name}. Deleting a branch never deletes the folder.`}
       action={
         <Button variant="secondary" size="sm" onClick={() => openDialog('manageWorktrees')}>
           Manage…
@@ -2142,7 +2191,7 @@ function WorktreeManageCard() {
           </p>
         )}
         {linked.map((wt) => {
-          const dirty = wt.isCurrent ? (status?.files.length ?? 0) > 0 : wt.isDirty === true;
+          const dirty = wt.isCurrent ? (activeStatus?.files.length ?? 0) > 0 : wt.isDirty === true;
           return (
             <div key={wt.path} className="flex items-center gap-2 rounded-md border border-border-subtle px-2.5 py-1.5">
               <span className="min-w-0 flex-1">
@@ -2200,10 +2249,10 @@ function StartupCard() {
 }
 
 function ProjectLogoCard({ onOpenPicker }: { onOpenPicker: () => void }) {
-  const repo = useRepo((s) => s.repo);
+  const picked = useSettingsPickedRepo();
   const logos = useProjects((s) => s.logos);
   const clearLogo = useProjects((s) => s.clearLogo);
-  const repoPath = repo?.path ?? null;
+  const repoPath = picked?.path ?? null;
   const logo = repoPath ? logoFromMap(logos, repoPath) : undefined;
   return (
     <SettingCard
@@ -2216,7 +2265,7 @@ function ProjectLogoCard({ onOpenPicker }: { onOpenPicker: () => void }) {
               <Trash2 className="size-3.5" /> Remove
             </Button>
           )}
-          <Button variant="secondary" size="sm" disabled={!repo} onClick={onOpenPicker}>
+          <Button variant="secondary" size="sm" disabled={!repoPath} onClick={onOpenPicker}>
             <ImagePlus className="size-3.5" /> {logo ? 'Change…' : 'Set logo…'}
           </Button>
         </div>
@@ -2226,15 +2275,79 @@ function ProjectLogoCard({ onOpenPicker }: { onOpenPicker: () => void }) {
         <div className="flex items-center gap-3">
           <img src={logo} alt="" className="size-12 rounded-md border border-border object-contain" />
           <p className="text-xs text-muted">
-            Current logo for <span className="font-medium text-foreground">{repo?.name}</span>
+            Current logo for <span className="font-medium text-foreground">{picked?.name}</span>
           </p>
         </div>
       ) : (
         <p className="text-xs text-faint">
-          {repo ? `No logo set for ${repo.name}.` : 'Open a repository to set its logo.'}
+          {picked ? `No logo set for ${picked.name}.` : 'Open a repository to set its logo.'}
         </p>
       )}
     </SettingCard>
+  );
+}
+
+function GitHubIssuesVisibilityCard() {
+  const showIssues = useSettings((s) => s.showIssues);
+  const setShowIssues = useSettings((s) => s.setShowIssues);
+  const openRepo = useRepo((s) => s.repo);
+  const forgeRemote = useForge((s) => s.remote);
+  const forgeAccount = useForge((s) => s.hasAccount);
+  const viewerLogin = useForge((s) => s.viewerLogin);
+
+  return (
+    <SettingCard
+      settingId="github-issues"
+      title="GitHub issues"
+      description={
+        openRepo
+          ? `Issues assigned to you on ${openRepo.name} appear under Issues in the sidebar, next to Linear. Connect an account in Settings → Wards first.`
+          : 'Issues assigned to you on the current repository appear under Issues in the sidebar, next to Linear.'
+      }
+      action={<Switch checked={showIssues} onCheckedChange={setShowIssues} />}
+    >
+      <div className="flex flex-col gap-1.5 text-xs text-muted">
+        {forgeRemote ? (
+          <p className="[overflow-wrap:anywhere]">
+            {forgeAccount
+              ? `Tracking ${forgeRemote.owner}/${forgeRemote.repo} on ${forgeRemote.host}${viewerLogin ? ` as ${viewerLogin}` : ''}. Only issues assigned to you are highlighted for agents.`
+              : `Found ${forgeRemote.owner}/${forgeRemote.repo} on ${forgeRemote.host} — connect an account in Settings → Wards to load its issues.`}
+          </p>
+        ) : (
+          <p>
+            {openRepo
+              ? "No issue tracker detected on this repository's remotes yet. Add a GitHub, GitLab, or Bitbucket remote to load its issues."
+              : 'Open a repository with a GitHub, GitLab, or Bitbucket remote to load its issues.'}
+          </p>
+        )}
+      </div>
+    </SettingCard>
+  );
+}
+
+function SettingsScopeSwitch({
+  scope,
+  onScopeChange,
+}: {
+  scope: SettingsScope;
+  onScopeChange: (next: SettingsScope) => void;
+}) {
+  return (
+    <div className="flex rounded-lg border border-border-subtle bg-surface-raised/50 p-0.5">
+      {(['global', 'repository'] as const).map((entry) => (
+        <button
+          key={entry}
+          type="button"
+          onClick={() => onScopeChange(entry)}
+          className={cn(
+            'rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors',
+            scope === entry ? 'bg-primary text-primary-foreground' : 'text-muted hover:text-foreground',
+          )}
+        >
+          {entry === 'repository' ? 'Repository' : 'Global'}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -2273,11 +2386,14 @@ function SidebarElementsCard() {
 
 export function SettingsDialog() {
   const repo = useRepo((s) => s.repo);
+  const recents = useRepo((s) => s.recents);
   const { dialog, dialogContext, closeDialog } = useUi();
   const open = dialog === 'settings';
   const settings = useSettings();
   const aiStatus = settings.aiStatus;
 
+  const [settingsScope, setSettingsScope] = useState<SettingsScope>('global');
+  const [pickedRepoPath, setPickedRepoPath] = useState<string | null>(null);
   const [section, setSection] = useState<SectionId>('appearance');
   const [logoPickerOpen, setLogoPickerOpen] = useState(false);
   const [gitName, setGitName] = useState('');
@@ -2291,13 +2407,31 @@ export function SettingsDialog() {
   const [settingsQuery, setSettingsQuery] = useState('');
   const [flashHitId, setFlashHitId] = useState<string | null>(null);
   const settingsSearchRef = useRef<HTMLInputElement>(null);
-  const settingHits = useMemo(() => filterSettingHits(settingsQuery), [settingsQuery]);
+  const allSettingHits = useMemo(() => filterSettingHits(settingsQuery), [settingsQuery]);
+  const settingHits = useMemo(
+    () => filterSettingHits(settingsQuery, { scope: settingsScope }),
+    [settingsQuery, settingsScope],
+  );
+  const repoOptions = useMemo(() => {
+    const map = new Map<string, SettingsPickedRepo>();
+    if (repo?.path) map.set(repo.path, { path: repo.path, name: repo.name });
+    for (const recent of recents) {
+      if (!map.has(recent.path)) map.set(recent.path, { path: recent.path, name: recent.name });
+    }
+    return [...map.values()];
+  }, [repo, recents]);
+  const pickedRepo = useMemo(
+    () => (pickedRepoPath ? (repoOptions.find((entry) => entry.path === pickedRepoPath) ?? null) : null),
+    [pickedRepoPath, repoOptions],
+  );
+  const scopedSectionIds = useMemo(() => new Set(sectionsForScope(settingsScope)), [settingsScope]);
   const visibleSections = useMemo(() => {
     const query = settingsQuery.trim();
-    if (!query) return SECTIONS;
+    const base = SECTIONS.filter((entry) => scopedSectionIds.has(entry.id));
+    if (!query) return base;
     const allowed = new Set(settingHits.map((hit) => hit.section));
-    return SECTIONS.filter((entry) => allowed.has(entry.id));
-  }, [settingHits, settingsQuery]);
+    return base.filter((entry) => allowed.has(entry.id));
+  }, [scopedSectionIds, settingHits, settingsQuery]);
 
   useEffect(() => {
     if (!open) {
@@ -2327,9 +2461,25 @@ export function SettingsDialog() {
     if (visibleSections[0]) setSection(visibleSections[0].id);
   }, [open, section, settingsQuery, visibleSections]);
 
+  useEffect(() => {
+    if (!open) return;
+    const allowed = sectionsForScope(settingsScope);
+    if (!allowed.includes(section)) {
+      setSection(firstSectionForScope(settingsScope));
+    }
+  }, [open, section, settingsScope]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (pickedRepoPath && repoOptions.some((entry) => entry.path === pickedRepoPath)) return;
+    setPickedRepoPath(repo?.path ?? repoOptions[0]?.path ?? null);
+  }, [open, pickedRepoPath, repo, repoOptions]);
+
   const jumpToFirstSettingHit = () => {
-    const first = settingHits[0];
+    const first = allSettingHits[0];
     if (!first) return;
+    const hitScope = scopeForSearchHit(first);
+    if (hitScope !== settingsScope) setSettingsScope(hitScope);
     setSection(first.section as SectionId);
     setFlashHitId(first.id);
     requestAnimationFrame(() => {
@@ -2338,16 +2488,22 @@ export function SettingsDialog() {
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || settingsScope !== 'repository' || !pickedRepoPath) {
+      if (settingsScope === 'repository') {
+        setGitName('');
+        setGitEmail('');
+      }
+      return;
+    }
     void ipc
-      .configGet(repo?.path ?? null, 'user.name')
+      .configGet(pickedRepoPath, 'user.name')
       .then((v) => setGitName(v ?? ''))
       .catch(() => undefined);
     void ipc
-      .configGet(repo?.path ?? null, 'user.email')
+      .configGet(pickedRepoPath, 'user.email')
       .then((v) => setGitEmail(v ?? ''))
       .catch(() => undefined);
-  }, [open, repo]);
+  }, [open, pickedRepoPath, settingsScope]);
 
   useEffect(() => {
     if (!open) return;
@@ -2358,9 +2514,10 @@ export function SettingsDialog() {
   }, [open, section]);
 
   const saveIdentity = async () => {
+    if (!pickedRepoPath) return;
     try {
-      await ipc.configSet(repo?.path ?? null, 'user.name', gitName, !repo);
-      await ipc.configSet(repo?.path ?? null, 'user.email', gitEmail, !repo);
+      await ipc.configSet(pickedRepoPath, 'user.name', gitName, false);
+      await ipc.configSet(pickedRepoPath, 'user.email', gitEmail, false);
       toast.success('Git identity saved');
     } catch (error) {
       failToast('Save', error);
@@ -2375,8 +2532,10 @@ export function SettingsDialog() {
         await ipc.configSet(null, 'user.name', profile.name, true);
         await ipc.configSet(null, 'user.email', profile.email, true);
       }
-      setGitName(profile.name);
-      setGitEmail(profile.email);
+      if (settingsScope === 'repository' && pickedRepoPath === repo?.path) {
+        setGitName(profile.name);
+        setGitEmail(profile.email);
+      }
       toast.success(
         repo
           ? `${repo.name} now uses the "${profile.label}" profile`
@@ -2435,7 +2594,9 @@ export function SettingsDialog() {
     if (!open) return;
     if (dialogContext && typeof dialogContext === 'object' && 'section' in dialogContext) {
       const requested = (dialogContext as { section: string }).section;
-      setSection(requested === 'linear' ? 'issues' : (requested as SectionId));
+      const nextSection = (requested === 'linear' ? 'issues' : requested) as SettingsSectionId;
+      setSettingsScope(scopeForSectionIntent(nextSection, requested));
+      setSection(nextSection as SectionId);
     }
   }, [open, dialogContext]);
 
@@ -2454,9 +2615,9 @@ export function SettingsDialog() {
         closeDialog();
       }}
     >
-      <DialogContent className="max-w-4xl overflow-hidden p-0">
+      <DialogContent className="max-w-6xl overflow-hidden p-0">
         <DialogTitle className="sr-only">Settings</DialogTitle>
-        <div className="flex h-[min(680px,82vh)] max-h-[82vh]">
+        <div className="flex h-[min(860px,90vh)] max-h-[90vh]">
           <nav className="flex w-52 shrink-0 flex-col border-r border-border-subtle bg-surface">
             <p className="px-4 pb-2 pt-4 text-xs font-semibold uppercase tracking-wide text-faint">
               Settings
@@ -2514,11 +2675,42 @@ export function SettingsDialog() {
 
           <div className="flex min-w-0 flex-1 flex-col bg-background">
             <header className="shrink-0 border-b border-border-subtle px-6 pb-4 pt-5">
+              <div className="mb-4 flex flex-wrap items-center gap-3">
+                <SettingsScopeSwitch scope={settingsScope} onScopeChange={setSettingsScope} />
+                {settingsScope === 'repository' && repoOptions.length > 0 && (
+                  <div className="min-w-0 flex-1 sm:max-w-xs">
+                    <Select value={pickedRepoPath ?? ''} onValueChange={setPickedRepoPath}>
+                      <SelectTrigger className="h-8 w-full text-xs">
+                        <SelectValue placeholder="Pick a repository" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {repoOptions.map((entry) => (
+                          <SelectItem key={entry.path} value={entry.path} className="text-xs">
+                            {entry.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </div>
               <h2 className="text-base font-semibold">{active.label}</h2>
               <p className="mt-0.5 text-xs text-muted">{active.description}</p>
             </header>
+            <SettingsDialogRepoProvider
+              value={{
+                scope: settingsScope,
+                picked: settingsScope === 'repository' ? pickedRepo : null,
+              }}
+            >
             <div className="min-h-0 flex-1 overflow-y-auto p-6">
-              {section === 'appearance' && (
+              {settingsScope === 'repository' && !pickedRepo ? (
+                <SettingEmpty
+                  icon={<FolderOpen className="size-4" />}
+                  title="Open a repository to edit its settings"
+                  description="Pick a recent repository above, or open one from the home screen."
+                />
+              ) : section === 'appearance' && settingsScope === 'global' ? (
                 <div className="flex flex-col gap-4" data-settings-section="appearance">
                   <SettingCard
                     settingId="theme"
@@ -2667,12 +2859,14 @@ export function SettingsDialog() {
                   <StartupCard />
 
                   <SidebarElementsCard />
-
+                </div>
+              ) : section === 'appearance' && settingsScope === 'repository' ? (
+                <div className="flex flex-col gap-4" data-settings-section="appearance">
                   <ProjectLogoCard onOpenPicker={() => setLogoPickerOpen(true)} />
                 </div>
-              )}
+              ) : null}
 
-              {section === 'git' && (
+              {section === 'git' && settingsScope === 'global' && (
                 <div className="flex flex-col gap-4" data-settings-section="git">
                   <SettingCard
                     settingId="auto-fetch"
@@ -2711,43 +2905,6 @@ export function SettingsDialog() {
                   <CliToolCard />
 
                   <EditorCard />
-
-                  <SettingCard
-                    title={repo ? 'Identity for this repository' : 'Global identity'}
-                    description={
-                      repo
-                        ? 'The name and email written on commits made here. Saved to this repository, so it wins over your global git config.'
-                        : 'The name and email written on commits when a repository has no identity of its own.'
-                    }
-                    action={
-                      activeProfile ? (
-                        <Badge tone="primary" className="mt-0.5">
-                          <UserRound className="size-3" /> {activeProfile.label}
-                        </Badge>
-                      ) : undefined
-                    }
-                  >
-                    <div className="grid grid-cols-2 gap-3">
-                      <Field label="Name">
-                        <Input value={gitName} onChange={(e) => setGitName(e.target.value)} placeholder="Your Name" />
-                      </Field>
-                      <Field label="Email">
-                        <Input
-                          value={gitEmail}
-                          onChange={(e) => setGitEmail(e.target.value)}
-                          placeholder="you@example.com"
-                        />
-                      </Field>
-                    </div>
-                    <div className="mt-3 flex items-center justify-between gap-3">
-                      <span className="text-[11px] text-faint">
-                        {repo ? `Writes user.name and user.email to ${repo.name}/.git/config` : 'Writes user.name and user.email to ~/.gitconfig'}
-                      </span>
-                      <Button size="sm" onClick={() => void saveIdentity()}>
-                        Save identity
-                      </Button>
-                    </div>
-                  </SettingCard>
 
                   <SettingCard
                     title="Profiles"
@@ -2937,7 +3094,46 @@ export function SettingsDialog() {
                 </div>
               )}
 
-              {section === 'incantations' && (
+              {section === 'git' && settingsScope === 'repository' && pickedRepo && (
+                <div className="flex flex-col gap-4" data-settings-section="git">
+                  <SettingCard
+                    settingId="git-identity"
+                    title="Identity for this repository"
+                    description="The name and email written on commits made here. Saved to this repository, so it wins over your global git config."
+                    className={cn(flashHitId === 'git-identity' && 'ring-2 ring-primary/60')}
+                    action={
+                      activeProfile ? (
+                        <Badge tone="primary" className="mt-0.5">
+                          <UserRound className="size-3" /> {activeProfile.label}
+                        </Badge>
+                      ) : undefined
+                    }
+                  >
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="Name">
+                        <Input value={gitName} onChange={(e) => setGitName(e.target.value)} placeholder="Your Name" />
+                      </Field>
+                      <Field label="Email">
+                        <Input
+                          value={gitEmail}
+                          onChange={(e) => setGitEmail(e.target.value)}
+                          placeholder="you@example.com"
+                        />
+                      </Field>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between gap-3">
+                      <span className="text-[11px] text-faint">
+                        {`Writes user.name and user.email to ${pickedRepo.name}/.git/config`}
+                      </span>
+                      <Button size="sm" onClick={() => void saveIdentity()}>
+                        Save identity
+                      </Button>
+                    </div>
+                  </SettingCard>
+                </div>
+              )}
+
+              {section === 'incantations' && settingsScope === 'global' && (
                 <div className="flex flex-col gap-4" data-settings-section="incantations">
                   <CommitPrefixCard />
                   <CommitStyleCard />
@@ -2945,16 +3141,31 @@ export function SettingsDialog() {
                 </div>
               )}
 
-              {section === 'worktrees' && (
+              {section === 'incantations' && settingsScope === 'repository' && pickedRepo && (
+                <div className="flex flex-col gap-4" data-settings-section="incantations">
+                  <CommitPrefixCard settingId="commit-prefix-repo" />
+                  <CommitStyleCard settingId="commit-style-repo" rulesOnly />
+                  <QuickCommitsCard settingId="quick-commits-repo" repositoryOnly />
+                </div>
+              )}
+
+              {section === 'worktrees' && settingsScope === 'global' && (
                 <div className="flex flex-col gap-4">
                   <WorktreeLocationCard />
                   <WorktreeSetupScriptCard />
+                </div>
+              )}
+
+              {section === 'worktrees' && settingsScope === 'repository' && pickedRepo && (
+                <div className="flex flex-col gap-4">
                   <WorktreeSetupScriptOverrideCard />
                   <WorktreeManageCard />
                 </div>
               )}
 
-              {section === 'hooks' && <HooksSettings />}
+              {section === 'hooks' && settingsScope === 'repository' && pickedRepo && (
+                <HooksSettings repoPath={pickedRepo.path} />
+              )}
 
               {section === 'actions' && <ActionsSettings />}
 
@@ -3061,7 +3272,11 @@ export function SettingsDialog() {
 
               {section === 'updates' && <UpdatesSettings />}
 
-              {section === 'issues' && <IssuesSettings />}
+              {section === 'issues' && settingsScope === 'global' && <GitHubIssuesVisibilityCard />}
+
+              {section === 'issues' && settingsScope === 'repository' && pickedRepo && (
+                <LinearSettings mainPath={pickedRepo.path} />
+              )}
 
               {section === 'shortcuts' && (
                 <div className="space-y-4">
@@ -3075,11 +3290,15 @@ export function SettingsDialog() {
                 </div>
               )}
             </div>
+            </SettingsDialogRepoProvider>
           </div>
         </div>
       </DialogContent>
     </Dialog>
-    <LogoPickerDialog repo={logoPickerOpen ? repo : null} onClose={() => setLogoPickerOpen(false)} />
+    <LogoPickerDialog
+      repo={logoPickerOpen && pickedRepo ? pickedRepo : null}
+      onClose={() => setLogoPickerOpen(false)}
+    />
     </>
   );
 }
