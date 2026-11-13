@@ -4,13 +4,15 @@ import { useUi } from '@/features/ui/store';
 import { useSettings } from '@/features/settings/store';
 import { pathForJumpSlot } from '@/features/repository/repoGroups';
 
-export function selectAgentRepo(path: string): void {
+export function selectAgentRepo(path: string, openTab = false): void {
   const agents = useAgents.getState();
   agents.setLaunchPath(path);
-  if (useUi.getState().repoTabs.includes(path) && useRepo.getState().repo?.path !== path) {
+  if ((openTab || useUi.getState().repoTabs.includes(path)) && useRepo.getState().repo?.path !== path) {
     void useRepo.getState().open(path).catch(() => undefined);
   }
 }
+
+export const selectAgentWorktree = (path: string): void => selectAgentRepo(path, true);
 
 export function cycleAgentRepo(step: 1 | -1): void {
   const { repoNavPaths, launchPath } = useAgents.getState();

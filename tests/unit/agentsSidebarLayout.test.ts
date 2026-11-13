@@ -41,7 +41,7 @@ describe('section helpers', () => {
 
   it('filters hidden sections and keeps order', () => {
     const ids = visibleSections(['installed', 'previous']).map((s) => s.id);
-    expect(ids).toEqual(['repositories', 'sessions', 'graph', 'workingChanges']);
+    expect(ids).toEqual(['repositories', 'sessions', 'graph']);
   });
 
   it('falls back to defaults and respects minimums', () => {

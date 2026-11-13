@@ -3,7 +3,6 @@ import {
   Bot,
   ChevronRight,
   EyeOff,
-  FileDiff,
   FolderGit2,
   GitBranch,
   History,
@@ -41,10 +40,9 @@ import { AgentsSidebarPrevious } from './AgentsSidebarPrevious';
 import { AgentsSidebarDetected } from './AgentsSidebarDetected';
 import { AgentsSidebarStack, type AgentsSidebarStackItem } from './AgentsSidebarStack';
 import { AgentsSidebarViewMenu } from './AgentsSidebarViewMenu';
-import { AgentsSidebarWorkingChanges } from './AgentsSidebarWorkingChanges';
 import { AgentsSidebarGit } from './AgentsSidebarGit';
 import { useWorkingStat } from './useWorkingStat';
-import { selectAgentRepo } from './agentRepoNav';
+import { selectAgentRepo, selectAgentWorktree } from './agentRepoNav';
 import { AgentsInventoryRepoRows } from './AgentsInventoryRepoRows';
 import {
   inventoryBasename,
@@ -80,9 +78,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
   const recentCount = useAgents((s) => s.recents.filter((r) => !r.archived).length);
   const detectedCount = useAgents((s) => s.detected.length);
   const detectingAgents = useAgents((s) => s.detecting);
-  const hiddenSections = useAgents((s) => s.hiddenSections);
-  const changesVisible = !hiddenSections.includes('workingChanges');
-  const changedFileCount = useWorkingStat(launchPath, { enabled: changesVisible }).stat?.files.length;
+  const changedFileCount = useWorkingStat(launchPath).stat?.files.length;
 
   const [lists, setLists] = useState<Record<string, WorktreeListState>>({});
   const [repoMenu, setRepoMenu] = useState<{ path: string; x: number; y: number } | null>(null);
@@ -145,11 +141,6 @@ export function AgentsSidebar({ className }: { className?: string }) {
 
   const hiddenSet = useMemo(() => new Set(hiddenInventoryPaths), [hiddenInventoryPaths]);
 
-  const openTabPathSet = useMemo(
-    () => new Set(repoTabs.filter((p) => !hiddenSet.has(p))),
-    [repoTabs, hiddenSet],
-  );
-
   const openRows = useMemo(
     () =>
       openTabInventoryRows(repoTabs, worktreeTabs, worktreeMainPaths, lists, hiddenSet),
@@ -182,14 +173,14 @@ export function AgentsSidebar({ className }: { className?: string }) {
     for (const tab of repoTabs) {
       if (!hiddenSet.has(tab)) paths.add(tab);
     }
-    for (const row of visibleRows) {
+    for (const row of [...openRows, ...visibleRows]) {
       paths.add(row.main.path);
       if (!collapsedInventoryRepos[row.main.path]) {
         for (const wt of row.linked) paths.add(wt.path);
       }
     }
     return Array.from(paths);
-  }, [repoTabs, visibleRows, collapsedInventoryRepos, hiddenSet]);
+  }, [repoTabs, openRows, visibleRows, collapsedInventoryRepos, hiddenSet]);
 
   const navPaths = useMemo(() => {
     const paths: string[] = [];
@@ -200,12 +191,12 @@ export function AgentsSidebar({ className }: { className?: string }) {
       paths.push(path);
     };
     for (const tab of repoTabs) push(tab);
-    for (const row of visibleRows) {
+    for (const row of [...openRows, ...visibleRows]) {
       push(row.main.path);
       for (const worktree of row.linked) push(worktree.path);
     }
     return paths;
-  }, [repoTabs, visibleRows, hiddenSet]);
+  }, [repoTabs, openRows, visibleRows, hiddenSet]);
 
   useEffect(() => {
     setRepoNavPaths(navPaths);
@@ -296,12 +287,11 @@ export function AgentsSidebar({ className }: { className?: string }) {
             <div className="flex flex-col gap-0.5">
               <AgentsInventoryRepoRows
                 rows={openRows}
-                openTabPaths={openTabPathSet}
                 launchPath={launchPath}
                 logos={logos}
                 collapsedInventoryRepos={collapsedInventoryRepos}
-                openTabsOnly
                 onSelectPath={selectAgentRepo}
+                onSelectWorktree={selectAgentWorktree}
                 onToggleWorktrees={toggleInventoryRepoCollapsed}
                 onContextMenu={openRepoMenu}
               />
@@ -367,11 +357,11 @@ export function AgentsSidebar({ className }: { className?: string }) {
                 <div className="flex flex-col gap-0.5">
                   <AgentsInventoryRepoRows
                     rows={rows}
-                    openTabPaths={openTabPathSet}
                     launchPath={launchPath}
                     logos={logos}
                     collapsedInventoryRepos={collapsedInventoryRepos}
                     onSelectPath={selectAgentRepo}
+                    onSelectWorktree={selectAgentWorktree}
                     onToggleWorktrees={toggleInventoryRepoCollapsed}
                     onContextMenu={openRepoMenu}
                   />
@@ -407,20 +397,15 @@ export function AgentsSidebar({ className }: { className?: string }) {
     {
       id: 'graph',
       icon: <GitBranch className="size-3.5 shrink-0" />,
+      count: changedFileCount,
       body: (
         <AgentsSidebarGit
           repoPath={launchPath}
           version={statusVersion}
           lists={lists}
-          onSelectPath={selectAgentRepo}
+          onSelectPath={selectAgentWorktree}
         />
       ),
-    },
-    {
-      id: 'workingChanges',
-      icon: <FileDiff className="size-3.5 shrink-0" />,
-      count: changedFileCount,
-      body: <AgentsSidebarWorkingChanges repoPath={launchPath} />,
     },
   ];
 

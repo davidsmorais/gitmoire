@@ -100,9 +100,12 @@ export function openTabInventoryRows(
   mergeOpenTabsIntoInventory(byMain, repoTabs, worktreeTabs, worktreeMainPaths, lists, hiddenPaths);
   const open = new Set(repoTabs.filter((p) => !hiddenPaths.has(p)));
   return Array.from(byMain.values())
-    .map((row) => ({
-      ...row,
-      linked: row.linked.filter((w) => open.has(w.path)),
-    }))
-    .filter((row) => open.has(row.main.path) || row.linked.length > 0);
+    .filter((row) => open.has(row.main.path) || row.linked.some((w) => open.has(w.path)))
+    .map((row) => {
+      const list = lists[row.main.path];
+      if (!Array.isArray(list)) return row;
+      const known = new Set(row.linked.map((w) => w.path));
+      const extra = list.filter((w) => !w.isMain && !known.has(w.path) && !hiddenPaths.has(w.path));
+      return extra.length > 0 ? { ...row, linked: [...row.linked, ...extra] } : row;
+    });
 }

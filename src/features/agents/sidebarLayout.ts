@@ -3,8 +3,7 @@ export type AgentsInventorySection =
   | 'installed'
   | 'sessions'
   | 'previous'
-  | 'graph'
-  | 'workingChanges';
+  | 'graph';
 
 export interface SidebarSectionMeta {
   id: AgentsInventorySection;
@@ -18,8 +17,7 @@ export const SIDEBAR_SECTIONS: readonly SidebarSectionMeta[] = [
   { id: 'installed', title: 'Installed', minHeight: 72, defaultHeight: 120 },
   { id: 'sessions', title: 'Agents', minHeight: 72, defaultHeight: 140 },
   { id: 'previous', title: 'Previous', minHeight: 72, defaultHeight: 120 },
-  { id: 'graph', title: 'Git', minHeight: 96, defaultHeight: 210 },
-  { id: 'workingChanges', title: 'Working changes', minHeight: 200, defaultHeight: 340 },
+  { id: 'graph', title: 'Git', minHeight: 200, defaultHeight: 460 },
 ];
 
 export const SIDEBAR_SECTION_IDS: readonly AgentsInventorySection[] = SIDEBAR_SECTIONS.map((s) => s.id);

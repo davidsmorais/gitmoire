@@ -10,33 +10,30 @@ import { inventoryBasename, type AgentsInventoryRow } from './agentsInventory';
 
 export function AgentsInventoryRepoRows({
   rows,
-  openTabPaths,
   launchPath,
   logos,
   collapsedInventoryRepos,
   onSelectPath,
+  onSelectWorktree,
   onToggleWorktrees,
   onContextMenu,
-  openTabsOnly = false,
 }: {
   rows: AgentsInventoryRow[];
-  openTabPaths: Set<string>;
   launchPath: string | null;
   logos: Record<string, string>;
   collapsedInventoryRepos: Record<string, boolean>;
   onSelectPath: (path: string) => void;
+  onSelectWorktree: (path: string) => void;
   onToggleWorktrees: (mainPath: string) => void;
   onContextMenu: (path: string, e: MouseEvent) => void;
-  openTabsOnly?: boolean;
 }) {
   return (
     <>
       {rows.map((row) => {
         const mainSel = launchPath === row.main.path;
         const mainLogo = logoFromMap(logos, row.main.path);
-        const mainOpen = openTabPaths.has(row.main.path);
         const worktreesCollapsed = !!collapsedInventoryRepos[row.main.path];
-        const linked = openTabsOnly ? row.linked.filter((w) => openTabPaths.has(w.path)) : row.linked;
+        const linked = row.linked;
         const hasLinked = linked.length > 0;
         const showLinked = !worktreesCollapsed ? linked : [];
         return (
@@ -82,11 +79,6 @@ export function AgentsInventoryRepoRows({
                   <img src={mainLogo} alt="" className="size-5 shrink-0 rounded-sm object-cover" />
                 )}
                 <span className="min-w-0 flex-auto truncate font-medium">{row.labelName}</span>
-                {mainOpen && (
-                  <span className="shrink-0 rounded-sm bg-primary/20 px-1 font-mono text-[9px] text-primary">
-                    tab
-                  </span>
-                )}
                 {row.main.branch && (
                   <span className="max-w-20 min-w-8 shrink-[999] truncate font-mono text-[10px] text-faint">
                     {row.main.branch}
@@ -102,12 +94,11 @@ export function AgentsInventoryRepoRows({
               const hue = worktreeHueFor(wt.path);
               let wtLogo = logoFromMap(logos, wt.path);
               if (!wtLogo) wtLogo = logoFromMap(logos, row.main.path);
-              const wtOpen = openTabPaths.has(wt.path);
               return (
                 <div key={wt.path} className="group/row relative">
                 <button
                   type="button"
-                  onClick={() => onSelectPath(wt.path)}
+                  onClick={() => onSelectWorktree(wt.path)}
                   onDoubleClick={() => openPathGraph(wt.path)}
                   onContextMenu={(e) => onContextMenu(wt.path, e)}
                   data-agents-repo-path={wt.path}
@@ -131,11 +122,6 @@ export function AgentsInventoryRepoRows({
                     />
                   )}
                   <span className="min-w-0 flex-auto truncate">{inventoryBasename(wt.path)}</span>
-                  {wtOpen && (
-                    <span className="shrink-0 rounded-sm bg-primary/20 px-1 font-mono text-[9px] text-primary">
-                      tab
-                    </span>
-                  )}
                   {wt.branch && (
                     <span className="max-w-16 min-w-8 shrink-[999] truncate font-mono text-[10px] text-faint">
                       {wt.branch}

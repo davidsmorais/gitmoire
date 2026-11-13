@@ -1,8 +1,11 @@
 import { FolderTree, GitBranch } from 'lucide-react';
 import { cn } from '@darkmagicstudios/design-system';
+import { worktreeHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
+import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { MiniCommitGraph } from '@/features/graph/MiniCommitGraph';
 import { useUi } from '@/features/ui/store';
 import { openPathGraph } from './openRowTarget';
+import { AgentsSidebarWorkingChanges } from './AgentsSidebarWorkingChanges';
 import { inventoryBasename, type WorktreeListState } from './agentsInventory';
 
 export function AgentsSidebarGit({
@@ -16,6 +19,7 @@ export function AgentsSidebarGit({
   lists: Record<string, WorktreeListState>;
   onSelectPath: (path: string) => void;
 }) {
+  const logos = useProjects((s) => s.logos);
   const repoTabs = useUi((s) => s.repoTabs);
   const worktreeMainPaths = useUi((s) => s.worktreeMainPaths);
   const mainPath = repoPath ? (worktreeMainPaths[repoPath] ?? repoPath) : null;
@@ -39,6 +43,10 @@ export function AgentsSidebarGit({
             {worktrees.map((worktree) => {
               const selected = worktree.path === repoPath;
               const open = openPaths.has(worktree.path);
+              const logo =
+                logoFromMap(logos, worktree.path) ??
+                (mainPath ? logoFromMap(logos, mainPath) : undefined);
+              const filter = worktree.isMain ? undefined : worktreeLogoFilter(worktreeHueFor(worktree.path));
               return (
                 <li key={worktree.path} className="px-1">
                   <button
@@ -51,7 +59,14 @@ export function AgentsSidebarGit({
                       selected ? 'bg-primary/15 text-foreground' : 'text-muted hover:bg-surface-raised/60',
                     )}
                   >
-                    {worktree.isMain ? (
+                    {logo ? (
+                      <img
+                        src={logo}
+                        alt=""
+                        className="size-4 shrink-0 rounded-sm object-cover"
+                        style={filter ? { filter } : undefined}
+                      />
+                    ) : worktree.isMain ? (
                       <GitBranch className="size-3 shrink-0 text-faint" />
                     ) : (
                       <FolderTree className="size-3 shrink-0 text-faint" />
@@ -75,9 +90,19 @@ export function AgentsSidebarGit({
       <MiniCommitGraph
         repoPath={repoPath}
         version={version}
-        className="min-h-0 flex-1"
+        className="min-h-24 flex-[2]"
         onOpenCommit={() => repoPath && openPathGraph(repoPath)}
       />
+      <div className="flex min-h-24 flex-[3] flex-col overflow-hidden border-t border-border-subtle">
+        <div className="shrink-0 px-3 py-1.5">
+          <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-faint">
+            Working changes
+          </span>
+        </div>
+        <div className="min-h-0 flex-1">
+          <AgentsSidebarWorkingChanges repoPath={repoPath} />
+        </div>
+      </div>
     </div>
   );
 }
