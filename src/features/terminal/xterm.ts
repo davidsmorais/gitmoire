@@ -170,6 +170,9 @@ export function createXtermSession(variant: TerminalSurfaceVariant = 'dock'): Xt
       return false;
     }
     if (key === 'v') {
+      // Stop the browser's native paste too, otherwise xterm also receives a paste event and
+      // the clipboard is inserted twice.
+      event.preventDefault();
       pasteClipboardIntoTerminal(session);
       return false;
     }
