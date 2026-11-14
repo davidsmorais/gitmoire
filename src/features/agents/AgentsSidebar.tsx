@@ -163,9 +163,13 @@ export function AgentsSidebar({ className }: { className?: string }) {
     [mainRows, hiddenSet],
   );
 
+  const openMainSet = useMemo(() => new Set(openRows.map((row) => row.main.path)), [openRows]);
+
+  // Catalog ("Other") lists only repos that are not open; open repos live in the Open section.
   const catalogRows = useMemo(
-    () => visibleRows.filter((row) => scannedMainPaths.has(row.main.path)),
-    [visibleRows, scannedMainPaths],
+    () =>
+      visibleRows.filter((row) => scannedMainPaths.has(row.main.path) && !openMainSet.has(row.main.path)),
+    [visibleRows, scannedMainPaths, openMainSet],
   );
 
   const selectablePaths = useMemo(() => {
@@ -210,7 +214,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
       worktreeMainPaths,
     );
 
-  const renderGrouped = (rows: AgentsInventoryRow[], keyPrefix: string) =>
+  const renderGrouped = (rows: AgentsInventoryRow[], keyPrefix: string, hideUngroupedLabel = false) =>
     segmentsFor(rows).map((segment) => {
       const segRows = rows.filter((row) => {
         const gid = groupIdForPath(row.main.path, assignments, worktreeMainPaths) ?? UNGROUPED_TAB_GROUP;
@@ -218,7 +222,8 @@ export function AgentsSidebar({ className }: { className?: string }) {
       });
       if (segRows.length === 0) return null;
       const collapseKey = segment.groupId;
-      const showLabel = repositoryGroups.length > 0;
+      const showLabel =
+        repositoryGroups.length > 0 && !(hideUngroupedLabel && segment.groupId === UNGROUPED_TAB_GROUP);
       const groupCollapsed = !!collapsedGroups[collapseKey];
       if (showLabel && groupCollapsed) {
         return (
@@ -304,7 +309,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
     {
       id: 'repositories',
       icon: <FolderGit2 className="size-3.5 shrink-0" />,
-      count: catalogRows.length + (openRows.length > 0 ? openRows.length : 0),
+      count: catalogRows.length + openRows.length,
       action: (
       hiddenLabels.length > 0 ? (
         <DropdownMenu>
@@ -345,7 +350,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
                 {repoTabs.filter((p) => !hiddenSet.has(p)).length}
               </span>
             </div>
-            {renderGrouped(openRows, 'open')}
+            {renderGrouped(openRows, 'open', true)}
           </div>
         )}
         {visibleRows.length === 0 && openRows.length === 0 && (discoveries.length > 0 || repoTabs.length > 0) && (
