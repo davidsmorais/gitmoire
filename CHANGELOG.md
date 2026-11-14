@@ -6,6 +6,11 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🐛 Fixes
+
+- **Double-click the top bar to maximize the window.** Double-click the empty
+  space again to restore the previous window size.
+
 
 ## [0.14.2] — 2026-11-13
 
