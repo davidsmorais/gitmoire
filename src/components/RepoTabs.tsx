@@ -14,7 +14,7 @@ import {
 } from '@darkmagicstudios/design-system';
 import { WindowControls } from '@/components/WindowControls';
 import { RepoGroupAssignSubmenu, RepoJumpShortcutSubmenu } from '@/components/RepoGroupMenus';
-import { pickDirectory } from '@/core/ipc';
+import { pickDirectory, toggleMaximizeWindow } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { activateRepo, requestCloseRepo } from '@/features/repository/repoActions';
 import {
@@ -264,6 +264,13 @@ export function RepoTabs({
 
   return (
     <div
+      onMouseDownCapture={(event) => {
+        if (event.button !== 0 || event.detail !== 2) return;
+        if (!(event.target instanceof HTMLElement) || !event.target.hasAttribute('data-tauri-drag-region')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void toggleMaximizeWindow();
+      }}
       data-tauri-drag-region
       className="glass-chrome flex h-9 shrink-0 items-end gap-0.5 border-b border-border-subtle px-2"
     >
@@ -310,7 +317,7 @@ export function RepoTabs({
       <div
         ref={stripRef}
         data-tauri-drag-region
-        className="scrollbar-none flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto"
+        className="scrollbar-none flex min-w-0 flex-1 items-end self-stretch gap-0.5 overflow-x-auto"
         onWheel={(e) => {
           if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
             e.currentTarget.scrollLeft += e.deltaY;
