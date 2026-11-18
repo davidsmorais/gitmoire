@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod agent_runs;
 pub mod ai_keys;
 pub mod atomic;
 pub mod bisect;
@@ -20,6 +21,7 @@ pub mod remote;
 pub mod repo;
 pub mod sign;
 pub mod stage;
+pub mod stats;
 pub mod types;
 pub mod working_stat;
 pub mod worktree;

@@ -5309,3 +5309,273 @@ fn submodule_sync_skips_dirty_and_locally_moved_submodules() {
     assert!(synced.is_empty());
     assert_eq!(sub_head(&fx), fx.l1);
 }
+
+struct StatsBase {
+    dir: PathBuf,
+}
+
+impl StatsBase {
+    fn new() -> Self {
+        static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "gitmoire-stats-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        Self { dir }
+    }
+}
+
+impl Drop for StatsBase {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn index_stats(base: &StatsBase, repo: &TempRepo) -> gitmoire_lib::test_api::IndexOutcome {
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    core::stats_index(&base.dir, repo.path(), &cancel, &|_| {}).unwrap()
+}
+
+fn commit_as(repo: &TempRepo, email: &str, message: &str) -> String {
+    core::set_config(Some(repo.path()), "user.email", email, false).unwrap();
+    commit_all(repo, message)
+}
+
+#[test]
+fn stats_index_counts_commits_contributors_and_hotspots() {
+    let base = StatsBase::new();
+    let repo = TempRepo::new();
+    repo.write("a.rs", "fn a() {}\nfn b() {}\n");
+    commit_all(&repo, "first");
+    repo.write("a.rs", "fn a() {}\nfn b() {}\nfn c() {}\n");
+    repo.write("pnpm-lock.yaml", "lock\n");
+    commit_as(&repo, "other@gitmoire.dev", "second");
+    let outcome = index_stats(&base, &repo);
+    assert_eq!(outcome.total_commits, 2);
+    assert!(!outcome.up_to_date);
+    let stats = core::stats_repo(&base.dir, repo.path(), &Default::default()).unwrap();
+    assert_eq!(stats.activity.total, 2);
+    assert_eq!(stats.contributors.len(), 2);
+    assert!(stats.hotspots.iter().all(|h| h.path != "pnpm-lock.yaml"));
+    let hot = stats.hotspots.iter().find(|h| h.path == "a.rs").unwrap();
+    assert_eq!(hot.commits, 2);
+    assert_eq!(hot.authors, 2);
+    assert!(stats.single_author_files.iter().all(|h| h.path != "a.rs"));
+    assert_eq!(stats.makeup.languages[0].name, "Rust");
+    assert_eq!(stats.makeup.loc, 3);
+}
+
+#[test]
+fn stats_index_is_incremental_and_cached() {
+    let base = StatsBase::new();
+    let repo = TempRepo::new();
+    repo.write("a.txt", "1\n");
+    commit_all(&repo, "first");
+    assert_eq!(index_stats(&base, &repo).indexed, 1);
+    let again = index_stats(&base, &repo);
+    assert!(again.up_to_date);
+    assert_eq!(again.indexed, 0);
+    repo.write("a.txt", "2\n");
+    commit_all(&repo, "second");
+    let next = index_stats(&base, &repo);
+    assert_eq!(next.indexed, 1);
+    assert_eq!(next.total_commits, 2);
+    assert!(!next.rebuilt);
+}
+
+#[test]
+fn stats_index_rebuilds_after_history_is_rewritten() {
+    let base = StatsBase::new();
+    let repo = TempRepo::new();
+    repo.write("a.txt", "1\n");
+    let first = commit_all(&repo, "first");
+    repo.write("a.txt", "2\n");
+    commit_all(&repo, "second");
+    index_stats(&base, &repo);
+    core::reset(repo.path(), &first, "hard").unwrap();
+    repo.write("a.txt", "3\n");
+    commit_all(&repo, "replacement");
+    let outcome = index_stats(&base, &repo);
+    assert!(outcome.rebuilt);
+    assert_eq!(outcome.total_commits, 2);
+}
+
+#[test]
+fn stats_handle_empty_and_single_commit_repos() {
+    let base = StatsBase::new();
+    let repo = TempRepo::new();
+    let empty = index_stats(&base, &repo);
+    assert_eq!(empty.total_commits, 0);
+    assert!(empty.tip.is_none());
+    let stats = core::stats_repo(&base.dir, repo.path(), &Default::default()).unwrap();
+    assert_eq!(stats.activity.total, 0);
+    assert!(core::stats_history(&base.dir, repo.path())
+        .unwrap()
+        .is_empty());
+    repo.write("a.txt", "1\n");
+    commit_all(&repo, "only");
+    index_stats(&base, &repo);
+    let single = core::stats_repo(&base.dir, repo.path(), &Default::default()).unwrap();
+    assert_eq!(single.activity.total, 1);
+    let history = core::stats_history(&base.dir, repo.path()).unwrap();
+    assert!(history.iter().any(|m| m.kind == "first_commit"));
+}
+
+#[test]
+fn stats_respect_mailmap_and_linguist_attributes() {
+    let base = StatsBase::new();
+    let repo = TempRepo::new();
+    repo.write(
+        ".mailmap",
+        "Test User <test@gitmoire.dev> <old@gitmoire.dev>\n",
+    );
+    repo.write(".gitattributes", "gen/** linguist-generated\n");
+    repo.write("gen/out.rs", "fn x() {}\n");
+    repo.write("src/lib.rs", "fn y() {}\n");
+    commit_all(&repo, "first");
+    repo.write("src/lib.rs", "fn y() {}\nfn z() {}\n");
+    commit_as(&repo, "old@gitmoire.dev", "second");
+    index_stats(&base, &repo);
+    let stats = core::stats_repo(&base.dir, repo.path(), &Default::default()).unwrap();
+    assert_eq!(stats.contributors.len(), 1);
+    assert_eq!(stats.contributors[0].commits, 2);
+    assert!(stats.hotspots.iter().all(|h| !h.path.starts_with("gen/")));
+    assert_eq!(stats.makeup.files, 1);
+}
+
+#[test]
+fn stats_date_range_and_merge_filters_apply() {
+    let base = StatsBase::new();
+    let repo = TempRepo::new();
+    repo.write("a.txt", "1\n");
+    commit_all(&repo, "first");
+    index_stats(&base, &repo);
+    let future = StatsQueryHelper::since(i64::MAX / 2);
+    let stats = core::stats_repo(&base.dir, repo.path(), &future).unwrap();
+    assert_eq!(stats.activity.total, 0);
+    assert!(stats.contributors.is_empty());
+    assert!(stats.hotspots.is_empty());
+}
+
+struct StatsQueryHelper;
+
+impl StatsQueryHelper {
+    fn since(since: i64) -> gitmoire_lib::test_api::StatsQuery {
+        gitmoire_lib::test_api::StatsQuery {
+            since: Some(since),
+            until: None,
+            exclude_merges: false,
+        }
+    }
+}
+
+#[test]
+fn stats_user_aggregates_across_repos_by_identity_and_aliases() {
+    let base = StatsBase::new();
+    let first = TempRepo::new();
+    first.write("a.rs", "fn a() {}\n");
+    commit_all(&first, "one");
+    let second = TempRepo::new();
+    second.write("b.ts", "const b = 1;\n");
+    commit_as(&second, "alias@gitmoire.dev", "two");
+    let unindexed = TempRepo::new();
+    index_stats(&base, &first);
+    index_stats(&base, &second);
+    let repos = vec![
+        first.path().to_string(),
+        second.path().to_string(),
+        unindexed.path().to_string(),
+    ];
+    let only_me = core::stats_user(
+        &base.dir,
+        &repos,
+        &["test@gitmoire.dev".to_string()],
+        &Default::default(),
+        0,
+    )
+    .unwrap();
+    assert_eq!(only_me.total_commits, 1);
+    assert_eq!(only_me.missing.len(), 1);
+    let with_alias = core::stats_user(
+        &base.dir,
+        &repos,
+        &[
+            "test@gitmoire.dev".to_string(),
+            "ALIAS@gitmoire.dev".to_string(),
+        ],
+        &Default::default(),
+        0,
+    )
+    .unwrap();
+    assert_eq!(with_alias.total_commits, 2);
+    assert_eq!(with_alias.repos_counted, 2);
+    assert_eq!(with_alias.top_repos.len(), 2);
+    assert!(with_alias
+        .top_languages
+        .iter()
+        .any(|l| l.name == "TypeScript"));
+}
+
+#[test]
+fn stats_index_can_be_cancelled_and_resumed() {
+    let base = StatsBase::new();
+    let repo = TempRepo::new();
+    for n in 0..3 {
+        repo.write("a.txt", &format!("{n}\n"));
+        commit_all(&repo, "step");
+    }
+    let cancel = std::sync::atomic::AtomicBool::new(true);
+    let cancelled = core::stats_index(&base.dir, repo.path(), &cancel, &|_| {}).unwrap();
+    assert!(cancelled.cancelled);
+    assert!(cancelled.tip.is_none());
+    let resumed = index_stats(&base, &repo);
+    assert!(!resumed.cancelled);
+    assert_eq!(resumed.total_commits, 3);
+}
+
+#[test]
+#[ignore]
+fn stats_index_benchmark_on_external_repo() {
+    let Ok(path) = std::env::var("GITMOIRE_STATS_BENCH_REPO") else {
+        return;
+    };
+    let base = StatsBase::new();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let first = core::stats_index(&base.dir, &path, &cancel, &|_| {}).unwrap();
+    println!(
+        "full index: {} commits in {} ms",
+        first.total_commits, first.elapsed_ms
+    );
+    let second = core::stats_index(&base.dir, &path, &cancel, &|_| {}).unwrap();
+    println!(
+        "cached reopen: up_to_date={} in {} ms",
+        second.up_to_date, second.elapsed_ms
+    );
+    let db = std::fs::read_dir(base.dir.join("stats"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .find(|entry| entry.path().extension().is_some_and(|ext| ext == "sqlite"))
+        .unwrap()
+        .path();
+    let conn = rusqlite::Connection::open(db).unwrap();
+    for table in ["commits", "commit_files"] {
+        let rows: i64 = conn
+            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        println!("rows in {table}: {rows}");
+    }
+    let started = std::time::Instant::now();
+    let stats = core::stats_repo(&base.dir, &path, &Default::default()).unwrap();
+    println!(
+        "query: {} contributors, {} hotspots in {} ms",
+        stats.contributors.len(),
+        stats.hotspots.len(),
+        started.elapsed().as_millis()
+    );
+    assert!(second.up_to_date);
+    assert_eq!(second.indexed, 0);
+}

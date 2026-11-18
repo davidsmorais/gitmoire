@@ -1336,3 +1336,125 @@ pub fn omarchy_available() -> bool {
 pub async fn omarchy_theme() -> AppResult<crate::core::omarchy::OmarchyTheme> {
     blocking(|| Ok(crate::core::omarchy::read())).await
 }
+
+#[derive(Default)]
+pub struct StatsState {
+    cancels: std::sync::Mutex<
+        std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    >,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StatsProgressEvent {
+    path: String,
+    #[serde(flatten)]
+    progress: crate::core::stats::StatsProgress,
+}
+
+#[tauri::command]
+pub async fn stats_index(
+    app: AppHandle,
+    state: State<'_, StatsState>,
+    path: String,
+) -> AppResult<crate::core::stats::IndexOutcome> {
+    let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    state
+        .cancels
+        .lock()
+        .map_err(|e| AppError::other(e.to_string()))?
+        .insert(path.clone(), flag.clone());
+    let base = projects_base(&app)?;
+    let emitter = app.clone();
+    let key = path.clone();
+    let result = blocking(move || {
+        crate::core::stats::index(&base, &path, &flag, &|progress| {
+            let _ = emitter.emit(
+                "stats-progress",
+                StatsProgressEvent {
+                    path: path.clone(),
+                    progress,
+                },
+            );
+        })
+    })
+    .await;
+    if let Ok(mut cancels) = state.cancels.lock() {
+        cancels.remove(&key);
+    }
+    result
+}
+
+#[tauri::command]
+pub async fn stats_cancel(state: State<'_, StatsState>, path: String) -> AppResult<()> {
+    if let Some(flag) = state
+        .cancels
+        .lock()
+        .map_err(|e| AppError::other(e.to_string()))?
+        .get(&path)
+    {
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn stats_repo(
+    app: AppHandle,
+    path: String,
+    query: crate::core::stats::StatsQuery,
+) -> AppResult<crate::core::stats::RepoStats> {
+    blocking(move || crate::core::stats::repo_stats(&projects_base(&app)?, &path, &query)).await
+}
+
+#[tauri::command]
+pub async fn stats_history(
+    app: AppHandle,
+    path: String,
+) -> AppResult<Vec<crate::core::stats::Milestone>> {
+    blocking(move || crate::core::stats::history(&projects_base(&app)?, &path)).await
+}
+
+#[tauri::command]
+pub async fn stats_user(
+    app: AppHandle,
+    repoPaths: Vec<String>,
+    emails: Vec<String>,
+    query: crate::core::stats::StatsQuery,
+) -> AppResult<crate::core::stats::UserStats> {
+    blocking(move || {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        crate::core::stats::user_stats(&projects_base(&app)?, &repoPaths, &emails, &query, now)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn agent_run_record(
+    app: AppHandle,
+    run: crate::core::agent_runs::AgentRun,
+) -> AppResult<()> {
+    blocking(move || crate::core::agent_runs::record(&projects_base(&app)?, &run)).await
+}
+
+#[tauri::command]
+pub async fn agent_run_finish(
+    app: AppHandle,
+    id: String,
+    outcome: String,
+    endedAt: i64,
+) -> AppResult<()> {
+    blocking(move || crate::core::agent_runs::finish(&projects_base(&app)?, &id, &outcome, endedAt))
+        .await
+}
+
+#[tauri::command]
+pub async fn agent_usage(
+    app: AppHandle,
+    query: crate::core::agent_runs::AgentRunQuery,
+) -> AppResult<crate::core::agent_runs::AgentUsage> {
+    blocking(move || crate::core::agent_runs::usage(&projects_base(&app)?, &query)).await
+}

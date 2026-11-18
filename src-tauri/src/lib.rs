@@ -21,6 +21,10 @@ mod wizard;
 
 pub mod test_api {
     pub use crate::actions::run_background as action_run_background;
+    pub use crate::core::agent_runs::{
+        finish as agent_run_finish, record as agent_run_record, usage as agent_usage, AgentRun,
+        AgentRunQuery,
+    };
     pub use crate::core::atomic::{
         commit_batch as atomic_commit_batch, workdir_units as atomic_workdir_units, BatchCommit,
         CreatedCommit, UnitRef, WorkUnit, WorkUnitFile,
@@ -78,6 +82,10 @@ pub mod test_api {
         checkout_file, discard_all, discard_files, discard_hunk, discard_line, discard_staged_all,
         discard_staged_file, discard_staged_files, stage_all, stage_file, stage_files, stage_hunk,
         stage_line, unstage_all, unstage_file, unstage_files, unstage_hunk, unstage_line,
+    };
+    pub use crate::core::stats::{
+        history as stats_history, index as stats_index, repo_stats as stats_repo,
+        user_stats as stats_user, IndexOutcome, RepoStats, StatsProgress, StatsQuery, UserStats,
     };
     pub use crate::core::types::HistorySearchQuery;
     pub use crate::core::types::RebaseTodoEntry;
@@ -145,6 +153,7 @@ pub fn run() {
         .manage(terminal::TerminalState::default())
         .manage(std::sync::Arc::new(orchestra::OrchestraState::default()))
         .manage(watcher::WatcherState::default())
+        .manage(commands::StatsState::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
@@ -329,6 +338,14 @@ pub fn run() {
             commands::projects_add_directory,
             commands::projects_remove_directory,
             commands::projects_scan,
+            commands::stats_index,
+            commands::stats_cancel,
+            commands::stats_repo,
+            commands::stats_history,
+            commands::stats_user,
+            commands::agent_run_record,
+            commands::agent_run_finish,
+            commands::agent_usage,
             commands::projects_set_logo,
             commands::projects_clear_logo,
             commands::repo_images,

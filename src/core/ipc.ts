@@ -41,6 +41,17 @@ import type {
 } from '@darkmagicstudios/core';
 import type { CompareResult, DirListing, FileBlame, PatchSummary } from '@darkmagicstudios/core';
 import type {
+  AgentRun,
+  AgentRunOutcome,
+  AgentRunQuery,
+  AgentUsage,
+  IndexOutcome,
+  Milestone,
+  RepoStats,
+  StatsQuery,
+  UserStats,
+} from '@darkmagicstudios/core';
+import type {
   OpenCodePluginStatus,
   OrchestraMessage,
   OrchestraSend,
@@ -1255,6 +1266,53 @@ Subject: [PATCH] demo
       return demo.demoScan();
     }
     return invoke('projects_scan');
+  },
+  async statsIndex(path: string): Promise<IndexOutcome> {
+    if (!isTauri()) {
+      await delay(200);
+      return (await import('./demoStats')).demoIndex();
+    }
+    return invoke('stats_index', { path });
+  },
+  async statsCancel(path: string): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('stats_cancel', { path });
+  },
+  async statsRepo(path: string, query: StatsQuery): Promise<RepoStats> {
+    if (!isTauri()) {
+      await delay(150);
+      return (await import('./demoStats')).demoRepoStats(query);
+    }
+    return invoke('stats_repo', { path, query });
+  },
+  async statsHistory(path: string): Promise<Milestone[]> {
+    if (!isTauri()) {
+      await delay(150);
+      return (await import('./demoStats')).demoHistory();
+    }
+    return invoke('stats_history', { path });
+  },
+  async statsUser(repoPaths: string[], emails: string[], query: StatsQuery): Promise<UserStats> {
+    if (!isTauri()) {
+      await delay(150);
+      return (await import('./demoStats')).demoUserStats(query);
+    }
+    return invoke('stats_user', { repoPaths, emails, query });
+  },
+  async agentRunRecord(run: AgentRun): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('agent_run_record', { run });
+  },
+  async agentRunFinish(id: string, outcome: AgentRunOutcome, endedAt: number): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('agent_run_finish', { id, outcome, endedAt });
+  },
+  async agentUsage(query: AgentRunQuery): Promise<AgentUsage> {
+    if (!isTauri()) {
+      await delay(150);
+      return (await import('./demoStats')).demoAgentUsage(query);
+    }
+    return invoke('agent_usage', { query });
   },
   async projectsSetLogo(
     repoPath: string,

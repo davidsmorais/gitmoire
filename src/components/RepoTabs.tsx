@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Bot, Check, FolderTree, Home, List, Plus, X } from 'lucide-react';
+import { BarChart3, Bot, Check, FolderTree, Home, List, Plus, X } from 'lucide-react';
 import {
   Button,
   DropdownMenu,
@@ -312,6 +312,21 @@ export function RepoTabs({
               {agentsAttentionCount > 9 ? '9+' : agentsAttentionCount}
             </span>
           )}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pathname === '/stats'}
+          onClick={() => navigate('/stats')}
+          className={cn(
+            'flex h-8 shrink-0 cursor-default items-center gap-1.5 rounded-t-md border border-b-0 border-transparent px-3 text-xs',
+            pathname === '/stats'
+              ? 'border-border-subtle bg-background/80 text-foreground backdrop-blur-xl'
+              : 'text-muted hover:bg-surface-raised/60 hover:text-foreground hover:backdrop-blur-md',
+          )}
+        >
+          <BarChart3 className="size-3.5 shrink-0" />
+          <span className="min-w-0 truncate">Stats</span>
         </button>
       </div>
       <div
