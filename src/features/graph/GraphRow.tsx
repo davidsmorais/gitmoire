@@ -483,6 +483,7 @@ interface Props {
   laneWidth?: number;
   columns?: GraphColumns;
   refWidth?: number;
+  authorWidth?: number;
   showTail?: boolean;
   headBranch?: string | null;
   worktrees?: ReadonlyMap<string, string>;
@@ -504,6 +505,7 @@ export const CommitRow = memo(function CommitRow({
   laneWidth = LANE_WIDTH,
   columns = DEFAULT_GRAPH_COLUMNS,
   refWidth = REF_COL_WIDTH,
+  authorWidth = AUTHOR_COL_WIDTH,
   showTail = true,
   headBranch = null,
   worktrees,
@@ -582,7 +584,7 @@ export const CommitRow = memo(function CommitRow({
       {columns.author && (
         <span
           className="shrink-0 truncate text-[11px] text-muted"
-          style={{ width: AUTHOR_COL_WIDTH }}
+          style={{ width: authorWidth }}
           title={`${commit.author.name} <${commit.author.email}>`}
         >
           {commit.author.name}

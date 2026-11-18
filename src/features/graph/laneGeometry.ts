@@ -29,6 +29,17 @@ export const contentWidthFor = (maxLane: number): number => gutterWidthFor(maxLa
 export const clampGraphWidth = (width: number): number =>
   Math.round(Math.min(GRAPH_WIDTH_MAX, Math.max(GRAPH_WIDTH_MIN, width)));
 
+export const REFS_WIDTH_MIN = 88;
+export const REFS_WIDTH_MAX = 400;
+export const AUTHOR_WIDTH_MIN = 72;
+export const AUTHOR_WIDTH_MAX = 320;
+
+export const clampRefsWidth = (width: number): number =>
+  Math.round(Math.min(REFS_WIDTH_MAX, Math.max(REFS_WIDTH_MIN, width)));
+
+export const clampAuthorWidth = (width: number): number =>
+  Math.round(Math.min(AUTHOR_WIDTH_MAX, Math.max(AUTHOR_WIDTH_MIN, width)));
+
 export function visibleGutterWidth(stored: number | null, maxLane: number): number {
   if (stored !== null) return clampGraphWidth(stored);
   return Math.min(contentWidthFor(maxLane), GUTTER_MAX_WIDTH);

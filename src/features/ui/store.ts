@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { basename } from '@/shared/utils';
-import { clampGraphWidth } from '@/features/graph/laneGeometry';
+import { clampAuthorWidth, clampGraphWidth, clampRefsWidth } from '@/features/graph/laneGeometry';
 import { groupWorktreeTab, regroupWorktreeTabs } from '@/features/repository/worktreeTabOrder';
 
 export type DiffViewMode = 'inline' | 'split';
@@ -236,6 +236,8 @@ interface UiState {
   graphColumns: GraphColumns;
   graphTail: boolean;
   graphWidth: number | null;
+  refsWidth: number | null;
+  authorWidth: number | null;
 
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
@@ -287,6 +289,8 @@ interface UiState {
   setGraphColumn: (column: keyof GraphColumns, on: boolean) => void;
   setGraphTail: (on: boolean) => void;
   setGraphWidth: (width: number | null) => void;
+  setRefsWidth: (width: number | null) => void;
+  setAuthorWidth: (width: number | null) => void;
   setFileTree: (on: boolean) => void;
   setFileFilterOpen: (open: boolean) => void;
   setShowIgnoredFiles: (on: boolean) => void;
@@ -364,6 +368,8 @@ export const useUi = create<UiState>()(
   graphColumns: DEFAULT_GRAPH_COLUMNS,
   graphTail: true,
   graphWidth: null,
+  refsWidth: null,
+  authorWidth: null,
 
   toggleSidebar: () =>
     set((s) =>
@@ -649,6 +655,8 @@ export const useUi = create<UiState>()(
     set((s) => ({ graphColumns: { ...s.graphColumns, [column]: on } })),
   setGraphTail: (graphTail) => set({ graphTail }),
   setGraphWidth: (width) => set({ graphWidth: width === null ? null : clampGraphWidth(width) }),
+  setRefsWidth: (width) => set({ refsWidth: width === null ? null : clampRefsWidth(width) }),
+  setAuthorWidth: (width) => set({ authorWidth: width === null ? null : clampAuthorWidth(width) }),
   setFileTree: (fileTree) => set({ fileTree }),
   setShowIgnoredFiles: (showIgnoredFiles) => set({ showIgnoredFiles }),
   focusInspector: () => set((s) => ({ inspectorFocusSeq: s.inspectorFocusSeq + 1 })),
@@ -691,6 +699,8 @@ export const useUi = create<UiState>()(
         graphColumns: state.graphColumns,
         graphTail: state.graphTail,
         graphWidth: state.graphWidth,
+        refsWidth: state.refsWidth,
+        authorWidth: state.authorWidth,
       }),
     },
   ),

@@ -25,6 +25,7 @@ export function WipRow({
   passing = [],
   headDirectlyBelow = false,
   showRefs = true,
+  refWidth = REF_COL_WIDTH,
 }: {
   gutterWidth: number;
   contentWidth?: number;
@@ -33,6 +34,7 @@ export function WipRow({
   passing?: readonly LaneRef[];
   headDirectlyBelow?: boolean;
   showRefs?: boolean;
+  refWidth?: number;
 }) {
   const status = useRepo((s) => s.status);
   const conflicts = useRepo((s) => s.conflicts);
@@ -91,7 +93,7 @@ export function WipRow({
         selectedOid === null && 'bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))]',
       )}
     >
-      {showRefs && <span className="h-full shrink-0" style={{ width: REF_COL_WIDTH }} />}
+      {showRefs && <span className="h-full shrink-0" style={{ width: refWidth }} />}
       <svg width={gutterWidth} height={36} className="shrink-0" style={{ marginRight: GUTTER_GAP }} aria-hidden>
         <g style={{ transform: 'translateX(calc(var(--graph-pan, 0px) * -1))' }}>
           {passing.map((p) => (

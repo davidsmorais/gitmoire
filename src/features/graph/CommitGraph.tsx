@@ -38,8 +38,10 @@ import { AUTHOR_COL_WIDTH, CommitRow, GUTTER_GAP, GraphTailDefs, REF_COL_WIDTH }
 import {
   LANE_WIDTH,
   ROW_HEIGHT,
+  clampAuthorWidth,
   clampGraphWidth,
   clampPan,
+  clampRefsWidth,
   contentWidthFor,
   panLimit,
   visibleGutterWidth,
@@ -146,7 +148,13 @@ export function CommitGraph() {
   const setGraphColumn = useUi((s) => s.setGraphColumn);
   const graphWidthSetting = useUi((s) => s.graphWidth);
   const setGraphWidth = useUi((s) => s.setGraphWidth);
+  const refsWidth = useUi((s) => s.refsWidth);
+  const setRefsWidth = useUi((s) => s.setRefsWidth);
+  const authorWidthSetting = useUi((s) => s.authorWidth);
+  const setAuthorWidth = useUi((s) => s.setAuthorWidth);
   const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const [dragRefsWidth, setDragRefsWidth] = useState<number | null>(null);
+  const [dragAuthorWidth, setDragAuthorWidth] = useState<number | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const panRef = useRef(0);
   const thumbRef = useRef<HTMLSpanElement>(null);
@@ -268,6 +276,8 @@ export function CommitGraph() {
   const laneWidth = LANE_WIDTH;
   const contentWidth = contentWidthFor(maxLane);
   const gutterWidth = visibleGutterWidth(dragWidth ?? graphWidthSetting, maxLane);
+  const refWidth = dragRefsWidth ?? refsWidth ?? REF_COL_WIDTH;
+  const authorWidth = dragAuthorWidth ?? authorWidthSetting ?? AUTHOR_COL_WIDTH;
 
   const applyPan = useCallback(
     (value: number) => {
@@ -315,25 +325,32 @@ export function CommitGraph() {
     return () => el.removeEventListener('wheel', onWheel);
   }, [applyPan, contentWidth, gutterWidth]);
 
-  const startResize = (event: React.PointerEvent<HTMLSpanElement>) => {
+  const beginResize = (
+    event: React.PointerEvent<HTMLSpanElement>,
+    startWidth: number,
+    clamp: (value: number) => number,
+    onDrag: (value: number) => void,
+    onCommit: (value: number) => void,
+    onEnd: () => void,
+  ) => {
     event.preventDefault();
+    event.stopPropagation();
     const target = event.currentTarget;
     const startX = event.clientX;
-    const startWidth = gutterWidth;
     let latest = startWidth;
     let moved = false;
     target.setPointerCapture(event.pointerId);
     const move = (e: PointerEvent) => {
       moved = true;
-      latest = clampGraphWidth(startWidth + e.clientX - startX);
-      setDragWidth(latest);
+      latest = clamp(startWidth + e.clientX - startX);
+      onDrag(latest);
     };
     const finish = () => {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', finish);
       target.removeEventListener('pointercancel', finish);
-      if (moved) setGraphWidth(latest);
-      setDragWidth(null);
+      if (moved) onCommit(latest);
+      onEnd();
     };
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', finish);
@@ -950,8 +967,14 @@ export function CommitGraph() {
         aria-hidden
       >
         {graphColumns.refs && (
-          <span className="-mr-2 shrink-0 truncate" style={{ width: REF_COL_WIDTH }}>
+          <span className="relative -mr-2 shrink-0 truncate" style={{ width: refWidth }}>
             Branch / tag
+            <span
+              className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize touch-none hover:bg-primary/40"
+              title="Drag to resize the branch/tag column, double-click to reset"
+              onPointerDown={(e) => beginResize(e, refWidth, clampRefsWidth, setDragRefsWidth, setRefsWidth, () => setDragRefsWidth(null))}
+              onDoubleClick={() => setRefsWidth(null)}
+            />
           </span>
         )}
         <span className="relative h-full shrink-0 leading-6" style={{ width: gutterWidth, marginRight: GUTTER_GAP }}>
@@ -964,7 +987,7 @@ export function CommitGraph() {
           <span
             className="absolute -right-1 top-0 h-full w-2 cursor-col-resize touch-none hover:bg-primary/40"
             title="Drag to resize the graph column, double-click to reset"
-            onPointerDown={startResize}
+            onPointerDown={(e) => beginResize(e, gutterWidth, clampGraphWidth, setDragWidth, setGraphWidth, () => setDragWidth(null))}
             onDoubleClick={() => setGraphWidth(null)}
           />
         </span>
@@ -974,8 +997,14 @@ export function CommitGraph() {
           </span>
         )}
         {graphColumns.author && (
-          <span className="shrink-0 truncate" style={{ width: AUTHOR_COL_WIDTH }}>
+          <span className="relative shrink-0 truncate" style={{ width: authorWidth }}>
             Author
+            <span
+              className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize touch-none hover:bg-primary/40"
+              title="Drag to resize the author column, double-click to reset"
+              onPointerDown={(e) => beginResize(e, authorWidth, clampAuthorWidth, setDragAuthorWidth, setAuthorWidth, () => setDragAuthorWidth(null))}
+              onDoubleClick={() => setAuthorWidth(null)}
+            />
           </span>
         )}
         {graphColumns.hash && (
@@ -995,6 +1024,7 @@ export function CommitGraph() {
           passing={headWipAnchor.passing}
           headDirectlyBelow={headWipAnchor.directlyBelow}
           showRefs={graphColumns.refs}
+          refWidth={refWidth}
         />
         {rows.length === 0 && !loading ? (
           error ? (
@@ -1050,6 +1080,8 @@ export function CommitGraph() {
                     selected={selectedOid === commit.oid || selectedOids.includes(commit.oid)}
                     laneWidth={laneWidth}
                     columns={graphColumns}
+                    refWidth={refWidth}
+                    authorWidth={authorWidth}
                     showTail={graphTail}
                     headBranch={headBranch}
                     worktrees={worktreeBranches}
