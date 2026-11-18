@@ -6,13 +6,15 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.15.2] — 2026-11-18
+
 ### 🐛 Fixes
 
 - **Alt+A opens the Agents view from inside a terminal.** The terminal was
   swallowing Alt+A and typing it into the shell, so the shortcut only worked
   outside the terminal. App shortcuts that use Alt are now handed up to the app
   first, including on keyboard layouts where Option produces a symbol.
-
 ## [0.15.1] — 2026-11-18
 
 ### ✨ Enhancements
