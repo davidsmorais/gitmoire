@@ -289,6 +289,15 @@ describe('agent terminal appearance', () => {
   });
 });
 
+describe('omarchy wallpaper mirror flag', () => {
+  it('toggles on and rejects non-boolean values', () => {
+    useSettings.getState().setOmarchyWallpaperMirror(true);
+    expect(useSettings.getState().omarchyWallpaperMirror).toBe(true);
+    useSettings.getState().setOmarchyWallpaperMirror('yes' as unknown as boolean);
+    expect(useSettings.getState().omarchyWallpaperMirror).toBe(false);
+  });
+});
+
 describe('logo accent precedence', () => {
   it('prefers the locked logo accent over a custom accent', () => {
     expect(

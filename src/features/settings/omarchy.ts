@@ -1,11 +1,18 @@
 import { ipc } from '@/core/ipc';
 
+export interface OmarchyWallpaper {
+  path: string | null;
+  signature: string;
+  bytes: number;
+}
+
 export interface OmarchyTheme {
   available: boolean;
   id: string | null;
   displayName: string | null;
   mode: 'dark' | 'light';
   schema: string;
+  wallpaper: OmarchyWallpaper | null;
   background: string;
   foreground: string;
   accent: string;

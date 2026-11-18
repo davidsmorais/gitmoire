@@ -6,6 +6,7 @@ import {
   startOmarchyPolling,
   type OmarchyTheme,
 } from './omarchy';
+import { releaseOmarchyWallpapers, syncOmarchyWallpaper } from './omarchyWallpaper';
 import { applyTheme, useSettings } from './store';
 
 export function useOmarchyAvailable(): boolean {
@@ -49,6 +50,7 @@ function reapplyOmarchy(): void {
   if (st.theme === 'omarchy') applyTheme('omarchy');
   st.applyEffectiveAccent();
   st.applyEffectiveGraphColors();
+  void syncOmarchyWallpaper();
 }
 
 export function useOmarchySync(active: boolean): string {
@@ -65,7 +67,15 @@ export function useOmarchySync(active: boolean): string {
       reapplyOmarchy();
       force();
     });
-    return () => stop?.();
+    const unsubscribe = useSettings.subscribe((state, prev) => {
+      if (prev.theme === 'omarchy' && state.theme !== 'omarchy' && state.omarchyWallpaperMirror) {
+        releaseOmarchyWallpapers();
+      }
+    });
+    return () => {
+      stop?.();
+      unsubscribe();
+    };
   }, [active]);
   const cached = getCachedOmarchy();
   return cached?.hash ?? '';

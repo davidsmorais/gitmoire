@@ -840,6 +840,7 @@ interface SettingsState {
   projectGraphPalette: string[] | null;
   projectGraphPalettePath: string | null;
   terminalFont: string;
+  omarchyWallpaperMirror: boolean;
   terminalWallpaperDataUrl: string;
   terminalWallpaperOpacity: number;
   terminalWallpaperBlurPx: number;
@@ -909,6 +910,7 @@ interface SettingsState {
   setTerminalWallpaperDataUrl: (value: string) => void;
   setTerminalWallpaperOpacity: (value: number) => void;
   setTerminalWallpaperBlurPx: (value: number) => void;
+  setOmarchyWallpaperMirror: (value: boolean) => void;
   setTerminalCopyOnSelect: (value: boolean) => void;
   setAgentTerminalWallpaperDataUrl: (value: string) => void;
   setAgentTerminalWallpaperOpacity: (value: number) => void;
@@ -1058,6 +1060,7 @@ export const useSettings = create<SettingsState>()(
       projectGraphPalette: null,
       projectGraphPalettePath: null,
       terminalFont: DEFAULT_TERMINAL_FONT,
+      omarchyWallpaperMirror: false,
       terminalWallpaperDataUrl: '',
       terminalWallpaperOpacity: TERMINAL_WALLPAPER_OPACITY_DEFAULT,
       terminalWallpaperBlurPx: TERMINAL_WALLPAPER_BLUR_DEFAULT,
@@ -1213,6 +1216,8 @@ export const useSettings = create<SettingsState>()(
         set({ terminalWallpaperOpacity: sanitizeTerminalWallpaperOpacity(terminalWallpaperOpacity) }),
       setTerminalWallpaperBlurPx: (terminalWallpaperBlurPx) =>
         set({ terminalWallpaperBlurPx: sanitizeTerminalWallpaperBlurPx(terminalWallpaperBlurPx) }),
+      setOmarchyWallpaperMirror: (omarchyWallpaperMirror) =>
+        set({ omarchyWallpaperMirror: omarchyWallpaperMirror === true }),
       setTerminalCopyOnSelect: (terminalCopyOnSelect) => set({ terminalCopyOnSelect }),
       setAgentTerminalWallpaperDataUrl: (agentTerminalWallpaperDataUrl) =>
         set({
@@ -1703,6 +1708,8 @@ export const useSettings = create<SettingsState>()(
           agentTerminalWallpaperBlurPx: sanitizeTerminalWallpaperBlurPx(
             (stored as { agentTerminalWallpaperBlurPx?: unknown }).agentTerminalWallpaperBlurPx,
           ),
+          omarchyWallpaperMirror:
+            (stored as { omarchyWallpaperMirror?: unknown }).omarchyWallpaperMirror === true,
           agentTerminalCopyOnSelect: (stored as { agentTerminalCopyOnSelect?: unknown }).agentTerminalCopyOnSelect === true,
           interfaceFont: sanitizeInterfaceFont(stored.interfaceFont),
           interfaceFontSize: sanitizeInterfaceFontSize(stored.interfaceFontSize),

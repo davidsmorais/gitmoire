@@ -56,6 +56,7 @@ import {
 import {
   Badge,
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -117,6 +118,8 @@ import { useEditors } from './editors';
 import { AccountsTab, providerIcon } from './AccountsTab';
 import { OmarchyThemeOption } from './OmarchyThemeOption';
 import { OmarchyAccentOption } from './OmarchyAccentOption';
+import { useOmarchyAvailable } from './useOmarchySync';
+import { disableOmarchyWallpaperMirror, enableOmarchyWallpaperMirror } from './omarchyWallpaper';
 import { Field, SettingCard, SettingEmpty, SettingRow } from './SettingCard';
 import { RepoJumpShortcutsCard } from './RepoJumpShortcutsCard';
 import { HooksSettings } from './HooksSettings';
@@ -1795,6 +1798,37 @@ function TerminalFontCard() {
   );
 }
 
+function OmarchyWallpaperCard() {
+  const settings = useSettings();
+  const available = useOmarchyAvailable();
+  return (
+    <SettingCard
+      settingId="omarchy-wallpaper"
+      title="Omarchy wallpaper"
+      description="While the Omarchy theme is selected, mirror your live Omarchy Linux background into both terminals. Re-applies automatically when your Omarchy theme or background changes."
+    >
+      <SettingRow
+        title="Mirror wallpapers into terminal"
+        description={
+          available
+            ? 'Sets the current Omarchy background behind the dock and agent terminals with 20px blur, overriding the wallpaper images below.'
+            : 'Omarchy was not detected on this machine.'
+        }
+        control={
+          <Checkbox
+            checked={settings.omarchyWallpaperMirror}
+            disabled={!available}
+            onCheckedChange={(checked) => {
+              if (checked === true) void enableOmarchyWallpaperMirror();
+              else disableOmarchyWallpaperMirror();
+            }}
+          />
+        }
+      />
+    </SettingCard>
+  );
+}
+
 function TerminalWallpaperCard({ variant }: { variant: 'dock' | 'agent' }) {
   const settings = useSettings();
   const [busy, setBusy] = useState(false);
@@ -1803,6 +1837,7 @@ function TerminalWallpaperCard({ variant }: { variant: 'dock' | 'agent' }) {
   const opacity = isAgent ? settings.agentTerminalWallpaperOpacity : settings.terminalWallpaperOpacity;
   const blurPx = isAgent ? settings.agentTerminalWallpaperBlurPx : settings.terminalWallpaperBlurPx;
   const hasWallpaper = wallpaperUrl.trim().length > 0;
+  const mirrored = settings.omarchyWallpaperMirror && settings.theme === 'omarchy';
 
   const pickImage = async () => {
     setBusy(true);
@@ -1859,7 +1894,9 @@ function TerminalWallpaperCard({ variant }: { variant: 'dock' | 'agent' }) {
             {busy ? 'Loading…' : 'Choose image…'}
           </Button>
           {hasWallpaper && (
-            <span className="text-[11px] text-muted">Stored in settings (data URL)</span>
+            <span className="text-[11px] text-muted">
+              {mirrored ? 'Mirrored from Omarchy' : 'Stored in settings (data URL)'}
+            </span>
           )}
         </div>
 
@@ -2767,6 +2804,8 @@ export function SettingsDialog() {
                       ))}
                     </div>
                   </SettingCard>
+
+                  {settings.theme === 'omarchy' && <OmarchyWallpaperCard />}
 
                   <AccentCard />
 

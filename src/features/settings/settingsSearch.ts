@@ -22,6 +22,12 @@ export type SettingSearchHit = {
 
 export const SETTING_SEARCH_HITS: SettingSearchHit[] = [
   { id: 'theme', section: 'appearance', scope: 'global', text: 'theme dark light omarchy glamour appearance' },
+  {
+    id: 'omarchy-wallpaper',
+    section: 'appearance',
+    scope: 'global',
+    text: 'omarchy wallpaper mirror terminal background blur checkbox',
+  },
   { id: 'accent', section: 'appearance', scope: 'global', text: 'accent color primary logo lock' },
   { id: 'graph-colors', section: 'appearance', scope: 'global', text: 'graph lane colors preset commit graph' },
   { id: 'interface-font', section: 'appearance', scope: 'global', text: 'interface font size typography ui font' },

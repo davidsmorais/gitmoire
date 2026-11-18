@@ -1349,6 +1349,10 @@ Subject: [PATCH] demo
     if (!isTauri()) return null;
     return invoke('omarchy_theme');
   },
+  async omarchyWallpaperDataUrl(): Promise<string | null> {
+    if (!isTauri()) return null;
+    return invoke('omarchy_wallpaper_data_url');
+  },
 };
 
 export async function openExternal(url: string): Promise<void> {
