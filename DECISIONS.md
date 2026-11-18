@@ -588,11 +588,14 @@
   then aborts with `Could not create default EGL display: EGL_BAD_PARAMETER`
   while the main process lingers (single-instance lock → relaunches silently
   "do nothing"). A local `tauri build` links the system libs, which is why it
-  worked there. `scripts/patch-linuxdeploy-gtk.sh` appends an `rm` of
-  `libwayland-*` to the cached GTK plugin (it runs after lib deployment, before
-  the AppImage is packed) and seeds the plugin into `~/.cache/tauri` on fresh
-  runners;   `release.yml` extracts the built AppImage and fails if any
-  `libwayland-*` is present. Diagnose with `coredumpctl` + running the AppImage
+  worked there. `scripts/patch-linuxdeploy-gtk.sh` appends a `find "$APPDIR"
+  ... -name 'libwayland-*.so*' -delete` to the cached GTK plugin (it runs after
+  lib deployment, before the AppImage is packed) and seeds the plugin into
+  `~/.cache/tauri` on fresh runners. The strip must walk the whole AppDir: the
+  original fixed `usr/lib*/` globs missed a copy once `ubuntu-latest` became
+  26.04 (gitmoire-releases run 44394941423). The releases repo's
+  `build-release.yml` extracts the built AppImage and fails, listing the paths,
+  if any `libwayland-*.so*` is present. Diagnose with `coredumpctl` + running the AppImage
   from a terminal. EGL/GBM/GL are already excluded by linuxdeploy's excludelist.
 
 - **G48 — `patch-linuxdeploy-gtk.sh` must verify the patched plugin with

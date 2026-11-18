@@ -93,10 +93,17 @@ if '[ -d "$directory" ] || continue' not in src:
 # than the host Mesa EGL platform expects, and WebKitWebProcess aborts on Arch
 # with "Could not create default EGL display: EGL_BAD_PARAMETER". The host's
 # libwayland always matches the host's compositor and Mesa. See G47.
-if 'gitmoire: strip bundled libwayland' not in src:
+# The strip walks the whole AppDir: on ubuntu-26.04 runners the fixed
+# usr/lib*/ globs missed a copy and the release check failed (run 44394941423).
+old_strip = (
+    '\n# gitmoire: strip bundled libwayland (use the host\'s, see DECISIONS.md G47)\n'
+    'rm -f "$APPDIR"/usr/lib*/libwayland-*.so* "$APPDIR"/usr/lib/*-linux-gnu/libwayland-*.so*\n'
+)
+src = src.replace(old_strip, '')
+if 'gitmoire: strip bundled libwayland v2' not in src:
     src += '''
-# gitmoire: strip bundled libwayland (use the host's, see DECISIONS.md G47)
-rm -f "$APPDIR"/usr/lib*/libwayland-*.so* "$APPDIR"/usr/lib/*-linux-gnu/libwayland-*.so*
+# gitmoire: strip bundled libwayland v2 (use the host's, see DECISIONS.md G47)
+find "$APPDIR" \\( -type f -o -type l \\) -name 'libwayland-*.so*' -print -delete
 '''
 if src != orig:
     open(path, "w").write(src)
