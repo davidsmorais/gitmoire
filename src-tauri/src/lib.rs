@@ -353,6 +353,7 @@ pub fn run() {
             commands::image_data_url,
             commands::omarchy_available,
             commands::omarchy_theme,
+            commands::omarchy_wallpaper_data_url,
         ])
         .build(tauri::generate_context!())
         .expect("error while running gitmoire");

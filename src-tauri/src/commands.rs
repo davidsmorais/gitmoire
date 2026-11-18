@@ -1337,6 +1337,11 @@ pub async fn omarchy_theme() -> AppResult<crate::core::omarchy::OmarchyTheme> {
     blocking(|| Ok(crate::core::omarchy::read())).await
 }
 
+#[tauri::command]
+pub async fn omarchy_wallpaper_data_url() -> AppResult<Option<String>> {
+    blocking(|| Ok(crate::core::omarchy::wallpaper_data_url())).await
+}
+
 #[derive(Default)]
 pub struct StatsState {
     cancels: std::sync::Mutex<

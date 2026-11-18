@@ -1,10 +1,20 @@
+use base64::Engine;
 use serde::Serialize;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OmarchyWallpaper {
+    pub path: Option<String>,
+    pub signature: String,
+    pub bytes: u64,
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OmarchyTheme {
+    pub wallpaper: Option<OmarchyWallpaper>,
     pub available: bool,
     pub id: Option<String>,
     pub display_name: Option<String>,
@@ -63,6 +73,84 @@ fn colors_file() -> Option<PathBuf> {
 
 fn alacritty_file() -> Option<PathBuf> {
     theme_dir().map(|d| d.join("alacritty.toml"))
+}
+
+fn background_link() -> Option<PathBuf> {
+    current_base().map(|b| b.join("background"))
+}
+
+const OMARCHY_WALLPAPER_MAX_BYTES: u64 = 2_200_000;
+
+fn wallpaper_mime(path: &str) -> Option<&'static str> {
+    let ext = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
+    match ext.as_str() {
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "png" => Some("image/png"),
+        "webp" => Some("image/webp"),
+        "gif" => Some("image/gif"),
+        "bmp" => Some("image/bmp"),
+        "avif" => Some("image/avif"),
+        _ => None,
+    }
+}
+
+fn resolve_link_target(link: &Path) -> Option<PathBuf> {
+    let target = std::fs::read_link(link).ok()?;
+    let resolved = if target.is_absolute() {
+        target
+    } else {
+        link.parent()?.join(target)
+    };
+    let meta = std::fs::metadata(&resolved).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    Some(resolved)
+}
+
+pub fn read_wallpaper() -> Option<OmarchyWallpaper> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let link = background_link()?;
+    let resolved = resolve_link_target(&link)?;
+    let meta = std::fs::metadata(&resolved).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let path_str = resolved.to_string_lossy().to_string();
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let signature = fnv_hash(&[&path_str, &mtime.to_string(), &meta.len().to_string()]);
+    Some(OmarchyWallpaper {
+        path: Some(path_str),
+        signature,
+        bytes: meta.len(),
+    })
+}
+
+fn file_data_url(path: &Path, max_bytes: u64) -> Option<String> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > max_bytes {
+        return None;
+    }
+    let mime = wallpaper_mime(&path.to_string_lossy())?;
+    let bytes = std::fs::read(path).ok()?;
+    Some(format!(
+        "data:{};base64,{}",
+        mime,
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}
+
+pub fn wallpaper_data_url() -> Option<String> {
+    let wallpaper = read_wallpaper()?;
+    let path = wallpaper.path.as_deref()?;
+    file_data_url(Path::new(path), OMARCHY_WALLPAPER_MAX_BYTES)
 }
 
 pub fn is_available() -> bool {
@@ -226,6 +314,7 @@ fn fnv_hash(parts: &[&str]) -> String {
 
 fn unavailable() -> OmarchyTheme {
     OmarchyTheme {
+        wallpaper: None,
         available: false,
         id: None,
         display_name: None,
@@ -267,12 +356,14 @@ pub fn read() -> OmarchyTheme {
         .map(|s| s.trim().to_lowercase())
         .filter(|s| !s.is_empty());
     let display_name = id.clone().map(|v| prettify_id(&v));
+    let wallpaper = read_wallpaper();
     let colors_text = colors_file().and_then(|p| read_text(&p));
     let alacritty_text = alacritty_file().and_then(|p| read_text(&p));
     if colors_text.is_none() && alacritty_text.is_none() {
         let mut t = unavailable();
         t.id = id;
         t.display_name = display_name;
+        t.wallpaper = wallpaper.clone();
         return t;
     }
     let flat = colors_text
@@ -436,8 +527,13 @@ pub fn read() -> OmarchyTheme {
         id.as_deref().unwrap_or(""),
         colors_text.as_deref().unwrap_or(""),
         alacritty_text.as_deref().unwrap_or(""),
+        wallpaper
+            .as_ref()
+            .map(|w| w.signature.as_str())
+            .unwrap_or(""),
     ]);
     OmarchyTheme {
+        wallpaper,
         available: true,
         id,
         display_name,
@@ -502,5 +598,40 @@ mod tests {
     fn mode_inference_matches_luminance() {
         assert_eq!(infer_mode("#0d0d1a"), "dark");
         assert_eq!(infer_mode("#f5f5f5"), "light");
+    }
+
+    #[test]
+    fn wallpaper_mime_matches_common_backgrounds() {
+        assert_eq!(wallpaper_mime("/x/1-kanagawa.jpg"), Some("image/jpeg"));
+        assert_eq!(wallpaper_mime("photo.PNG"), Some("image/png"));
+        assert_eq!(wallpaper_mime("art.webp"), Some("image/webp"));
+        assert_eq!(wallpaper_mime("notes.txt"), None);
+        assert_eq!(wallpaper_mime("noext"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn background_links_resolve_through_symlinks() {
+        use std::os::unix::fs::symlink;
+        let base = std::env::temp_dir().join(format!("gitmoire-omarchy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("nested")).unwrap();
+        let real = base.join("nested").join("wall.jpg");
+        std::fs::write(&real, b"imagedata").unwrap();
+        let link = base.join("background");
+        let _ = std::fs::remove_file(&link);
+        symlink(&real, &link).unwrap();
+        let resolved = resolve_link_target(&link).expect("symlink resolves");
+        assert_eq!(resolved, real);
+        let expected = format!(
+            "data:image/jpeg;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(b"imagedata")
+        );
+        assert_eq!(file_data_url(&real, 100), Some(expected));
+        assert_eq!(file_data_url(&real, 4), None);
+        let missing = base.join("nested").join("absent.jpg");
+        symlink(&missing, base.join("background-missing")).unwrap();
+        assert!(resolve_link_target(&base.join("background-missing")).is_none());
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
