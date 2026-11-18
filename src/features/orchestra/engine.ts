@@ -19,6 +19,7 @@ import { releaseOrchestraWorktree } from '@/features/worktrees/worktreeCleanup';
 import { sendTerminalInput } from '@/features/terminal/inputBuffer';
 import { statusKey, useOrchestra, type PendingPlan } from './store';
 import { launchWithPrompt } from '@/features/agents/agentLaunch';
+import { agentRunId, recordAgentRunEnd, recordAgentRunStart } from '@/features/stats/agentRuns';
 import { resolveChoice, type OrchestraRoles, type RoleChoice } from './roles';
 import {
   ORCHESTRATOR_CALLSIGN,
@@ -82,6 +83,7 @@ export function handlePaneProcessExit(tabId: string, paneId: string): void {
     return;
   }
   cancelPaneClose(spec.runId, spec.callsign);
+  recordAgentRunEnd(agentRunId(spec.runId, spec.callsign), 'cancelled');
   useOrchestra.getState().setStatus(spec.runId, spec.callsign, 'exited', 'process exited');
 }
 
@@ -135,6 +137,7 @@ interface LaunchInput {
   agentId?: string | null;
   model?: string | null;
   brief: string;
+  kind: string;
 }
 
 async function launchAgent(input: LaunchInput): Promise<string> {
@@ -173,6 +176,12 @@ async function launchAgent(input: LaunchInput): Promise<string> {
   const paneId = host ? useAgents.getState().openAgentPane(host.id, input.cwd, launch) : null;
   const tabId = host && paneId ? host.id : useAgents.getState().openAgent(input.cwd, launch);
   useOrchestra.getState().setStatus(input.run, input.callsign, 'running');
+  recordAgentRunStart({
+    id: agentRunId(input.run, input.callsign),
+    agent: agent.id,
+    repo: input.repoPath,
+    kind: input.kind,
+  });
   return tabId;
 }
 
@@ -255,6 +264,7 @@ export async function startOrchestrator(input: OrchestratorInput): Promise<strin
     agentId: orchestrator.agent,
     model: orchestrator.model,
     brief: buildOrchestratorBrief({ task: input.task, run, repoPath, issue: input.issue ?? null }),
+    kind: 'orchestrator',
   });
   navigateToAgents();
   return run;
@@ -287,6 +297,7 @@ async function startFromMessage(message: OrchestraMessage): Promise<void> {
       agentId: choice.agent,
       model: choice.model,
       brief: buildStartBrief(spec, message.run),
+      kind: spec.role ?? 'worker',
     });
     toast.success(`Agent ${spec.name} started`, { description: repoLabel(cwd) });
   } catch (error) {
@@ -381,6 +392,7 @@ async function deployTask(pending: PendingPlan, plan: Plan, task: PlanTask): Pro
     agentId: choice.agent,
     model: choice.model,
     brief: buildWorkerBrief({ task, plan, run: pending.run, repoPath: cwd, branch }),
+    kind: 'developer',
   });
 }
 
@@ -419,8 +431,11 @@ function handleStatus(message: OrchestraMessage): void {
     if (where) useAgents.getState().markNeedsAttention(where.id);
     notifyUser('Agent is waiting for you', body, message.id);
   }
-  if (kind === 'done') schedulePaneClose(message.run, message.from);
-  else cancelPaneClose(message.run, message.from);
+  if (kind === 'done') {
+    recordAgentRunEnd(agentRunId(message.run, message.from), 'finished');
+    schedulePaneClose(message.run, message.from);
+  } else cancelPaneClose(message.run, message.from);
+  if (kind === 'blocked') recordAgentRunEnd(agentRunId(message.run, message.from), 'failed');
   if (kind === 'blocked') notifyUser('Agent is blocked', body, message.id);
   if (kind === 'done') notifyUser('Agent finished its task', body, message.id, 'success');
   if (message.wake || (kind === 'done' && message.to === ORCHESTRATOR_CALLSIGN)) {

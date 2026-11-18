@@ -18,6 +18,9 @@ import { cycleAgentRepo, focusAgentRepoSlot } from '@/features/agents/agentRepoN
 const RepositoryPage = lazy(() =>
   import('@/features/repository/RepositoryPage').then((m) => ({ default: m.RepositoryPage })),
 );
+const StatsPage = lazy(() =>
+  import('@/features/stats/StatsPage').then((m) => ({ default: m.StatsPage })),
+);
 const AgentsPage = lazy(() =>
   import('@/features/agents/AgentsPage').then((m) => ({ default: m.AgentsPage })),
 );
@@ -272,6 +275,7 @@ function Shell() {
             <Route path="/welcome" element={<WelcomePage />} />
             <Route path="/repo" element={<RepositoryPage />} />
             <Route path="/agents" element={<AgentsPage />} />
+            <Route path="/stats" element={<StatsPage />} />
             <Route path="*" element={<WelcomePage />} />
           </Routes>
           <AddAgentDialog />

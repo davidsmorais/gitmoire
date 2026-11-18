@@ -7,6 +7,7 @@ import { toastOutcome } from '@/shared/toastOutcome';
 import {
   Archive,
   ArchiveRestore,
+  BarChart3,
   ArrowDownToLine,
   ArrowUpFromLine,
   Bot,
@@ -844,6 +845,14 @@ export function CommandPalette({
             onSelect={() => {
               close();
               revealInRepo(() => requestResetArm());
+            }}
+          />
+          <PaletteItem
+            icon={<BarChart3 />}
+            label="Open stats"
+            onSelect={() => {
+              close();
+              navigate('/stats');
             }}
           />
           <PaletteItem

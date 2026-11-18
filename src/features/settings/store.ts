@@ -479,6 +479,19 @@ export interface IdentityProfile {
   accounts?: Record<string, string>;
 }
 
+export const STATS_ALIAS_MAX = 20;
+
+export const normalizeStatsAliases = (aliases: unknown): string[] => {
+  if (!Array.isArray(aliases)) return [];
+  const seen = new Set<string>();
+  for (const value of aliases) {
+    if (typeof value !== 'string') continue;
+    const email = value.trim().toLowerCase();
+    if (email.includes('@') && email.length <= 254) seen.add(email);
+  }
+  return [...seen].slice(0, STATS_ALIAS_MAX);
+};
+
 export const AGENT_COMMAND_MAX = 32;
 
 export interface AgentCommand {
@@ -854,6 +867,7 @@ interface SettingsState {
   linearProjectByRepo: Record<string, LinearProjectRef>;
   editorId: string | null;
   profiles: IdentityProfile[];
+  statsAliases: string[];
   agentCommands: AgentCommand[];
   builtinAgents: Record<string, BuiltinAgentOverride>;
   orchestraRoles: OrchestraRoles;
@@ -923,6 +937,7 @@ interface SettingsState {
   setLinearProject: (repoPath: string, project: LinearProjectRef | null) => void;
   linearProjectFor: (repoPath: string | null) => LinearProjectRef | null;
   setEditorId: (value: string | null) => void;
+  setStatsAliases: (aliases: string[]) => void;
   addAgentCommand: (
     command: Omit<AgentCommand, 'id' | 'color' | 'icon' | 'shortcut'> &
       Partial<Pick<AgentCommand, 'color' | 'icon' | 'shortcut'>>,
@@ -1072,6 +1087,7 @@ export const useSettings = create<SettingsState>()(
         window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       startupTarget: 'last',
       profiles: [],
+      statsAliases: [],
       agentCommands: [],
       builtinAgents: {},
       orchestraRoles: DEFAULT_ROLES,
@@ -1262,6 +1278,7 @@ export const useSettings = create<SettingsState>()(
         return get().linearProjectByRepo[repoPath] ?? null;
       },
       setEditorId: (editorId) => set({ editorId }),
+      setStatsAliases: (aliases) => set({ statsAliases: normalizeStatsAliases(aliases) }),
       addAgentCommand: (command) =>
         set((s) => {
           const id = crypto.randomUUID();
@@ -1665,6 +1682,7 @@ export const useSettings = create<SettingsState>()(
           graphHueShift: sanitizeGraphHueShift((stored as { graphHueShift?: unknown }).graphHueShift),
           projectGraphPalette: null,
           projectGraphPalettePath: null,
+          statsAliases: normalizeStatsAliases(stored.statsAliases),
           terminalFont: sanitizeTerminalFont(stored.terminalFont),
           terminalWallpaperDataUrl: sanitizeTerminalWallpaperDataUrl(
             (stored as { terminalWallpaperDataUrl?: unknown }).terminalWallpaperDataUrl,
