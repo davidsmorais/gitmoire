@@ -84,6 +84,7 @@ import {
   contrastRatio,
   effectiveLogoAccentLockFor,
   hexToHslTriplet,
+  partializeSettings,
   resolveEffectiveAccent,
   sanitizeLogoAccentOverrides,
   setAccentContext,
@@ -295,6 +296,22 @@ describe('omarchy wallpaper mirror flag', () => {
     expect(useSettings.getState().omarchyWallpaperMirror).toBe(true);
     useSettings.getState().setOmarchyWallpaperMirror('yes' as unknown as boolean);
     expect(useSettings.getState().omarchyWallpaperMirror).toBe(false);
+  });
+
+  it('keeps mirrored omarchy wallpapers out of persisted settings', () => {
+    useSettings.setState({
+      theme: 'omarchy',
+      omarchyWallpaperMirror: true,
+      terminalWallpaperDataUrl: 'data:image/png;base64,abc',
+      agentTerminalWallpaperDataUrl: 'data:image/png;base64,abc',
+    });
+    const mirrored = partializeSettings(useSettings.getState());
+    expect(mirrored.terminalWallpaperDataUrl).toBe('');
+    expect(mirrored.agentTerminalWallpaperDataUrl).toBe('');
+    useSettings.setState({ omarchyWallpaperMirror: false });
+    const manual = partializeSettings(useSettings.getState());
+    expect(manual.terminalWallpaperDataUrl).toBe('data:image/png;base64,abc');
+    expect(manual.agentTerminalWallpaperDataUrl).toBe('data:image/png;base64,abc');
   });
 });
 

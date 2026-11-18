@@ -1045,6 +1045,22 @@ const AI_CONNECTION_KEYS = ['provider', 'apiKey', 'baseUrl', 'model', 'cliAgent'
 const staleStatus = (status: AiConnectionStatus): AiConnectionStatus =>
   status === 'untested' ? 'untested' : 'stale';
 
+export function partializeSettings(state: SettingsState): Partial<SettingsState> {
+  return {
+    ...state,
+    ai: { ...state.ai, apiKey: '' },
+    aiProfiles: stripApiKeys(state.aiProfiles),
+    repoLogoAccent: null,
+    repoLogoAccentPath: null,
+    projectGraphPalette: null,
+    projectGraphPalettePath: null,
+    terminalWallpaperDataUrl: state.omarchyWallpaperMirror ? '' : state.terminalWallpaperDataUrl,
+    agentTerminalWallpaperDataUrl: state.omarchyWallpaperMirror
+      ? ''
+      : state.agentTerminalWallpaperDataUrl,
+  };
+}
+
 export const useSettings = create<SettingsState>()(
   persist(
     (set, get) => ({
@@ -1655,15 +1671,7 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'gitmoire-settings',
-      partialize: (state) => ({
-        ...state,
-        ai: { ...state.ai, apiKey: '' },
-        aiProfiles: stripApiKeys(state.aiProfiles),
-        repoLogoAccent: null,
-        repoLogoAccentPath: null,
-        projectGraphPalette: null,
-        projectGraphPalettePath: null,
-      }),
+      partialize: partializeSettings,
       merge: (persisted, current) => {
         const stored = (persisted ?? {}) as Partial<SettingsState>;
         if (
