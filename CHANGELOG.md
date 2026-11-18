@@ -6,6 +6,22 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Terminals can follow your Omarchy wallpaper.** With the Omarchy theme, the
+  terminal and agent-terminal backgrounds can now mirror the wallpaper you have
+  set in Omarchy, so the app stays in step with your desktop when you change it.
+  The current wallpaper is also exposed to the app as a data URL.
+
+### 🐛 Fixes
+
+- **Mirrored wallpapers no longer bloat your saved settings.** When the Omarchy
+  wallpaper mirror is on, the terminal wallpaper image is no longer written into
+  the persisted settings, so it is not stored twice and does not go stale.
+- **Linux AppImage launches on newer Ubuntu runners.** The bundled Wayland
+  libraries are now removed wherever the build places them, not only in the
+  paths it used to check. Before, a stray copy could make the WebView fail to
+  create its EGL display and the app would open and do nothing.
 
 ## [0.15.0] — 2026-11-18
 
@@ -2766,7 +2782,8 @@ The first release. 🏛️
 - AI assistant with pluggable providers (OpenAI, Anthropic, Gemini, Ollama,
   LM Studio): commit messages, diff/conflict explanations, PR descriptions, reviews
 
-[Unreleased]: https://github.com/dark-magic-studios/gitmoire/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/dark-magic-studios/gitmoire/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/dark-magic-studios/gitmoire/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/dark-magic-studios/gitmoire/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/dark-magic-studios/gitmoire/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/dark-magic-studios/gitmoire/compare/v0.11.0...v0.12.0
