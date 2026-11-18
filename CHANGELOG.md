@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.15.0] — 2026-11-18
+
 ### 🚀 Major Features
 
 - **A Stats page that reads your repository like a book.** A new Stats tab beside
@@ -65,7 +68,6 @@ All notable changes to gitmoire are documented here. The format follows
   when the cached tip is no longer an ancestor of HEAD. A 4,400-commit clone
   indexes in about 70 seconds once; the next visit reopens in 18 ms and answers
   a query in 127 ms. Indexing shows its phase and progress, and can be cancelled.
-
 ## [0.14.2] — 2026-11-13
 
 ### ✨ Enhancements
