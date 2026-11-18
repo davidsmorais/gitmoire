@@ -6,11 +6,65 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🚀 Major Features
+
+- **A Stats page that reads your repository like a book.** A new Stats tab beside
+  Home and Agents opens two views. Repo view starts with commit, contributor and
+  line totals, then a year-long commit heatmap, busiest weekdays and hours, a
+  contributor table with each author's added and removed lines and first-to-last
+  dates, the hottest files by churn, a bus factor hint listing files only one
+  person has touched, a codebase makeup panel (lines, files, size, branches,
+  tags, languages) and a history timeline of the first commit, every
+  100/1,000/10,000 commit mark, the biggest commit, the longest silence and your
+  tags.
+
+- **Global view counts you across every recent repository.** Commits and how many
+  repositories they came from, longest and current streak, the shortest gap
+  between two of your commits, top repositories and top languages by changed
+  lines, plus the same heatmap and weekday/hour patterns. Your git email is
+  always counted, and you can add up to twenty aliases so commits under an old
+  address still count as you.
+
+- **Agent usage, finally measured.** Every run the orchestrator starts is logged
+  with its outcome and duration. The Global view totals runs, finished, failed
+  and cancelled, draws runs per day and breaks the numbers down per agent, per
+  repository and per run type, so you can see which CLI earns its keep.
+
+### ✨ Enhancements
+
+- **Export the numbers.** The Stats header exports the current view as a
+  1200×630 PNG card painted in your active theme, as JSON or as CSV.
+
+- **Count what matters, not what is vendored.** Churn and line counts honour
+  `.mailmap` and linguist's vendored and generated markers, and skip lockfiles
+  and binary assets, so a bundled dependency or a `pnpm-lock.yaml` never tops
+  your hotspots.
+
+- **Resize the branch/tag and author columns in the graph.** Drag either header
+  edge to widen or narrow it, double-click the edge to reset, and both widths
+  survive a restart.
+
 ### 🐛 Fixes
 
 - **Double-click the top bar to maximize the window.** Double-click the empty
   space again to restore the previous window size.
 
+- **Ctrl+Shift+V pastes once in the terminal.** The custom key handler let the
+  native paste through as well, so the clipboard landed in the terminal twice.
+  The shortcut now handles the paste on its own.
+
+- **The Agents sidebar stops listing a repository twice.** Repositories open in a
+  tab appeared under Open and again in the catalog, and ungrouped open repos wore
+  an Other label. The catalog now lists only repositories you have not opened,
+  and the Repositories count matches what is on screen.
+
+### ⚡ Performance
+
+- **Stats open instantly after the first pass.** Each repository gets its own
+  SQLite index keyed on HEAD, built incrementally and resumable, and rebuilt only
+  when the cached tip is no longer an ancestor of HEAD. A 4,400-commit clone
+  indexes in about 70 seconds once; the next visit reopens in 18 ms and answers
+  a query in 127 ms. Indexing shows its phase and progress, and can be cancelled.
 
 ## [0.14.2] — 2026-11-13
 
