@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.15.1] — 2026-11-18
+
 ### ✨ Enhancements
 
 - **Terminals can follow your Omarchy wallpaper.** With the Omarchy theme, the
@@ -22,7 +25,6 @@ All notable changes to gitmoire are documented here. The format follows
   libraries are now removed wherever the build places them, not only in the
   paths it used to check. Before, a stray copy could make the WebView fail to
   create its EGL display and the app would open and do nothing.
-
 ## [0.15.0] — 2026-11-18
 
 ### 🚀 Major Features
