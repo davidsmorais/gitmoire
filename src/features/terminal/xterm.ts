@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { ipc } from '@/core/ipc';
 import { useSettings } from '@/features/settings/store';
+import { isAppShortcutClaim } from './appShortcutClaim';
 import { sendTerminalInput } from './inputBuffer';
 import { terminalThemeFromTokens, type TerminalSurfaceVariant } from './theme';
 
@@ -139,6 +140,9 @@ export function createXtermSession(variant: TerminalSurfaceVariant = 'dock'): Xt
     if (altArrow && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       event.preventDefault();
       sendTerminalInput(session, `\x1b[1;3${altArrow}`);
+      return false;
+    }
+    if (isAppShortcutClaim(event)) {
       return false;
     }
     const keyLower = event.key.toLowerCase();
