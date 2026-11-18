@@ -6,6 +6,12 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🐛 Fixes
+
+- **Alt+A opens the Agents view from inside a terminal.** The terminal was
+  swallowing Alt+A and typing it into the shell, so the shortcut only worked
+  outside the terminal. App shortcuts that use Alt are now handed up to the app
+  first, including on keyboard layouts where Option produces a symbol.
 
 ## [0.15.1] — 2026-11-18
 
@@ -2784,7 +2790,8 @@ The first release. 🏛️
 - AI assistant with pluggable providers (OpenAI, Anthropic, Gemini, Ollama,
   LM Studio): commit messages, diff/conflict explanations, PR descriptions, reviews
 
-[Unreleased]: https://github.com/dark-magic-studios/gitmoire/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/dark-magic-studios/gitmoire/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/dark-magic-studios/gitmoire/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/dark-magic-studios/gitmoire/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/dark-magic-studios/gitmoire/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/dark-magic-studios/gitmoire/compare/v0.12.0...v0.13.0
