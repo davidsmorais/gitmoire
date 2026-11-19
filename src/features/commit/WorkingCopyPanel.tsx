@@ -509,7 +509,7 @@ export function WorkingCopyPanel() {
         await refreshStatus();
         await refreshLfs();
       } catch (error) {
-        toast.error(`${errorLabel}: ${(error as { message?: string }).message ?? error}`);
+        failToast(errorLabel, error);
       }
     },
     [refreshStatus, refreshLfs],

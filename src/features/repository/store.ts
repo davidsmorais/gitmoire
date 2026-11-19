@@ -173,6 +173,7 @@ export const useRepo = create<RepoState>((set, get) => ({
     const path = repo.path;
     const seq = ++fullSeq;
     const statusEpoch = ++statusSeq;
+    const lfsEpoch = ++lfsSeq;
     const [info, status, lfs, branches, tags, stashes, remotes, submodules, conflicts, worktrees] =
       await Promise.all([
         ipc.repoInfo(path),
@@ -188,11 +189,12 @@ export const useRepo = create<RepoState>((set, get) => ({
       ]);
     if (get().repo?.path !== path || seq !== fullSeq) return;
     const merged = mergeKnownDirty(worktrees, get().worktrees);
+    const lfsPatch = lfsEpoch === lfsSeq ? { lfs } : {};
     if (statusEpoch === statusSeq) {
       set((state) => ({
         repo: info,
         status,
-        lfs,
+        ...lfsPatch,
         branches,
         tags,
         stashes,
@@ -204,7 +206,7 @@ export const useRepo = create<RepoState>((set, get) => ({
         explorerVersion: state.explorerVersion + 1,
       }));
     } else {
-      set({ repo: info, branches, tags, stashes, remotes, submodules, worktrees: merged });
+      set({ repo: info, ...lfsPatch, branches, tags, stashes, remotes, submodules, worktrees: merged });
     }
     if (merged.some((wt) => !wt.isCurrent && !wt.isMissing)) {
       const dirtyEpoch = ++dirtySeq;
