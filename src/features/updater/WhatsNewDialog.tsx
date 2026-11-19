@@ -12,7 +12,7 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { PartyPopper } from 'lucide-react';
-import { appVersion, openExternal } from '@/core/ipc';
+import { appVersion, isTauri, openExternal } from '@/core/ipc';
 import { renderMarkdown } from '@/features/editor/markdown';
 import changelogRaw from '../../../CHANGELOG.md?raw';
 import { findChangelogEntry, parseChangelog, type ChangelogEntry } from './changelog';
@@ -68,6 +68,7 @@ export function WhatsNewDialog() {
       .then((current) => {
         if (!active) return;
         setVersion(current);
+        if (!isTauri()) return;
         const state = useUpdater.getState();
         if (!state.whatsNewDisabled && state.lastSeenVersion !== current) {
           state.setWhatsNewOpen(true);

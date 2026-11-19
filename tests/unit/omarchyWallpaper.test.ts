@@ -7,7 +7,7 @@ vi.mock('@/core/ipc', async (importOriginal) => {
     ipc: {
       ...actual.ipc,
       omarchyTheme: vi.fn(),
-      omarchyWallpaperDataUrl: vi.fn(),
+      omarchyWallpapersDataUrls: vi.fn(),
     },
   };
 });
@@ -47,6 +47,7 @@ function makeTheme(signature: string, bytes = 500_000): OmarchyTheme {
     mode: 'dark',
     schema: 'minimal',
     wallpaper: { path: `/tmp/omarchy-${signature}.jpg`, signature, bytes },
+    wallpapers: [{ path: `/tmp/omarchy-${signature}.jpg`, signature, bytes }],
     hash: `hash-${signature}`,
     background: '#0d0d1a',
     foreground: '#e8f0ff',
@@ -74,6 +75,15 @@ function makeTheme(signature: string, bytes = 500_000): OmarchyTheme {
   };
 }
 
+function makeTwoWallpaperTheme(): OmarchyTheme {
+  const theme = makeTheme('sig-a');
+  theme.wallpapers = [
+    { path: '/tmp/omarchy-dock.jpg', signature: 'dock-sig', bytes: 900_000 },
+    { path: '/tmp/omarchy-agent.jpg', signature: 'agent-sig', bytes: 800_000 },
+  ];
+  return theme;
+}
+
 function resetStoreState(): void {
   useSettings.setState({
     theme: 'omarchy',
@@ -94,54 +104,115 @@ describe('omarchy wallpaper mirror', () => {
     resetOmarchyWallpaperSync();
     resetStoreState();
     vi.mocked(ipc.omarchyTheme).mockResolvedValue(makeTheme('sig-a'));
-    vi.mocked(ipc.omarchyWallpaperDataUrl).mockResolvedValue('data:image/jpeg;base64,QUJD');
+    vi.mocked(ipc.omarchyWallpapersDataUrls).mockResolvedValue(['data:image/jpeg;base64,QUJD']);
   });
 
-  it('applies the omarchy background to both terminals on first sync', async () => {
+  it('applies the omarchy wallpaper to both terminals on first sync', async () => {
     useSettings.setState({ omarchyWallpaperMirror: true });
     await expect(syncOmarchyWallpaper()).resolves.toBe(true);
     const state = useSettings.getState();
     expect(state.terminalWallpaperDataUrl).toBe('data:image/jpeg;base64,QUJD');
     expect(state.agentTerminalWallpaperDataUrl).toBe('data:image/jpeg;base64,QUJD');
-    expect(vi.mocked(ipc.omarchyWallpaperDataUrl)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(ipc.omarchyWallpapersDataUrls)).toHaveBeenCalledTimes(1);
   });
 
-  it('does not refetch while the background signature is unchanged', async () => {
+  it('splits two theme wallpapers across dock and agent terminals', async () => {
+    vi.mocked(ipc.omarchyTheme).mockResolvedValue(makeTwoWallpaperTheme());
+    vi.mocked(ipc.omarchyWallpapersDataUrls).mockResolvedValue([
+      'data:image/jpeg;base64,RkVH',
+      'data:image/png;base64,RE9DSw==',
+    ]);
+    useSettings.setState({ omarchyWallpaperMirror: true });
+    await expect(syncOmarchyWallpaper()).resolves.toBe(true);
+    const state = useSettings.getState();
+    expect(state.terminalWallpaperDataUrl).toBe('data:image/jpeg;base64,RkVH');
+    expect(state.agentTerminalWallpaperDataUrl).toBe('data:image/png;base64,RE9DSw==');
+    expect(vi.mocked(ipc.omarchyWallpapersDataUrls)).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses the single wallpaper for the agent terminal when only one url returns', async () => {
+    vi.mocked(ipc.omarchyWallpapersDataUrls).mockResolvedValue(['data:image/jpeg;base64,QUJD']);
+    useSettings.setState({ omarchyWallpaperMirror: true });
+    await syncOmarchyWallpaper();
+    const state = useSettings.getState();
+    expect(state.terminalWallpaperDataUrl).toBe('data:image/jpeg;base64,QUJD');
+    expect(state.agentTerminalWallpaperDataUrl).toBe('data:image/jpeg;base64,QUJD');
+  });
+
+  it('falls back to the legacy single wallpaper field when the theme has no list', async () => {
+    const theme = makeTheme('sig-legacy');
+    theme.wallpapers = [];
+    vi.mocked(ipc.omarchyTheme).mockResolvedValue(theme);
+    useSettings.setState({ omarchyWallpaperMirror: true });
+    await expect(syncOmarchyWallpaper()).resolves.toBe(true);
+    expect(vi.mocked(ipc.omarchyWallpapersDataUrls)).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not refetch while the wallpaper signature is unchanged', async () => {
     useSettings.setState({ omarchyWallpaperMirror: true });
     await syncOmarchyWallpaper();
     await syncOmarchyWallpaper();
-    expect(vi.mocked(ipc.omarchyWallpaperDataUrl)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(ipc.omarchyWallpapersDataUrls)).toHaveBeenCalledTimes(1);
   });
 
-  it('refetches when the omarchy theme changes the background', async () => {
+  it('refetches when the omarchy theme changes the wallpaper selection', async () => {
+    vi.mocked(ipc.omarchyTheme).mockResolvedValue(makeTwoWallpaperTheme());
+    vi.mocked(ipc.omarchyWallpapersDataUrls).mockResolvedValue([
+      'data:image/jpeg;base64,RkVH',
+      'data:image/png;base64,RE9DSw==',
+    ]);
     useSettings.setState({ omarchyWallpaperMirror: true });
     await syncOmarchyWallpaper();
-    vi.mocked(ipc.omarchyTheme).mockResolvedValue(makeTheme('sig-b'));
-    vi.mocked(ipc.omarchyWallpaperDataUrl).mockResolvedValue('data:image/jpeg;base64,RkVH');
+    const switched = makeTwoWallpaperTheme();
+    switched.id = 'catppuccin-glass';
+    switched.wallpapers = [
+      { path: '/tmp/omarchy-next-dock.jpg', signature: 'next-dock-sig', bytes: 700_000 },
+      { path: '/tmp/omarchy-next-agent.jpg', signature: 'next-agent-sig', bytes: 750_000 },
+    ];
+    vi.mocked(ipc.omarchyTheme).mockResolvedValue(switched);
+    vi.mocked(ipc.omarchyWallpapersDataUrls).mockResolvedValue([
+      'data:image/png;base64,TkVYVEQ=',
+      'data:image/png;base64,TkVYVEE=',
+    ]);
     await fetchOmarchyTheme();
     await syncOmarchyWallpaper();
     const state = useSettings.getState();
-    expect(vi.mocked(ipc.omarchyWallpaperDataUrl)).toHaveBeenCalledTimes(2);
-    expect(state.terminalWallpaperDataUrl).toBe('data:image/jpeg;base64,RkVH');
-    expect(state.agentTerminalWallpaperDataUrl).toBe('data:image/jpeg;base64,RkVH');
+    expect(vi.mocked(ipc.omarchyWallpapersDataUrls)).toHaveBeenCalledTimes(2);
+    expect(state.terminalWallpaperDataUrl).toBe('data:image/png;base64,TkVYVEQ=');
+    expect(state.agentTerminalWallpaperDataUrl).toBe('data:image/png;base64,TkVYVEE=');
   });
 
-  it('ignores backgrounds too large for terminal wallpaper settings', async () => {
-    vi.mocked(ipc.omarchyTheme).mockResolvedValue(makeTheme('sig-huge', 3_000_000));
+  it('ignores wallpapers too large for terminal wallpaper settings', async () => {
+    vi.mocked(ipc.omarchyTheme).mockResolvedValue(makeTheme('sig-huge', 7_000_000));
     useSettings.setState({ omarchyWallpaperMirror: true });
     await expect(syncOmarchyWallpaper()).resolves.toBe(false);
-    expect(vi.mocked(ipc.omarchyWallpaperDataUrl)).not.toHaveBeenCalled();
+    expect(vi.mocked(ipc.omarchyWallpapersDataUrls)).not.toHaveBeenCalled();
     expect(useSettings.getState().terminalWallpaperDataUrl).toBe('');
+  });
+
+  it('keeps a usable selection when only one of two wallpapers fits the size cap', async () => {
+    const theme = makeTwoWallpaperTheme();
+    theme.wallpapers = [
+      { path: '/tmp/omarchy-dock.jpg', signature: 'dock-sig', bytes: 900_000 },
+      { path: '/tmp/omarchy-agent-huge.jpg', signature: 'agent-huge-sig', bytes: 7_000_000 },
+    ];
+    vi.mocked(ipc.omarchyTheme).mockResolvedValue(theme);
+    vi.mocked(ipc.omarchyWallpapersDataUrls).mockResolvedValue(['data:image/jpeg;base64,RkVH']);
+    useSettings.setState({ omarchyWallpaperMirror: true });
+    await expect(syncOmarchyWallpaper()).resolves.toBe(true);
+    const state = useSettings.getState();
+    expect(state.terminalWallpaperDataUrl).toBe('data:image/jpeg;base64,RkVH');
+    expect(state.agentTerminalWallpaperDataUrl).toBe('data:image/jpeg;base64,RkVH');
   });
 
   it('no-ops while the mirror is off or the theme is not omarchy', async () => {
     await expect(syncOmarchyWallpaper()).resolves.toBe(false);
     useSettings.setState({ omarchyWallpaperMirror: true, theme: 'dark-magic' });
     await expect(syncOmarchyWallpaper()).resolves.toBe(false);
-    expect(vi.mocked(ipc.omarchyWallpaperDataUrl)).not.toHaveBeenCalled();
+    expect(vi.mocked(ipc.omarchyWallpapersDataUrls)).not.toHaveBeenCalled();
   });
 
-  it('enabling the mirror arms the 20px blur and applies the background', async () => {
+  it('enabling the mirror arms the 20px blur and applies the wallpaper', async () => {
     await expect(enableOmarchyWallpaperMirror()).resolves.toBe(true);
     const state = useSettings.getState();
     expect(state.omarchyWallpaperMirror).toBe(true);
@@ -167,12 +238,13 @@ describe('omarchy wallpaper mirror', () => {
     expect(useSettings.getState().terminalWallpaperDataUrl).toBe('');
     await syncOmarchyWallpaper();
     expect(useSettings.getState().terminalWallpaperDataUrl).toBe('data:image/jpeg;base64,QUJD');
-    expect(vi.mocked(ipc.omarchyWallpaperDataUrl)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(ipc.omarchyWallpapersDataUrls)).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps the mirror armed when omarchy has no background yet', async () => {
+  it('keeps the mirror armed when omarchy has no wallpapers yet', async () => {
     const theme = makeTheme('sig-none');
     theme.wallpaper = null;
+    theme.wallpapers = [];
     vi.mocked(ipc.omarchyTheme).mockResolvedValue(theme);
     await expect(enableOmarchyWallpaperMirror()).resolves.toBe(false);
     expect(useSettings.getState().omarchyWallpaperMirror).toBe(true);
