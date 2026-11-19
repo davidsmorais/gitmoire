@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { BarChart3, Bot, Check, FolderTree, Home, List, Plus, X } from 'lucide-react';
+import { BarChart3, Bot, Check, FolderTree, Home, ImageOff, ImagePlus, List, Plus, X } from 'lucide-react';
 import {
   Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Hint,
   cn,
@@ -15,6 +16,7 @@ import {
 import { WindowControls } from '@/components/WindowControls';
 import { RepoGroupAssignSubmenu, RepoJumpShortcutSubmenu } from '@/components/RepoGroupMenus';
 import { pickDirectory, toggleMaximizeWindow } from '@/core/ipc';
+import { LogoPickerDialog } from '@/features/home/LogoPickerDialog';
 import { useRepo } from '@/features/repository/store';
 import { activateRepo, requestCloseRepo } from '@/features/repository/repoActions';
 import {
@@ -143,7 +145,12 @@ function RepoTabChip({
 export function RepoTabs({
   showWindowControls = true,
   showOpenRepoButton = true,
-}: { showWindowControls?: boolean; showOpenRepoButton?: boolean } = {}) {
+  extraActions,
+}: {
+  showWindowControls?: boolean;
+  showOpenRepoButton?: boolean;
+  extraActions?: ReactNode;
+} = {}) {
   const repo = useRepo((s) => s.repo);
   const tabs = useUi((s) => s.repoTabs);
   const worktreeTabs = useUi((s) => s.worktreeTabs);
@@ -157,6 +164,7 @@ export function RepoTabs({
   const [dropGroup, setDropGroup] = useState<string | null>(null);
   const [tabMenuPath, setTabMenuPath] = useState<string | null>(null);
   const [tabMenuPos, setTabMenuPos] = useState({ x: 0, y: 0 });
+  const [logoRepo, setLogoRepo] = useState<{ path: string; name: string } | null>(null);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [stripOverflow, setStripOverflow] = useState(false);
   const [modHeld, setModHeld] = useState(false);
@@ -260,6 +268,26 @@ export function RepoTabs({
       logo = logoFromMap(logos, worktreeMainPaths[path]);
     }
     return logo;
+  };
+
+  const askForLogo = (path: string) => {
+    const label = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+    setTabMenuPath(null);
+    setLogoRepo({ path, name: label });
+  };
+
+  const removeLogo = async (path: string) => {
+    setTabMenuPath(null);
+    try {
+      const direct = logoFromMap(logos, path);
+      await useProjects.getState().clearLogo(path);
+      if (!direct && worktreeMainPaths[path]) {
+        await useProjects.getState().clearLogo(worktreeMainPaths[path]);
+      }
+      toast.success('Logo removed');
+    } catch (error) {
+      toast.error(`Could not remove logo: ${(error as { message?: string }).message ?? error}`);
+    }
   };
 
   return (
@@ -457,6 +485,9 @@ export function RepoTabs({
           );
         })}
       </div>
+      {extraActions && (
+        <div className="mb-0.5 flex shrink-0 items-center gap-1 self-center">{extraActions}</div>
+      )}
       {stripOverflow && tabs.length > 0 && (
         <DropdownMenu open={overflowOpen} onOpenChange={setOverflowOpen}>
           <Hint label="All repository tabs">
@@ -516,9 +547,19 @@ export function RepoTabs({
             </DropdownMenuItem>
             <RepoGroupAssignSubmenu repoPath={tabMenuPath} />
             <RepoJumpShortcutSubmenu repoPath={tabMenuPath} />
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => askForLogo(tabMenuPath)}>
+              <ImagePlus /> Set logo…
+            </DropdownMenuItem>
+            {logoFor(tabMenuPath) && (
+              <DropdownMenuItem onClick={() => void removeLogo(tabMenuPath)}>
+                <ImageOff /> Remove logo
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      <LogoPickerDialog repo={logoRepo} onClose={() => setLogoRepo(null)} />
     </div>
   );
 }
