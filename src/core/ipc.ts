@@ -317,6 +317,10 @@ export const ipc = {
     if (!isTauri()) return;
     return invoke('write_file', { path, file, content });
   },
+  async writeFileBytes(path: string, bytesBase64: string): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('write_file_bytes', { path, bytesBase64 });
+  },
   async openPath(target: string): Promise<void> {
     if (!isTauri()) return;
     return invoke('open_path', { path: target });
@@ -1423,5 +1427,16 @@ export async function pickFile(title: string, defaultPath?: string): Promise<str
   }
   const { open } = await import('@tauri-apps/plugin-dialog');
   const result = await open({ directory: false, multiple: false, title, defaultPath });
+  return typeof result === 'string' ? result : null;
+}
+
+export async function saveFileDialog(
+  defaultPath: string,
+  filterName: string,
+  extensions: string[],
+): Promise<string | null> {
+  if (!isTauri()) return null;
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  const result = await save({ defaultPath, filters: [{ name: filterName, extensions }] });
   return typeof result === 'string' ? result : null;
 }

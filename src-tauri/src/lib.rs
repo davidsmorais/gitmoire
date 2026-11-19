@@ -207,6 +207,7 @@ pub fn run() {
             commands::open_path,
             commands::read_file,
             commands::write_file,
+            commands::write_file_bytes,
             commands::reveal_path,
             commands::paths_exist,
             commands::delete_file,

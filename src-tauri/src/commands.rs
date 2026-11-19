@@ -239,6 +239,20 @@ pub async fn write_file(path: String, file: String, content: String) -> AppResul
 }
 
 #[tauri::command]
+pub async fn write_file_bytes(path: String, bytes_base64: String) -> AppResult<()> {
+    blocking(move || {
+        let bytes = base64::Engine::decode(
+            &base64::engine::general_purpose::STANDARD,
+            bytes_base64.as_bytes(),
+        )
+        .map_err(|_| crate::error::AppError::other("invalid base64 payload"))?;
+        std::fs::write(&path, bytes)?;
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn open_path(path: String) -> AppResult<()> {
     blocking(move || {
         let status = {
