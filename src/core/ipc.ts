@@ -47,6 +47,7 @@ import type {
   AgentUsage,
   IndexOutcome,
   Milestone,
+  RepoCommitTotal,
   RepoStats,
   StatsQuery,
   UserStats,
@@ -1291,6 +1292,17 @@ Subject: [PATCH] demo
       return (await import('./demoStats')).demoHistory();
     }
     return invoke('stats_history', { path });
+  },
+  async statsCommitTotals(paths: string[]): Promise<RepoCommitTotal[]> {
+    if (!isTauri()) {
+      await delay(120);
+      return paths.map((path, index) => ({
+        path,
+        commits: (path.length * 37) % 1500,
+        indexed: index < 3,
+      }));
+    }
+    return invoke('stats_commit_totals', { paths });
   },
   async statsUser(repoPaths: string[], emails: string[], query: StatsQuery): Promise<UserStats> {
     if (!isTauri()) {

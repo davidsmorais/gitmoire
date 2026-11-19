@@ -1421,6 +1421,14 @@ pub async fn stats_history(
 }
 
 #[tauri::command]
+pub async fn stats_commit_totals(
+    app: AppHandle,
+    paths: Vec<String>,
+) -> AppResult<Vec<crate::core::stats::RepoCommitTotal>> {
+    blocking(move || crate::core::stats::commit_totals(&projects_base(&app)?, &paths)).await
+}
+
+#[tauri::command]
 pub async fn stats_user(
     app: AppHandle,
     repoPaths: Vec<String>,

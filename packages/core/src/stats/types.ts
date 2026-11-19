@@ -78,6 +78,12 @@ export interface RepoStats {
   makeup: Makeup;
 }
 
+export interface RepoCommitTotal {
+  path: string;
+  commits: number;
+  indexed: boolean;
+}
+
 export type MilestoneKind =
   | 'first_commit'
   | 'commit_100'

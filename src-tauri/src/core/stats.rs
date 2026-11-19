@@ -906,6 +906,35 @@ pub fn repo_stats(base: &Path, repo_path: &str, query: &StatsQuery) -> AppResult
     })
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoCommitTotal {
+    pub path: String,
+    pub commits: u64,
+    pub indexed: bool,
+}
+
+pub fn commit_totals(base: &Path, repo_paths: &[String]) -> AppResult<Vec<RepoCommitTotal>> {
+    let mut totals = Vec::with_capacity(repo_paths.len());
+    for path in repo_paths {
+        let Some(conn) = open_existing_db(base, path)? else {
+            totals.push(RepoCommitTotal {
+                path: path.clone(),
+                commits: 0,
+                indexed: false,
+            });
+            continue;
+        };
+        let indexed = meta_get(&conn, "tip")?.is_some();
+        totals.push(RepoCommitTotal {
+            path: path.clone(),
+            commits: if indexed { count_commits(&conn)? } else { 0 },
+            indexed,
+        });
+    }
+    Ok(totals)
+}
+
 pub fn history(base: &Path, repo_path: &str) -> AppResult<Vec<Milestone>> {
     let repo = Repository::open(repo_path)?;
     let conn = open_db(base, repo_path)?;

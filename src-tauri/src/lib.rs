@@ -84,8 +84,9 @@ pub mod test_api {
         stage_line, unstage_all, unstage_file, unstage_files, unstage_hunk, unstage_line,
     };
     pub use crate::core::stats::{
-        history as stats_history, index as stats_index, repo_stats as stats_repo,
-        user_stats as stats_user, IndexOutcome, RepoStats, StatsProgress, StatsQuery, UserStats,
+        commit_totals as stats_commit_totals, history as stats_history, index as stats_index,
+        repo_stats as stats_repo, user_stats as stats_user, IndexOutcome, RepoCommitTotal,
+        RepoStats, StatsProgress, StatsQuery, UserStats,
     };
     pub use crate::core::types::HistorySearchQuery;
     pub use crate::core::types::RebaseTodoEntry;
@@ -342,6 +343,7 @@ pub fn run() {
             commands::stats_cancel,
             commands::stats_repo,
             commands::stats_history,
+            commands::stats_commit_totals,
             commands::stats_user,
             commands::agent_run_record,
             commands::agent_run_finish,

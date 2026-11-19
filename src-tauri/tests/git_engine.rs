@@ -5368,6 +5368,31 @@ fn stats_index_counts_commits_contributors_and_hotspots() {
 }
 
 #[test]
+fn stats_commit_totals_read_cached_counts_without_indexing() {
+    let base = StatsBase::new();
+    let repo = TempRepo::new();
+    repo.write("a.txt", "1\n");
+    commit_all(&repo, "first");
+    repo.write("a.txt", "2\n");
+    commit_all(&repo, "second");
+    let unknown = TempRepo::new();
+    let paths = vec![repo.path().to_string(), unknown.path().to_string()];
+
+    let cold = core::stats_commit_totals(&base.dir, &paths).unwrap();
+    assert_eq!(cold.len(), 2);
+    assert_eq!(cold[0].commits, 0);
+    assert!(!cold[0].indexed);
+    assert!(!cold[1].indexed);
+
+    index_stats(&base, &repo);
+    let warm = core::stats_commit_totals(&base.dir, &paths).unwrap();
+    assert_eq!(warm[0].commits, 2);
+    assert!(warm[0].indexed);
+    assert_eq!(warm[1].commits, 0);
+    assert!(!warm[1].indexed);
+}
+
+#[test]
 fn stats_index_is_incremental_and_cached() {
     let base = StatsBase::new();
     let repo = TempRepo::new();
