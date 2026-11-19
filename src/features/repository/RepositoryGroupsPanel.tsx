@@ -16,7 +16,6 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import type { RecentRepository } from '@darkmagicstudios/core';
-import { useProjects } from '@/features/home/projectsStore';
 import { useRepo } from '@/features/repository/store';
 import {
   REPO_GROUP_COLOR_IDS,
@@ -28,7 +27,12 @@ import {
 } from '@/features/repository/repoGroups';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
-import { logoFromMap } from '@/features/home/projectsStore';
+import {
+  logoFromMap,
+  normalizeRepoPath,
+  uniqueRepoPaths,
+  useProjects,
+} from '@/features/home/projectsStore';
 import { HOME_REPO_DND_TYPE, HomeRepoMenuItems } from './HomeRepoMenu';
 
 interface GroupRepoMenu {
@@ -70,18 +74,19 @@ export function RepositoryGroupsPanel({
   const [dropGroup, setDropGroup] = useState<string | null>(null);
 
   const allPaths = useMemo(() => {
-    const set = new Set<string>();
-    for (const repo of recents) set.add(repo.path);
-    for (const repo of discoveries) set.add(repo.path);
-    return Array.from(set);
+    return uniqueRepoPaths([
+      ...recents.map((repo) => repo.path),
+      ...discoveries.map((repo) => repo.path),
+    ]);
   }, [recents, discoveries]);
 
   const recentByPath = useMemo(() => {
     const map = new Map<string, RecentRepository>();
-    for (const repo of recents) map.set(repo.path, repo);
+    for (const repo of recents) map.set(normalizeRepoPath(repo.path), repo);
     for (const repo of discoveries) {
-      if (!map.has(repo.path)) {
-        map.set(repo.path, {
+      const key = normalizeRepoPath(repo.path);
+      if (!map.has(key)) {
+        map.set(key, {
           path: repo.path,
           name: repo.name,
           lastOpenedAt: 0,
@@ -90,6 +95,11 @@ export function RepositoryGroupsPanel({
     }
     return map;
   }, [recents, discoveries]);
+
+  const missingKeys = useMemo(
+    () => new Set(Array.from(missing, normalizeRepoPath)),
+    [missing],
+  );
 
   const openMenuAt = (x: number, y: number, entry: Omit<GroupRepoMenu, 'x' | 'y'>) =>
     setMenu({ ...entry, x, y });
@@ -281,9 +291,10 @@ export function RepositoryGroupsPanel({
                 </p>
               ) : (
                 paths.map((path) => {
-                  const repo = recentByPath.get(path);
+                  const key = normalizeRepoPath(path);
+                  const repo = recentByPath.get(key);
                   const name = repo?.name ?? path.split(/[\\/]/).pop() ?? path;
-                  const gone = missing.has(path);
+                  const gone = missingKeys.has(key);
                   const logo = logoFromMap(logos, path);
                   return (
                     <div
@@ -352,7 +363,7 @@ export function RepositoryGroupsPanel({
             <HomeRepoMenuItems
               repoPath={menu.path}
               repoName={menu.name}
-              missing={missing.has(menu.path)}
+              missing={missingKeys.has(normalizeRepoPath(menu.path))}
               onOpen={onOpenRepo}
               onSetLogo={onSetLogo}
             />

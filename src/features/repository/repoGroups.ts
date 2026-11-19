@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { useProjects } from '@/features/home/projectsStore';
+import { normalizeRepoPath, useProjects } from '@/features/home/projectsStore';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { useRepo } from '@/features/repository/store';
@@ -69,13 +69,29 @@ export function assignmentKeyForPath(path: string, worktreeMainPaths: Record<str
   return worktreeMainPaths[path] ?? path;
 }
 
+const normalizedAssignmentIndex = new WeakMap<Record<string, string>, Map<string, string>>();
+
+function assignmentIndex(assignments: Record<string, string>): Map<string, string> {
+  const cached = normalizedAssignmentIndex.get(assignments);
+  if (cached) return cached;
+  const index = new Map<string, string>();
+  for (const [assignedPath, groupId] of Object.entries(assignments)) {
+    const key = normalizeRepoPath(assignedPath);
+    if (!index.has(key)) index.set(key, groupId);
+  }
+  normalizedAssignmentIndex.set(assignments, index);
+  return index;
+}
+
 export function groupIdForPath(
   path: string,
   assignments: Record<string, string>,
   worktreeMainPaths: Record<string, string>,
 ): string | null {
   const key = assignmentKeyForPath(path, worktreeMainPaths);
-  return assignments[key] ?? assignments[path] ?? null;
+  const direct = assignments[key] ?? assignments[path];
+  if (direct) return direct;
+  return assignmentIndex(assignments).get(normalizeRepoPath(key)) ?? null;
 }
 
 export function reposMatchingGroup(
