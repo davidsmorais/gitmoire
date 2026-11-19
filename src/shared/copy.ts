@@ -45,7 +45,16 @@ export function errorDetail(error: unknown): string | null {
   return detail?.trim() ? detail.trim() : null;
 }
 
+export const LFS_UNSUPPORTED_COPY = 'LFS-tracked file — stage the whole file instead';
+
 export function failToast(label: string, error: unknown): void {
+  const code = (error as { code?: string } | null)?.code;
+  if (code === 'lfs_cancelled') return;
+  if (code === 'lfs_unsupported') {
+    const engineMessage = (error as { message?: string }).message?.trim();
+    toast.warning(engineMessage || LFS_UNSUPPORTED_COPY);
+    return;
+  }
   const message = errorMessage(error);
   const detail = errorDetail(error);
   if (detail && detail !== message) {

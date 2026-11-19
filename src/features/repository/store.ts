@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type {
   BranchInfo,
+  LfsSnapshot,
   RecentRepository,
   RemoteInfo,
   RepositoryInfo,
@@ -15,6 +16,7 @@ import { ipc } from '@/core/ipc';
 interface RepoState {
   repo: RepositoryInfo | null;
   status: StatusSummary | null;
+  lfs: LfsSnapshot | null;
   branches: BranchInfo[];
   tags: TagInfo[];
   stashes: StashInfo[];
@@ -36,6 +38,9 @@ interface RepoState {
   close: () => void;
   refresh: () => Promise<void>;
   refreshStatus: () => Promise<void>;
+  refreshLfs: () => Promise<void>;
+  lfsBannerDismissed: boolean;
+  dismissLfsBanner: () => void;
   setBusy: (label: string | null) => void;
   setProfileId: (profileId: string | null) => void;
   markFetched: () => void;
@@ -45,6 +50,10 @@ let openSeq = 0;
 let fullSeq = 0;
 let statusSeq = 0;
 let dirtySeq = 0;
+let lfsSeq = 0;
+
+const touchesGitattributes = (status: StatusSummary): boolean =>
+  status.files.some((file) => file.path.split(/[\\/]/).pop() === '.gitattributes');
 
 function mergeKnownDirty(next: WorktreeInfo[], previous: WorktreeInfo[]): WorktreeInfo[] {
   const known = new Map(previous.map((wt) => [wt.path, wt.isDirty]));
@@ -64,6 +73,8 @@ function worktreeMembershipChanged(prevPaths: Set<string> | null, status: Status
 export const useRepo = create<RepoState>((set, get) => ({
   repo: null,
   status: null,
+  lfs: null,
+  lfsBannerDismissed: false,
   branches: [],
   tags: [],
   stashes: [],
@@ -105,6 +116,8 @@ export const useRepo = create<RepoState>((set, get) => ({
         opening: null,
         refreshing: true,
         status: null,
+        lfs: null,
+        lfsBannerDismissed: false,
         branches: [],
         tags: [],
         stashes: [],
@@ -139,6 +152,8 @@ export const useRepo = create<RepoState>((set, get) => ({
     set({
       repo: null,
       status: null,
+      lfs: null,
+      lfsBannerDismissed: false,
       branches: [],
       tags: [],
       stashes: [],
@@ -158,10 +173,11 @@ export const useRepo = create<RepoState>((set, get) => ({
     const path = repo.path;
     const seq = ++fullSeq;
     const statusEpoch = ++statusSeq;
-    const [info, status, branches, tags, stashes, remotes, submodules, conflicts, worktrees] =
+    const [info, status, lfs, branches, tags, stashes, remotes, submodules, conflicts, worktrees] =
       await Promise.all([
         ipc.repoInfo(path),
         ipc.status(path),
+        ipc.lfsStatus(path).catch(() => null),
         ipc.branches(path),
         ipc.tags(path),
         ipc.stashes(path),
@@ -176,6 +192,7 @@ export const useRepo = create<RepoState>((set, get) => ({
       set((state) => ({
         repo: info,
         status,
+        lfs,
         branches,
         tags,
         stashes,
@@ -216,7 +233,20 @@ export const useRepo = create<RepoState>((set, get) => ({
       statusVersion: state.statusVersion + 1,
       explorerVersion: state.explorerVersion + (worktreeMembershipChanged(prevPaths, status) ? 1 : 0),
     }));
+    if (touchesGitattributes(status)) await get().refreshLfs();
   },
+
+  refreshLfs: async () => {
+    const { repo } = get();
+    if (!repo) return;
+    const path = repo.path;
+    const seq = ++lfsSeq;
+    const lfs = await ipc.lfsStatus(path).catch(() => null);
+    if (get().repo?.path !== path || seq !== lfsSeq) return;
+    set({ lfs });
+  },
+
+  dismissLfsBanner: () => set({ lfsBannerDismissed: true }),
 
   setBusy: (busy) => set({ busy }),
   markFetched: () => set({ lastFetchAt: Date.now() }),

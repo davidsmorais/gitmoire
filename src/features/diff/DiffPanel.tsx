@@ -43,6 +43,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   const stashes = useRepo((s) => s.stashes);
   const statusVersion = useRepo((s) => s.statusVersion);
   const refreshStatus = useRepo((s) => s.refreshStatus);
+  const refreshLfs = useRepo((s) => s.refreshLfs);
   const closeCenterDiff = useUi((s) => s.closeCenterDiff);
   const openCenterDiff = useUi((s) => s.openCenterDiff);
   const hasTabs = useUi((s) => s.centerTabs.length > 0);
@@ -295,6 +296,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
     try {
       await op();
       await refreshStatus();
+      await refreshLfs();
     } catch (error) {
       failToast(`${label}`, error);
     }
@@ -340,6 +342,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
       }
       setPicks({});
       await refreshStatus();
+      await refreshLfs();
       toast.success(
         revertCount === 1 ? 'Hunk reverted' : `${revertCount} hunks reverted`,
       );

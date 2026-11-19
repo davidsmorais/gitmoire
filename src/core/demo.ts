@@ -2,6 +2,7 @@ import type { EditorInfo } from './ipc';
 import type { BlameHunk, FileBlame } from '@darkmagicstudios/core';
 import { splitCommitMessage } from '@darkmagicstudios/core';
 import type {
+  LfsSnapshot,
   WorkingStat,
   WorkingStatFile,
   BranchInfo,
@@ -366,6 +367,13 @@ export const demoStatus: StatusSummary = {
   branch: 'main',
   ahead: 2,
   behind: 0,
+};
+
+export const demoLfs: LfsSnapshot = {
+  detected: true,
+  available: false,
+  version: null,
+  paths: ['src/data/palette-seed.sql'],
 };
 
 const DEMO_NOW = Math.floor(Date.now() / 1000);

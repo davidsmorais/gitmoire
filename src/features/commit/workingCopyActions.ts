@@ -10,6 +10,7 @@ import { ensureRepoProfile } from '@/features/settings/profiles';
 import { useUi } from '@/features/ui/store';
 import { useUndo } from '@/features/history/undoStore';
 import { useCommitDraft } from '@/features/commit/draftStore';
+import { amendWithLfsGuard, commitWithLfsGuard } from '@/features/commit/lfsGuard';
 
 export async function stageAllChanges(): Promise<void> {
   if (useRepo.getState().busy) return;
@@ -19,6 +20,7 @@ export async function stageAllChanges(): Promise<void> {
     await ipc.stageAll(path);
     if (useRepo.getState().repo?.path !== path) return;
     await useRepo.getState().refreshStatus();
+    await useRepo.getState().refreshLfs();
   } catch (error) {
     failToast('Stage all', error);
   }
@@ -38,6 +40,7 @@ async function discardAllUnstaged(path: string): Promise<void> {
     const remaining = await ipc.discardAll(path);
     if (useRepo.getState().repo?.path !== path) return;
     await useRepo.getState().refreshStatus();
+    await useRepo.getState().refreshLfs();
     if (remaining.length > 0) {
       const submoduleCount = remaining.filter(isSubmodule).length;
       const listed = remaining.slice(0, 3).join(', ') + (remaining.length > 3 ? ` +${remaining.length - 3} more` : '');
@@ -155,9 +158,10 @@ export async function applyQuickCommit(
       path: repoPath,
       kind: 'commit',
       label: `Quick commit "${firstLine}"`,
-      action: () => ipc.commit(repoPath, text, runHooks),
+      action: () => commitWithLfsGuard(repoPath, text, runHooks),
     });
     useCommitDraft.getState().pushHistory(repoPath, text);
+    void useRepo.getState().refreshLfs();
     toast.success('Committed with quick commit');
     if (quickCommit.id) {
       useSettings
@@ -189,9 +193,10 @@ export async function yoloAmend(onRefresh: () => Promise<void>): Promise<void> {
       path,
       kind: 'commit',
       label: 'Yolo amend (no-verify)',
-      action: () => ipc.amend(path, null, true),
+      action: () => amendWithLfsGuard(path, null, true, false),
     });
     if (useRepo.getState().repo?.path !== path) return;
+    void useRepo.getState().refreshLfs();
     toast.success('Amended HEAD (hooks skipped)');
     await onRefresh();
   } catch (error) {
