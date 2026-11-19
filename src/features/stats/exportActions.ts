@@ -5,13 +5,21 @@ import {
   historyCsv,
   repoStatsCsv,
   userStatsCsv,
-  WEEKDAY_LABELS,
   type AgentUsage,
   type Milestone,
   type RepoStats,
   type UserStats,
 } from '@darkmagicstudios/core';
-import { downloadBlob, downloadText, renderStatsCard, safeFileName, type StatsCard } from './exportFiles';
+import { ipc, saveFileDialog } from '@/core/ipc';
+import {
+  blobToBase64,
+  downloadBlob,
+  downloadText,
+  renderStatsCard,
+  safeFileName,
+  STATS_CARD_LIMIT,
+  type StatsCard,
+} from './exportFiles';
 import { repoLabel } from './dates';
 
 export interface ExportTarget {
@@ -21,23 +29,31 @@ export interface ExportTarget {
   card: () => StatsCard;
 }
 
-const weekdayBars = (values: number[]) => WEEKDAY_LABELS.map((label, index) => ({ label, value: values[index] ?? 0 }));
-
 export const repoExportTarget = (path: string, stats: RepoStats, history: Milestone[]): ExportTarget => ({
   fileBase: `${safeFileName(repoLabel(path))}-stats`,
   json: () => ({ repo: path, stats, history }),
   csv: () => `${repoStatsCsv(stats)}\n\n# history\n${historyCsv(history)}`,
-  card: () => ({
-    title: repoLabel(path),
-    subtitle: 'Repository stats',
-    tiles: [
-      { label: 'Commits', value: formatCompact(stats.activity.total) },
-      { label: 'Contributors', value: String(stats.contributors.length) },
-      { label: 'Lines of code', value: formatCompact(stats.makeup.loc) },
-      { label: 'Files', value: formatCompact(stats.makeup.files) },
-    ],
-    bars: weekdayBars(stats.activity.weekdays),
-  }),
+  card: () => {
+    const additions = stats.contributors.reduce((sum, c) => sum + c.additions, 0);
+    const deletions = stats.contributors.reduce((sum, c) => sum + c.deletions, 0);
+    return {
+      title: repoLabel(path),
+      subtitle: 'Repository stats',
+      rangeLabel: '',
+      tiles: [
+        { label: 'Commits', value: formatCompact(stats.activity.total) },
+        { label: 'Contributors', value: String(stats.contributors.length) },
+        { label: 'Lines added', value: `+${formatCompact(additions)}` },
+        { label: 'Lines removed', value: `−${formatCompact(deletions)}` },
+      ],
+      section: {
+        title: 'Top contributors',
+        rows: stats.contributors
+          .slice(0, STATS_CARD_LIMIT)
+          .map((contributor) => ({ label: contributor.name, value: contributor.commits, text: `${formatCompact(contributor.commits)}` })),
+      },
+    };
+  },
 });
 
 export const userExportTarget = (stats: UserStats): ExportTarget => ({
@@ -47,13 +63,19 @@ export const userExportTarget = (stats: UserStats): ExportTarget => ({
   card: () => ({
     title: 'My commits',
     subtitle: `Across ${stats.reposCounted} repositories`,
+    rangeLabel: '',
     tiles: [
       { label: 'Commits', value: formatCompact(stats.totalCommits) },
       { label: 'Longest streak', value: `${stats.longestStreak} days` },
       { label: 'Current streak', value: `${stats.currentStreak} days` },
-      { label: 'Shortest gap', value: formatDuration(stats.shortestGapSecs) },
+      { label: 'Time between commits', value: formatDuration(stats.shortestGapSecs) },
     ],
-    bars: weekdayBars(stats.weekdays),
+    section: {
+      title: 'Top repositories',
+      rows: stats.topRepos
+        .slice(0, STATS_CARD_LIMIT)
+        .map((repo) => ({ label: repoLabel(repo.repo), value: repo.commits, text: `${formatCompact(repo.commits)}` })),
+    },
   }),
 });
 
@@ -64,13 +86,19 @@ export const agentExportTarget = (usage: AgentUsage): ExportTarget => ({
   card: () => ({
     title: 'Agent usage',
     subtitle: 'Runs launched from gitmoire',
+    rangeLabel: '',
     tiles: [
       { label: 'Runs', value: String(usage.runs.length) },
       { label: 'Finished', value: String(usage.runs.filter((r) => r.outcome === 'finished').length) },
       { label: 'Failed', value: String(usage.runs.filter((r) => r.outcome === 'failed').length) },
       { label: 'Agents', value: String(usage.byAgent.length) },
     ],
-    bars: usage.byDay.slice(-14).map((entry) => ({ label: entry.day.slice(5), value: entry.runs })),
+    section: {
+      title: 'Runs per agent',
+      rows: usage.byAgent
+        .slice(0, STATS_CARD_LIMIT)
+        .map((group) => ({ label: group.key, value: group.runs, text: `${group.runs} runs` })),
+    },
   }),
 });
 
@@ -80,5 +108,21 @@ export const exportJson = (target: ExportTarget): void =>
 export const exportCsv = (target: ExportTarget): void =>
   downloadText(target.csv(), `${target.fileBase}.csv`, 'text/csv');
 
-export const exportPng = async (target: ExportTarget): Promise<void> =>
-  downloadBlob(await renderStatsCard(target.card()), `${target.fileBase}.png`);
+export interface ShareCardOptions {
+  layout: 'landscape' | 'square' | 'portrait';
+  rangeLabel: string;
+  logoUrl?: string | null;
+}
+
+export const exportPng = async (target: ExportTarget, options: ShareCardOptions): Promise<void> => {
+  const card = target.card();
+  card.rangeLabel = options.rangeLabel;
+  card.logoUrl = options.logoUrl ?? null;
+  const blob = await renderStatsCard(card, options.layout);
+  const chosen = await saveFileDialog(`${target.fileBase}.png`, 'PNG image', ['png']);
+  if (chosen) {
+    await ipc.writeFileBytes(chosen, await blobToBase64(blob));
+    return;
+  }
+  downloadBlob(blob, `${target.fileBase}.png`);
+};
