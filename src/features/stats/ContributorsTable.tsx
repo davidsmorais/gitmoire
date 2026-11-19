@@ -1,11 +1,13 @@
 import { formatCompact, type Contributor } from '@darkmagicstudios/core';
 import { formatDay } from './dates';
+import { ShowMore, useSectionLimit } from './ShowMore';
 
 interface ContributorsTableProps {
   contributors: Contributor[];
 }
 
 export function ContributorsTable({ contributors }: ContributorsTableProps) {
+  const { visible, expanded, totalCount, hasMore, toggle } = useSectionLimit(contributors);
   if (contributors.length === 0) return <p className="py-4 text-center text-sm text-faint">No contributors in this range.</p>;
   return (
     <div className="overflow-x-auto">
@@ -21,7 +23,7 @@ export function ContributorsTable({ contributors }: ContributorsTableProps) {
           </tr>
         </thead>
         <tbody>
-          {contributors.map((contributor) => (
+          {visible.map((contributor) => (
             <tr key={contributor.email} className="border-t border-border-subtle">
               <td className="max-w-56 truncate py-1 pr-3" title={contributor.email}>
                 {contributor.name}
@@ -35,6 +37,7 @@ export function ContributorsTable({ contributors }: ContributorsTableProps) {
           ))}
         </tbody>
       </table>
+      {hasMore && <ShowMore totalCount={totalCount} expanded={expanded} onToggle={toggle} />}
     </div>
   );
 }
