@@ -85,9 +85,10 @@ pub mod test_api {
         list_worktree_files, ref_fingerprint, set_config, status,
     };
     pub use crate::core::stage::{
-        checkout_file, discard_all, discard_files, discard_hunk, discard_line, discard_staged_all,
-        discard_staged_file, discard_staged_files, stage_all, stage_file, stage_files, stage_hunk,
-        stage_line, unstage_all, unstage_file, unstage_files, unstage_hunk, unstage_line,
+        checkout_file, discard_all, discard_file, discard_files, discard_hunk, discard_line,
+        discard_staged_all, discard_staged_file, discard_staged_files, stage_all, stage_file,
+        stage_files, stage_hunk, stage_line, unstage_all, unstage_file, unstage_files,
+        unstage_hunk, unstage_line,
     };
     pub use crate::core::stats::{
         commit_totals as stats_commit_totals, history as stats_history, index as stats_index,
