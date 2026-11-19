@@ -20,6 +20,23 @@ All notable changes to gitmoire are documented here. The format follows
   terminal follows your live Omarchy desktop background and the agent terminal
   gets the next wallpaper from the same theme folder, so each surface gets its
   own art.
+- **Home shows your repos at a glance.** The welcome screen gains a stats
+  strip with your most opened repo, most terminal sessions, most commits and
+  most recent activity, each linking straight into Stats. Open and terminal
+  counts are tracked per repo and commit totals come from a cached command,
+  so the strip loads fast.
+- **Stats cards are ready to share.** Export any Stats view as a styled PNG
+  in landscape, square or portrait, or as JSON and CSV, saved through the
+  native file dialog with your repo logo ghosted behind the card. Long
+  sections stay tidy behind collapsible cards and Show more toggles capped
+  at ten rows.
+- **Agent tabs follow you into the graph.** The toolbar shows up to two live
+  agent tabs for the current repo with status badges and an overflow menu,
+  so you can jump back without leaving the commit view. The Agents page also
+  gains a slim toggle rail for its sidebar.
+- **Repo tabs wear their logos.** Tabs show each repo logo before the label,
+  and right-clicking a tab offers Set and Remove logo. Settings moved into
+  the tab strip on the welcome screen to keep window controls in one place.
 
 ### 🐛 Fixes
 
@@ -32,6 +49,12 @@ All notable changes to gitmoire are documented here. The format follows
   are multi-megabyte images that exceeded the old size limit, so ticking the
   mirror did nothing. The limit now accommodates them and both terminals
   follow your Omarchy theme within seconds of switching it.
+- **Repositories no longer list twice under different path spellings.**
+  Grouping now matches repos by normalized path, so trailing slashes or
+  equivalent forms collapse to a single entry.
+- **The What's new dialog stays quiet outside Tauri.** Demo and browser
+  builds skip the version lookup that needs a backend, so no phantom
+  update prompt appears.
 
 ## [0.15.3] — 2026-11-19
 
