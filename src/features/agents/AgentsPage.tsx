@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels';
 import { toast } from 'sonner';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { RepoTabs } from '@/components/RepoTabs';
 import { CommandPalette } from '@/components/CommandPalette';
 import { StatusBar } from '@/components/StatusBar';
@@ -14,7 +15,7 @@ import { sidebarVisible, useUi, type PaletteMode } from '@/features/ui/store';
 import { useRepo } from '@/features/repository/store';
 import { useAgents } from './store';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
-import { cn } from '@darkmagicstudios/design-system';
+import { Button, Hint, cn } from '@darkmagicstudios/design-system';
 
 const AgentTerminal = lazy(() =>
   import('./AgentTerminal').then((m) => ({ default: m.AgentTerminal })),
@@ -129,71 +130,90 @@ export function AgentsPage() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <RepoTabs />
-      <PanelGroup direction="horizontal" autoSaveId="gitmoire-agents-main" className="min-h-0 flex-1">
-        <Panel
-          ref={sidebarPanel}
-          id="agents-sidebar"
-          order={1}
-          defaultSize={SIDEBAR_DEFAULT_SIZE}
-          minSize={13}
-          maxSize={30}
-          collapsible
-          collapsedSize={0}
-          onCollapse={() => {
-            if (sidebarDragging.current) {
+      <div className="flex min-h-0 flex-1">
+        <div className="flex w-8 shrink-0 flex-col items-center border-r border-border-subtle bg-surface/40 pt-1.5">
+          <Hint label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'} side="right">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+              aria-pressed={sidebarOpen}
+              onClick={toggleSidebar}
+            >
+              {sidebarOpen ? (
+                <PanelLeftClose className="size-4" />
+              ) : (
+                <PanelLeftOpen className="size-4" />
+              )}
+            </Button>
+          </Hint>
+        </div>
+        <PanelGroup direction="horizontal" autoSaveId="gitmoire-agents-main" className="min-h-0 flex-1">
+          <Panel
+            ref={sidebarPanel}
+            id="agents-sidebar"
+            order={1}
+            defaultSize={SIDEBAR_DEFAULT_SIZE}
+            minSize={13}
+            maxSize={30}
+            collapsible
+            collapsedSize={0}
+            onCollapse={() => {
+              if (sidebarDragging.current) {
+                const ui = useUi.getState();
+                if (ui.sidebarOpen && !ui.sidebarHiddenForDiff) ui.setSidebarOpen(false);
+                return;
+              }
+              if (showSidebarRef.current) {
+                requestAnimationFrame(() => {
+                  const panel = sidebarPanel.current;
+                  if (panel && showSidebarRef.current && panel.isCollapsed()) panel.expand(SIDEBAR_DEFAULT_SIZE);
+                });
+              }
+            }}
+            onExpand={() => {
+              if (!sidebarDragging.current) return;
               const ui = useUi.getState();
-              if (ui.sidebarOpen && !ui.sidebarHiddenForDiff) ui.setSidebarOpen(false);
-              return;
-            }
-            if (showSidebarRef.current) {
-              requestAnimationFrame(() => {
-                const panel = sidebarPanel.current;
-                if (panel && showSidebarRef.current && panel.isCollapsed()) panel.expand(SIDEBAR_DEFAULT_SIZE);
-              });
-            }
-          }}
-          onExpand={() => {
-            if (!sidebarDragging.current) return;
-            const ui = useUi.getState();
-            if (!ui.sidebarOpen && !ui.sidebarHiddenForDiff) ui.setSidebarOpen(true);
-          }}
-        >
-          {showSidebar && <AgentsSidebar />}
-        </Panel>
-        <PanelResizeHandle
-          className={cn('w-px bg-border-subtle', !showSidebar && 'hidden')}
-          onDragging={(dragging) => {
-            sidebarDragging.current = dragging;
-          }}
-        />
-        <Panel id="agents-main" order={2} minSize={40}>
-          <PanelGroup direction="horizontal" autoSaveId="gitmoire-agents-preview">
-            <Panel id="agents-terminal" order={1} minSize={30}>
-              <div className="relative flex h-full min-h-0 min-w-0 flex-col">
-                <Suspense
-                  fallback={
-                    <div className="flex h-full items-center justify-center bg-background text-xs text-muted">Loading…</div>
-                  }
-                >
-                  <AgentTerminal />
-                </Suspense>
-              </div>
-            </Panel>
-            {preview && (
-              <>
-                <PanelResizeHandle className="w-px bg-border-subtle" />
-                <Panel id="agents-preview" order={2} defaultSize={45} minSize={22} maxSize={75}>
-                  <AgentFilePreview
-                    key={`${preview.repoPath}:${preview.file}`}
-                    target={preview}
-                    onClose={closePreview}
-                  />
-                </Panel>
-              </>
-            )}
-          </PanelGroup>
-        </Panel>
-      </PanelGroup>
+              if (!ui.sidebarOpen && !ui.sidebarHiddenForDiff) ui.setSidebarOpen(true);
+            }}
+          >
+            {showSidebar && <AgentsSidebar />}
+          </Panel>
+          <PanelResizeHandle
+            className={cn('w-px bg-border-subtle', !showSidebar && 'hidden')}
+            onDragging={(dragging) => {
+              sidebarDragging.current = dragging;
+            }}
+          />
+          <Panel id="agents-main" order={2} minSize={40}>
+            <PanelGroup direction="horizontal" autoSaveId="gitmoire-agents-preview">
+              <Panel id="agents-terminal" order={1} minSize={30}>
+                <div className="relative flex h-full min-h-0 min-w-0 flex-col">
+                  <Suspense
+                    fallback={
+                      <div className="flex h-full items-center justify-center bg-background text-xs text-muted">Loading…</div>
+                    }
+                  >
+                    <AgentTerminal />
+                  </Suspense>
+                </div>
+              </Panel>
+              {preview && (
+                <>
+                  <PanelResizeHandle className="w-px bg-border-subtle" />
+                  <Panel id="agents-preview" order={2} defaultSize={45} minSize={22} maxSize={75}>
+                    <AgentFilePreview
+                      key={`${preview.repoPath}:${preview.file}`}
+                      target={preview}
+                      onClose={closePreview}
+                    />
+                  </Panel>
+                </>
+              )}
+            </PanelGroup>
+          </Panel>
+        </PanelGroup>
+      </div>
       <StatusBar />
       <CommandPalette onRefresh={refreshAgents} targetPath={launchPath} />
       <SettingsDialog />
