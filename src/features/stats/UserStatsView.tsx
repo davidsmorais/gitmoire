@@ -1,12 +1,57 @@
-import { formatCompact, formatDuration, WEEKDAY_LABELS, type UserStats } from '@darkmagicstudios/core';
+import { formatCompact, formatDuration, WEEKDAY_LABELS, type LanguageStat, type RepoCount, type UserStats } from '@darkmagicstudios/core';
 import { AliasesEditor } from './AliasesEditor';
 import { DistributionBars } from './DistributionBars';
 import { Heatmap } from './Heatmap';
 import { SectionCard } from './SectionCard';
+import { ShowMore, useSectionLimit } from './ShowMore';
 import { StatTile } from './StatTile';
 import { repoLabel } from './dates';
 
 const HOUR_LABELS = Array.from({ length: 24 }, (_, hour) => String(hour));
+
+function RepoBars({ repos }: { repos: RepoCount[] }) {
+  const { visible, expanded, totalCount, hasMore, toggle } = useSectionLimit(repos);
+  const max = Math.max(1, ...repos.map((repo) => repo.commits));
+  return (
+    <div className="flex flex-col">
+      <ul className="flex flex-col gap-1.5">
+        {visible.map((repo) => (
+          <li key={repo.repo} className="flex items-center gap-2 text-xs">
+            <span className="w-32 shrink-0 truncate" title={repo.repo}>
+              {repoLabel(repo.repo)}
+            </span>
+            <div className="h-2 flex-1 rounded-full bg-surface-raised">
+              <div className="h-2 rounded-full bg-primary/70" style={{ width: `${(repo.commits / max) * 100}%` }} />
+            </div>
+            <span className="w-12 shrink-0 text-right tabular-nums text-muted">{repo.commits}</span>
+          </li>
+        ))}
+      </ul>
+      {hasMore && <ShowMore totalCount={totalCount} expanded={expanded} onToggle={toggle} />}
+    </div>
+  );
+}
+
+function LanguageBars({ languages }: { languages: LanguageStat[] }) {
+  const { visible, expanded, totalCount, hasMore, toggle } = useSectionLimit(languages);
+  const max = Math.max(1, ...languages.map((language) => language.loc));
+  return (
+    <div className="flex flex-col">
+      <ul className="flex flex-col gap-1.5">
+        {visible.map((language) => (
+          <li key={language.name} className="flex items-center gap-2 text-xs">
+            <span className="w-24 shrink-0 truncate">{language.name}</span>
+            <div className="h-2 flex-1 rounded-full bg-surface-raised">
+              <div className="h-2 rounded-full bg-primary/70" style={{ width: `${(language.loc / max) * 100}%` }} />
+            </div>
+            <span className="w-16 shrink-0 text-right tabular-nums text-muted">{formatCompact(language.loc)}</span>
+          </li>
+        ))}
+      </ul>
+      {hasMore && <ShowMore totalCount={totalCount} expanded={expanded} onToggle={toggle} />}
+    </div>
+  );
+}
 
 interface UserStatsViewProps {
   stats: UserStats;
@@ -14,8 +59,6 @@ interface UserStatsViewProps {
 }
 
 export function UserStatsView({ stats, onAliasesChanged }: UserStatsViewProps) {
-  const maxRepo = Math.max(1, ...stats.topRepos.map((r) => r.commits));
-  const maxLanguage = Math.max(1, ...stats.topLanguages.map((l) => l.loc));
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -51,36 +94,14 @@ export function UserStatsView({ stats, onAliasesChanged }: UserStatsViewProps) {
           {stats.topRepos.length === 0 ? (
             <p className="py-2 text-center text-sm text-faint">No commits matched your identity yet.</p>
           ) : (
-            <ul className="flex flex-col gap-1.5">
-              {stats.topRepos.slice(0, 8).map((repo) => (
-                <li key={repo.repo} className="flex items-center gap-2 text-xs">
-                  <span className="w-32 shrink-0 truncate" title={repo.repo}>
-                    {repoLabel(repo.repo)}
-                  </span>
-                  <div className="h-2 flex-1 rounded-full bg-surface-raised">
-                    <div className="h-2 rounded-full bg-primary/70" style={{ width: `${(repo.commits / maxRepo) * 100}%` }} />
-                  </div>
-                  <span className="w-12 shrink-0 text-right tabular-nums text-muted">{repo.commits}</span>
-                </li>
-              ))}
-            </ul>
+            <RepoBars repos={stats.topRepos} />
           )}
         </SectionCard>
         <SectionCard title="Top languages" aside="by changed lines">
           {stats.topLanguages.length === 0 ? (
             <p className="py-2 text-center text-sm text-faint">No recognised languages yet.</p>
           ) : (
-            <ul className="flex flex-col gap-1.5">
-              {stats.topLanguages.slice(0, 8).map((language) => (
-                <li key={language.name} className="flex items-center gap-2 text-xs">
-                  <span className="w-24 shrink-0 truncate">{language.name}</span>
-                  <div className="h-2 flex-1 rounded-full bg-surface-raised">
-                    <div className="h-2 rounded-full bg-primary/70" style={{ width: `${(language.loc / maxLanguage) * 100}%` }} />
-                  </div>
-                  <span className="w-16 shrink-0 text-right tabular-nums text-muted">{formatCompact(language.loc)}</span>
-                </li>
-              ))}
-            </ul>
+            <LanguageBars languages={stats.topLanguages} />
           )}
         </SectionCard>
       </div>
