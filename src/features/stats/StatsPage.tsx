@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Select,
   SelectContent,
@@ -15,19 +15,19 @@ import { STATS_RANGE_PRESETS, type StatsProgress, type StatsRangePreset } from '
 import { CommandPalette } from '@/components/CommandPalette';
 import { RepoTabs } from '@/components/RepoTabs';
 import { listen } from '@/core/ipc';
-import { failToast } from '@/shared/copy';
 import { useRepo } from '@/features/repository/store';
+import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { AgentUsageView } from './AgentUsageView';
 import { ExportMenu } from './ExportMenu';
 import { IndexProgress } from './IndexProgress';
 import { RepoStatsView } from './RepoStatsView';
 import { SectionCard } from './SectionCard';
+import { ShareCardDialog } from './ShareCardDialog';
 import { UserStatsView } from './UserStatsView';
 import {
   agentExportTarget,
   exportCsv,
   exportJson,
-  exportPng,
   repoExportTarget,
   userExportTarget,
   type ExportTarget,
@@ -54,6 +54,12 @@ export function StatsPage() {
   const setExcludeMerges = useStats((s) => s.setExcludeMerges);
   const cancelIndexing = useStats((s) => s.cancelIndexing);
   const repoPath = useRepo((s) => s.repo?.path ?? null);
+  const repoLogo = useProjects((s) => (repoPath ? logoFromMap(s.logos, repoPath) : undefined));
+  const [shareOpen, setShareOpen] = useState(false);
+
+  useEffect(() => {
+    void useProjects.getState().load();
+  }, []);
 
   useEffect(() => {
     let unlisten: (() => void) | null = null;
@@ -82,9 +88,8 @@ export function StatsPage() {
     return agents ? agentExportTarget(agents) : null;
   }, [tab, repo, repoPath, history, user, agents]);
 
-  const runPng = () => {
-    if (target) exportPng(target).catch((reason) => failToast('Could not export the card', reason));
-  };
+  const rangeLabel = STATS_RANGE_PRESETS.find((option) => option.id === preset)?.label ?? 'All time';
+  const shareLogo = tab === 'repo' ? repoLogo ?? null : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -116,7 +121,7 @@ export function StatsPage() {
           <span className="ml-auto" />
           <ExportMenu
             disabled={!target}
-            onPng={runPng}
+            onShare={() => setShareOpen(true)}
             onJson={() => target && exportJson(target)}
             onCsv={() => target && exportCsv(target)}
           />
@@ -133,7 +138,7 @@ export function StatsPage() {
             ) : tab === 'repo' && !repoPath ? (
               <p className="py-10 text-center text-sm text-muted">Open a repository to see its stats.</p>
             ) : tab === 'repo' && repo ? (
-              <RepoStatsView stats={repo} history={history} />
+              <RepoStatsView stats={repo} history={history} logoUrl={repoLogo} />
             ) : tab === 'global' && (user || agents) ? (
               <>
                 {user && (
@@ -154,6 +159,13 @@ export function StatsPage() {
           </div>
         </div>
       </div>
+      <ShareCardDialog
+        open={shareOpen}
+        target={target}
+        rangeLabel={rangeLabel}
+        logoUrl={shareLogo}
+        onClose={() => setShareOpen(false)}
+      />
       <CommandPalette onRefresh={noRefresh} targetPath={repoPath} />
     </div>
   );

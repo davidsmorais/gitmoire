@@ -22,5 +22,5 @@ test('the stats tab sits beside Home and Agents with Global and Repo views', asy
   await page.getByRole('tab', { name: /^Repo/ }).click();
   await expect(page.getByText('Commit activity')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText('Codebase makeup')).toBeVisible();
-  await expect(page.getByText('Bus factor hint')).toBeVisible();
+  await expect(page.getByText('Guarded by a single mage')).toBeVisible();
 });
