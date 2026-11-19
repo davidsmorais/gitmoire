@@ -41,6 +41,7 @@ import { shiftHexHue, worktreeGroupHueFor } from '@darkmagicstudios/core';
 import { GRAPH_COLOR_COUNT } from '@/features/settings/graphColors';
 import { useUi, type ClonePreset } from '@/features/ui/store';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
+import { setLiveScopesForPath } from '@/shared/liveScopes';
 import { KeymapOverlay } from '@/components/KeymapOverlay';
 import { ipc, isTauri, listen, quitApp, type CliRequest } from '@/core/ipc';
 import { useOmarchySync } from '@/features/settings/useOmarchySync';
@@ -68,6 +69,10 @@ function Shell() {
   const loadRecents = useRepo((s) => s.loadRecents);
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    setLiveScopesForPath(location.pathname);
+  }, [location.pathname]);
 
   useEffect(() => {
     setAgentsNavigate(() => navigate('/agents'));

@@ -57,6 +57,47 @@ test('Alt+A toggles with an agent terminal focused', async ({ page }) => {
   await openApp(page);
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  await openAgentTerminal(page);
+  await page.keyboard.press('Alt+A');
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Alt+A');
+  await expect(page.getByRole('tab', { name: /^Agents/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-agents-terminal-host] .xterm')).toBeVisible();
+});
+
+test('Ctrl+B toggles the sidebar with the main terminal focused', async ({ page }) => {
+  await openApp(page);
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Toggle terminal' }).click();
+  await expect(page.locator('.xterm')).toBeVisible({ timeout: 10_000 });
+  await page.locator('.terminal-host').click();
+  const sidebar = page.getByRole('complementary', { name: 'Branches and refs' });
+  await expect(sidebar).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(sidebar).toBeHidden();
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(sidebar).toBeVisible();
+});
+
+test('Ctrl+Shift+B toggles the right sidebar with the main terminal focused', async ({ page }) => {
+  await openApp(page);
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Toggle terminal' }).click();
+  await expect(page.locator('.xterm')).toBeVisible({ timeout: 10_000 });
+  await page.locator('.terminal-host').click();
+  const inspector = page.getByLabel('Inspector');
+  const wasVisible = await inspector.isVisible();
+  await page.keyboard.press('ControlOrMeta+Shift+b');
+  if (wasVisible) await expect(inspector).toBeHidden();
+  else await expect(inspector).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+Shift+b');
+  if (wasVisible) await expect(inspector).toBeVisible();
+  else await expect(inspector).toBeHidden();
+});
+
+async function openAgentTerminal(page: Page): Promise<void> {
   await page.keyboard.press('Alt+A');
   await expect(page.getByRole('tab', { name: /^Agents/ })).toHaveAttribute('aria-selected', 'true');
   await page
@@ -74,11 +115,40 @@ test('Alt+A toggles with an agent terminal focused', async ({ page }) => {
       () => !!document.activeElement?.closest?.('[data-agents-terminal-host]'),
     ),
   ).toBe(true);
-  await page.keyboard.press('Alt+A');
+}
+
+test('Ctrl+B toggles the sidebar with an agent terminal focused', async ({ page }) => {
+  await openApp(page);
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
-  await page.keyboard.press('Alt+A');
-  await expect(page.getByRole('tab', { name: /^Agents/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('[data-agents-terminal-host] .xterm')).toBeVisible();
+  await openAgentTerminal(page);
+  const repositories = page.getByRole('region', { name: 'Repositories' });
+  await expect(repositories).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(repositories).toBeHidden();
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(repositories).toBeVisible();
+});
+
+test('Ctrl+3 jumps repositories with an agent terminal focused', async ({ page }) => {
+  await openApp(page);
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  await openAgentTerminal(page);
+  const selectedPath = () =>
+    page.evaluate(
+      () =>
+        document
+          .querySelector('[data-agents-repo-path][class*="bg-primary/15"]')
+          ?.getAttribute('data-agents-repo-path') ?? null,
+    );
+  const before = await selectedPath();
+  await page.keyboard.press('Control+3');
+  const after = await selectedPath();
+  expect(after).toBeTruthy();
+  expect(after).not.toBe(before);
+  await page.keyboard.press('Control+1');
+  await expect.poll(selectedPath).toBe('/Users/demo/projects/gitmoire');
 });
 
 test('the toolbar lists the agent sessions opened in this repository', async ({ page }) => {

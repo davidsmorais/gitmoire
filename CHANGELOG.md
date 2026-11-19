@@ -17,6 +17,14 @@ All notable changes to gitmoire are documented here. The format follows
   rules, and a rejected plan leaves the staged state untouched. Discarding a
   modified LFS file or running a hard reset restores its real content.
 
+### 🐛 Fixes
+
+- **App shortcuts work while a terminal is focused.** The terminal used to
+  swallow every Alt+letter combination on the chance the app wanted it. It now
+  hands up only the shortcuts that exist on the current view, so Ctrl+B
+  toggles the sidebar and Ctrl+Shift+B toggles the inspector even while you
+  type in the terminal.
+
 ## [0.15.3] — 2026-11-19
 
 ### 🐛 Fixes

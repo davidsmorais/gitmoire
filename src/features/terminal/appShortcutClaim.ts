@@ -1,18 +1,31 @@
-import { KEYMAP, bindingScopes } from '@/shared/keymap';
+import { KEYMAP, bindingScopes, type KeyBinding } from '@/shared/keymap';
+import { liveScopes } from '@/shared/liveScopes';
+import { matches } from '@/shared/useShortcuts';
 
-const CLAIMED_KEYS = new Set(
-  KEYMAP.filter((entry) => !('reference' in entry && entry.reference))
-    .filter((entry) => bindingScopes(entry).includes('app'))
-    .flatMap((entry) => entry.keys)
-    .filter((combo) => /^alt\+[a-z0-9]$/.test(combo))
-    .map((combo) => combo.split('+')[1]),
-);
+const CLAIMED_IDS = new Set([
+  'agents.jumpRepo',
+  'agents.toggleSidebar',
+  'repo.toggleSidebar',
+  'repo.toggleInspector',
+]);
+
+const APP_ALT_COMBO = /^alt\+[a-z0-9]$/;
+
+function claimable(b: KeyBinding): boolean {
+  if ('reference' in b && b.reference) return false;
+  if (bindingScopes(b).includes('app') && b.keys.some((combo) => APP_ALT_COMBO.test(combo))) {
+    return true;
+  }
+  return CLAIMED_IDS.has(b.id);
+}
+
+const CLAIMED: readonly KeyBinding[] = KEYMAP.filter(claimable);
 
 export function isAppShortcutClaim(event: KeyboardEvent): boolean {
-  if (!event.altKey || event.metaKey || event.shiftKey) return false;
-  if (CLAIMED_KEYS.has(event.key.toLowerCase())) return true;
-  const codeLetter = /^Key([A-Z])$/.exec(event.code ?? '');
-  if (codeLetter && CLAIMED_KEYS.has(codeLetter[1].toLowerCase())) return true;
-  const codeDigit = /^Digit([0-9])$/.exec(event.code ?? '');
-  return !!codeDigit && CLAIMED_KEYS.has(codeDigit[1]);
+  const live = liveScopes();
+  for (const b of CLAIMED) {
+    if (!bindingScopes(b).some((scope) => live.includes(scope))) continue;
+    if (b.keys.some((combo) => matches(event, combo))) return true;
+  }
+  return false;
 }
