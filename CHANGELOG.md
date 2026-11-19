@@ -16,6 +16,10 @@ All notable changes to gitmoire are documented here. The format follows
   refused in favour of staging the whole file. Atomic commits follow the same
   rules, and a rejected plan leaves the staged state untouched. Discarding a
   modified LFS file or running a hard reset restores its real content.
+- **The Omarchy wallpaper mirror now picks two theme wallpapers.** The dock
+  terminal follows your live Omarchy desktop background and the agent terminal
+  gets the next wallpaper from the same theme folder, so each surface gets its
+  own art.
 
 ### 🐛 Fixes
 
@@ -24,6 +28,10 @@ All notable changes to gitmoire are documented here. The format follows
   hands up only the shortcuts that exist on the current view, so Ctrl+B
   toggles the sidebar and Ctrl+Shift+B toggles the inspector even while you
   type in the terminal.
+- **The Omarchy wallpaper mirror works with real themes.** Theme wallpapers
+  are multi-megabyte images that exceeded the old size limit, so ticking the
+  mirror did nothing. The limit now accommodates them and both terminals
+  follow your Omarchy theme within seconds of switching it.
 
 ## [0.15.3] — 2026-11-19
 
