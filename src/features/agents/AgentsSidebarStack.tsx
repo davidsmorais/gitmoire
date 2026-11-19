@@ -110,11 +110,16 @@ export function AgentsSidebarStack({ items }: { items: AgentsSidebarStackItem[] 
                 aria-orientation="horizontal"
                 aria-label={`Resize ${meta.title} and ${next.title}`}
                 title="Drag to resize · double-click to reset"
-                className="group relative z-10 -mb-px h-0 shrink-0 cursor-row-resize touch-none"
+                className="group relative z-10 my-px flex h-1.5 shrink-0 cursor-row-resize touch-none items-center justify-center"
                 onPointerDown={(e) => startDrag(meta.id, next.id, e)}
                 onDoubleClick={resetSectionHeights}
               >
-                <span className="absolute inset-x-0 -top-1 h-2 transition-colors group-hover:bg-primary/30 group-active:bg-primary/50" />
+                <span className="h-px w-full bg-border-subtle transition-colors group-hover:bg-primary/60 group-active:bg-primary" />
+                <span className="pointer-events-none absolute flex items-center gap-[2px] rounded-full border border-border-subtle bg-surface px-1.5 py-0.5 opacity-0 shadow-soft transition-opacity group-hover:opacity-100 group-active:opacity-100">
+                  <span className="size-0.5 rounded-full bg-faint" />
+                  <span className="size-0.5 rounded-full bg-faint" />
+                  <span className="size-0.5 rounded-full bg-faint" />
+                </span>
               </div>
             )}
           </div>
