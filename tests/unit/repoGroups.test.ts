@@ -31,6 +31,10 @@ describe('repoGroups', () => {
     expect(groupIdForPath('/wt', assignments, mains)).toBe('g1');
   });
 
+  it('resolves assignments stored with a different path spelling', () => {
+    expect(groupIdForPath('c:/dev/repo/', { 'C:\\Dev\\Repo': 'g1' }, {})).toBe('g1');
+  });
+
   it('builds tab segments in tab order', () => {
     const groups = [{ id: 'g1', name: 'Core', colorId: '1' as const }];
     const assignments = { '/a': 'g1', '/b': 'g1', '/c': 'g2' };

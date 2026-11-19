@@ -5,6 +5,8 @@ import {
   groupDiscoveries,
   logoFromMap,
   logoMapFromLogos,
+  normalizeRepoPath,
+  uniqueRepoPaths,
   useProjects,
 } from '@/features/home/projectsStore';
 
@@ -83,6 +85,23 @@ describe('logoFromMap', () => {
   it('returns undefined when no logo is registered', () => {
     expect(logoFromMap({}, '/work/a/one')).toBeUndefined();
     expect(logoFromMap({ '/work/a/one': 'url' }, '/work/a/two')).toBeUndefined();
+  });
+});
+
+describe('uniqueRepoPaths', () => {
+  it('collapses Windows separator, casing and trailing-slash variants', () => {
+    expect(
+      uniqueRepoPaths(['C:\\dev\\gitmoire', 'c:/dev/gitmoire/', 'C:/dev/other']),
+    ).toEqual(['C:\\dev\\gitmoire', 'C:/dev/other']);
+  });
+
+  it('keeps the first spelling and the original order', () => {
+    const paths = uniqueRepoPaths(['/work/b/', '/work/a', '/work/b', '/work/a/']);
+    expect(paths).toEqual(['/work/b/', '/work/a']);
+  });
+
+  it('normalizes stripped windows prefixes', () => {
+    expect(normalizeRepoPath('\\\\?\\C:\\dev\\gitmoire')).toBe('c:/dev/gitmoire');
   });
 });
 
