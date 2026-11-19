@@ -404,12 +404,15 @@ Subject: [PATCH] demo
     return invoke('lfs_status', { path });
   },
   async lfsUnconfirmed(path: string): Promise<string[]> {
-    if (!isTauri()) return [];
+    if (!isTauri()) return demo.demoLfs.paths.slice(0, 1);
     return invoke('lfs_unconfirmed', { path });
   },
   async commit(path: string, message: string, runHooks = false, confirmLfs = false): Promise<string> {
     if (!isTauri()) {
       await delay(200);
+      if (!confirmLfs && demo.demoLfs.paths.length > 0) {
+        throw { code: 'lfs_unconfirmed', message: 'LFS files need confirmation (demo)' };
+      }
       return 'demo-commit-oid';
     }
     return invoke('commit_create', { path, message, runHooks, confirmLfs });
@@ -421,7 +424,12 @@ Subject: [PATCH] demo
     runHooks = false,
     confirmLfs = false,
   ): Promise<string> {
-    if (!isTauri()) return 'demo-amend-oid';
+    if (!isTauri()) {
+      if (!confirmLfs && demo.demoLfs.paths.length > 0) {
+        throw { code: 'lfs_unconfirmed', message: 'LFS files need confirmation (demo)' };
+      }
+      return 'demo-amend-oid';
+    }
     return invoke('commit_amend', { path, message, noVerify, runHooks, confirmLfs });
   },
   async amendMessage(path: string, message: string): Promise<string> {
@@ -915,12 +923,15 @@ Subject: [PATCH] demo
     if (!isTauri()) return demo.demoWorkdirUnits();
     return invoke('workdir_units', { path });
   },
-  async commitBatch(path: string, commits: BatchCommit[]): Promise<CreatedCommit[]> {
+  async commitBatch(path: string, commits: BatchCommit[], confirmLfs = false): Promise<CreatedCommit[]> {
     if (!isTauri()) {
       await delay(300);
+      if (!confirmLfs && demo.demoLfs.paths.length > 0) {
+        throw { code: 'lfs_unconfirmed', message: 'LFS files need confirmation (demo)' };
+      }
       return demo.demoCommitBatch(commits);
     }
-    return invoke('commit_batch', { path, commits });
+    return invoke('commit_batch', { path, commits, confirmLfs });
   },
 
   async conflicts(path: string): Promise<string[]> {

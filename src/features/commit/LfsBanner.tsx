@@ -1,11 +1,11 @@
-import { useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { Button } from '@darkmagicstudios/design-system';
 import { useRepo } from '@/features/repository/store';
 
 export const LfsBanner = () => {
   const lfs = useRepo((s) => s.lfs);
-  const [dismissed, setDismissed] = useState(false);
+  const dismissed = useRepo((s) => s.lfsBannerDismissed);
+  const dismiss = useRepo((s) => s.dismissLfsBanner);
   if (dismissed || !lfs?.detected || lfs.available) return null;
   return (
     <div
@@ -21,7 +21,7 @@ export const LfsBanner = () => {
         size="icon-sm"
         aria-label="Dismiss LFS warning"
         className="size-5 shrink-0"
-        onClick={() => setDismissed(true)}
+        onClick={dismiss}
       >
         <X className="size-3" />
       </Button>

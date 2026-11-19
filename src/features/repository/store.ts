@@ -38,6 +38,9 @@ interface RepoState {
   close: () => void;
   refresh: () => Promise<void>;
   refreshStatus: () => Promise<void>;
+  refreshLfs: () => Promise<void>;
+  lfsBannerDismissed: boolean;
+  dismissLfsBanner: () => void;
   setBusy: (label: string | null) => void;
   setProfileId: (profileId: string | null) => void;
   markFetched: () => void;
@@ -47,6 +50,10 @@ let openSeq = 0;
 let fullSeq = 0;
 let statusSeq = 0;
 let dirtySeq = 0;
+let lfsSeq = 0;
+
+const touchesGitattributes = (status: StatusSummary): boolean =>
+  status.files.some((file) => file.path.split(/[\\/]/).pop() === '.gitattributes');
 
 function mergeKnownDirty(next: WorktreeInfo[], previous: WorktreeInfo[]): WorktreeInfo[] {
   const known = new Map(previous.map((wt) => [wt.path, wt.isDirty]));
@@ -67,6 +74,7 @@ export const useRepo = create<RepoState>((set, get) => ({
   repo: null,
   status: null,
   lfs: null,
+  lfsBannerDismissed: false,
   branches: [],
   tags: [],
   stashes: [],
@@ -108,7 +116,8 @@ export const useRepo = create<RepoState>((set, get) => ({
         opening: null,
         refreshing: true,
         status: null,
-  lfs: null,
+        lfs: null,
+        lfsBannerDismissed: false,
         branches: [],
         tags: [],
         stashes: [],
@@ -143,7 +152,8 @@ export const useRepo = create<RepoState>((set, get) => ({
     set({
       repo: null,
       status: null,
-  lfs: null,
+      lfs: null,
+      lfsBannerDismissed: false,
       branches: [],
       tags: [],
       stashes: [],
@@ -215,20 +225,28 @@ export const useRepo = create<RepoState>((set, get) => ({
     const statusEpoch = ++statusSeq;
     const prevStatus = get().status;
     const prevPaths = prevStatus === null ? null : new Set(prevStatus.files.map((file) => file.path));
-    const [status, lfs, conflicts] = await Promise.all([
-      ipc.status(path),
-      ipc.lfsStatus(path).catch(() => null),
-      ipc.conflicts(path),
-    ]);
+    const [status, conflicts] = await Promise.all([ipc.status(path), ipc.conflicts(path)]);
     if (get().repo?.path !== path || statusEpoch !== statusSeq) return;
     set((state) => ({
       status,
-      lfs,
       conflicts,
       statusVersion: state.statusVersion + 1,
       explorerVersion: state.explorerVersion + (worktreeMembershipChanged(prevPaths, status) ? 1 : 0),
     }));
+    if (touchesGitattributes(status)) await get().refreshLfs();
   },
+
+  refreshLfs: async () => {
+    const { repo } = get();
+    if (!repo) return;
+    const path = repo.path;
+    const seq = ++lfsSeq;
+    const lfs = await ipc.lfsStatus(path).catch(() => null);
+    if (get().repo?.path !== path || seq !== lfsSeq) return;
+    set({ lfs });
+  },
+
+  dismissLfsBanner: () => set({ lfsBannerDismissed: true }),
 
   setBusy: (busy) => set({ busy }),
   markFetched: () => set({ lastFetchAt: Date.now() }),

@@ -44,7 +44,7 @@ import { confirmDialog } from '@/components/confirm';
 import { addToGitignore, ignoreChoicesFor } from './ignoreActions';
 import { CoAuthorsDialog } from './CoAuthorsDialog';
 import { LfsBanner } from './LfsBanner';
-import { amendWithLfsGuard, commitWithLfsGuard } from './lfsGuard';
+import { amendWithLfsGuard, commitBatchWithLfsGuard, commitWithLfsGuard } from './lfsGuard';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { FileFilterInput } from '@/components/FileFilterInput';
@@ -244,6 +244,7 @@ export function WorkingCopyPanel() {
   const conflicts = useRepo((s) => s.conflicts);
   const submodules = useRepo((s) => s.submodules);
   const refreshStatus = useRepo((s) => s.refreshStatus);
+  const refreshLfs = useRepo((s) => s.refreshLfs);
   const lfs = useRepo((s) => s.lfs);
   const lfsPaths = useMemo(() => new Set(lfs?.paths ?? []), [lfs]);
   const reloadGraph = useGraph((s) => s.reload);
@@ -486,6 +487,7 @@ export function WorkingCopyPanel() {
       try {
         const clean = staged ? await ipc.discardStagedFile(path, file) : await ipc.discardFile(path, file);
         await refreshStatus();
+        await refreshLfs();
         if (!clean) {
           toast.error(
             useRepo.getState().submodules.some((s) => s.path === file)
@@ -497,7 +499,7 @@ export function WorkingCopyPanel() {
         failToast('Discard', error);
       }
     },
-    [path, refreshStatus],
+    [path, refreshStatus, refreshLfs],
   );
 
   const run = useCallback(
@@ -505,11 +507,12 @@ export function WorkingCopyPanel() {
       try {
         await op();
         await refreshStatus();
+        await refreshLfs();
       } catch (error) {
         toast.error(`${errorLabel}: ${(error as { message?: string }).message ?? error}`);
       }
     },
-    [refreshStatus],
+    [refreshStatus, refreshLfs],
   );
 
   const stageMany = (paths: string[], staged: boolean) =>
@@ -536,6 +539,7 @@ export function WorkingCopyPanel() {
       failToast('Discard', error);
     }
     await refreshStatus();
+    await refreshLfs();
     if (failed && leftovers.length === 0) return;
     if (leftovers.length > 0) {
       const listed = leftovers.slice(0, 3).join(', ') + (leftovers.length > 3 ? ` +${leftovers.length - 3} more` : '');
@@ -567,6 +571,7 @@ export function WorkingCopyPanel() {
     try {
       const remaining = await ipc.discardStagedAll(path);
       await refreshStatus();
+      await refreshLfs();
       if (remaining.length > 0) {
         const listed = remaining.slice(0, 3).join(', ') + (remaining.length > 3 ? ` +${remaining.length - 3} more` : '');
         toast.error(`${remaining.length} staged change${remaining.length === 1 ? '' : 's'} could not be discarded: ${listed}`);
@@ -716,11 +721,12 @@ export function WorkingCopyPanel() {
     if (!target || commits.length === 0) return;
     setAtomicBusy(true);
     try {
-      const created = await ipc.commitBatch(target, commits);
+      const created = await commitBatchWithLfsGuard(target, commits);
       toast.success(`Created ${created.length} commit${created.length === 1 ? '' : 's'}`);
       setAtomicPlan(null);
       setAtomicFiles([]);
       await refreshStatus();
+      await refreshLfs();
       if (useRepo.getState().repo?.path === target) await reloadGraph(target);
     } catch (error) {
       failToast('Atomic commits', error);
@@ -858,6 +864,7 @@ export function WorkingCopyPanel() {
       setAmend(false);
       useAiWork.getState().setReview(path, null);
       await refreshStatus();
+      await refreshLfs();
       await reloadGraph(path);
     } catch (error) {
       if ((error as { code?: string } | null)?.code === 'hook_failed') {

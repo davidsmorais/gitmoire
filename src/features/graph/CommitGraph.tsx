@@ -48,6 +48,7 @@ import {
 } from '@/features/graph/laneGeometry';
 import { WipRow } from './WipRow';
 import { confirmDialog } from '@/components/confirm';
+import { commitWithLfsGuard } from '@/features/commit/lfsGuard';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { RunesLoader } from '@/components/RunesLoader';
@@ -1381,7 +1382,7 @@ export function CommitGraph() {
               onClick={() =>
                 void act(
                   `Fixup for ${menu.commit.shortOid}`,
-                  () => ipc.commit(path, `fixup! ${menu.commit.summary}`),
+                  () => commitWithLfsGuard(path, `fixup! ${menu.commit.summary}`, false),
                   { kind: 'commit' },
                 )
               }

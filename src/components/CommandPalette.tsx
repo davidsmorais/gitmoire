@@ -503,6 +503,7 @@ export function CommandPalette({
           toast.success('Committed with quick commit');
           useSettings.getState().bumpQuickCommitUsage(item.id, item.scope === 'repo' ? path : null);
           useAiWork.getState().setReview(path, null);
+          void useRepo.getState().refreshLfs();
           await onRefresh();
         } else {
           await applyQuickCommit(path, item, onRefresh);
