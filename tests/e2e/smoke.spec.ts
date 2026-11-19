@@ -37,6 +37,50 @@ test('Alt+A toggles from the agents view back to the graph', async ({ page }) =>
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
 });
 
+test('Alt+A toggles with the main terminal focused', async ({ page }) => {
+  await openApp(page);
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Toggle terminal' }).click();
+  await expect(page.locator('.xterm')).toBeVisible({ timeout: 10_000 });
+  await page.locator('.terminal-host').click();
+  expect(
+    await page.evaluate(() => !!document.activeElement?.closest?.('.terminal-host, .xterm')),
+  ).toBe(true);
+  await page.keyboard.press('Alt+A');
+  await expect(page.getByRole('tab', { name: /^Agents/ })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Alt+A');
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+});
+
+test('Alt+A toggles with an agent terminal focused', async ({ page }) => {
+  await openApp(page);
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Alt+A');
+  await expect(page.getByRole('tab', { name: /^Agents/ })).toHaveAttribute('aria-selected', 'true');
+  await page
+    .getByRole('region', { name: 'Repositories' })
+    .getByText('gitmoire', { exact: true })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'New terminal' }).click();
+  await expect(page.locator('[data-agents-terminal-host] .xterm')).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.locator('[data-agents-terminal-host]').click();
+  expect(
+    await page.evaluate(
+      () => !!document.activeElement?.closest?.('[data-agents-terminal-host]'),
+    ),
+  ).toBe(true);
+  await page.keyboard.press('Alt+A');
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Alt+A');
+  await expect(page.getByRole('tab', { name: /^Agents/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-agents-terminal-host] .xterm')).toBeVisible();
+});
+
 test('the command palette and quick commits open on the agents view', async ({ page }) => {
   await openApp(page);
   await page.keyboard.press('Alt+A');

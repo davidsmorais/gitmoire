@@ -7,6 +7,10 @@ All notable changes to gitmoire are documented here. The format follows
 ## [Unreleased]
 
 
+### 🐛 Fixes
+
+- Linux build in CI
+
 ## [0.15.2] — 2026-11-18
 
 ### 🐛 Fixes
@@ -15,6 +19,7 @@ All notable changes to gitmoire are documented here. The format follows
   swallowing Alt+A and typing it into the shell, so the shortcut only worked
   outside the terminal. App shortcuts that use Alt are now handed up to the app
   first, including on keyboard layouts where Option produces a symbol.
+  
 ## [0.15.1] — 2026-11-18
 
 ### ✨ Enhancements
