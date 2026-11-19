@@ -1,5 +1,6 @@
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -35,7 +36,52 @@ fn failure(output: &std::process::Output, label: &str) -> AppError {
     AppError::other(message)
 }
 
-fn run_git(path: &str, args: &[&str], stdin: Option<&str>) -> AppResult<String> {
+pub(crate) fn run_git(path: &str, args: &[&str], stdin: Option<&str>) -> AppResult<String> {
+    run_git_within(path, args, stdin, None)
+}
+
+fn wait_within(mut child: std::process::Child, limit: Duration) -> AppResult<std::process::Output> {
+    let mut stdout = child.stdout.take();
+    let mut stderr = child.stderr.take();
+    let out_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(pipe) = stdout.as_mut() {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(pipe) = stderr.as_mut() {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let deadline = Instant::now() + limit;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(AppError::other("git took too long and was stopped"));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    Ok(std::process::Output {
+        status,
+        stdout: out_reader.join().unwrap_or_default(),
+        stderr: err_reader.join().unwrap_or_default(),
+    })
+}
+
+pub(crate) fn run_git_within(
+    path: &str,
+    args: &[&str],
+    stdin: Option<&str>,
+    limit: Option<Duration>,
+) -> AppResult<String> {
     let mut command = crate::proc::hidden("git");
     command
         .arg("-C")
@@ -55,7 +101,10 @@ fn run_git(path: &str, args: &[&str], stdin: Option<&str>) -> AppResult<String> 
             pipe.write_all(text.as_bytes())?;
         }
     }
-    let output = child.wait_with_output()?;
+    let output = match limit {
+        Some(limit) => wait_within(child, limit)?,
+        None => child.wait_with_output()?,
+    };
     if output.status.success() {
         return Ok(String::from_utf8_lossy(&output.stdout).to_string());
     }

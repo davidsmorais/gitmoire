@@ -6,6 +6,14 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Git LFS files are staged and checked out correctly.** With git-lfs
+  installed, staging an LFS-tracked file now stores a real LFS pointer and
+  switching branches or pulling restores the actual content instead of pointer
+  text. Without git-lfs, committing LFS-tracked files as raw blobs now needs
+  explicit confirmation, and staging single hunks or lines of an LFS file is
+  refused in favour of staging the whole file.
 
 ## [0.15.3] — 2026-11-19
 

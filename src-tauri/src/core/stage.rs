@@ -6,6 +6,15 @@ use crate::error::{AppError, AppResult};
 
 pub fn stage_file(path: &str, file: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
+    if super::lfs::is_tracked(&repo, file) {
+        if let Some(cli_workdir) = super::lfs::cli_workdir(&repo) {
+            let failed = super::lfs::add_paths(&cli_workdir, &[file.to_string()]);
+            return match failed.is_empty() {
+                true => Ok(()),
+                false => Err(AppError::other(format!("could not stage {file}"))),
+            };
+        }
+    }
     let mut index = repo.index()?;
     let workdir = repo
         .workdir()
@@ -27,10 +36,35 @@ pub fn stage_files(path: &str, files: &[String]) -> AppResult<Vec<String>> {
         .to_path_buf();
     let mut index = repo.index()?;
     let mut failed: Vec<String> = Vec::new();
+    let mut cli_files: Vec<String> = Vec::new();
+    let cli_workdir = if files
+        .iter()
+        .any(|f| is_real_dir(&workdir.join(f)) || super::lfs::is_tracked(&repo, f))
+    {
+        super::lfs::cli_workdir(&repo)
+    } else {
+        None
+    };
+    let dirs_need_cli = cli_workdir.is_some()
+        && files.iter().any(|f| is_real_dir(&workdir.join(f)))
+        && super::lfs::detected(&repo);
     for file in files {
         let rel = Path::new(file);
         let full = workdir.join(rel);
-        let staged = if is_real_dir(&full) {
+        let is_dir = is_real_dir(&full);
+        let via_cli = cli_workdir.is_some()
+            && if is_dir {
+                dirs_need_cli
+            } else {
+                super::lfs::is_tracked(&repo, file)
+            };
+        if via_cli {
+            if is_dir || full.symlink_metadata().is_ok() || index.get_path(rel, 0).is_some() {
+                cli_files.push(file.clone());
+            }
+            continue;
+        }
+        let staged = if is_dir {
             index.add_all([file].iter(), git2::IndexAddOption::DEFAULT, None)
         } else if full.symlink_metadata().is_ok() {
             index.add_path(rel)
@@ -44,6 +78,12 @@ pub fn stage_files(path: &str, files: &[String]) -> AppResult<Vec<String>> {
         }
     }
     index.write()?;
+    drop(index);
+    if let Some(cli_workdir) = cli_workdir {
+        if !cli_files.is_empty() {
+            failed.extend(super::lfs::add_paths(&cli_workdir, &cli_files));
+        }
+    }
     Ok(failed)
 }
 
@@ -101,6 +141,11 @@ pub fn unstage_files(path: &str, files: &[String]) -> AppResult<Vec<String>> {
 
 pub fn stage_all(path: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
+    if super::lfs::detected(&repo) {
+        if let Some(cli_workdir) = super::lfs::cli_workdir(&repo) {
+            return super::lfs::add_all(&cli_workdir);
+        }
+    }
     let mut index = repo.index()?;
     index.add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)?;
     index.update_all(["*"].iter(), None)?;
@@ -693,6 +738,7 @@ fn locate_line(diff: &git2::Diff, kind: &str, line_no: u32) -> AppResult<(usize,
 
 pub fn stage_line(path: &str, file: &str, kind: &str, line_no: u32) -> AppResult<()> {
     let repo = super::repo::open(path)?;
+    super::lfs::refuse_partial_staging(&repo, file)?;
     let diff = file_diff_workdir_to_index(&repo, file)?;
     let (hunk_index, line_index) = locate_line(&diff, kind, line_no)?;
     let patch_text = single_line_patch(&diff, hunk_index, &[line_index], false)?;
@@ -716,6 +762,7 @@ pub fn unstage_line(path: &str, file: &str, kind: &str, line_no: u32) -> AppResu
 
 pub fn discard_line(path: &str, file: &str, kind: &str, line_no: u32) -> AppResult<()> {
     let repo = super::repo::open(path)?;
+    super::lfs::refuse_partial_staging(&repo, file)?;
     let diff = file_diff_workdir_to_index(&repo, file)?;
     let (hunk_index, line_index) = locate_line(&diff, kind, line_no)?;
     let patch = git2::Patch::from_diff(&diff, 0)?
@@ -761,6 +808,7 @@ pub(crate) fn stage_hunk_in_repo(
     file: &str,
     hunk_index: usize,
 ) -> AppResult<()> {
+    super::lfs::refuse_partial_staging(repo, file)?;
     let diff = file_diff_workdir_to_index(repo, file)?;
     let patch_text = isolated_hunk_patch(&diff, hunk_index)?;
     let patch = git2::Diff::from_buffer(patch_text.as_bytes())?;
@@ -787,6 +835,7 @@ pub fn unstage_hunk(path: &str, file: &str, hunk_index: usize) -> AppResult<()> 
 
 pub fn discard_hunk(path: &str, file: &str, hunk_index: usize) -> AppResult<()> {
     let repo = super::repo::open(path)?;
+    super::lfs::refuse_partial_staging(&repo, file)?;
     let diff = file_diff_workdir_to_index(&repo, file)?;
     let patch = git2::Patch::from_diff(&diff, 0)?
         .ok_or_else(|| AppError::other("no textual diff for this file"))?;

@@ -183,6 +183,7 @@ fn fast_forward_and_checkout(
         &format!("checkout: fast-forward {local_name} to its upstream"),
     )?;
     repo.set_head(&refname)?;
+    let _ = super::lfs::smudge_repo(repo);
     Ok(())
 }
 
@@ -192,6 +193,7 @@ fn do_checkout(repo: &Repository, refname: &str) -> AppResult<()> {
     builder.safe();
     repo.checkout_tree(&obj, Some(&mut builder))?;
     repo.set_head(refname)?;
+    let _ = super::lfs::smudge_repo(repo);
     Ok(())
 }
 
