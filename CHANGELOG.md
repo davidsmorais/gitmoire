@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.16.0] — 2026-11-19
+
 ### ✨ Enhancements
 
 - **Git LFS files are staged and checked out correctly.** With git-lfs
@@ -55,7 +58,6 @@ All notable changes to gitmoire are documented here. The format follows
 - **The What's new dialog stays quiet outside Tauri.** Demo and browser
   builds skip the version lookup that needs a backend, so no phantom
   update prompt appears.
-
 ## [0.15.3] — 2026-11-19
 
 ### 🐛 Fixes

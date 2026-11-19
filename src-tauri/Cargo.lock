@@ -1513,7 +1513,7 @@ dependencies = [
 
 [[package]]
 name = "gitmoire"
-version = "0.15.3"
+version = "0.16.0"
 dependencies = [
  "base64 0.22.1",
  "git2",
