@@ -14,7 +14,7 @@ export const LfsBanner = () => {
     >
       <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
       <span className="min-w-0 flex-1">
-        Git LFS detected but git-lfs is not installed - LFS files will be committed as raw blobs.
+        Git LFS detected but git-lfs is not installed — LFS files will be committed as raw blobs.
       </span>
       <Button
         variant="ghost"

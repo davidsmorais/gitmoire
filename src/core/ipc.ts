@@ -161,6 +161,11 @@ export async function listen(event: string, handler: (payload: unknown) => void)
 
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 
+const demoLfsUnconfirmed = (): string[] =>
+  typeof location !== 'undefined' && new URLSearchParams(location.search).has('lfs')
+    ? demo.demoLfs.paths
+    : [];
+
 const DEMO_AI_KEYS = 'gitmoire-demo-ai-keys';
 let demoCli: CliToolStatus | null = null;
 
@@ -404,13 +409,13 @@ Subject: [PATCH] demo
     return invoke('lfs_status', { path });
   },
   async lfsUnconfirmed(path: string): Promise<string[]> {
-    if (!isTauri()) return demo.demoLfs.paths.slice(0, 1);
+    if (!isTauri()) return demoLfsUnconfirmed().slice(0, 1);
     return invoke('lfs_unconfirmed', { path });
   },
   async commit(path: string, message: string, runHooks = false, confirmLfs = false): Promise<string> {
     if (!isTauri()) {
       await delay(200);
-      if (!confirmLfs && demo.demoLfs.paths.length > 0) {
+      if (!confirmLfs && demoLfsUnconfirmed().length > 0) {
         throw { code: 'lfs_unconfirmed', message: 'LFS files need confirmation (demo)' };
       }
       return 'demo-commit-oid';
@@ -425,7 +430,7 @@ Subject: [PATCH] demo
     confirmLfs = false,
   ): Promise<string> {
     if (!isTauri()) {
-      if (!confirmLfs && demo.demoLfs.paths.length > 0) {
+      if (!confirmLfs && demoLfsUnconfirmed().length > 0) {
         throw { code: 'lfs_unconfirmed', message: 'LFS files need confirmation (demo)' };
       }
       return 'demo-amend-oid';
@@ -926,7 +931,7 @@ Subject: [PATCH] demo
   async commitBatch(path: string, commits: BatchCommit[], confirmLfs = false): Promise<CreatedCommit[]> {
     if (!isTauri()) {
       await delay(300);
-      if (!confirmLfs && demo.demoLfs.paths.length > 0) {
+      if (!confirmLfs && demoLfsUnconfirmed().length > 0) {
         throw { code: 'lfs_unconfirmed', message: 'LFS files need confirmation (demo)' };
       }
       return demo.demoCommitBatch(commits);
