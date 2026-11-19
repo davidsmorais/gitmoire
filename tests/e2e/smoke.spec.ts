@@ -81,6 +81,37 @@ test('Alt+A toggles with an agent terminal focused', async ({ page }) => {
   await expect(page.locator('[data-agents-terminal-host] .xterm')).toBeVisible();
 });
 
+test('the toolbar lists the agent sessions opened in this repository', async ({ page }) => {
+  await openApp(page);
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+
+  await page.keyboard.press('Alt+A');
+  await page
+    .getByRole('region', { name: 'Repositories' })
+    .getByText('gitmoire', { exact: true })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'New terminal' }).click();
+  await expect(page.locator('[data-agents-terminal-host] .xterm')).toBeVisible({ timeout: 10_000 });
+
+  await page.keyboard.press('Alt+A');
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+  const toolbar = page.locator('header');
+  const open = toolbar.getByRole('button', { name: 'Collapse agent sessions' });
+  await expect(open).toBeVisible();
+  await expect(toolbar.getByRole('button', { name: 'Terminal', exact: true })).toBeVisible();
+
+  await open.click();
+  await expect(toolbar.getByRole('button', { name: 'Expand agent sessions' })).toBeVisible();
+  await expect(toolbar.getByRole('button', { name: 'Terminal', exact: true })).toHaveCount(0);
+
+  await toolbar.getByRole('button', { name: 'Expand agent sessions' }).click();
+  await toolbar.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await expect(page.getByRole('tab', { name: /^Agents/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-agents-terminal-host] .xterm')).toBeVisible();
+});
+
 test('the command palette and quick commits open on the agents view', async ({ page }) => {
   await openApp(page);
   await page.keyboard.press('Alt+A');

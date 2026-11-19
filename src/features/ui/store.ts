@@ -238,6 +238,7 @@ interface UiState {
   graphWidth: number | null;
   refsWidth: number | null;
   authorWidth: number | null;
+  agentTabsGroupOpen: boolean;
 
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
@@ -291,6 +292,7 @@ interface UiState {
   setGraphWidth: (width: number | null) => void;
   setRefsWidth: (width: number | null) => void;
   setAuthorWidth: (width: number | null) => void;
+  toggleAgentTabsGroup: () => void;
   setFileTree: (on: boolean) => void;
   setFileFilterOpen: (open: boolean) => void;
   setShowIgnoredFiles: (on: boolean) => void;
@@ -370,6 +372,7 @@ export const useUi = create<UiState>()(
   graphWidth: null,
   refsWidth: null,
   authorWidth: null,
+  agentTabsGroupOpen: true,
 
   toggleSidebar: () =>
     set((s) =>
@@ -657,6 +660,7 @@ export const useUi = create<UiState>()(
   setGraphWidth: (width) => set({ graphWidth: width === null ? null : clampGraphWidth(width) }),
   setRefsWidth: (width) => set({ refsWidth: width === null ? null : clampRefsWidth(width) }),
   setAuthorWidth: (width) => set({ authorWidth: width === null ? null : clampAuthorWidth(width) }),
+  toggleAgentTabsGroup: () => set((s) => ({ agentTabsGroupOpen: !s.agentTabsGroupOpen })),
   setFileTree: (fileTree) => set({ fileTree }),
   setShowIgnoredFiles: (showIgnoredFiles) => set({ showIgnoredFiles }),
   focusInspector: () => set((s) => ({ inspectorFocusSeq: s.inspectorFocusSeq + 1 })),
@@ -701,6 +705,7 @@ export const useUi = create<UiState>()(
         graphWidth: state.graphWidth,
         refsWidth: state.refsWidth,
         authorWidth: state.authorWidth,
+        agentTabsGroupOpen: state.agentTabsGroupOpen,
       }),
     },
   ),

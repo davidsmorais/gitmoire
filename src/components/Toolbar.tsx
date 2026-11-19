@@ -69,6 +69,7 @@ import { capCount, modKey } from '@/shared/utils';
 import { repoSyncLabel, repoSyncTone, REPO_SYNC_TEXT } from '@/shared/repoSync';
 import { RepoGroupsToolbarMenu } from '@/features/repository/RepoGroupsToolbarMenu';
 import { AgentsCommandsMenu } from '@/components/AgentsCommandsMenu';
+import { AgentTabsGroup } from '@/features/agents/AgentTabsGroup';
 
 function RepoSwitcher() {
   const repo = useRepo((s) => s.repo);
@@ -771,6 +772,8 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      <AgentTabsGroup />
 
       <div className="ml-auto flex items-center gap-1">
         {busy && <RunesLoader size={14} label={`${busy}…`} className="mr-1" />}
