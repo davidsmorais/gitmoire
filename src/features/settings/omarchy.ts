@@ -13,6 +13,7 @@ export interface OmarchyTheme {
   mode: 'dark' | 'light';
   schema: string;
   wallpaper: OmarchyWallpaper | null;
+  wallpapers: OmarchyWallpaper[];
   background: string;
   foreground: string;
   accent: string;

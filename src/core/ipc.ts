@@ -1397,9 +1397,9 @@ Subject: [PATCH] demo
     if (!isTauri()) return null;
     return invoke('omarchy_theme');
   },
-  async omarchyWallpaperDataUrl(): Promise<string | null> {
-    if (!isTauri()) return null;
-    return invoke('omarchy_wallpaper_data_url');
+  async omarchyWallpapersDataUrls(): Promise<string[]> {
+    if (!isTauri()) return [];
+    return invoke('omarchy_wallpapers_data_urls');
   },
 };
 

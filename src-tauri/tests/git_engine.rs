@@ -6043,3 +6043,30 @@ fn lfs_staging_without_a_clean_filter_is_refused_by_the_commit_guard() {
     let err = core::commit_checked(repo.path(), "feat: art", false, false).unwrap_err();
     assert_eq!(error_code(&err), "lfs_unconfirmed");
 }
+
+#[test]
+fn omarchy_theme_wallpapers_come_from_the_theme_folder() {
+    if !core::omarchy_is_available() {
+        return;
+    }
+    let theme = core::omarchy_read();
+    assert!(theme.available);
+    assert!(
+        theme.wallpapers.len() <= 2,
+        "at most two theme wallpapers are picked, got {}",
+        theme.wallpapers.len()
+    );
+    for wallpaper in &theme.wallpapers {
+        let path = wallpaper.path.clone().expect("wallpaper path");
+        assert!(PathBuf::from(&path).is_file(), "wallpaper {path} exists");
+        assert!(wallpaper.bytes > 0);
+    }
+    let urls = core::omarchy_wallpapers_data_urls();
+    assert!(urls.len() <= theme.wallpapers.len());
+    for url in &urls {
+        assert!(url.starts_with("data:image/"), "wallpaper url is an image");
+    }
+    if !theme.wallpapers.is_empty() {
+        assert!(!urls.is_empty(), "picked wallpapers resolve to data urls");
+    }
+}

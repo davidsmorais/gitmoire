@@ -1,9 +1,9 @@
 import { ipc } from '@/core/ipc';
-import { fetchOmarchyTheme, getCachedOmarchy } from './omarchy';
+import { fetchOmarchyTheme, getCachedOmarchy, type OmarchyTheme, type OmarchyWallpaper } from './omarchy';
 import { useSettings } from './store';
 
 export const OMARCHY_WALLPAPER_BLUR_PX = 20;
-const OMARCHY_WALLPAPER_MAX_BYTES = 2_200_000;
+const OMARCHY_WALLPAPER_MAX_BYTES = 6_000_000;
 
 let lastSignature: string | null = null;
 
@@ -16,14 +16,14 @@ function mirroredWallpaperActive(): boolean {
   return st.theme === 'omarchy' && st.omarchyWallpaperMirror;
 }
 
-function writeMirroredWallpapers(url: string): void {
+function writeMirroredWallpapers(dockUrl: string, agentUrl: string): void {
   const st = useSettings.getState();
-  st.setTerminalWallpaperDataUrl(url);
-  st.setAgentTerminalWallpaperDataUrl(url);
+  st.setTerminalWallpaperDataUrl(dockUrl);
+  st.setAgentTerminalWallpaperDataUrl(agentUrl);
 }
 
 function clearMirroredWallpapers(): void {
-  writeMirroredWallpapers('');
+  writeMirroredWallpapers('', '');
 }
 
 export function releaseOmarchyWallpapers(): void {
@@ -31,22 +31,36 @@ export function releaseOmarchyWallpapers(): void {
   resetOmarchyWallpaperSync();
 }
 
+function mirroredSelection(theme: OmarchyTheme | null): OmarchyWallpaper[] {
+  if (!theme) return [];
+  if (theme.wallpapers?.length) return theme.wallpapers;
+  if (theme.wallpaper) return [theme.wallpaper];
+  return [];
+}
+
+function selectionSignature(wallpapers: OmarchyWallpaper[]): string {
+  return wallpapers.map((w) => w.signature).join('|');
+}
+
 export async function syncOmarchyWallpaper(force = false): Promise<boolean> {
   if (!mirroredWallpaperActive()) return false;
   if (force || !getCachedOmarchy()) await fetchOmarchyTheme();
   if (!mirroredWallpaperActive()) return false;
-  const wallpaper = getCachedOmarchy()?.wallpaper ?? null;
-  if (!wallpaper || wallpaper.bytes > OMARCHY_WALLPAPER_MAX_BYTES) return false;
-  if (!force && wallpaper.signature === lastSignature) return false;
-  lastSignature = wallpaper.signature;
-  let url: string | null = null;
+  const wallpapers = mirroredSelection(getCachedOmarchy()).filter(
+    (w) => w.bytes <= OMARCHY_WALLPAPER_MAX_BYTES,
+  );
+  if (wallpapers.length === 0) return false;
+  const signature = selectionSignature(wallpapers);
+  if (!force && signature === lastSignature) return false;
+  lastSignature = signature;
+  let urls: string[] = [];
   try {
-    url = await ipc.omarchyWallpaperDataUrl();
+    urls = await ipc.omarchyWallpapersDataUrls();
   } catch {
     return false;
   }
-  if (!url) return false;
-  writeMirroredWallpapers(url);
+  if (urls.length === 0) return false;
+  writeMirroredWallpapers(urls[0], urls[1] ?? urls[0]);
   return true;
 }
 

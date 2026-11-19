@@ -66,6 +66,10 @@ pub mod test_api {
         stash_create, stash_files, stash_list, stash_pop, stash_rename, stash_restore_files,
         submodule_autosync, tag_create, tag_delete, tag_list,
     };
+    pub use crate::core::omarchy::{
+        is_available as omarchy_is_available, read as omarchy_read,
+        wallpapers_data_urls as omarchy_wallpapers_data_urls,
+    };
     pub use crate::core::patch::{
         apply as patch_apply, format as patch_format, inspect as patch_inspect, PatchFile,
         PatchSummary,
@@ -366,7 +370,7 @@ pub fn run() {
             commands::image_data_url,
             commands::omarchy_available,
             commands::omarchy_theme,
-            commands::omarchy_wallpaper_data_url,
+            commands::omarchy_wallpapers_data_urls,
         ])
         .build(tauri::generate_context!())
         .expect("error while running gitmoire");

@@ -1805,13 +1805,13 @@ function OmarchyWallpaperCard() {
     <SettingCard
       settingId="omarchy-wallpaper"
       title="Omarchy wallpaper"
-      description="While the Omarchy theme is selected, mirror your live Omarchy Linux background into both terminals. Re-applies automatically when your Omarchy theme or background changes."
+      description="While the Omarchy theme is selected, mirror wallpapers from your live Omarchy theme folder into both terminals. Re-applies automatically when your Omarchy theme or background changes."
     >
       <SettingRow
         title="Mirror wallpapers into terminal"
         description={
           available
-            ? 'Sets the current Omarchy background behind the dock and agent terminals with 20px blur, overriding the wallpaper images below.'
+            ? 'Picks up to two wallpapers from the current Omarchy theme folder — the dock terminal follows your live desktop background, the agent terminal gets the next one. Applies with 20px blur, overriding the wallpaper images below.'
             : 'Omarchy was not detected on this machine.'
         }
         control={

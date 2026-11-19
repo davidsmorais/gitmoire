@@ -1379,8 +1379,8 @@ pub async fn omarchy_theme() -> AppResult<crate::core::omarchy::OmarchyTheme> {
 }
 
 #[tauri::command]
-pub async fn omarchy_wallpaper_data_url() -> AppResult<Option<String>> {
-    blocking(|| Ok(crate::core::omarchy::wallpaper_data_url())).await
+pub async fn omarchy_wallpapers_data_urls() -> AppResult<Vec<String>> {
+    blocking(|| Ok(crate::core::omarchy::wallpapers_data_urls())).await
 }
 
 #[derive(Default)]

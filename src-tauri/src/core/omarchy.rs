@@ -15,6 +15,7 @@ pub struct OmarchyWallpaper {
 #[serde(rename_all = "camelCase")]
 pub struct OmarchyTheme {
     pub wallpaper: Option<OmarchyWallpaper>,
+    pub wallpapers: Vec<OmarchyWallpaper>,
     pub available: bool,
     pub id: Option<String>,
     pub display_name: Option<String>,
@@ -79,7 +80,12 @@ fn background_link() -> Option<PathBuf> {
     current_base().map(|b| b.join("background"))
 }
 
-const OMARCHY_WALLPAPER_MAX_BYTES: u64 = 2_200_000;
+fn backgrounds_dir() -> Option<PathBuf> {
+    theme_dir().map(|d| d.join("backgrounds"))
+}
+
+const OMARCHY_WALLPAPER_MAX_BYTES: u64 = 6_000_000;
+const OMARCHY_THEME_WALLPAPER_COUNT: usize = 2;
 
 fn wallpaper_mime(path: &str) -> Option<&'static str> {
     let ext = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
@@ -108,13 +114,8 @@ fn resolve_link_target(link: &Path) -> Option<PathBuf> {
     Some(resolved)
 }
 
-pub fn read_wallpaper() -> Option<OmarchyWallpaper> {
-    if !cfg!(target_os = "linux") {
-        return None;
-    }
-    let link = background_link()?;
-    let resolved = resolve_link_target(&link)?;
-    let meta = std::fs::metadata(&resolved).ok()?;
+fn wallpaper_from_path(resolved: &Path) -> Option<OmarchyWallpaper> {
+    let meta = std::fs::metadata(resolved).ok()?;
     if !meta.is_file() {
         return None;
     }
@@ -123,7 +124,7 @@ pub fn read_wallpaper() -> Option<OmarchyWallpaper> {
         .modified()
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs())
+        .map(|d| d.as_nanos())
         .unwrap_or(0);
     let signature = fnv_hash(&[&path_str, &mtime.to_string(), &meta.len().to_string()]);
     Some(OmarchyWallpaper {
@@ -131,6 +132,70 @@ pub fn read_wallpaper() -> Option<OmarchyWallpaper> {
         signature,
         bytes: meta.len(),
     })
+}
+
+fn is_image_file(path: &Path) -> bool {
+    wallpaper_mime(&path.to_string_lossy()).is_some()
+}
+
+pub fn pick_theme_wallpapers(background: Option<&Path>, folder: &Path) -> Vec<PathBuf> {
+    let mut picked: Vec<PathBuf> = Vec::new();
+    if let Some(bg) = background {
+        if is_image_file(bg) && bg.is_file() {
+            picked.push(bg.to_path_buf());
+        }
+    }
+    let mut entries: Vec<PathBuf> = match std::fs::read_dir(folder) {
+        Ok(rd) => rd
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.is_file() && is_image_file(p))
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    entries.sort_by_key(|p| {
+        p.file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default()
+    });
+    for path in entries {
+        if picked.len() >= OMARCHY_THEME_WALLPAPER_COUNT {
+            break;
+        }
+        if picked.iter().any(|p| p == &path) {
+            continue;
+        }
+        picked.push(path);
+    }
+    picked
+}
+
+pub fn read_theme_wallpapers() -> Vec<OmarchyWallpaper> {
+    if !cfg!(target_os = "linux") {
+        return Vec::new();
+    }
+    let Some(folder) = backgrounds_dir() else {
+        return Vec::new();
+    };
+    let background = background_link().and_then(|l| resolve_link_target(&l));
+    pick_theme_wallpapers(background.as_deref(), &folder)
+        .iter()
+        .filter_map(|p| wallpaper_from_path(p))
+        .collect()
+}
+
+pub fn read_wallpaper() -> Option<OmarchyWallpaper> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    if let Some(link) = background_link() {
+        if let Some(resolved) = resolve_link_target(&link) {
+            if let Some(w) = wallpaper_from_path(&resolved) {
+                return Some(w);
+            }
+        }
+    }
+    read_theme_wallpapers().into_iter().next()
 }
 
 fn file_data_url(path: &Path, max_bytes: u64) -> Option<String> {
@@ -147,10 +212,12 @@ fn file_data_url(path: &Path, max_bytes: u64) -> Option<String> {
     ))
 }
 
-pub fn wallpaper_data_url() -> Option<String> {
-    let wallpaper = read_wallpaper()?;
-    let path = wallpaper.path.as_deref()?;
-    file_data_url(Path::new(path), OMARCHY_WALLPAPER_MAX_BYTES)
+pub fn wallpapers_data_urls() -> Vec<String> {
+    read_theme_wallpapers()
+        .iter()
+        .filter_map(|w| w.path.as_deref())
+        .filter_map(|p| file_data_url(Path::new(p), OMARCHY_WALLPAPER_MAX_BYTES))
+        .collect()
 }
 
 pub fn is_available() -> bool {
@@ -315,6 +382,7 @@ fn fnv_hash(parts: &[&str]) -> String {
 fn unavailable() -> OmarchyTheme {
     OmarchyTheme {
         wallpaper: None,
+        wallpapers: Vec::new(),
         available: false,
         id: None,
         display_name: None,
@@ -356,6 +424,7 @@ pub fn read() -> OmarchyTheme {
         .map(|s| s.trim().to_lowercase())
         .filter(|s| !s.is_empty());
     let display_name = id.clone().map(|v| prettify_id(&v));
+    let wallpapers = read_theme_wallpapers();
     let wallpaper = read_wallpaper();
     let colors_text = colors_file().and_then(|p| read_text(&p));
     let alacritty_text = alacritty_file().and_then(|p| read_text(&p));
@@ -364,6 +433,7 @@ pub fn read() -> OmarchyTheme {
         t.id = id;
         t.display_name = display_name;
         t.wallpaper = wallpaper.clone();
+        t.wallpapers = wallpapers.clone();
         return t;
     }
     let flat = colors_text
@@ -523,7 +593,7 @@ pub fn read() -> OmarchyTheme {
         "alacritty"
     }
     .to_string();
-    let hash = fnv_hash(&[
+    let mut hash_parts: Vec<&str> = vec![
         id.as_deref().unwrap_or(""),
         colors_text.as_deref().unwrap_or(""),
         alacritty_text.as_deref().unwrap_or(""),
@@ -531,9 +601,14 @@ pub fn read() -> OmarchyTheme {
             .as_ref()
             .map(|w| w.signature.as_str())
             .unwrap_or(""),
-    ]);
+    ];
+    for w in &wallpapers {
+        hash_parts.push(w.signature.as_str());
+    }
+    let hash = fnv_hash(&hash_parts);
     OmarchyTheme {
         wallpaper,
+        wallpapers,
         available: true,
         id,
         display_name,
@@ -632,6 +707,58 @@ mod tests {
         let missing = base.join("nested").join("absent.jpg");
         symlink(&missing, base.join("background-missing")).unwrap();
         assert!(resolve_link_target(&base.join("background-missing")).is_none());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn theme_wallpaper_pick_prefers_current_background_then_sorted_folder() {
+        let base =
+            std::env::temp_dir().join(format!("gitmoire-omarchy-pick-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let folder = base.join("backgrounds");
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in ["b.png", "a.jpg", "c.webp"] {
+            std::fs::write(folder.join(name), b"img").unwrap();
+        }
+        std::fs::write(folder.join("notes.txt"), b"not an image").unwrap();
+
+        let background = folder.join("b.png");
+        let picked = pick_theme_wallpapers(Some(&background), &folder);
+        assert_eq!(picked.len(), 2);
+        assert_eq!(picked[0], background);
+        assert_eq!(picked[1], folder.join("a.jpg"));
+
+        let no_background = pick_theme_wallpapers(None, &folder);
+        assert_eq!(no_background.len(), 2);
+        assert_eq!(no_background[0], folder.join("a.jpg"));
+        assert_eq!(no_background[1], folder.join("b.png"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn theme_wallpaper_pick_handles_single_and_missing_folders() {
+        let base = std::env::temp_dir().join(format!(
+            "gitmoire-omarchy-pick-single-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let folder = base.join("backgrounds");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("only.png"), b"img").unwrap();
+
+        let picked = pick_theme_wallpapers(None, &folder);
+        assert_eq!(picked.len(), 1);
+        assert_eq!(picked[0], folder.join("only.png"));
+
+        let missing = pick_theme_wallpapers(None, &base.join("absent"));
+        assert!(missing.is_empty());
+
+        let outside = base.join("desktop.jpg");
+        std::fs::write(&outside, b"img").unwrap();
+        let external = pick_theme_wallpapers(Some(&outside), &folder);
+        assert_eq!(external.len(), 2);
+        assert_eq!(external[0], outside);
+        assert_eq!(external[1], folder.join("only.png"));
         let _ = std::fs::remove_dir_all(&base);
     }
 }
