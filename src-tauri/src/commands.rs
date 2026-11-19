@@ -981,8 +981,9 @@ pub async fn workdir_units(path: String) -> AppResult<Vec<atomic::WorkUnitFile>>
 pub async fn commit_batch(
     path: String,
     commits: Vec<atomic::BatchCommit>,
+    confirmLfs: Option<bool>,
 ) -> AppResult<Vec<atomic::CreatedCommit>> {
-    blocking(move || atomic::commit_batch(&path, commits)).await
+    blocking(move || atomic::commit_batch(&path, commits, confirmLfs == Some(true))).await
 }
 
 #[tauri::command]

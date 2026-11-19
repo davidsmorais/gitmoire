@@ -13,7 +13,9 @@ All notable changes to gitmoire are documented here. The format follows
   switching branches or pulling restores the actual content instead of pointer
   text. Without git-lfs, committing LFS-tracked files as raw blobs now needs
   explicit confirmation, and staging single hunks or lines of an LFS file is
-  refused in favour of staging the whole file.
+  refused in favour of staging the whole file. Atomic commits follow the same
+  rules, and a rejected plan leaves the staged state untouched. Discarding a
+  modified LFS file or running a hard reset restores its real content.
 
 ## [0.15.3] — 2026-11-19
 

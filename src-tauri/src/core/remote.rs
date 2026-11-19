@@ -996,6 +996,7 @@ fn point_branch_and_checkout(
     repo.checkout_tree(commit.as_object(), Some(&mut builder))?;
     repo.reference(&branch_ref, target, true, "pull request checkout")?;
     repo.set_head(&branch_ref)?;
+    let _ = super::lfs::smudge_repo(repo);
     Ok(())
 }
 

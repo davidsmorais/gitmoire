@@ -8,10 +8,11 @@ pub fn stage_file(path: &str, file: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
     if super::lfs::is_tracked(&repo, file) {
         if let Some(cli_workdir) = super::lfs::cli_workdir(&repo) {
-            let failed = super::lfs::add_paths(&cli_workdir, &[file.to_string()]);
-            return match failed.is_empty() {
-                true => Ok(()),
-                false => Err(AppError::other(format!("could not stage {file}"))),
+            return match super::lfs::add_paths(&cli_workdir, &[file.to_string()]).first() {
+                None => Ok(()),
+                Some((_, reason)) => {
+                    Err(AppError::other(format!("could not stage {file}: {reason}")))
+                }
             };
         }
     }
@@ -37,17 +38,16 @@ pub fn stage_files(path: &str, files: &[String]) -> AppResult<Vec<String>> {
     let mut index = repo.index()?;
     let mut failed: Vec<String> = Vec::new();
     let mut cli_files: Vec<String> = Vec::new();
-    let cli_workdir = if files
-        .iter()
-        .any(|f| is_real_dir(&workdir.join(f)) || super::lfs::is_tracked(&repo, f))
-    {
+    // Folders only take the CLI route in an LFS repo; files only when tracked.
+    // Repos without LFS never spawn the git-lfs probe here.
+    let dirs_need_cli =
+        files.iter().any(|f| is_real_dir(&workdir.join(f))) && super::lfs::detected(&repo);
+    let file_needs_cli = files.iter().any(|f| super::lfs::is_tracked(&repo, f));
+    let cli_workdir = if dirs_need_cli || file_needs_cli {
         super::lfs::cli_workdir(&repo)
     } else {
         None
     };
-    let dirs_need_cli = cli_workdir.is_some()
-        && files.iter().any(|f| is_real_dir(&workdir.join(f)))
-        && super::lfs::detected(&repo);
     for file in files {
         let rel = Path::new(file);
         let full = workdir.join(rel);
@@ -81,7 +81,11 @@ pub fn stage_files(path: &str, files: &[String]) -> AppResult<Vec<String>> {
     drop(index);
     if let Some(cli_workdir) = cli_workdir {
         if !cli_files.is_empty() {
-            failed.extend(super::lfs::add_paths(&cli_workdir, &cli_files));
+            failed.extend(
+                super::lfs::add_paths(&cli_workdir, &cli_files)
+                    .into_iter()
+                    .map(|(file, _)| file),
+            );
         }
     }
     Ok(failed)
@@ -204,6 +208,7 @@ pub fn discard_file(path: &str, file: &str) -> AppResult<bool> {
         builder.path(file).force().update_index(false);
         repo.checkout_index(None, Some(&mut builder))?;
     }
+    let _ = super::lfs::smudge_repo(&repo);
     Ok(!unstaged_paths(&repo)?.iter().any(|p| p == file))
 }
 
@@ -231,12 +236,14 @@ pub fn discard_all(path: &str) -> AppResult<Vec<String>> {
     builder.force().update_index(false);
     repo.checkout_index(None, Some(&mut builder))?;
 
+    let _ = super::lfs::smudge_repo(&repo);
     unstaged_paths(&repo)
 }
 
 pub fn discard_staged_file(path: &str, file: &str) -> AppResult<bool> {
     let repo = super::repo::open(path)?;
     discard_to_head(&repo, file)?;
+    let _ = super::lfs::smudge_repo(&repo);
     Ok(!touched_paths(&repo)?.iter().any(|p| p == file))
 }
 
@@ -274,6 +281,7 @@ pub fn discard_staged_all(path: &str) -> AppResult<Vec<String>> {
     for file in staged.iter().chain(renamed_targets.iter()) {
         discard_to_head(&repo, file)?;
     }
+    let _ = super::lfs::smudge_repo(&repo);
     let remaining = touched_paths(&repo)?;
     Ok(staged
         .into_iter()
@@ -393,6 +401,7 @@ pub fn discard_files(path: &str, files: &[String]) -> AppResult<Vec<String>> {
         }
         repo.checkout_index(None, Some(&mut builder))?;
     }
+    let _ = super::lfs::smudge_repo(&repo);
     let remaining = unstaged_paths(&repo)?;
     for leftover in targets.into_iter().filter(|p| remaining.contains(p)) {
         if !failed.contains(&leftover) {
@@ -415,6 +424,7 @@ pub fn discard_staged_files(path: &str, files: &[String]) -> AppResult<Vec<Strin
             failed.push(file.clone());
         }
     }
+    let _ = super::lfs::smudge_repo(&repo);
     let remaining = touched_paths(&repo)?;
     for leftover in targets.into_iter().filter(|p| remaining.contains(p)) {
         if !failed.contains(&leftover) {
@@ -455,6 +465,7 @@ pub fn checkout_file(path: &str, file: &str, rev: &str) -> AppResult<()> {
             }
         }
     }
+    let _ = super::lfs::smudge_repo(&repo);
     Ok(())
 }
 
