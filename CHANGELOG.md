@@ -7,10 +7,11 @@ All notable changes to gitmoire are documented here. The format follows
 ## [Unreleased]
 
 
+## [0.15.3] — 2026-11-19
+
 ### 🐛 Fixes
 
 - Linux build in CI
-
 ## [0.15.2] — 2026-11-18
 
 ### 🐛 Fixes
