@@ -35,12 +35,24 @@ export function logoMapFromLogos(logos: RepoLogo[]): Record<string, string> {
   return map;
 }
 
-function normalizePath(p: string): string {
+export function normalizeRepoPath(p: string): string {
   return p
     .replace(/^\\\\\?\\/, '') // strip Windows \\?\ UNC prefix
     .replace(/\\/g, '/')
     .replace(/\/+$/, '')
     .toLowerCase();
+}
+
+export function uniqueRepoPaths(paths: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const path of paths) {
+    const key = normalizeRepoPath(path);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(path);
+  }
+  return unique;
 }
 
 export function logoFromMap(
@@ -49,9 +61,9 @@ export function logoFromMap(
 ): string | undefined {
   const direct = logos[repoPath];
   if (direct) return direct;
-  const needle = normalizePath(repoPath);
+  const needle = normalizeRepoPath(repoPath);
   for (const [key, value] of Object.entries(logos)) {
-    if (normalizePath(key) === needle) return value;
+    if (normalizeRepoPath(key) === needle) return value;
   }
   return undefined;
 }
