@@ -40,12 +40,20 @@ pub struct WorktreeAddRequest {
     pub base: Option<String>,
 }
 
+fn default_open_count() -> u64 {
+    1
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct RecentRepository {
     pub path: String,
     pub name: String,
     pub last_opened_at: u64,
+    #[serde(default = "default_open_count")]
+    pub open_count: u64,
+    #[serde(default)]
+    pub terminal_count: u64,
 }
 
 #[derive(Serialize, Clone)]

@@ -6,6 +6,8 @@ use tauri::Manager;
 use crate::core::types::RecentRepository;
 use crate::error::{AppError, AppResult};
 
+const RECENT_LIMIT: usize = 30;
+
 fn store_path(app: &tauri::AppHandle) -> AppResult<PathBuf> {
     let dir = app
         .path()
@@ -13,6 +15,30 @@ fn store_path(app: &tauri::AppHandle) -> AppResult<PathBuf> {
         .map_err(|e| AppError::other(e.to_string()))?;
     std::fs::create_dir_all(&dir)?;
     Ok(dir.join("recent-repositories.json"))
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn same_repo(a: &str, b: &str) -> bool {
+    normalize_path(a) == normalize_path(b)
+}
+
+fn normalize_path(path: &str) -> String {
+    path.trim_start_matches(r"\\?\")
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_lowercase()
+}
+
+fn write_list(app: &tauri::AppHandle, list: &[RecentRepository]) -> AppResult<()> {
+    let path = store_path(app)?;
+    std::fs::write(path, serde_json::to_string_pretty(list).unwrap_or_default())?;
+    Ok(())
 }
 
 pub fn recent_list(app: &tauri::AppHandle) -> AppResult<Vec<RecentRepository>> {
@@ -26,35 +52,50 @@ pub fn recent_list(app: &tauri::AppHandle) -> AppResult<Vec<RecentRepository>> {
 
 pub fn recent_add(app: &tauri::AppHandle, repo_path: &str) -> AppResult<Vec<RecentRepository>> {
     let mut list = recent_list(app)?;
-    list.retain(|r| r.path != repo_path);
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let previous = list.iter().find(|r| same_repo(&r.path, repo_path)).cloned();
+    list.retain(|r| !same_repo(&r.path, repo_path));
     list.insert(
         0,
         RecentRepository {
             path: repo_path.to_string(),
             name: crate::core::repo::repo_name(repo_path),
-            last_opened_at: now,
+            last_opened_at: now_secs(),
+            open_count: previous.as_ref().map(|r| r.open_count).unwrap_or(0) + 1,
+            terminal_count: previous.map(|r| r.terminal_count).unwrap_or(0),
         },
     );
-    list.truncate(30);
-    let path = store_path(app)?;
-    std::fs::write(
-        path,
-        serde_json::to_string_pretty(&list).unwrap_or_default(),
-    )?;
+    list.truncate(RECENT_LIMIT);
+    write_list(app, &list)?;
+    Ok(list)
+}
+
+pub fn recent_note_terminal(
+    app: &tauri::AppHandle,
+    repo_path: &str,
+) -> AppResult<Vec<RecentRepository>> {
+    let mut list = recent_list(app)?;
+    if let Some(entry) = list.iter_mut().find(|r| same_repo(&r.path, repo_path)) {
+        entry.terminal_count += 1;
+    } else {
+        list.insert(
+            0,
+            RecentRepository {
+                path: repo_path.to_string(),
+                name: crate::core::repo::repo_name(repo_path),
+                last_opened_at: now_secs(),
+                open_count: 0,
+                terminal_count: 1,
+            },
+        );
+        list.truncate(RECENT_LIMIT);
+    }
+    write_list(app, &list)?;
     Ok(list)
 }
 
 pub fn recent_remove(app: &tauri::AppHandle, repo_path: &str) -> AppResult<Vec<RecentRepository>> {
     let mut list = recent_list(app)?;
-    list.retain(|r| r.path != repo_path);
-    let path = store_path(app)?;
-    std::fs::write(
-        path,
-        serde_json::to_string_pretty(&list).unwrap_or_default(),
-    )?;
+    list.retain(|r| !same_repo(&r.path, repo_path));
+    write_list(app, &list)?;
     Ok(list)
 }

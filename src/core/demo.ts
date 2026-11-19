@@ -159,9 +159,9 @@ export const demoRepoAt = (path: string): RepositoryInfo => {
 };
 
 export const demoRecents: RecentRepository[] = [
-  { path: '/Users/demo/projects/gitmoire', name: 'gitmoire', lastOpenedAt: 1754200000 },
-  { path: '/Users/demo/projects/temple-ui', name: 'temple-ui', lastOpenedAt: 1754100000 },
-  { path: '/Users/demo/work/api-gateway', name: 'api-gateway', lastOpenedAt: 1753900000 },
+  { path: '/Users/demo/projects/gitmoire', name: 'gitmoire', lastOpenedAt: 1754200000, openCount: 42, terminalCount: 18 },
+  { path: '/Users/demo/projects/temple-ui', name: 'temple-ui', lastOpenedAt: 1754100000, openCount: 27, terminalCount: 31 },
+  { path: '/Users/demo/work/api-gateway', name: 'api-gateway', lastOpenedAt: 1753900000, openCount: 12, terminalCount: 9 },
 ];
 
 const DEMO_PROJECT_DIRECTORIES: ProjectDirectory[] = [

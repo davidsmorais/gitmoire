@@ -100,6 +100,11 @@ pub fn recent_remove(app: AppHandle, path: String) -> AppResult<Vec<RecentReposi
 }
 
 #[tauri::command]
+pub fn recent_note_terminal(app: AppHandle, path: String) -> AppResult<Vec<RecentRepository>> {
+    crate::state::recent_note_terminal(&app, &path)
+}
+
+#[tauri::command]
 pub async fn config_get(path: Option<String>, key: String) -> AppResult<Option<String>> {
     blocking(move || repo::get_config(path.as_deref(), &key)).await
 }

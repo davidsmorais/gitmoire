@@ -952,7 +952,7 @@ Subject: [PATCH] demo
     env?: Record<string, string>,
   ): Promise<number> {
     if (!isTauri()) return -1;
-    return invoke('term_create', {
+    const id = await invoke<number>('term_create', {
       cwd,
       cols,
       rows,
@@ -960,6 +960,8 @@ Subject: [PATCH] demo
       args: args ?? null,
       env: env ?? null,
     });
+    void invoke('recent_note_terminal', { path: cwd }).catch(() => undefined);
+    return id;
   },
   async aiCliModels(agentId: string, program: string): Promise<{ id: string; label: string }[]> {
     if (!isTauri()) return [];

@@ -182,6 +182,7 @@ pub fn run() {
             commands::repo_clone,
             commands::recent_repositories,
             commands::recent_remove,
+            commands::recent_note_terminal,
             commands::config_get,
             commands::config_set,
             commands::stage_file,

@@ -44,6 +44,8 @@ export interface RecentRepository {
   path: string;
   name: string;
   lastOpenedAt: number;
+  openCount?: number;
+  terminalCount?: number;
 }
 
 export interface Signature {
