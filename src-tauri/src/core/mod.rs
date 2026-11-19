@@ -12,6 +12,7 @@ pub mod diff;
 pub mod history;
 pub mod hooks;
 pub mod ignore;
+pub mod lfs;
 pub mod misc;
 pub mod omarchy;
 pub mod patch;

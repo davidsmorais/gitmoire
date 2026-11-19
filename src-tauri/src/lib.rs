@@ -38,7 +38,9 @@ pub mod test_api {
         list as branches, merge, merge_continue, rebase, rebase_commits, rebase_continue,
         rebase_interactive, reset,
     };
-    pub use crate::core::commit::{amend, amend_message, commit, merge_message, revert};
+    pub use crate::core::commit::{
+        amend, amend_checked, amend_message, commit, commit_checked, merge_message, revert,
+    };
     pub use crate::core::compare::{compare as compare_refs, compare_file_diff};
     pub use crate::core::conflict::{
         list as conflict_list, read as conflict_read, resolve as conflict_resolve,
@@ -55,6 +57,10 @@ pub mod test_api {
     pub use crate::core::hooks::{hook_read, hook_set_enabled, hooks_list};
     pub use crate::core::ignore::{
         append as ignore_append, tracked_paths as ignore_tracked, untrack as ignore_untrack,
+    };
+    pub use crate::core::lfs::{
+        smudge_after_checkout as lfs_smudge, snapshot as lfs_snapshot,
+        unconfirmed as lfs_unconfirmed, LfsSnapshot,
     };
     pub use crate::core::misc::{
         stash_create, stash_files, stash_list, stash_pop, stash_rename, stash_restore_files,
@@ -222,6 +228,8 @@ pub fn run() {
             commands::ignore_untrack,
             commands::commit_create,
             commands::commit_amend,
+            commands::lfs_status,
+            commands::lfs_unconfirmed,
             commands::commit_amend_message,
             commands::merge_message,
             commands::merge_can_ff,

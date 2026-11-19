@@ -4,8 +4,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::core::types::*;
 use crate::core::{
-    atomic, bisect, branch, commit, conflict, diff, history, hooks, misc, projects, reflog, remote,
-    repo, stage, working_stat, worktree,
+    atomic, bisect, branch, commit, conflict, diff, history, hooks, lfs, misc, projects, reflog,
+    remote, repo, stage, working_stat, worktree,
 };
 use crate::error::{AppError, AppResult};
 use crate::terminal::TerminalState;
@@ -413,8 +413,27 @@ pub async fn commit_create(
     path: String,
     message: String,
     runHooks: Option<bool>,
+    confirmLfs: Option<bool>,
 ) -> AppResult<String> {
-    blocking(move || commit::commit(&path, &message, runHooks.unwrap_or(false))).await
+    blocking(move || {
+        commit::commit_checked(
+            &path,
+            &message,
+            runHooks.unwrap_or(false),
+            confirmLfs == Some(true),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn lfs_status(path: String) -> AppResult<lfs::LfsSnapshot> {
+    blocking(move || lfs::snapshot(&path)).await
+}
+
+#[tauri::command]
+pub async fn lfs_unconfirmed(path: String) -> AppResult<Vec<String>> {
+    blocking(move || lfs::unconfirmed(&path)).await
 }
 
 #[tauri::command]
@@ -423,13 +442,15 @@ pub async fn commit_amend(
     message: Option<String>,
     noVerify: bool,
     runHooks: Option<bool>,
+    confirmLfs: Option<bool>,
 ) -> AppResult<String> {
     blocking(move || {
-        commit::amend(
+        commit::amend_checked(
             &path,
             message.as_deref(),
             noVerify,
             runHooks.unwrap_or(false),
+            confirmLfs == Some(true),
         )
     })
     .await
@@ -960,8 +981,9 @@ pub async fn workdir_units(path: String) -> AppResult<Vec<atomic::WorkUnitFile>>
 pub async fn commit_batch(
     path: String,
     commits: Vec<atomic::BatchCommit>,
+    confirmLfs: Option<bool>,
 ) -> AppResult<Vec<atomic::CreatedCommit>> {
-    blocking(move || atomic::commit_batch(&path, commits)).await
+    blocking(move || atomic::commit_batch(&path, commits, confirmLfs == Some(true))).await
 }
 
 #[tauri::command]

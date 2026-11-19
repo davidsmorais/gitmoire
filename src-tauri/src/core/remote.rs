@@ -537,10 +537,15 @@ pub fn pull_with(
     drop(head);
     drop(repo);
 
-    if rebase && ahead > 0 && behind > 0 {
-        return super::branch::rebase(path, &upstream_name);
+    let outcome = if rebase && ahead > 0 && behind > 0 {
+        super::branch::rebase(path, &upstream_name)
+    } else {
+        super::branch::merge(path, &upstream_name, false)
+    };
+    if outcome.is_ok() {
+        let _ = super::lfs::smudge_after_checkout(path);
     }
-    super::branch::merge(path, &upstream_name, false)
+    outcome
 }
 
 fn tree_paths_between(
@@ -991,6 +996,7 @@ fn point_branch_and_checkout(
     repo.checkout_tree(commit.as_object(), Some(&mut builder))?;
     repo.reference(&branch_ref, target, true, "pull request checkout")?;
     repo.set_head(&branch_ref)?;
+    let _ = super::lfs::smudge_repo(repo);
     Ok(())
 }
 

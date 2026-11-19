@@ -64,6 +64,27 @@ fn git_commit_via_cli(path: &str, amend: bool, message: Option<&str>) -> AppResu
     Ok(oid)
 }
 
+pub fn commit_checked(
+    path: &str,
+    message: &str,
+    run_hooks: bool,
+    confirm_lfs: bool,
+) -> AppResult<String> {
+    super::lfs::ensure_confirmed(path, confirm_lfs)?;
+    commit(path, message, run_hooks)
+}
+
+pub fn amend_checked(
+    path: &str,
+    message: Option<&str>,
+    no_verify: bool,
+    run_hooks: bool,
+    confirm_lfs: bool,
+) -> AppResult<String> {
+    super::lfs::ensure_confirmed(path, confirm_lfs)?;
+    amend(path, message, no_verify, run_hooks)
+}
+
 pub fn commit(path: &str, message: &str, run_hooks: bool) -> AppResult<String> {
     if run_hooks {
         return git_commit_via_cli(path, false, Some(message));

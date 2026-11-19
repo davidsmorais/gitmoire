@@ -239,11 +239,15 @@ pub fn stash_apply(path: &str, index: usize) -> AppResult<()> {
 fn stash_apply_impl(path: &str, index: usize) -> AppResult<()> {
     let mut repo = super::repo::open(path)?;
     let mut opts = StashApplyOptions::new();
-    match repo.stash_apply(index, Some(&mut opts)) {
+    let outcome: AppResult<()> = match repo.stash_apply(index, Some(&mut opts)) {
         Ok(()) => Ok(()),
         Err(e) if dirty_index_refusal(&e) => stash_via_cli(&repo, "apply", index),
         Err(e) => Err(e.into()),
+    };
+    if outcome.is_ok() {
+        let _ = super::lfs::smudge_repo(&repo);
     }
+    outcome
 }
 
 pub fn stash_pop(path: &str, index: usize) -> AppResult<()> {
@@ -253,11 +257,15 @@ pub fn stash_pop(path: &str, index: usize) -> AppResult<()> {
 fn stash_pop_impl(path: &str, index: usize) -> AppResult<()> {
     let mut repo = super::repo::open(path)?;
     let mut opts = StashApplyOptions::new();
-    match repo.stash_pop(index, Some(&mut opts)) {
+    let outcome: AppResult<()> = match repo.stash_pop(index, Some(&mut opts)) {
         Ok(()) => Ok(()),
         Err(e) if dirty_index_refusal(&e) => stash_via_cli(&repo, "pop", index),
         Err(e) => Err(e.into()),
+    };
+    if outcome.is_ok() {
+        let _ = super::lfs::smudge_repo(&repo);
     }
+    outcome
 }
 
 fn dirty_index_refusal(error: &git2::Error) -> bool {

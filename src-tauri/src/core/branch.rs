@@ -183,6 +183,7 @@ fn fast_forward_and_checkout(
         &format!("checkout: fast-forward {local_name} to its upstream"),
     )?;
     repo.set_head(&refname)?;
+    let _ = super::lfs::smudge_repo(repo);
     Ok(())
 }
 
@@ -192,6 +193,7 @@ fn do_checkout(repo: &Repository, refname: &str) -> AppResult<()> {
     builder.safe();
     repo.checkout_tree(&obj, Some(&mut builder))?;
     repo.set_head(refname)?;
+    let _ = super::lfs::smudge_repo(repo);
     Ok(())
 }
 
@@ -207,6 +209,7 @@ fn checkout_detached_impl(path: &str, rev: &str) -> AppResult<()> {
     builder.safe();
     repo.checkout_tree(&commit, Some(&mut builder))?;
     repo.set_head_detached(commit.id())?;
+    let _ = super::lfs::smudge_repo(&repo);
     Ok(())
 }
 
@@ -235,6 +238,7 @@ fn merge_impl(path: &str, branch: &str, no_ff: bool) -> AppResult<OpOutcome> {
         repo.checkout_tree(target_commit.as_object(), Some(&mut builder))?;
         let mut head_ref = repo.head()?;
         head_ref.set_target(target, &format!("fast-forward merge {branch}"))?;
+        let _ = super::lfs::smudge_repo(&repo);
         return Ok(OpOutcome {
             status: "fast_forward".into(),
             message: format!("Fast-forwarded to {branch}"),
@@ -751,5 +755,8 @@ fn reset_impl(path: &str, oid: &str, mode: &str) -> AppResult<()> {
         _ => return Err(AppError::other(format!("unknown reset mode: {mode}"))),
     };
     repo.reset(&obj, kind, None)?;
+    if mode == "hard" {
+        let _ = super::lfs::smudge_repo(&repo);
+    }
     Ok(())
 }

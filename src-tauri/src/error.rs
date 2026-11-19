@@ -16,6 +16,8 @@ pub enum AppError {
     HookFailed(String),
     #[error("{summary}")]
     Detailed { summary: String, detail: String },
+    #[error("{message}")]
+    Coded { code: &'static str, message: String },
 }
 
 const HTTP_STATUS_MARKER: &str = "unexpected http status code: ";
@@ -23,6 +25,13 @@ const HTTP_STATUS_MARKER: &str = "unexpected http status code: ";
 impl AppError {
     pub fn other(message: impl Into<String>) -> Self {
         AppError::Other(message.into())
+    }
+
+    pub fn coded(code: &'static str, message: impl Into<String>) -> Self {
+        AppError::Coded {
+            code,
+            message: message.into(),
+        }
     }
 
     pub fn detailed(summary: impl Into<String>, detail: impl Into<String>) -> Self {
@@ -122,6 +131,7 @@ impl AppError {
             AppError::Conflict(_) => "conflict",
             AppError::HookFailed(_) => "hook_failed",
             AppError::Detailed { .. } => "other",
+            AppError::Coded { code, .. } => code,
         }
     }
 }

@@ -124,7 +124,9 @@ fn inventory(repo: &Repository) -> AppResult<Vec<WorkUnitFile>> {
         let path = path.to_string_lossy().to_string();
         let status = status_name(&delta);
         let binary = delta.flags().is_binary();
-        let splittable = !binary && status == "modified";
+        // LFS paths are whole-file units: hunks of a pointer file are meaningless.
+        let lfs = super::lfs::is_tracked(repo, &path);
+        let splittable = !binary && !lfs && status == "modified";
         let mut units: Vec<WorkUnit> = Vec::new();
         if splittable {
             if let Some(patch) = Patch::from_diff(&diff, index)? {
@@ -197,7 +199,33 @@ fn stage_whole(repo: &Repository, file: &str) -> AppResult<()> {
     Ok(())
 }
 
-pub fn commit_batch(path: &str, commits: Vec<BatchCommit>) -> AppResult<Vec<CreatedCommit>> {
+/// Stages a whole LFS file. With git-lfs usable the git CLI runs the clean
+/// filter, so the index gets a pointer; otherwise it falls back to `stage_whole`
+/// and the commit guard decides. Deletions always go through `stage_whole`.
+fn stage_lfs_whole(repo: &Repository, cli_workdir: Option<&str>, file: &str) -> AppResult<()> {
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| AppError::other("bare repository"))?;
+    let exists = workdir.join(file).symlink_metadata().is_ok();
+    match cli_workdir {
+        Some(cli) if exists => {
+            if let Some((_, reason)) = super::lfs::add_paths(cli, &[file.to_string()]).first() {
+                return Err(AppError::other(format!("could not stage {file}: {reason}")));
+            }
+            // git wrote the index on disk; reload so the in-process handle sees it.
+            let mut index = repo.index()?;
+            index.read(true)?;
+            Ok(())
+        }
+        _ => stage_whole(repo, file),
+    }
+}
+
+pub fn commit_batch(
+    path: &str,
+    commits: Vec<BatchCommit>,
+    confirm_lfs: bool,
+) -> AppResult<Vec<CreatedCommit>> {
     if commits.is_empty() {
         return Err(AppError::other("the commit plan is empty"));
     }
@@ -207,19 +235,43 @@ pub fn commit_batch(path: &str, commits: Vec<BatchCommit>) -> AppResult<Vec<Crea
             "atomic commits need a clean repository — finish or abort the in-progress merge, rebase or cherry-pick first",
         ));
     }
-    reset_index_to_head(&repo)?;
 
+    // Everything that can reject the plan runs before the index is touched, so a
+    // rejected plan leaves the user's staged state exactly as it was.
     let files = inventory(&repo)?;
     let mut splittable: HashMap<String, bool> = HashMap::new();
     let mut valid: HashMap<String, HashSet<u32>> = HashMap::new();
+    let mut lfs_paths: HashSet<String> = HashSet::new();
+    let mut deleted: HashSet<String> = HashSet::new();
     for file in &files {
         splittable.insert(file.path.clone(), file.splittable);
         valid.insert(file.path.clone(), file.units.iter().map(|u| u.id).collect());
+        if super::lfs::is_tracked(&repo, &file.path) {
+            lfs_paths.insert(file.path.clone());
+        }
+        if file.status == "deleted" {
+            deleted.insert(file.path.clone());
+        }
     }
 
     let mut claimed: HashSet<String> = HashSet::new();
+    let mut planned_lfs: Vec<String> = Vec::new();
     for commit in &commits {
         for unit in &commit.units {
+            if lfs_paths.contains(&unit.file) {
+                if unit.id != 0 {
+                    return Err(AppError::coded(
+                        "lfs_unsupported",
+                        format!(
+                            "{} is tracked by Git LFS, so only the whole file can be committed. Include the file as a whole instead of one of its changes.",
+                            unit.file
+                        ),
+                    ));
+                }
+                if !planned_lfs.contains(&unit.file) {
+                    planned_lfs.push(unit.file.clone());
+                }
+            }
             let ids = valid.get(&unit.file).ok_or_else(|| {
                 AppError::other(format!("unknown file in the plan: {}", unit.file))
             })?;
@@ -238,7 +290,25 @@ pub fn commit_batch(path: &str, commits: Vec<BatchCommit>) -> AppResult<Vec<Crea
         }
     }
 
+    // Without a usable git-lfs the planned LFS files would be stored as raw blobs.
+    // Refuse before touching the index unless the user confirmed that.
+    let lfs_cli = if planned_lfs.is_empty() {
+        None
+    } else {
+        super::lfs::pointer_cli_workdir(&repo)
+    };
+    if lfs_cli.is_none() && !confirm_lfs {
+        let raw: Vec<String> = planned_lfs
+            .iter()
+            .filter(|file| !deleted.contains(*file))
+            .cloned()
+            .collect();
+        super::lfs::raw_blob_error(&raw)?;
+    }
+
     let signature = super::commit::default_signature(&repo)?;
+    reset_index_to_head(&repo)?;
+
     let mut staged: HashMap<String, Vec<u32>> = HashMap::new();
     let mut parent = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
     let mut created: Vec<CreatedCommit> = Vec::new();
@@ -249,9 +319,12 @@ pub fn commit_batch(path: &str, commits: Vec<BatchCommit>) -> AppResult<Vec<Crea
             return Err(AppError::other("an atomic commit has an empty message"));
         }
         let mut touched: Vec<String> = Vec::new();
+        let mut touched_lfs: Vec<String> = Vec::new();
         for unit in &commit.units {
-            let is_splittable = *splittable.get(&unit.file).unwrap_or(&false);
-            if is_splittable {
+            if lfs_paths.contains(&unit.file) {
+                stage_lfs_whole(&repo, lfs_cli.as_deref(), &unit.file)?;
+                touched_lfs.push(unit.file.clone());
+            } else if *splittable.get(&unit.file).unwrap_or(&false) {
                 let done = staged.entry(unit.file.clone()).or_default();
                 let live = unit.id - done.iter().filter(|id| **id < unit.id).count() as u32;
                 super::stage::stage_hunk_in_repo(&repo, &unit.file, live as usize)?;
@@ -262,6 +335,17 @@ pub fn commit_batch(path: &str, commits: Vec<BatchCommit>) -> AppResult<Vec<Crea
             if !touched.contains(&unit.file) {
                 touched.push(unit.file.clone());
             }
+        }
+
+        // Check the staged blobs too: a misconfigured filter can still store raw blobs.
+        if !confirm_lfs {
+            let index = repo.index()?;
+            let raw: Vec<String> = touched_lfs
+                .iter()
+                .filter(|file| super::lfs::raw_in_index(&repo, &index, file))
+                .cloned()
+                .collect();
+            super::lfs::raw_blob_error(&raw)?;
         }
 
         let tree_oid = {

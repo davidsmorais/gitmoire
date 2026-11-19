@@ -4036,6 +4036,7 @@ fn atomic_commit_batch_splits_hunks_across_commits() {
                 ],
             },
         ],
+        false,
     )
     .unwrap();
 
@@ -4108,6 +4109,7 @@ fn atomic_commit_batch_stages_new_and_deleted_files_as_whole_units() {
                 },
             ],
         }],
+        false,
     )
     .unwrap();
     assert_eq!(created.len(), 1);
@@ -4153,6 +4155,7 @@ fn atomic_commit_batch_stages_hunks_assigned_out_of_order() {
                 }],
             },
         ],
+        false,
     )
     .unwrap();
     assert_eq!(created.len(), 2);
@@ -4186,6 +4189,7 @@ fn atomic_commit_batch_rejects_a_unit_used_twice() {
                 }],
             },
         ],
+        false,
     )
     .unwrap_err();
     assert!(err.to_string().contains("more than one commit"));
@@ -4207,6 +4211,7 @@ fn atomic_commit_batch_rejects_unknown_units_without_committing() {
                 id: 7,
             }],
         }],
+        false,
     )
     .unwrap_err();
     assert!(err.to_string().contains("unknown change"));
@@ -5603,4 +5608,367 @@ fn stats_index_benchmark_on_external_repo() {
     );
     assert!(second.up_to_date);
     assert_eq!(second.indexed, 0);
+}
+
+const LFS_ATTRIBUTES: &str = "*.bin filter=lfs diff=lfs merge=lfs -text\n";
+const LFS_POINTER_PREFIX: &[u8] = b"version https://git-lfs.github.com/spec/v1";
+
+fn git_lfs_available() -> bool {
+    Command::new("git")
+        .args(["lfs", "version"])
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false)
+}
+
+fn install_lfs_filter(repo: &TempRepo) {
+    let status = Command::new("git")
+        .args(["lfs", "install", "--local", "--skip-repo"])
+        .current_dir(&repo.dir)
+        .output()
+        .unwrap()
+        .status;
+    assert!(status.success());
+}
+
+fn error_code<E: serde::Serialize>(error: &E) -> String {
+    serde_json::to_value(error).unwrap()["code"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+fn stage_raw(repo: &TempRepo, files: &[&str]) {
+    let raw = git2::Repository::open(repo.path()).unwrap();
+    let mut index = raw.index().unwrap();
+    for file in files {
+        index.add_path(std::path::Path::new(file)).unwrap();
+    }
+    index.write().unwrap();
+}
+
+fn index_blob(repo: &TempRepo, file: &str) -> Vec<u8> {
+    let raw = git2::Repository::open(repo.path()).unwrap();
+    let index = raw.index().unwrap();
+    let entry = index.get_path(std::path::Path::new(file), 0).unwrap();
+    let blob = raw.find_blob(entry.id).unwrap();
+    blob.content().to_vec()
+}
+
+#[test]
+fn lfs_snapshot_detects_declared_filters_and_changed_paths() {
+    let repo = TempRepo::new();
+    repo.write("readme.txt", "hello\n");
+    let clean = core::lfs_snapshot(repo.path()).unwrap();
+    assert!(!clean.detected);
+    assert!(clean.paths.is_empty());
+
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("art.bin", "binary-ish\n");
+    stage_raw(&repo, &[".gitattributes", "art.bin"]);
+    let snapshot = core::lfs_snapshot(repo.path()).unwrap();
+    assert!(snapshot.detected);
+    assert_eq!(snapshot.available, git_lfs_available());
+    assert_eq!(snapshot.version.is_some(), snapshot.available);
+    assert_eq!(snapshot.paths, vec!["art.bin".to_string()]);
+}
+
+#[test]
+fn lfs_commit_of_raw_blobs_needs_confirmation() {
+    let repo = TempRepo::new();
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("art.bin", "raw payload\n");
+    stage_raw(&repo, &[".gitattributes", "art.bin"]);
+
+    assert_eq!(
+        core::lfs_unconfirmed(repo.path()).unwrap(),
+        vec!["art.bin".to_string()]
+    );
+    let err = core::commit_checked(repo.path(), "feat: art", false, false).unwrap_err();
+    assert_eq!(error_code(&err), "lfs_unconfirmed");
+    assert!(err.to_string().contains("1 LFS-tracked file"));
+    assert!(err.to_string().contains("art.bin"));
+
+    core::commit_checked(repo.path(), "feat: art", false, true).unwrap();
+}
+
+#[test]
+fn lfs_amend_of_raw_blobs_needs_confirmation() {
+    let repo = TempRepo::new();
+    repo.write("readme.txt", "hello\n");
+    commit_all(&repo, "feat: initial");
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("art.bin", "raw payload\n");
+    stage_raw(&repo, &[".gitattributes", "art.bin"]);
+
+    let err = core::amend_checked(repo.path(), None, false, false, false).unwrap_err();
+    assert_eq!(error_code(&err), "lfs_unconfirmed");
+    core::amend_checked(repo.path(), None, false, false, true).unwrap();
+}
+
+#[test]
+fn lfs_staging_writes_pointers_when_git_lfs_is_installed() {
+    if !git_lfs_available() {
+        eprintln!("skipping: git-lfs is not installed");
+        return;
+    }
+    let repo = TempRepo::new();
+    install_lfs_filter(&repo);
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("art.bin", "payload one\n");
+    repo.write("more.bin", "payload two\n");
+    repo.write("plain.txt", "plain\n");
+
+    assert!(core::stage_files(repo.path(), &["art.bin".to_string()])
+        .unwrap()
+        .is_empty());
+    assert!(index_blob(&repo, "art.bin").starts_with(LFS_POINTER_PREFIX));
+
+    core::stage_all(repo.path()).unwrap();
+    assert!(index_blob(&repo, "more.bin").starts_with(LFS_POINTER_PREFIX));
+    assert_eq!(index_blob(&repo, "plain.txt"), b"plain\n");
+
+    assert!(core::lfs_unconfirmed(repo.path()).unwrap().is_empty());
+    core::commit_checked(repo.path(), "feat: lfs", false, false).unwrap();
+}
+
+#[test]
+fn lfs_smudge_restores_content_over_pointer_text() {
+    if !git_lfs_available() {
+        eprintln!("skipping: git-lfs is not installed");
+        return;
+    }
+    let repo = TempRepo::new();
+    install_lfs_filter(&repo);
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("art.bin", "payload one\n");
+    core::stage_all(repo.path()).unwrap();
+    core::commit_checked(repo.path(), "feat: lfs", false, false).unwrap();
+
+    let pointer = index_blob(&repo, "art.bin");
+    std::fs::write(repo.dir.join("art.bin"), pointer).unwrap();
+    core::lfs_smudge(repo.path()).unwrap();
+    assert_eq!(repo.read("art.bin"), "payload one\n");
+}
+
+#[test]
+fn lfs_smudge_is_a_no_op_without_lfs_filters() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "hello\n");
+    commit_all(&repo, "feat: initial");
+    core::lfs_smudge(repo.path()).unwrap();
+    assert_eq!(repo.read("a.txt"), "hello\n");
+}
+
+#[test]
+fn lfs_paths_refuse_hunk_and_line_operations() {
+    let repo = TempRepo::new();
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("art.bin", "one\ntwo\nthree\n");
+    stage_raw(&repo, &[".gitattributes", "art.bin"]);
+    core::commit_checked(repo.path(), "feat: art", false, true).unwrap();
+    repo.write("art.bin", "one\nTWO\nthree\n");
+
+    let err = core::stage_hunk(repo.path(), "art.bin", 0).unwrap_err();
+    assert_eq!(error_code(&err), "lfs_unsupported");
+    assert!(err.to_string().contains("whole file"));
+    let err = core::stage_line(repo.path(), "art.bin", "addition", 2).unwrap_err();
+    assert_eq!(error_code(&err), "lfs_unsupported");
+    let err = core::discard_hunk(repo.path(), "art.bin", 0).unwrap_err();
+    assert_eq!(error_code(&err), "lfs_unsupported");
+    let err = core::discard_line(repo.path(), "art.bin", "addition", 2).unwrap_err();
+    assert_eq!(error_code(&err), "lfs_unsupported");
+}
+
+fn lfs_filter_configured(repo: &TempRepo) -> bool {
+    Command::new("git")
+        .args(["config", "--get", "filter.lfs.clean"])
+        .current_dir(&repo.dir)
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false)
+}
+
+/// True when the git CLI stores real LFS pointers in this repo.
+fn clean_filter_active(repo: &TempRepo) -> bool {
+    git_lfs_available() && lfs_filter_configured(repo)
+}
+
+fn lfs_plan(file: &str) -> Vec<core::BatchCommit> {
+    vec![core::BatchCommit {
+        message: "feat: art".into(),
+        units: vec![core::UnitRef {
+            file: file.into(),
+            id: 0,
+        }],
+    }]
+}
+
+fn repo_with_unstaged_lfs_binary() -> TempRepo {
+    let repo = TempRepo::new();
+    repo.write("readme.txt", "hello\n");
+    commit_all(&repo, "feat: initial");
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("art.bin", "raw payload\n");
+    repo
+}
+
+fn head_blob(repo: &TempRepo, file: &str) -> Vec<u8> {
+    let raw = git2::Repository::open(repo.path()).unwrap();
+    let tree = raw.head().unwrap().peel_to_tree().unwrap();
+    let entry = tree.get_path(std::path::Path::new(file)).unwrap();
+    let blob = raw.find_blob(entry.id()).unwrap();
+    blob.content().to_vec()
+}
+
+fn index_has(repo: &TempRepo, file: &str) -> bool {
+    let raw = git2::Repository::open(repo.path()).unwrap();
+    let index = raw.index().unwrap();
+    index.get_path(std::path::Path::new(file), 0).is_some()
+}
+
+#[test]
+fn lfs_atomic_commit_of_binary_path_needs_confirmation() {
+    let repo = repo_with_unstaged_lfs_binary();
+    let active = clean_filter_active(&repo);
+    let unconfirmed = core::atomic_commit_batch(repo.path(), lfs_plan("art.bin"), false);
+
+    let confirmed_repo = repo_with_unstaged_lfs_binary();
+    let created =
+        core::atomic_commit_batch(confirmed_repo.path(), lfs_plan("art.bin"), true).unwrap();
+    assert_eq!(created.len(), 1);
+
+    if active {
+        unconfirmed.unwrap();
+        assert!(head_blob(&repo, "art.bin").starts_with(LFS_POINTER_PREFIX));
+        assert!(head_blob(&confirmed_repo, "art.bin").starts_with(LFS_POINTER_PREFIX));
+    } else {
+        assert_eq!(error_code(&unconfirmed.unwrap_err()), "lfs_unconfirmed");
+        assert_eq!(head_blob(&confirmed_repo, "art.bin"), b"raw payload\n");
+    }
+}
+
+#[test]
+fn lfs_atomic_commit_stores_a_pointer_when_git_lfs_is_installed() {
+    if !git_lfs_available() {
+        eprintln!("skipping: git-lfs is not installed");
+        return;
+    }
+    let repo = repo_with_unstaged_lfs_binary();
+    install_lfs_filter(&repo);
+    core::atomic_commit_batch(repo.path(), lfs_plan("art.bin"), false).unwrap();
+    assert!(head_blob(&repo, "art.bin").starts_with(LFS_POINTER_PREFIX));
+}
+
+#[test]
+fn lfs_rejected_atomic_plan_leaves_the_index_untouched() {
+    let repo = repo_with_unstaged_lfs_binary();
+    if clean_filter_active(&repo) {
+        eprintln!("skipping: a clean filter is configured, so the plan is accepted");
+        return;
+    }
+    repo.write("readme.txt", "hello again\n");
+    stage_raw(&repo, &["readme.txt"]);
+
+    let err = core::atomic_commit_batch(repo.path(), lfs_plan("art.bin"), false).unwrap_err();
+    assert_eq!(error_code(&err), "lfs_unconfirmed");
+    assert_eq!(index_blob(&repo, "readme.txt"), b"hello again\n");
+    assert!(!index_has(&repo, "art.bin"));
+}
+
+#[test]
+fn lfs_pointer_detection_requires_oid_and_size() {
+    let oid = "a".repeat(64);
+    let pointer =
+        format!("version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize 12\n");
+    let header_only = "version https://git-lfs.github.com/spec/v1\n";
+    let ordinary = "version https://git-lfs.github.com/spec/v1\nnot a pointer, just a note\n";
+    let cases = [
+        (pointer.as_str(), false),
+        (header_only, true),
+        (ordinary, true),
+    ];
+    for (content, raw_expected) in cases {
+        let repo = TempRepo::new();
+        repo.write(".gitattributes", LFS_ATTRIBUTES);
+        repo.write("art.bin", content);
+        stage_raw(&repo, &[".gitattributes", "art.bin"]);
+        let raw = core::lfs_unconfirmed(repo.path()).unwrap();
+        assert_eq!(!raw.is_empty(), raw_expected, "content: {content:?}");
+    }
+}
+
+#[test]
+fn lfs_discard_and_reset_restore_content() {
+    if !git_lfs_available() {
+        eprintln!("skipping: git-lfs is not installed");
+        return;
+    }
+    let repo = TempRepo::new();
+    install_lfs_filter(&repo);
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("art.bin", "payload one\n");
+    core::stage_all(repo.path()).unwrap();
+    let first = core::commit_checked(repo.path(), "feat: art", false, false).unwrap();
+
+    repo.write("art.bin", "payload two\n");
+    core::discard_files(repo.path(), &["art.bin".to_string()]).unwrap();
+    assert_eq!(repo.read("art.bin"), "payload one\n");
+
+    repo.write("art.bin", "payload two\n");
+    core::stage_all(repo.path()).unwrap();
+    core::commit_checked(repo.path(), "feat: art two", false, false).unwrap();
+    repo.write("art.bin", "payload three\n");
+    core::reset(repo.path(), &first, "hard").unwrap();
+    assert_eq!(repo.read("art.bin"), "payload one\n");
+}
+
+#[test]
+fn lfs_staging_a_folder_writes_pointers_for_lfs_files_inside() {
+    if !git_lfs_available() {
+        eprintln!("skipping: git-lfs is not installed");
+        return;
+    }
+    let repo = TempRepo::new();
+    install_lfs_filter(&repo);
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("assets/art.bin", "payload one\n");
+    repo.write("assets/notes.txt", "notes\n");
+
+    let failed = core::stage_files(repo.path(), &["assets".to_string()]).unwrap();
+    assert!(failed.is_empty());
+    assert!(index_blob(&repo, "assets/art.bin").starts_with(LFS_POINTER_PREFIX));
+    assert_eq!(index_blob(&repo, "assets/notes.txt"), b"notes\n");
+}
+
+#[test]
+fn lfs_stage_file_writes_a_pointer() {
+    if !git_lfs_available() {
+        eprintln!("skipping: git-lfs is not installed");
+        return;
+    }
+    let repo = TempRepo::new();
+    install_lfs_filter(&repo);
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("art.bin", "payload one\n");
+
+    core::stage_file(repo.path(), "art.bin").unwrap();
+    assert!(index_blob(&repo, "art.bin").starts_with(LFS_POINTER_PREFIX));
+}
+
+#[test]
+fn lfs_staging_without_a_clean_filter_is_refused_by_the_commit_guard() {
+    let repo = TempRepo::new();
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("art.bin", "raw payload\n");
+    if clean_filter_active(&repo) {
+        eprintln!("skipping: a clean filter is configured, so staging stores pointers");
+        return;
+    }
+
+    let failed = core::stage_files(repo.path(), &["art.bin".to_string()]).unwrap();
+    assert!(failed.is_empty());
+    assert_eq!(index_blob(&repo, "art.bin"), b"raw payload\n");
+    let err = core::commit_checked(repo.path(), "feat: art", false, false).unwrap_err();
+    assert_eq!(error_code(&err), "lfs_unconfirmed");
 }
