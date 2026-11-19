@@ -5863,17 +5863,62 @@ fn lfs_atomic_commit_stores_a_pointer_when_git_lfs_is_installed() {
 #[test]
 fn lfs_rejected_atomic_plan_leaves_the_index_untouched() {
     let repo = repo_with_unstaged_lfs_binary();
-    if clean_filter_active(&repo) {
-        eprintln!("skipping: a clean filter is configured, so the plan is accepted");
-        return;
-    }
+    repo.write("readme.txt", "hello again\n");
+    stage_raw(&repo, &["readme.txt"]);
+    let staged_before = index_blob(&repo, "readme.txt");
+    assert_eq!(staged_before, b"hello again\n");
+
+    let plan = vec![core::BatchCommit {
+        message: "feat: art".into(),
+        units: vec![core::UnitRef {
+            file: "art.bin".into(),
+            id: 1,
+        }],
+    }];
+    let err = core::atomic_commit_batch(repo.path(), plan, false).unwrap_err();
+    assert_eq!(error_code(&err), "lfs_unsupported");
+    assert_eq!(index_blob(&repo, "readme.txt"), staged_before);
+    assert!(!index_has(&repo, "art.bin"));
+}
+
+#[test]
+fn lfs_mixed_atomic_plan_is_rejected_before_any_mutation() {
+    let repo = TempRepo::new();
+    repo.write("readme.txt", "hello\n");
+    commit_all(&repo, "feat: initial");
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("art.bin", "raw payload\n");
     repo.write("readme.txt", "hello again\n");
     stage_raw(&repo, &["readme.txt"]);
 
-    let err = core::atomic_commit_batch(repo.path(), lfs_plan("art.bin"), false).unwrap_err();
+    let mixed_plan = || {
+        vec![core::BatchCommit {
+            message: "feat: mixed".into(),
+            units: vec![
+                core::UnitRef {
+                    file: "art.bin".into(),
+                    id: 0,
+                },
+                core::UnitRef {
+                    file: "readme.txt".into(),
+                    id: 0,
+                },
+            ],
+        }]
+    };
+
+    if clean_filter_active(&repo) {
+        let created = core::atomic_commit_batch(repo.path(), mixed_plan(), false).unwrap();
+        assert_eq!(created.len(), 1);
+        assert!(head_blob(&repo, "art.bin").starts_with(LFS_POINTER_PREFIX));
+        assert_eq!(head_blob(&repo, "readme.txt"), b"hello again\n".to_vec());
+        return;
+    }
+    let err = core::atomic_commit_batch(repo.path(), mixed_plan(), false).unwrap_err();
     assert_eq!(error_code(&err), "lfs_unconfirmed");
     assert_eq!(index_blob(&repo, "readme.txt"), b"hello again\n");
     assert!(!index_has(&repo, "art.bin"));
+    assert_eq!(head_blob(&repo, "readme.txt"), b"hello\n");
 }
 
 #[test]
@@ -5924,6 +5969,27 @@ fn lfs_discard_and_reset_restore_content() {
 }
 
 #[test]
+fn lfs_discard_single_file_restores_content() {
+    if !git_lfs_available() {
+        eprintln!("skipping: git-lfs is not installed");
+        return;
+    }
+    let repo = TempRepo::new();
+    install_lfs_filter(&repo);
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("art.bin", "payload one\n");
+    repo.write("other.bin", "other one\n");
+    core::stage_all(repo.path()).unwrap();
+    core::commit_checked(repo.path(), "feat: art", false, false).unwrap();
+
+    repo.write("art.bin", "payload two\n");
+    repo.write("other.bin", "other two\n");
+    assert!(core::discard_file(repo.path(), "art.bin").unwrap());
+    assert_eq!(repo.read("art.bin"), "payload one\n");
+    assert_eq!(repo.read("other.bin"), "other two\n");
+}
+
+#[test]
 fn lfs_staging_a_folder_writes_pointers_for_lfs_files_inside() {
     if !git_lfs_available() {
         eprintln!("skipping: git-lfs is not installed");
@@ -5968,6 +6034,11 @@ fn lfs_staging_without_a_clean_filter_is_refused_by_the_commit_guard() {
 
     let failed = core::stage_files(repo.path(), &["art.bin".to_string()]).unwrap();
     assert!(failed.is_empty());
+    if clean_filter_active(&repo) {
+        assert!(index_blob(&repo, "art.bin").starts_with(LFS_POINTER_PREFIX));
+        core::commit_checked(repo.path(), "feat: art", false, false).unwrap();
+        return;
+    }
     assert_eq!(index_blob(&repo, "art.bin"), b"raw payload\n");
     let err = core::commit_checked(repo.path(), "feat: art", false, false).unwrap_err();
     assert_eq!(error_code(&err), "lfs_unconfirmed");

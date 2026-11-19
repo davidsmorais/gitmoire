@@ -124,7 +124,6 @@ fn inventory(repo: &Repository) -> AppResult<Vec<WorkUnitFile>> {
         let path = path.to_string_lossy().to_string();
         let status = status_name(&delta);
         let binary = delta.flags().is_binary();
-        // LFS paths are whole-file units: hunks of a pointer file are meaningless.
         let lfs = super::lfs::is_tracked(repo, &path);
         let splittable = !binary && !lfs && status == "modified";
         let mut units: Vec<WorkUnit> = Vec::new();
@@ -199,9 +198,6 @@ fn stage_whole(repo: &Repository, file: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// Stages a whole LFS file. With git-lfs usable the git CLI runs the clean
-/// filter, so the index gets a pointer; otherwise it falls back to `stage_whole`
-/// and the commit guard decides. Deletions always go through `stage_whole`.
 fn stage_lfs_whole(repo: &Repository, cli_workdir: Option<&str>, file: &str) -> AppResult<()> {
     let workdir = repo
         .workdir()
@@ -212,7 +208,6 @@ fn stage_lfs_whole(repo: &Repository, cli_workdir: Option<&str>, file: &str) -> 
             if let Some((_, reason)) = super::lfs::add_paths(cli, &[file.to_string()]).first() {
                 return Err(AppError::other(format!("could not stage {file}: {reason}")));
             }
-            // git wrote the index on disk; reload so the in-process handle sees it.
             let mut index = repo.index()?;
             index.read(true)?;
             Ok(())
@@ -236,8 +231,6 @@ pub fn commit_batch(
         ));
     }
 
-    // Everything that can reject the plan runs before the index is touched, so a
-    // rejected plan leaves the user's staged state exactly as it was.
     let files = inventory(&repo)?;
     let mut splittable: HashMap<String, bool> = HashMap::new();
     let mut valid: HashMap<String, HashSet<u32>> = HashMap::new();
@@ -290,8 +283,6 @@ pub fn commit_batch(
         }
     }
 
-    // Without a usable git-lfs the planned LFS files would be stored as raw blobs.
-    // Refuse before touching the index unless the user confirmed that.
     let lfs_cli = if planned_lfs.is_empty() {
         None
     } else {
@@ -337,7 +328,6 @@ pub fn commit_batch(
             }
         }
 
-        // Check the staged blobs too: a misconfigured filter can still store raw blobs.
         if !confirm_lfs {
             let index = repo.index()?;
             let raw: Vec<String> = touched_lfs

@@ -38,8 +38,6 @@ pub fn stage_files(path: &str, files: &[String]) -> AppResult<Vec<String>> {
     let mut index = repo.index()?;
     let mut failed: Vec<String> = Vec::new();
     let mut cli_files: Vec<String> = Vec::new();
-    // Folders only take the CLI route in an LFS repo; files only when tracked.
-    // Repos without LFS never spawn the git-lfs probe here.
     let dirs_need_cli =
         files.iter().any(|f| is_real_dir(&workdir.join(f))) && super::lfs::detected(&repo);
     let file_needs_cli = files.iter().any(|f| super::lfs::is_tracked(&repo, f));
@@ -208,7 +206,7 @@ pub fn discard_file(path: &str, file: &str) -> AppResult<bool> {
         builder.path(file).force().update_index(false);
         repo.checkout_index(None, Some(&mut builder))?;
     }
-    let _ = super::lfs::smudge_repo(&repo);
+    let _ = super::lfs::smudge_path(&repo, file);
     Ok(!unstaged_paths(&repo)?.iter().any(|p| p == file))
 }
 
@@ -243,7 +241,7 @@ pub fn discard_all(path: &str) -> AppResult<Vec<String>> {
 pub fn discard_staged_file(path: &str, file: &str) -> AppResult<bool> {
     let repo = super::repo::open(path)?;
     discard_to_head(&repo, file)?;
-    let _ = super::lfs::smudge_repo(&repo);
+    let _ = super::lfs::smudge_path(&repo, file);
     Ok(!touched_paths(&repo)?.iter().any(|p| p == file))
 }
 
@@ -465,7 +463,7 @@ pub fn checkout_file(path: &str, file: &str, rev: &str) -> AppResult<()> {
             }
         }
     }
-    let _ = super::lfs::smudge_repo(&repo);
+    let _ = super::lfs::smudge_path(&repo, file);
     Ok(())
 }
 

@@ -14,13 +14,12 @@ const POINTER_MAX_BYTES: usize = 1024;
 const MAX_SCANNED_DIRS: usize = 5000;
 const MAX_ATTRIBUTE_FILES: usize = 200;
 const SKIPPED_DIRS: [&str; 3] = [".git", "node_modules", "target"];
-const SMUDGE_TIMEOUT: Duration = Duration::from_secs(30);
+const SMUDGE_TIMEOUT: Duration = Duration::from_secs(120);
+const SMUDGE_PATH_TIMEOUT: Duration = Duration::from_secs(30);
 const VERSION_TTL: Duration = Duration::from_secs(60);
 const REPORTED_PATHS: usize = 3;
-/// Above this many files a failed batch is not retried file by file.
 const MAX_PER_FILE_RETRIES: usize = 32;
 
-/// Process-wide cache of the `git lfs version` probe (spawns cost ~0.5 s on Windows).
 static VERSION_PROBE: Mutex<Option<(Instant, Option<String>)>> = Mutex::new(None);
 
 #[derive(Serialize, Clone, Debug)]
@@ -45,8 +44,6 @@ pub(crate) fn is_tracked(repo: &Repository, path: &str) -> bool {
     )
 }
 
-/// A Git LFS pointer: the version line, an `oid sha256:<64 hex>` line and a
-/// `size <digits>` line, under 1 KiB. Other keys are allowed and ignored.
 fn is_pointer(content: &[u8]) -> bool {
     if content.len() >= POINTER_MAX_BYTES {
         return false;
@@ -70,8 +67,6 @@ fn is_pointer(content: &[u8]) -> bool {
     has_oid && has_size
 }
 
-/// True when an attributes file assigns `filter=lfs` to some pattern.
-/// Comments are skipped and `filter = lfs` spacing is accepted.
 fn declares_lfs(content: &[u8]) -> bool {
     String::from_utf8_lossy(content).lines().any(|line| {
         let line = line.trim();
@@ -152,10 +147,6 @@ fn index_declares_lfs(repo: &Repository) -> bool {
     false
 }
 
-/// Cheap sources first (info/attributes, index `.gitattributes` blobs, root
-/// `.gitattributes`); the bounded worktree walk only runs when those say no.
-/// Hitting the walk's caps reports "not detected": per-path `is_tracked` stays
-/// authoritative for staging.
 pub(crate) fn detected(repo: &Repository) -> bool {
     if file_declares_lfs(&repo.commondir().join("info").join("attributes")) {
         return true;
@@ -178,7 +169,6 @@ fn version_in(workdir: &str) -> Option<String> {
     Some(first.strip_prefix("git-lfs/").unwrap_or(first).to_string())
 }
 
-/// The `git lfs version` probe, cached for `VERSION_TTL` so refreshes do not spawn.
 fn cached_version(workdir: &str) -> Option<String> {
     if let Ok(guard) = VERSION_PROBE.lock() {
         if let Some((probed_at, version)) = guard.as_ref() {
@@ -199,9 +189,6 @@ pub(crate) fn cli_workdir(repo: &Repository) -> Option<String> {
     cached_version(&workdir).map(|_| workdir)
 }
 
-/// Like `cli_workdir`, but also requires the repo's clean filter (`git lfs install`).
-/// Only then does the CLI store pointers. The atomic path uses this to predict
-/// raw blobs before it touches the index.
 pub(crate) fn pointer_cli_workdir(repo: &Repository) -> Option<String> {
     let configured = repo.config().ok()?.get_string("filter.lfs.clean").is_ok();
     if !configured {
@@ -237,7 +224,6 @@ pub fn snapshot(path: &str) -> AppResult<LfsSnapshot> {
     })
 }
 
-/// True when `file` is staged in `index` as a raw blob rather than a pointer.
 pub(crate) fn raw_in_index(repo: &Repository, index: &git2::Index, file: &str) -> bool {
     index
         .get_path(Path::new(file), 0)
@@ -273,7 +259,6 @@ pub fn ensure_confirmed(path: &str, confirmed: bool) -> AppResult<()> {
     raw_blob_error(&unconfirmed(path)?)
 }
 
-/// The `lfs_unconfirmed` error for files that would be stored as raw blobs.
 pub(crate) fn raw_blob_error(raw: &[String]) -> AppResult<()> {
     if raw.is_empty() {
         return Ok(());
@@ -316,11 +301,6 @@ pub(crate) fn add_all(workdir: &str) -> AppResult<()> {
     run_git(workdir, &["add", "-A"], None).map(|_| ())
 }
 
-/// Stages `files` through the git CLI so the LFS clean filter runs. Returns
-/// each failed path with git's reason. A batch failure is retried file by file
-/// only when that can help: not for an index lock (shared by the whole batch)
-/// and not for large batches (bounded fan-out). Otherwise every path in the
-/// failed batch is reported with the batch's reason.
 pub(crate) fn add_paths(workdir: &str, files: &[String]) -> Vec<(String, String)> {
     let run = |batch: &[String]| {
         let mut args = vec!["--literal-pathspecs", "add", "--"];
@@ -356,6 +336,22 @@ pub(crate) fn smudge_repo(repo: &Repository) -> AppResult<()> {
         return Ok(());
     };
     run_git_within(&workdir, &["lfs", "checkout"], None, Some(SMUDGE_TIMEOUT)).map(|_| ())
+}
+
+pub(crate) fn smudge_path(repo: &Repository, file: &str) -> AppResult<()> {
+    if !detected(repo) {
+        return Ok(());
+    }
+    let Some(workdir) = cli_workdir(repo) else {
+        return Ok(());
+    };
+    run_git_within(
+        &workdir,
+        &["lfs", "checkout", "--", file],
+        None,
+        Some(SMUDGE_PATH_TIMEOUT),
+    )
+    .map(|_| ())
 }
 
 pub fn smudge_after_checkout(path: &str) -> AppResult<()> {
