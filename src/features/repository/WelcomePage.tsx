@@ -41,8 +41,8 @@ import {
 } from '@darkmagicstudios/design-system';
 import type { DiscoveredRepo, ProjectDirectory, RecentRepository } from '@darkmagicstudios/core';
 import { appVersion, ipc, pickDirectory } from '@/core/ipc';
-import { WindowControls } from '@/components/WindowControls';
 import { RepoTabs } from '@/components/RepoTabs';
+import { HomeStatsStrip } from '@/features/home/HomeStatsStrip';
 import { useRepo } from './store';
 import { useUi } from '@/features/ui/store';
 import { CloneDialog } from './CloneDialog';
@@ -281,20 +281,25 @@ export function WelcomePage() {
       transition={{ duration: 0.3 }}
     >
       <div className="relative z-50 shrink-0">
-        <RepoTabs showWindowControls={false} showOpenRepoButton={false} />
+        <RepoTabs
+          showOpenRepoButton={false}
+          extraActions={
+            <Hint label="Settings">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => openDialog('settings')}
+                aria-label="Settings"
+              >
+                <Settings className="size-4" />
+              </Button>
+            </Hint>
+          }
+        />
       </div>
       <div className="relative flex min-h-0 flex-1 justify-center overflow-y-auto p-8">
       <TemplePattern className="[mask-image:radial-gradient(ellipse_at_center,transparent_30%,black_75%)]" />
       <div data-tauri-drag-region className="fixed inset-x-0 top-9 z-30 h-12" />
-      <div className="fixed right-3 top-2 z-40 flex items-center gap-1">
-        <Hint label="Settings">
-          <Button variant="ghost" size="icon" onClick={() => openDialog('settings')} aria-label="Settings">
-            <Settings />
-          </Button>
-        </Hint>
-        {!isMac && <WindowControls />}
-      </div>
-      {isMac && <WindowControls className="fixed left-4 top-3 z-40" />}
       <div className="relative m-auto w-full max-w-3xl">
         <div className="mb-10 flex items-center gap-4">
           <div className="text-foreground">
@@ -305,6 +310,8 @@ export function WelcomePage() {
             <p className="text-sm text-muted">{TAGLINE}</p>
           </div>
         </div>
+
+        <HomeStatsStrip />
 
         <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button
