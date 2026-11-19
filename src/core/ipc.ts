@@ -39,7 +39,7 @@ import type {
   WorktreeAddRequest,
   WorktreeInfo,
 } from '@darkmagicstudios/core';
-import type { CompareResult, DirListing, FileBlame, PatchSummary } from '@darkmagicstudios/core';
+import type { CompareResult, DirListing, FileBlame, LfsSnapshot, PatchSummary } from '@darkmagicstudios/core';
 import type {
   AgentRun,
   AgentRunOutcome,
@@ -399,16 +399,30 @@ Subject: [PATCH] demo
     if (!isTauri()) return;
     return invoke('delete_file', { path, file });
   },
-  async commit(path: string, message: string, runHooks = false): Promise<string> {
+  async lfsStatus(path: string): Promise<LfsSnapshot> {
+    if (!isTauri()) return demo.demoLfs;
+    return invoke('lfs_status', { path });
+  },
+  async lfsUnconfirmed(path: string): Promise<string[]> {
+    if (!isTauri()) return [];
+    return invoke('lfs_unconfirmed', { path });
+  },
+  async commit(path: string, message: string, runHooks = false, confirmLfs = false): Promise<string> {
     if (!isTauri()) {
       await delay(200);
       return 'demo-commit-oid';
     }
-    return invoke('commit_create', { path, message, runHooks });
+    return invoke('commit_create', { path, message, runHooks, confirmLfs });
   },
-  async amend(path: string, message: string | null, noVerify: boolean, runHooks = false): Promise<string> {
+  async amend(
+    path: string,
+    message: string | null,
+    noVerify: boolean,
+    runHooks = false,
+    confirmLfs = false,
+  ): Promise<string> {
     if (!isTauri()) return 'demo-amend-oid';
-    return invoke('commit_amend', { path, message, noVerify, runHooks });
+    return invoke('commit_amend', { path, message, noVerify, runHooks, confirmLfs });
   },
   async amendMessage(path: string, message: string): Promise<string> {
     if (!isTauri()) {

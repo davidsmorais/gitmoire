@@ -137,6 +137,13 @@ export interface FileStatus {
   unstaged: FileStatusKind | null;
 }
 
+export interface LfsSnapshot {
+  detected: boolean;
+  available: boolean;
+  version: string | null;
+  paths: string[];
+}
+
 export interface StatusSummary {
   files: FileStatus[];
   branch: string | null;

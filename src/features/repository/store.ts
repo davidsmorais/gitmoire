@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type {
   BranchInfo,
+  LfsSnapshot,
   RecentRepository,
   RemoteInfo,
   RepositoryInfo,
@@ -15,6 +16,7 @@ import { ipc } from '@/core/ipc';
 interface RepoState {
   repo: RepositoryInfo | null;
   status: StatusSummary | null;
+  lfs: LfsSnapshot | null;
   branches: BranchInfo[];
   tags: TagInfo[];
   stashes: StashInfo[];
@@ -64,6 +66,7 @@ function worktreeMembershipChanged(prevPaths: Set<string> | null, status: Status
 export const useRepo = create<RepoState>((set, get) => ({
   repo: null,
   status: null,
+  lfs: null,
   branches: [],
   tags: [],
   stashes: [],
@@ -105,6 +108,7 @@ export const useRepo = create<RepoState>((set, get) => ({
         opening: null,
         refreshing: true,
         status: null,
+  lfs: null,
         branches: [],
         tags: [],
         stashes: [],
@@ -139,6 +143,7 @@ export const useRepo = create<RepoState>((set, get) => ({
     set({
       repo: null,
       status: null,
+  lfs: null,
       branches: [],
       tags: [],
       stashes: [],
@@ -158,10 +163,11 @@ export const useRepo = create<RepoState>((set, get) => ({
     const path = repo.path;
     const seq = ++fullSeq;
     const statusEpoch = ++statusSeq;
-    const [info, status, branches, tags, stashes, remotes, submodules, conflicts, worktrees] =
+    const [info, status, lfs, branches, tags, stashes, remotes, submodules, conflicts, worktrees] =
       await Promise.all([
         ipc.repoInfo(path),
         ipc.status(path),
+        ipc.lfsStatus(path).catch(() => null),
         ipc.branches(path),
         ipc.tags(path),
         ipc.stashes(path),
@@ -176,6 +182,7 @@ export const useRepo = create<RepoState>((set, get) => ({
       set((state) => ({
         repo: info,
         status,
+        lfs,
         branches,
         tags,
         stashes,
@@ -208,10 +215,15 @@ export const useRepo = create<RepoState>((set, get) => ({
     const statusEpoch = ++statusSeq;
     const prevStatus = get().status;
     const prevPaths = prevStatus === null ? null : new Set(prevStatus.files.map((file) => file.path));
-    const [status, conflicts] = await Promise.all([ipc.status(path), ipc.conflicts(path)]);
+    const [status, lfs, conflicts] = await Promise.all([
+      ipc.status(path),
+      ipc.lfsStatus(path).catch(() => null),
+      ipc.conflicts(path),
+    ]);
     if (get().repo?.path !== path || statusEpoch !== statusSeq) return;
     set((state) => ({
       status,
+      lfs,
       conflicts,
       statusVersion: state.statusVersion + 1,
       explorerVersion: state.explorerVersion + (worktreeMembershipChanged(prevPaths, status) ? 1 : 0),

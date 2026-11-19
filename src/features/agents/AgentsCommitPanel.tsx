@@ -25,6 +25,7 @@ import { useUndo } from '@/features/history/undoStore';
 import { celebrateCommit } from '@/shared/easterEggs';
 import { DONE, failToast } from '@/shared/copy';
 import { useCommitDraft } from '@/features/commit/draftStore';
+import { commitWithLfsGuard } from '@/features/commit/lfsGuard';
 import { CommitPrefixPicker } from '@/features/commit/CommitPrefixPicker';
 import { AtomicCommitsDialog } from '@/features/commit/AtomicCommitsDialog';
 import { refreshAgentGit } from './refreshAgentGit';
@@ -188,7 +189,7 @@ export function AgentsCommitPanel({ repoPath, files }: { repoPath: string; files
         path: repoPath,
         kind: 'commit',
         label: `commit "${firstLine}"`,
-        action: () => ipc.commit(repoPath, out, runHooks),
+        action: () => commitWithLfsGuard(repoPath, out, runHooks),
       });
       useCommitDraft.getState().pushHistory(repoPath, out);
       useCommitDraft.getState().setDraft(repoPath, '');

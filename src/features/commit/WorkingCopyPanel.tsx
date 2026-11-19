@@ -43,6 +43,8 @@ import { populateAmendMessage, requestDiscardAllUnstaged, stageAllChanges } from
 import { confirmDialog } from '@/components/confirm';
 import { addToGitignore, ignoreChoicesFor } from './ignoreActions';
 import { CoAuthorsDialog } from './CoAuthorsDialog';
+import { LfsBanner } from './LfsBanner';
+import { amendWithLfsGuard, commitWithLfsGuard } from './lfsGuard';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { FileFilterInput } from '@/components/FileFilterInput';
@@ -96,6 +98,7 @@ const FileRow = memo(function FileRow({
   onContextMenu,
   indent,
   treeMode,
+  lfs,
 }: {
   file: FileStatus;
   staged: boolean;
@@ -106,6 +109,7 @@ const FileRow = memo(function FileRow({
   onContextMenu?: (event: React.MouseEvent, file: FileStatus, staged: boolean) => void;
   indent?: number;
   treeMode?: boolean;
+  lfs?: boolean;
 }) {
   const kind = staged ? file.staged : file.unstaged;
   const conflicted = file.unstaged === 'conflicted';
@@ -128,6 +132,11 @@ const FileRow = memo(function FileRow({
           onClick={(e) => e.stopPropagation()}
         />
         {statusBadge(conflicted && !staged ? 'conflicted' : kind)}
+        {lfs && (
+          <Badge tone="neutral" dashed className="h-4 shrink-0 px-1 text-[9px] leading-none">
+            LFS
+          </Badge>
+        )}
         <FileIcon path={file.path} className="size-3.5" />
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5 font-mono">
           <span className="max-w-full shrink-0 truncate text-foreground">{basename(file.path)}</span>
@@ -235,6 +244,8 @@ export function WorkingCopyPanel() {
   const conflicts = useRepo((s) => s.conflicts);
   const submodules = useRepo((s) => s.submodules);
   const refreshStatus = useRepo((s) => s.refreshStatus);
+  const lfs = useRepo((s) => s.lfs);
+  const lfsPaths = useMemo(() => new Set(lfs?.paths ?? []), [lfs]);
   const reloadGraph = useGraph((s) => s.reload);
   const selectedFile = useUi((s) => s.selectedFile);
   const selectFile = useUi((s) => s.selectFile);
@@ -826,7 +837,7 @@ export function WorkingCopyPanel() {
     try {
       await ensureRepoProfile(path);
       if (amend) {
-        await ipc.amend(path, out ? out : null, false, runHooks);
+        await amendWithLfsGuard(path, out ? out : null, false, runHooks);
         useCommitDraft.getState().pushHistory(path, out);
         toast.success(DONE.amended);
       } else {
@@ -835,7 +846,7 @@ export function WorkingCopyPanel() {
           path,
           kind: 'commit',
           label: `commit "${firstLine}"`,
-          action: () => ipc.commit(path, out, runHooks),
+          action: () => commitWithLfsGuard(path, out, runHooks),
         });
         useCommitDraft.getState().pushHistory(path, out);
         toast.success(DONE.committed);
@@ -1024,6 +1035,7 @@ export function WorkingCopyPanel() {
       file={file}
       staged={false}
       treeMode={showTree}
+      lfs={lfsPaths.has(file.path)}
       indent={treeIndent(depth)}
       selected={(selectedFile?.path === file.path && !selectedFile.staged) || inMulti(file, false)}
       onClick={onRowClick}
@@ -1039,6 +1051,7 @@ export function WorkingCopyPanel() {
       file={file}
       staged
       treeMode={showTree}
+      lfs={lfsPaths.has(file.path)}
       indent={treeIndent(depth)}
       selected={(selectedFile?.path === file.path && selectedFile.staged) || inMulti(file, true)}
       onClick={onRowClick}
@@ -1157,6 +1170,7 @@ export function WorkingCopyPanel() {
         onToggle={() => useUi.getState().setInspectorSection('changes', !changesOpen)}
         actions={<FileViewToggles />}
       >
+      <LfsBanner />
       {status !== null && fileFilterOpen && (
         <div className="shrink-0 px-2 pt-2">
           <FileFilterInput

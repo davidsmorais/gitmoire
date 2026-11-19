@@ -1,4 +1,5 @@
 import { failToast, errorMessage } from '@/shared/copy';
+import { commitWithLfsGuard } from '@/features/commit/lfsGuard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Command } from 'cmdk';
@@ -497,7 +498,7 @@ export function CommandPalette({
             path,
             kind: 'commit',
             label: `Quick commit "${firstLine}"`,
-            action: () => ipc.commit(path, text, false),
+            action: () => commitWithLfsGuard(path, text, false),
           });
           toast.success('Committed with quick commit');
           useSettings.getState().bumpQuickCommitUsage(item.id, item.scope === 'repo' ? path : null);
