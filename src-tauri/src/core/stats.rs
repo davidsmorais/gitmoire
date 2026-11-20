@@ -141,6 +141,24 @@ pub struct RepoStats {
     pub hotspots: Vec<Hotspot>,
     pub single_author_files: Vec<Hotspot>,
     pub makeup: Makeup,
+    pub biggest_commit: Option<BiggestCommit>,
+    pub top_languages: Vec<LanguageStat>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BiggestCommit {
+    pub oid: String,
+    pub lines: u64,
+    pub ts: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WrappedFile {
+    pub repo: String,
+    pub path: String,
+    pub commits: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -178,6 +196,8 @@ pub struct UserStats {
     pub shortest_gap_secs: Option<i64>,
     pub first: Option<i64>,
     pub last: Option<i64>,
+    pub biggest_commit: Option<BiggestCommit>,
+    pub top_files: Vec<WrappedFile>,
 }
 
 fn db_err(error: rusqlite::Error) -> AppError {
@@ -896,6 +916,31 @@ pub fn repo_stats(base: &Path, repo_path: &str, query: &StatsQuery) -> AppResult
     let (branches, tags) = ref_counts(&repo);
     makeup.branches = branches;
     makeup.tags = tags;
+    let (since, until, merges) = filter_args(query);
+    let biggest_commit = conn
+        .query_row(
+            &format!("SELECT c.oid, c.adds + c.dels, c.ts FROM commits c WHERE {FILTER} ORDER BY c.adds + c.dels DESC, c.ts, c.oid LIMIT 1"),
+            params![since, until, merges],
+            |row| Ok(BiggestCommit { oid: row.get(0)?, lines: row.get::<_, i64>(1)? as u64, ts: row.get(2)? }),
+        )
+        .optional()
+        .map_err(db_err)?;
+    let mut languages: HashMap<String, LanguageStat> = HashMap::new();
+    for file in hotspot_rows(&conn, query, false, i64::MAX)? {
+        if let Some(language) = language_for(&file.path) {
+            let entry = languages
+                .entry(language.to_string())
+                .or_insert_with(|| LanguageStat {
+                    name: language.to_string(),
+                    files: 0,
+                    loc: 0,
+                });
+            entry.files += 1;
+            entry.loc += file.churn;
+        }
+    }
+    let mut top_languages: Vec<_> = languages.into_values().collect();
+    top_languages.sort_by(|a, b| b.loc.cmp(&a.loc).then_with(|| a.name.cmp(&b.name)));
     Ok(RepoStats {
         tip: meta_get(&conn, "tip")?,
         activity: activity(&conn, query)?,
@@ -903,6 +948,8 @@ pub fn repo_stats(base: &Path, repo_path: &str, query: &StatsQuery) -> AppResult
         hotspots: hotspot_rows(&conn, query, false, HOTSPOT_LIMIT)?,
         single_author_files: hotspot_rows(&conn, query, true, SINGLE_AUTHOR_LIMIT)?,
         makeup,
+        biggest_commit,
+        top_languages,
     })
 }
 
@@ -1078,6 +1125,8 @@ pub fn user_stats(
     let mut languages: HashMap<&'static str, LanguageStat> = HashMap::new();
     let mut missing: Vec<String> = Vec::new();
     let mut counted = 0u32;
+    let mut biggest_commit: Option<BiggestCommit> = None;
+    let mut top_files = Vec::new();
     for repo_path in repo_paths {
         let Some(conn) = open_existing_db(base, repo_path)? else {
             missing.push(repo_path.clone());
@@ -1090,7 +1139,7 @@ pub fn user_stats(
         counted += 1;
         let mut statement = conn
             .prepare(&format!(
-                "SELECT c.oid, c.email, c.ts, c.tz FROM commits c WHERE {FILTER}"
+                "SELECT c.oid, c.email, c.ts, c.tz, c.adds + c.dels FROM commits c WHERE {FILTER} ORDER BY c.ts, c.oid"
             ))
             .map_err(db_err)?;
         let rows = statement
@@ -1100,13 +1149,24 @@ pub fn user_stats(
                     row.get::<_, String>(1)?,
                     row.get::<_, i64>(2)?,
                     row.get::<_, i64>(3)?,
+                    row.get::<_, i64>(4)?,
                 ))
             })
             .map_err(db_err)?;
         let mut mine: HashSet<String> = HashSet::new();
         for row in rows {
-            let (oid, email, ts, tz) = row.map_err(db_err)?;
+            let (oid, email, ts, tz, lines) = row.map_err(db_err)?;
             if wanted.contains(&email) {
+                if biggest_commit
+                    .as_ref()
+                    .map_or(true, |biggest| lines as u64 > biggest.lines)
+                {
+                    biggest_commit = Some(BiggestCommit {
+                        oid: oid.clone(),
+                        lines: lines as u64,
+                        ts,
+                    });
+                }
                 stamps.push((ts, tz));
                 mine.insert(oid);
             }
@@ -1131,11 +1191,13 @@ pub fn user_stats(
             })
             .map_err(db_err)?;
         let mut seen: HashSet<(String, &'static str)> = HashSet::new();
+        let mut file_counts: HashMap<String, u32> = HashMap::new();
         for row in file_rows {
             let (oid, path, churn) = row.map_err(db_err)?;
             if !mine.contains(&oid) {
                 continue;
             }
+            *file_counts.entry(path.clone()).or_default() += 1;
             let Some(language) = language_for(&path) else {
                 continue;
             };
@@ -1149,6 +1211,11 @@ pub fn user_stats(
                 entry.files += 1;
             }
         }
+        top_files.extend(file_counts.into_iter().map(|(path, commits)| WrappedFile {
+            repo: repo_path.clone(),
+            path,
+            commits,
+        }));
     }
     stamps.sort();
     let mut day_counts: BTreeMap<i64, u32> = BTreeMap::new();
@@ -1170,6 +1237,13 @@ pub fn user_stats(
     per_repo.sort_by(|a, b| b.commits.cmp(&a.commits).then_with(|| a.repo.cmp(&b.repo)));
     let mut top_languages: Vec<LanguageStat> = languages.into_values().collect();
     top_languages.sort_by(|a, b| b.loc.cmp(&a.loc).then_with(|| a.name.cmp(&b.name)));
+    top_files.sort_by(|a, b| {
+        b.commits
+            .cmp(&a.commits)
+            .then_with(|| a.repo.cmp(&b.repo))
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    top_files.truncate(5);
     Ok(UserStats {
         total_commits: stamps.len() as u32,
         repos_counted: counted,
@@ -1191,6 +1265,8 @@ pub fn user_stats(
         shortest_gap_secs: positive_gaps.min(),
         first: stamps.first().map(|s| s.0),
         last: stamps.last().map(|s| s.0),
+        biggest_commit,
+        top_files,
     })
 }
 

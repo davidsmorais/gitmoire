@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Share2 } from 'lucide-react';
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Spinner, cn } from '@darkmagicstudios/design-system';
-import { exportPng, type ExportTarget } from './exportActions';
-import type { StatsCardLayout } from './exportFiles';
+import { exportCardPng, exportPng, type ExportTarget } from './exportActions';
+import { renderStatsCard, type StatsCardLayout } from './exportFiles';
+import { buildWrappedCards, PRIVATE_WRAPPED, wrappedFileBase, type WrappedInput } from './wrapped';
+import { Switch } from '@darkmagicstudios/design-system';
 
 const LAYOUT_CHOICES: {
   id: StatsCardLayout;
@@ -21,20 +23,48 @@ interface ShareCardDialogProps {
   target: ExportTarget | null;
   rangeLabel: string;
   logoUrl?: string | null;
+  wrapped?: Omit<WrappedInput, 'privacy'>;
   onClose: () => void;
 }
 
-export function ShareCardDialog({ open, target, rangeLabel, logoUrl, onClose }: ShareCardDialogProps) {
+export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, onClose }: ShareCardDialogProps) {
   const [layout, setLayout] = useState<StatsCardLayout>('landscape');
   const [busy, setBusy] = useState(false);
+  const [privacy, setPrivacy] = useState(PRIVATE_WRAPPED);
+  const [index, setIndex] = useState(0);
+  const [preview, setPreview] = useState<{ key: string; url: string } | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const touchStart = useRef<number | null>(null);
+  const cards = useMemo(() => wrapped ? buildWrappedCards({ ...wrapped, privacy }) : [], [wrapped, privacy]);
+  const current = Math.min(index, Math.max(0, cards.length - 1));
+  const card = cards[current];
+  const previewKey = JSON.stringify([card, layout]);
+
+  useEffect(() => {
+    if (!open || !card) return;
+    let disposed = false;
+    let url: string | null = null;
+    setPreviewError(null);
+    void renderStatsCard(card, layout).then((blob) => {
+      if (disposed) return;
+      url = URL.createObjectURL(blob);
+      setPreview({ key: previewKey, url });
+    }).catch(() => { if (!disposed) setPreviewError('Could not draw the preview. Try another layout.'); });
+    return () => { disposed = true; if (url) URL.revokeObjectURL(url); };
+  }, [open, previewKey]);
+
+  useEffect(() => {
+    if (open) { setPrivacy(PRIVATE_WRAPPED); setIndex(0); }
+  }, [open]);
 
   const run = async () => {
     if (!target || busy) return;
     setBusy(true);
     try {
-      await exportPng(target, { layout, rangeLabel, logoUrl });
-      toast.success('Share card sealed ✦');
-      onClose();
+      const saved = card && wrapped
+        ? await exportCardPng(card, wrappedFileBase(wrapped.repoPath, privacy), layout)
+        : await exportPng(target, { layout, rangeLabel, logoUrl });
+      if (saved) { toast.success('Wrapped, sealed, ready to share.'); onClose(); }
     } catch (reason) {
       toast.error(`Could not seal the share card — ${(reason as { message?: string }).message ?? reason}`);
     } finally {
@@ -44,14 +74,56 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, onClose }: 
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Share stats card</DialogTitle>
+          <DialogTitle>{wrapped ? 'Repo Wrapped' : 'Share stats card'}</DialogTitle>
           <DialogDescription>
-            A stylized card with your numbers, sealed with the gitmoire mark. Pick a layout, save the PNG, post it
-            wherever the coven gathers.
+            {wrapped ? `${rangeLabel}. Your work, a few cards, a little dark magic. Swipe or use the arrow buttons, then save a card as PNG.` : 'Pick a layout and save your stats as a PNG.'}
           </DialogDescription>
         </DialogHeader>
+        {wrapped && (
+          <>
+            <div className="flex flex-wrap gap-4 text-xs">
+              {([
+                ['hideRepos', 'Hide repo names and logos'],
+                ['hideFiles', 'Hide file names'],
+                ['hideEmails', 'Hide author emails'],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="flex cursor-pointer items-center gap-2">
+                  <Switch checked={privacy[key]} disabled={busy} onCheckedChange={(checked) => setPrivacy((value) => ({ ...value, [key]: checked }))} />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-muted">Privacy applies to the preview, PNG, logo and filename. Raw JSON and CSV stay unchanged. Author emails are never added as a card field.</p>
+            <div
+              className="flex min-h-48 items-center justify-center border border-border bg-background p-2"
+              role="region"
+              aria-roledescription="carousel"
+              aria-label="Wrapped cards"
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                  event.preventDefault();
+                  setIndex((value) => Math.min(cards.length - 1, Math.max(0, value + (event.key === 'ArrowRight' ? 1 : -1))));
+                }
+              }}
+              onTouchStart={(event) => { touchStart.current = event.touches[0]?.clientX ?? null; }}
+              onTouchEnd={(event) => {
+                const delta = (event.changedTouches[0]?.clientX ?? 0) - (touchStart.current ?? 0);
+                if (touchStart.current !== null && Math.abs(delta) > 40) setIndex(Math.min(cards.length - 1, Math.max(0, current + (delta < 0 ? 1 : -1))));
+                touchStart.current = null;
+              }}
+            >
+              {previewError ? <p role="alert" className="text-xs text-danger">{previewError}</p> : preview?.key === previewKey ? <img src={preview.url} alt={`Wrapped card ${current + 1}: ${card?.subtitle}`} className="max-h-80 max-w-full object-contain" /> : <Spinner size={20} />}
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <Button variant="outline" size="sm" disabled={busy || current === 0} onClick={() => setIndex(current - 1)}>← Previous</Button>
+              <span aria-live="polite" className="text-xs text-muted">Card {current + 1} of {cards.length}</span>
+              <Button variant="outline" size="sm" disabled={busy || current === cards.length - 1} onClick={() => setIndex(current + 1)}>Next →</Button>
+            </div>
+          </>
+        )}
         <div className="grid grid-cols-3 gap-2">
           {LAYOUT_CHOICES.map((choice) => {
             const active = layout === choice.id;
@@ -60,6 +132,7 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, onClose }: 
                 key={choice.id}
                 type="button"
                 aria-pressed={active}
+                disabled={busy}
                 onClick={() => setLayout(choice.id)}
                 className={cn(
                   'flex flex-col items-center gap-2 rounded-md border p-3 text-center transition-colors',
@@ -89,7 +162,7 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, onClose }: 
           </Button>
           <Button size="sm" onClick={() => void run()} disabled={busy || !target}>
             {busy ? <Spinner size={14} /> : <Share2 className="size-3.5" />}
-            {busy ? 'Sealing…' : 'Save share card'}
+            {busy ? 'Sealing…' : wrapped ? 'Save this card' : 'Save share card'}
           </Button>
         </DialogFooter>
       </DialogContent>

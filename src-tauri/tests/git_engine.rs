@@ -5441,6 +5441,8 @@ fn stats_handle_empty_and_single_commit_repos() {
     assert!(empty.tip.is_none());
     let stats = core::stats_repo(&base.dir, repo.path(), &Default::default()).unwrap();
     assert_eq!(stats.activity.total, 0);
+    assert!(stats.biggest_commit.is_none());
+    assert!(stats.top_languages.is_empty());
     assert!(core::stats_history(&base.dir, repo.path())
         .unwrap()
         .is_empty());
@@ -5527,6 +5529,9 @@ fn stats_user_aggregates_across_repos_by_identity_and_aliases() {
     )
     .unwrap();
     assert_eq!(only_me.total_commits, 1);
+    assert_eq!(only_me.top_files.len(), 1);
+    assert_eq!(only_me.top_files[0].path, "a.rs");
+    assert_eq!(only_me.biggest_commit.as_ref().unwrap().lines, 1);
     assert_eq!(only_me.missing.len(), 1);
     let with_alias = core::stats_user(
         &base.dir,
@@ -5542,6 +5547,21 @@ fn stats_user_aggregates_across_repos_by_identity_and_aliases() {
     assert_eq!(with_alias.total_commits, 2);
     assert_eq!(with_alias.repos_counted, 2);
     assert_eq!(with_alias.top_repos.len(), 2);
+    assert_eq!(with_alias.top_files.len(), 2);
+    let future = core::stats_user(
+        &base.dir,
+        &repos,
+        &["test@gitmoire.dev".to_string()],
+        &gitmoire_lib::test_api::StatsQuery {
+            since: Some(i64::MAX - 1),
+            until: None,
+            exclude_merges: false,
+        },
+        0,
+    )
+    .unwrap();
+    assert!(future.biggest_commit.is_none());
+    assert!(future.top_files.is_empty());
     assert!(with_alias
         .top_languages
         .iter()

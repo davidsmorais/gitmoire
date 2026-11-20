@@ -10,7 +10,7 @@ import {
   type RepoStats,
   type UserStats,
 } from '@darkmagicstudios/core';
-import { ipc, saveFileDialog } from '@/core/ipc';
+import { ipc, isTauri, saveFileDialog } from '@/core/ipc';
 import {
   blobToBase64,
   downloadBlob,
@@ -114,15 +114,22 @@ export interface ShareCardOptions {
   logoUrl?: string | null;
 }
 
-export const exportPng = async (target: ExportTarget, options: ShareCardOptions): Promise<void> => {
+export const exportPng = async (target: ExportTarget, options: ShareCardOptions): Promise<boolean> => {
   const card = target.card();
   card.rangeLabel = options.rangeLabel;
   card.logoUrl = options.logoUrl ?? null;
-  const blob = await renderStatsCard(card, options.layout);
-  const chosen = await saveFileDialog(`${target.fileBase}.png`, 'PNG image', ['png']);
-  if (chosen) {
+  return exportCardPng(card, target.fileBase, options.layout);
+};
+
+export const exportCardPng = async (card: StatsCard, fileBase: string, layout: ShareCardOptions['layout']): Promise<boolean> => {
+  const blob = await renderStatsCard(card, layout);
+  const fileName = `${safeFileName(fileBase)}.png`;
+  if (isTauri()) {
+    const chosen = await saveFileDialog(fileName, 'PNG image', ['png']);
+    if (!chosen) return false;
     await ipc.writeFileBytes(chosen, await blobToBase64(blob));
-    return;
+  } else {
+    downloadBlob(blob, fileName);
   }
-  downloadBlob(blob, `${target.fileBase}.png`);
+  return true;
 };
