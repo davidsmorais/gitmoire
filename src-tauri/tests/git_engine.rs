@@ -2341,6 +2341,180 @@ fn signing_failure_blocks_the_commit_and_leaves_the_repo_untouched() {
     assert_eq!(status.files[0].staged.as_deref(), Some("modified"));
 }
 
+fn enable_broken_signing(repo: &TempRepo) {
+    core::set_config(Some(repo.path()), "commit.gpgsign", "true", false).unwrap();
+    core::set_config(Some(repo.path()), "gpg.format", "ssh", false).unwrap();
+    core::set_config(
+        Some(repo.path()),
+        "user.signingkey",
+        "/nonexistent/signing_key",
+        false,
+    )
+    .unwrap();
+}
+
+#[test]
+fn cherry_pick_signs_when_signing_is_enabled() {
+    let repo = TempRepo::new();
+    let signing = SigningKey::generate();
+    signing.enable_for(&repo);
+
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "source", None, true).unwrap();
+    repo.write("picked.txt", "cherry\n");
+    let picked = commit_all(&repo, "add picked file");
+    core::checkout_branch(repo.path(), "master").unwrap();
+
+    let outcome = core::cherry_pick(repo.path(), &picked, true).unwrap();
+    assert_eq!(outcome.status, "ok");
+    let header = commit_header(&repo, "HEAD");
+    assert!(header.contains("SSH SIGNATURE"));
+    assert!(header.contains(&format!("(cherry picked from commit {picked})")));
+    assert_eq!(repo.read("picked.txt"), "cherry\n");
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
+}
+
+#[test]
+fn revert_signs_when_signing_is_enabled() {
+    let repo = TempRepo::new();
+    let signing = SigningKey::generate();
+    signing.enable_for(&repo);
+
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    repo.write("bad.txt", "mistake\n");
+    let bad = commit_all(&repo, "add bad file");
+
+    let outcome = core::revert(repo.path(), &bad).unwrap();
+    assert_eq!(outcome.status, "ok");
+    let header = commit_header(&repo, "HEAD");
+    assert!(header.contains("SSH SIGNATURE"));
+    assert!(header.contains(&format!("This reverts commit {bad}.")));
+    assert!(!repo.dir.join("bad.txt").exists());
+}
+
+#[test]
+fn rebase_signs_every_rewritten_commit_when_signing_is_enabled() {
+    let repo = TempRepo::new();
+    let signing = SigningKey::generate();
+    signing.enable_for(&repo);
+
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("f1.txt", "1\n");
+    commit_all(&repo, "feature one");
+    repo.write("f2.txt", "2\n");
+    commit_all(&repo, "feature two");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("master.txt", "m\n");
+    commit_all(&repo, "master commit");
+
+    core::checkout_branch(repo.path(), "feature").unwrap();
+    let outcome = core::rebase(repo.path(), "master").unwrap();
+    assert_eq!(outcome.status, "ok");
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
+    assert_eq!(
+        history_summaries(&repo),
+        vec!["feature two", "feature one", "master commit", "base"]
+    );
+    assert_eq!(rev_parse(&repo, "HEAD~2"), rev_parse(&repo, "master"));
+    for rev in ["HEAD", "HEAD~1"] {
+        assert!(commit_header(&repo, rev).contains("SSH SIGNATURE"));
+    }
+    assert!(repo.dir.join("master.txt").exists());
+    assert!(repo.dir.join("f2.txt").exists());
+}
+
+#[test]
+fn rebase_continue_signs_the_resolved_and_remaining_commits() {
+    let repo = TempRepo::new();
+    let signing = SigningKey::generate();
+    signing.enable_for(&repo);
+
+    repo.write("f.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "topic", None, true).unwrap();
+    repo.write("f.txt", "topic\n");
+    commit_all(&repo, "topic change");
+    repo.write("g.txt", "more\n");
+    commit_all(&repo, "topic follow-up");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("f.txt", "master\n");
+    commit_all(&repo, "master change");
+
+    core::checkout_branch(repo.path(), "topic").unwrap();
+    let outcome = core::rebase(repo.path(), "master").unwrap();
+    assert_eq!(outcome.status, "conflicts");
+    core::conflict_resolve(repo.path(), "f.txt", "resolved\n").unwrap();
+    let outcome = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(outcome.status, "ok");
+
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
+    assert_eq!(
+        history_summaries(&repo),
+        vec!["topic follow-up", "topic change", "master change", "base"]
+    );
+    for rev in ["HEAD", "HEAD~1"] {
+        assert!(commit_header(&repo, rev).contains("SSH SIGNATURE"));
+    }
+    assert_eq!(repo.read("f.txt"), "resolved\n");
+}
+
+fn diverged_feature_and_master(repo: &TempRepo) -> (String, String) {
+    repo.write("a.txt", "base\n");
+    commit_all(repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("feature.txt", "f\n");
+    let feature = commit_all(repo, "feature commit");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("master.txt", "m\n");
+    let master = commit_all(repo, "master commit");
+    (feature, master)
+}
+
+fn signing_error<T, E: std::fmt::Display>(result: Result<T, E>) -> String {
+    match result {
+        Ok(_) => panic!("expected the signing failure to block the operation"),
+        Err(err) => err.to_string(),
+    }
+}
+
+#[test]
+fn signing_failure_blocks_cherry_pick() {
+    let repo = TempRepo::new();
+    let (feature, master) = diverged_feature_and_master(&repo);
+    enable_broken_signing(&repo);
+
+    let err = signing_error(core::cherry_pick(repo.path(), &feature, false));
+    assert!(err.contains("user.signingKey"));
+    assert_eq!(rev_parse(&repo, "HEAD"), master);
+}
+
+#[test]
+fn signing_failure_blocks_revert() {
+    let repo = TempRepo::new();
+    let (_, master) = diverged_feature_and_master(&repo);
+    enable_broken_signing(&repo);
+
+    let err = signing_error(core::revert(repo.path(), &master));
+    assert!(err.contains("user.signingKey"));
+    assert_eq!(rev_parse(&repo, "HEAD"), master);
+}
+
+#[test]
+fn signing_failure_blocks_rebase_and_leaves_the_branch_untouched() {
+    let repo = TempRepo::new();
+    let (feature, _) = diverged_feature_and_master(&repo);
+    enable_broken_signing(&repo);
+
+    core::checkout_branch(repo.path(), "feature").unwrap();
+    let err = signing_error(core::rebase(repo.path(), "master"));
+    assert!(err.contains("user.signingKey"));
+    assert_eq!(rev_parse(&repo, "refs/heads/feature"), feature);
+}
+
 fn add_origin(local: &TempRepo, origin: &TempRepo) {
     let status = Command::new("git")
         .args(["remote", "add", "origin", origin.path()])

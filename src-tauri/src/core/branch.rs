@@ -332,17 +332,57 @@ fn rebase_impl(path: &str, upstream: &str) -> AppResult<OpOutcome> {
                 message: "Rebase paused on conflicts. Resolve them, then continue.".into(),
             });
         }
-        match rebase.commit(None, &sig, None) {
-            Ok(_) => {}
-            Err(e) if e.code() == git2::ErrorCode::Applied => {}
-            Err(e) => return Err(e.into()),
-        }
+        commit_rebase_step(&repo, &mut rebase, &sig)?;
     }
     rebase.finish(Some(&sig))?;
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Rebased onto {upstream}"),
     })
+}
+
+fn commit_rebase_step(
+    repo: &Repository,
+    rebase: &mut git2::Rebase<'_>,
+    committer: &git2::Signature<'_>,
+) -> AppResult<()> {
+    let Some(current) = rebase.operation_current() else {
+        return Ok(());
+    };
+    let Some(op) = rebase.nth(current) else {
+        return Ok(());
+    };
+    let original = repo.find_commit(op.id())?;
+    let mut index = repo.index()?;
+    if index.has_conflicts() {
+        return Err(AppError::other(
+            "Conflicts are still unresolved — resolve them before continuing the rebase",
+        ));
+    }
+    let tree = repo.find_tree(index.write_tree()?)?;
+    let head = repo.head()?.peel_to_commit()?;
+    if tree.id() == head.tree_id() {
+        return Ok(());
+    }
+    let oid = super::sign::create_commit(
+        repo,
+        Some("HEAD"),
+        &original.author(),
+        committer,
+        original.message().unwrap_or(""),
+        &tree,
+        &[&head],
+    )?;
+    let rewritten = repo.path().join("rebase-merge").join("rewritten");
+    if rewritten.parent().is_some_and(|dir| dir.exists()) {
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(rewritten)?;
+        writeln!(file, "{} {oid}", original.id())?;
+    }
+    Ok(())
 }
 
 fn interactive_rebase_dir(repo: &Repository) -> Option<std::path::PathBuf> {
@@ -428,11 +468,7 @@ fn rebase_continue_impl(path: &str) -> AppResult<OpOutcome> {
             });
         }
     }
-    match rebase.commit(None, &sig, None) {
-        Ok(_) => {}
-        Err(e) if e.code() == git2::ErrorCode::Applied => {}
-        Err(e) => return Err(e.into()),
-    }
+    commit_rebase_step(&repo, &mut rebase, &sig)?;
 
     while let Some(op) = rebase.next() {
         op?;
@@ -443,11 +479,7 @@ fn rebase_continue_impl(path: &str) -> AppResult<OpOutcome> {
                 message: "Rebase paused on conflicts. Resolve them, then continue.".into(),
             });
         }
-        match rebase.commit(None, &sig, None) {
-            Ok(_) => {}
-            Err(e) if e.code() == git2::ErrorCode::Applied => {}
-            Err(e) => return Err(e.into()),
-        }
+        commit_rebase_step(&repo, &mut rebase, &sig)?;
     }
     rebase.finish(Some(&sig))?;
     Ok(OpOutcome {
@@ -686,7 +718,8 @@ fn cherry_pick_impl(path: &str, oid: &str, record_origin: bool) -> AppResult<OpO
     } else {
         base_message.to_string()
     };
-    repo.commit(
+    super::sign::create_commit(
+        &repo,
         Some("HEAD"),
         &author,
         &sig,
