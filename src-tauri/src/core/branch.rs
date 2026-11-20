@@ -835,6 +835,12 @@ fn clear_pick_queue(repo: &git2::Repository) -> AppResult<()> {
 pub fn cherry_pick_continue(path: &str) -> AppResult<OpOutcome> {
     super::misc::with_submodule_sync(path, || {
         let repo = super::repo::open(path)?;
+        if repo.state() == git2::RepositoryState::CherryPickSequence {
+            return Ok(OpOutcome {
+                status: "up_to_date".into(),
+                message: "All conflicts resolved. This cherry-pick was started outside gitmoire; run git cherry-pick --continue to finish it.".into(),
+            });
+        }
         if repo.state() != git2::RepositoryState::CherryPick {
             return Err(AppError::other("Not in the middle of a cherry-pick"));
         }
