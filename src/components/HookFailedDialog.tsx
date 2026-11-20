@@ -15,26 +15,32 @@ export function HookFailedDialog({
   onRetry,
   onSkip,
   onClose,
+  operation = 'commit',
 }: {
   open: boolean;
   output: string;
-  onRetry: () => void;
-  onSkip: () => void;
+  onRetry?: () => void;
+  onSkip?: () => void;
   onClose: () => void;
+  operation?: 'commit' | 'push' | 'post-operation';
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-w-lg" data-hook-failed>
         <DialogHeader>
-          <DialogTitle>A git hook stopped the commit</DialogTitle>
+          <DialogTitle>{operation === 'post-operation' ? 'A git hook failed after the operation' : `A git hook stopped the ${operation}`}</DialogTitle>
           <DialogDescription>
-            A hook rejected this commit. Review its output, then retry or skip hooks for this commit.
+            {operation === 'commit'
+              ? 'A hook rejected this commit. Review its output, then retry or skip hooks for this commit.'
+              : operation === 'push'
+                ? 'The pre-push hook rejected this push. Review its output, fix the hook or working copy, then push again.'
+                : 'The Git operation succeeded, but its hook failed. Review the output below.'}
           </DialogDescription>
         </DialogHeader>
         <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-surface-raised p-3 font-mono text-xs text-foreground">
           {output}
         </pre>
-        <div className="flex flex-col gap-2">
+        {operation === 'commit' && <div className="flex flex-col gap-2">
           <button
             type="button"
             className="flex items-start gap-3 rounded-md border border-border bg-surface px-3 py-2.5 text-left transition-colors hover:border-primary/60 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
@@ -63,10 +69,10 @@ export function HookFailedDialog({
               </span>
             </span>
           </button>
-        </div>
+        </div>}
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            {operation === 'commit' ? 'Cancel' : 'Close'}
           </Button>
         </DialogFooter>
       </DialogContent>

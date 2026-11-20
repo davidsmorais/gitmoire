@@ -1,4 +1,6 @@
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
 use git2::Repository;
 use serde::Serialize;
@@ -35,6 +37,82 @@ const HOOK_NAMES: &[&str] = &[
 const MAX_HOOK_BYTES: usize = 256 * 1024;
 
 const DISABLED_SUFFIX: &str = ".disabled";
+
+pub(crate) static FAILURE_HANDLER: std::sync::OnceLock<Box<dyn Fn(String) + Send + Sync>> =
+    std::sync::OnceLock::new();
+
+pub(crate) fn run(repo: &Repository, name: &str, args: &[&str], input: &str) -> AppResult<()> {
+    let hook = PathBuf::from(hooks_dir(repo)?.path).join(name);
+    if !std::fs::metadata(&hook)
+        .map(|meta| is_executable(&meta))
+        .unwrap_or(false)
+    {
+        return Ok(());
+    }
+    #[cfg(unix)]
+    let mut command = crate::proc::hidden(&hook);
+    #[cfg(not(unix))]
+    let mut command = {
+        let mut command = crate::proc::hidden("sh");
+        command.args(["-c", "exec \"$@\"", "git-hook"]).arg(&hook);
+        command
+    };
+    command
+        .current_dir(repo.workdir().unwrap_or_else(|| repo.path()))
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_DIR", repo.path())
+        .env("NO_COLOR", "1")
+        .env("TERM", "dumb")
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let result = (|| -> std::io::Result<_> {
+        let mut child = command.spawn()?;
+        let mut stdin = child.stdin.take().unwrap();
+        let input = input.to_owned();
+        let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+        let output = child.wait_with_output()?;
+        let _ = writer.join();
+        Ok(output)
+    })();
+    match result {
+        Ok(output) if output.status.success() => Ok(()),
+        Ok(output) => Err(AppError::HookFailed(format!(
+            "{name} failed ({})\n{}{}",
+            output.status,
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        ))),
+        Err(error) => Err(AppError::HookFailed(format!("{name}: {error}"))),
+    }
+}
+
+pub(crate) fn post(repo: &Repository, name: &str, args: &[&str]) {
+    if let Err(error) = run(repo, name, args, "") {
+        if let Some(handler) = FAILURE_HANDLER.get() {
+            handler(error.to_string());
+        } else {
+            eprintln!("{error}");
+        }
+    }
+}
+
+pub(crate) fn head(repo: &Repository) -> String {
+    repo.head()
+        .ok()
+        .and_then(|head| head.target())
+        .unwrap_or_else(git2::Oid::zero)
+        .to_string()
+}
+
+pub(crate) fn post_checkout(repo: &Repository, previous: &str, branch: bool) {
+    post(
+        repo,
+        "post-checkout",
+        &[previous, &head(repo), if branch { "1" } else { "0" }],
+    );
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -88,7 +166,7 @@ fn hooks_dir(repo: &Repository) -> AppResult<HookSource> {
             })
         }
         None => Ok(HookSource {
-            path: repo.path().join("hooks").to_string_lossy().to_string(),
+            path: repo.commondir().join("hooks").to_string_lossy().to_string(),
             source: "gitdir".to_string(),
         }),
     }

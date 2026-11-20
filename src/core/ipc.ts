@@ -149,7 +149,14 @@ if (!isTauri()) {
 
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<T>(command, args);
+  try {
+    return await invoke<T>(command, args);
+  } catch (error) {
+    if (command.startsWith('remote_') && (error as IpcError | null)?.code === 'hook_failed') {
+      window.dispatchEvent(new CustomEvent('git-pre-push-failed', { detail: (error as IpcError).message }));
+    }
+    throw error;
+  }
 }
 
 export async function listen(event: string, handler: (payload: unknown) => void): Promise<() => void> {

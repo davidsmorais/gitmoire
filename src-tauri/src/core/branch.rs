@@ -173,6 +173,7 @@ fn fast_forward_and_checkout(
     target: &git2::Commit,
 ) -> AppResult<()> {
     let refname = format!("refs/heads/{local_name}");
+    let previous = super::hooks::head(repo);
     let mut builder = CheckoutBuilder::new();
     builder.safe();
     repo.checkout_tree(target.as_object(), Some(&mut builder))?;
@@ -184,16 +185,19 @@ fn fast_forward_and_checkout(
     )?;
     repo.set_head(&refname)?;
     let _ = super::lfs::smudge_repo(repo);
+    super::hooks::post_checkout(repo, &previous, true);
     Ok(())
 }
 
 fn do_checkout(repo: &Repository, refname: &str) -> AppResult<()> {
+    let previous = super::hooks::head(repo);
     let obj = repo.revparse_single(refname)?;
     let mut builder = CheckoutBuilder::new();
     builder.safe();
     repo.checkout_tree(&obj, Some(&mut builder))?;
     repo.set_head(refname)?;
     let _ = super::lfs::smudge_repo(repo);
+    super::hooks::post_checkout(repo, &previous, true);
     Ok(())
 }
 
@@ -203,6 +207,7 @@ pub fn checkout_detached(path: &str, rev: &str) -> AppResult<()> {
 
 fn checkout_detached_impl(path: &str, rev: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
+    let previous = super::hooks::head(&repo);
     let obj = repo.revparse_single(rev)?;
     let commit = obj.peel(git2::ObjectType::Commit)?;
     let mut builder = CheckoutBuilder::new();
@@ -210,6 +215,7 @@ fn checkout_detached_impl(path: &str, rev: &str) -> AppResult<()> {
     repo.checkout_tree(&commit, Some(&mut builder))?;
     repo.set_head_detached(commit.id())?;
     let _ = super::lfs::smudge_repo(&repo);
+    super::hooks::post_checkout(&repo, &previous, true);
     Ok(())
 }
 
@@ -239,6 +245,7 @@ fn merge_impl(path: &str, branch: &str, no_ff: bool) -> AppResult<OpOutcome> {
         let mut head_ref = repo.head()?;
         head_ref.set_target(target, &format!("fast-forward merge {branch}"))?;
         let _ = super::lfs::smudge_repo(&repo);
+        super::hooks::post(&repo, "post-merge", &["0"]);
         return Ok(OpOutcome {
             status: "fast_forward".into(),
             message: format!("Fast-forwarded to {branch}"),
@@ -271,6 +278,7 @@ fn merge_impl(path: &str, branch: &str, no_ff: bool) -> AppResult<OpOutcome> {
         &[&head_commit, &their_commit],
     )?;
     repo.cleanup_state()?;
+    super::hooks::post(&repo, "post-merge", &["0"]);
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Merged {branch}"),
@@ -304,6 +312,7 @@ fn merge_continue_impl(path: &str) -> AppResult<OpOutcome> {
     drop(index);
     let message = super::commit::merge_message(path)?.unwrap_or_else(|| "Merge".into());
     super::commit::commit(path, &message, false)?;
+    super::hooks::post(&repo, "post-merge", &["0"]);
     Ok(OpOutcome {
         status: "ok".into(),
         message: "Merge complete".into(),
