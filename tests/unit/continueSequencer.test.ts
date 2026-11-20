@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ipc } from '@/core/ipc';
 import { continueSequencerAfterConflicts } from '@/features/conflicts/continueSequencer';
+import { useUndo } from '@/features/history/undoStore';
 
 vi.mock('@/core/ipc', () => ({
   ipc: {
@@ -8,6 +9,12 @@ vi.mock('@/core/ipc', () => ({
     mergeContinue: vi.fn(),
     rebaseContinue: vi.fn(),
   },
+}));
+
+const tracked = vi.fn(async ({ action }: { action: () => Promise<unknown> }) => action());
+
+vi.mock('@/features/history/undoStore', () => ({
+  useUndo: { getState: () => ({ tracked }) },
 }));
 
 describe('continueSequencerAfterConflicts', () => {
@@ -18,6 +25,9 @@ describe('continueSequencerAfterConflicts', () => {
     vi.mocked(ipc.cherryPickContinue).mockResolvedValue(outcome);
     expect(await continueSequencerAfterConflicts('/repo', 'cherrypick')).toBe(outcome);
     expect(ipc.cherryPickContinue).toHaveBeenCalledWith('/repo');
+    expect(useUndo.getState().tracked).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/repo', kind: 'cherryPick' }),
+    );
     expect(ipc.mergeContinue).not.toHaveBeenCalled();
     expect(ipc.rebaseContinue).not.toHaveBeenCalled();
   });
