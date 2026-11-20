@@ -233,7 +233,7 @@ export const renderStatsCard = (
         context.fillText(fitText(context, tile.value, tileWidth - 36), x + 18, y + layout.tileHeight * 0.58);
         context.fillStyle = muted;
         context.font = `400 ${layout.tileLabelFont}px ${mono}`;
-        const labelFont = Math.max(12, Math.min(layout.tileLabelFont, layout.tileLabelFont * (tileWidth - 36) / Math.max(1, context.measureText(tile.label).width)));
+        const labelFont = Math.max(12, Math.min(layout.tileLabelFont, layout.tileLabelFont * (tileWidth - 38) / Math.max(1, context.measureText(tile.label).width)));
         context.font = `400 ${labelFont}px ${mono}`;
         context.fillText(fitText(context, tile.label, tileWidth - 36), x + 18, y + layout.tileHeight - 18);
       });
