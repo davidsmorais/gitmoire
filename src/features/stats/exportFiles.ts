@@ -217,31 +217,37 @@ export const renderStatsCard = (
       );
       const tiles = card.tiles.slice(0, STATS_CARD_LIMIT);
       const gap = 20;
-      const tileWidth = (layout.width - layout.pad * 2 - gap * (Math.max(tiles.length, 1) - 1)) / Math.max(tiles.length, 1);
+      const columns = Math.max(1, layoutId === 'landscape' ? tiles.length : Math.min(tiles.length, 2));
+      const tileRows = Math.ceil(tiles.length / columns);
+      const tileWidth = (layout.width - layout.pad * 2 - gap * (columns - 1)) / columns;
       tiles.forEach((tile, index) => {
-        const x = layout.pad + index * (tileWidth + gap);
+        const x = layout.pad + (index % columns) * (tileWidth + gap);
+        const y = layout.tileTop + Math.floor(index / columns) * (layout.tileHeight + gap);
         context.fillStyle = surface;
-        context.fillRect(x, layout.tileTop, tileWidth, layout.tileHeight);
+        context.fillRect(x, y, tileWidth, layout.tileHeight);
         context.strokeStyle = border;
         context.lineWidth = 1;
-        context.strokeRect(x, layout.tileTop, tileWidth, layout.tileHeight);
+        context.strokeRect(x, y, tileWidth, layout.tileHeight);
         context.fillStyle = foreground;
         context.font = `700 ${layout.tileFont}px ${mono}`;
-        context.fillText(fitText(context, tile.value, tileWidth - 28), x + 18, layout.tileTop + layout.tileHeight * 0.58);
+        context.fillText(fitText(context, tile.value, tileWidth - 36), x + 18, y + layout.tileHeight * 0.58);
         context.fillStyle = muted;
         context.font = `400 ${layout.tileLabelFont}px ${mono}`;
-        context.fillText(fitText(context, tile.label, tileWidth - 28), x + 18, layout.tileTop + layout.tileHeight - 18);
+        const labelFont = Math.max(12, Math.min(layout.tileLabelFont, layout.tileLabelFont * (tileWidth - 36) / Math.max(1, context.measureText(tile.label).width)));
+        context.font = `400 ${labelFont}px ${mono}`;
+        context.fillText(fitText(context, tile.label, tileWidth - 36), x + 18, y + layout.tileHeight - 18);
       });
       if (card.section && card.section.rows.length > 0) {
         const rows = card.section.rows.slice(0, STATS_CARD_LIMIT);
+        const rowTop = Math.max(layout.rowTop, layout.tileTop + tileRows * (layout.tileHeight + gap) + 32);
         context.fillStyle = muted;
         context.font = `600 ${layout.sectionTitleFont}px ${mono}`;
-        context.fillText(card.section.title.toUpperCase(), layout.pad, layout.rowTop - 14);
+        context.fillText(card.section.title.toUpperCase(), layout.pad, rowTop - 14);
         const max = Math.max(1, ...rows.map((row) => row.value));
         const rowBarX = layout.pad + layout.width * 0.28;
         const rowBarWidth = layout.width - rowBarX - layout.pad - 140;
         rows.forEach((row, index) => {
-          const y = layout.rowTop + index * layout.rowHeight;
+          const y = rowTop + index * layout.rowHeight;
           context.fillStyle = foreground;
           context.font = `400 ${layout.rowFont}px ${mono}`;
           context.fillText(fitText(context, row.label, layout.width * 0.28 - 20), layout.pad, y + layout.rowHeight / 2 + 5);
