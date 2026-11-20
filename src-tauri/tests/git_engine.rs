@@ -1044,6 +1044,34 @@ fn cherry_pick_queue_stops_again_and_abort_clears_remaining_picks() {
 }
 
 #[test]
+fn cherry_pick_queue_is_cleared_when_local_changes_block_the_pick() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "source", None, true).unwrap();
+    repo.write("a.txt", "source\n");
+    let first = commit_all(&repo, "first");
+    repo.write("b.txt", "second\n");
+    let second = commit_all(&repo, "second");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("a.txt", "local edit\n");
+
+    let picks = [first, second];
+    assert!(core::cherry_pick_many(repo.path(), &picks, false).is_err());
+    assert!(!repo.dir.join(".git/gitmoire-cherry-pick.json").exists());
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
+
+    repo.write("a.txt", "base\n");
+    assert_eq!(
+        core::cherry_pick_many(repo.path(), &picks, false)
+            .unwrap()
+            .status,
+        "ok"
+    );
+    assert!(repo.dir.join("b.txt").exists());
+}
+
+#[test]
 fn cherry_pick_queue_rejects_empty_and_invalid_inputs_without_persisting() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");

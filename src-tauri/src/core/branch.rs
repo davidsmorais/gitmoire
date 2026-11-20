@@ -770,7 +770,15 @@ fn cherry_pick_many_impl(path: &str, oids: &[String], record_origin: bool) -> Ap
     };
     write_pick_queue(&repo, &queue)?;
     for (applied, oid) in oids.iter().enumerate() {
-        let outcome = cherry_pick_impl(path, oid, record_origin)?;
+        let outcome = match cherry_pick_impl(path, oid, record_origin) {
+            Ok(outcome) => outcome,
+            Err(e) => {
+                if repo.state() == git2::RepositoryState::Clean {
+                    clear_pick_queue(&repo)?;
+                }
+                return Err(e);
+            }
+        };
         if outcome.status == "conflicts" {
             let short = &oid[..8.min(oid.len())];
             let remaining = oids.len() - applied - 1;
