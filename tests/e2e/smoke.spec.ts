@@ -71,7 +71,10 @@ test('Ctrl+B toggles the sidebar with the main terminal focused', async ({ page 
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Toggle terminal' }).click();
   await expect(page.locator('.xterm')).toBeVisible({ timeout: 10_000 });
-  await page.locator('.terminal-host').click();
+  await page.locator('.terminal-host .xterm-helper-textarea').focus();
+  expect(
+    await page.evaluate(() => !!document.activeElement?.closest?.('.terminal-host, .xterm')),
+  ).toBe(true);
   const sidebar = page.getByRole('complementary', { name: 'Branches and refs' });
   await expect(sidebar).toBeVisible();
   await page.keyboard.press('ControlOrMeta+b');
@@ -86,7 +89,10 @@ test('Ctrl+Shift+B toggles the right sidebar with the main terminal focused', as
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Toggle terminal' }).click();
   await expect(page.locator('.xterm')).toBeVisible({ timeout: 10_000 });
-  await page.locator('.terminal-host').click();
+  await page.locator('.terminal-host .xterm-helper-textarea').focus();
+  expect(
+    await page.evaluate(() => !!document.activeElement?.closest?.('.terminal-host, .xterm')),
+  ).toBe(true);
   const inspector = page.getByLabel('Inspector');
   const wasVisible = await inspector.isVisible();
   await page.keyboard.press('ControlOrMeta+Shift+b');
@@ -109,7 +115,7 @@ async function openAgentTerminal(page: Page): Promise<void> {
   await expect(page.locator('[data-agents-terminal-host] .xterm')).toBeVisible({
     timeout: 10_000,
   });
-  await page.locator('[data-agents-terminal-host]').click();
+  await page.locator('[data-agents-terminal-host] .xterm-helper-textarea').focus();
   expect(
     await page.evaluate(
       () => !!document.activeElement?.closest?.('[data-agents-terminal-host]'),
