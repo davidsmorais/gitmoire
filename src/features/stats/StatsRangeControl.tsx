@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@darkmagicstudios/design-system';
 import { STATS_RANGE_PRESETS, type StatsRangePreset } from '@darkmagicstudios/core';
 import { useStats } from './store';
@@ -9,8 +9,12 @@ export function StatsRangeControl() {
   const preset = useStats((state) => state.preset);
   const dateRange = useStats((state) => state.dateRange);
   const [selection, setSelection] = useState<string>(dateRange ? 'custom' : preset);
-  const [from, setFrom] = useState(`${year}-01-01`);
-  const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
+  const [from, setFrom] = useState(() => dateRange?.since != null ? new Date(dateRange.since * 1000).toISOString().slice(0, 10) : `${year}-01-01`);
+  const [to, setTo] = useState(() => dateRange?.until != null ? new Date(dateRange.until * 1000).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
+  useEffect(() => {
+    if (dateRange?.since != null) setFrom(new Date(dateRange.since * 1000).toISOString().slice(0, 10));
+    if (dateRange?.until != null) setTo(new Date(dateRange.until * 1000).toISOString().slice(0, 10));
+  }, [dateRange]);
   const query = dateRangeQuery(from, to);
   const custom = selection === 'custom';
   return (

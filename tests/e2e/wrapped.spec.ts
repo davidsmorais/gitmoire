@@ -53,7 +53,14 @@ test('repo Wrapped supports yearly and custom dates, including quiet ranges', as
   await page.getByLabel('Start date (UTC)').fill('2099-01-01');
   await page.getByLabel('End date (UTC)').fill('2099-01-31');
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await page.getByRole('tab', { name: 'History', exact: true }).click();
+  await page.getByRole('tab', { name: 'Stats', exact: true }).click();
+  await expect(page.getByLabel('Start date (UTC)')).toHaveValue('2099-01-01');
+  await expect(page.getByLabel('End date (UTC)')).toHaveValue('2099-01-31');
+  await page.getByLabel('End date (UTC)').fill('2099-02-01');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await page.getByRole('button', { name: 'Repo Wrapped', exact: true }).click();
+  await expect(page.getByRole('dialog').getByText(/2099-01-01 – 2099-02-01/)).toBeVisible();
   await expect(page.getByRole('dialog').getByText('Card 1 of 1')).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Next →' })).toBeDisabled();
   await expect(page.getByRole('dialog').getByRole('img')).toBeVisible();
