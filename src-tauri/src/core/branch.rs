@@ -282,6 +282,7 @@ pub fn abort_merge(path: &str) -> AppResult<()> {
     let head = repo.head()?.peel(git2::ObjectType::Commit)?;
     repo.reset(&head, ResetType::Hard, None)?;
     repo.cleanup_state()?;
+    clear_pick_queue(&repo)?;
     Ok(())
 }
 
@@ -659,7 +660,7 @@ fn append_pick_origin(message: &str, oid: git2::Oid) -> String {
 }
 
 pub fn cherry_pick(path: &str, oid: &str, record_origin: bool) -> AppResult<OpOutcome> {
-    super::misc::with_submodule_sync(path, || cherry_pick_impl(path, oid, record_origin))
+    cherry_pick_many(path, &[oid.to_string()], record_origin)
 }
 
 fn cherry_pick_impl(path: &str, oid: &str, record_origin: bool) -> AppResult<OpOutcome> {
@@ -686,7 +687,8 @@ fn cherry_pick_impl(path: &str, oid: &str, record_origin: bool) -> AppResult<OpO
     } else {
         base_message.to_string()
     };
-    repo.commit(
+    super::sign::create_commit(
+        &repo,
         Some("HEAD"),
         &author,
         &sig,
@@ -705,13 +707,27 @@ pub fn cherry_pick_many(path: &str, oids: &[String], record_origin: bool) -> App
     if oids.is_empty() {
         return Err(AppError::other("no commits to cherry-pick"));
     }
-    if oids.len() == 1 {
-        return cherry_pick(path, &oids[0], record_origin);
+    let repo = super::repo::open(path)?;
+    if repo.state() != git2::RepositoryState::Clean
+        || repo.path().join("gitmoire-cherry-pick.json").exists()
+    {
+        return Err(AppError::other(
+            "Finish or abort the current operation before cherry-picking",
+        ));
+    }
+    for oid in oids {
+        repo.find_commit(git2::Oid::from_str(oid)?)?;
     }
     super::misc::with_submodule_sync(path, || cherry_pick_many_impl(path, oids, record_origin))
 }
 
 fn cherry_pick_many_impl(path: &str, oids: &[String], record_origin: bool) -> AppResult<OpOutcome> {
+    let repo = super::repo::open(path)?;
+    let queue = PickQueue {
+        oids: oids.to_vec(),
+        record_origin,
+    };
+    write_pick_queue(&repo, &queue)?;
     for (applied, oid) in oids.iter().enumerate() {
         let outcome = cherry_pick_impl(path, oid, record_origin)?;
         if outcome.status == "conflicts" {
@@ -730,10 +746,95 @@ fn cherry_pick_many_impl(path: &str, oids: &[String], record_origin: bool) -> Ap
                 ),
             });
         }
+        write_pick_queue(
+            &repo,
+            &PickQueue {
+                oids: oids[applied + 1..].to_vec(),
+                record_origin,
+            },
+        )?;
     }
+    clear_pick_queue(&repo)?;
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Cherry-picked {} commits", oids.len()),
+    })
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PickQueue {
+    oids: Vec<String>,
+    record_origin: bool,
+}
+
+fn write_pick_queue(repo: &git2::Repository, queue: &PickQueue) -> AppResult<()> {
+    let data = serde_json::to_vec(queue).map_err(|e| AppError::other(e.to_string()))?;
+    let temporary = repo.path().join("gitmoire-cherry-pick.json.lock");
+    std::fs::write(&temporary, data)?;
+    std::fs::rename(temporary, repo.path().join("gitmoire-cherry-pick.json"))?;
+    Ok(())
+}
+
+fn clear_pick_queue(repo: &git2::Repository) -> AppResult<()> {
+    match std::fs::remove_file(repo.path().join("gitmoire-cherry-pick.json")) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn cherry_pick_continue(path: &str) -> AppResult<OpOutcome> {
+    super::misc::with_submodule_sync(path, || {
+        let repo = super::repo::open(path)?;
+        if repo.state() != git2::RepositoryState::CherryPick {
+            return Err(AppError::other("Not in the middle of a cherry-pick"));
+        }
+        let mut index = repo.index()?;
+        if index.has_conflicts() {
+            return Ok(OpOutcome {
+                status: "conflicts".into(),
+                message: "Conflicts are still unresolved.".into(),
+            });
+        }
+        let queue_path = repo.path().join("gitmoire-cherry-pick.json");
+        let queue: Option<PickQueue> = match std::fs::read(queue_path) {
+            Ok(data) => {
+                Some(serde_json::from_slice(&data).map_err(|e| AppError::other(e.to_string()))?)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.into()),
+        };
+        let oid = std::fs::read_to_string(repo.path().join("CHERRY_PICK_HEAD"))?;
+        let commit = repo.find_commit(git2::Oid::from_str(oid.trim())?)?;
+        let message = commit.message().unwrap_or("cherry-pick");
+        let message = if queue.as_ref().is_some_and(|q| q.record_origin) {
+            append_pick_origin(message, commit.id())
+        } else {
+            message.to_string()
+        };
+        let tree = repo.find_tree(index.write_tree()?)?;
+        let head = repo.head()?.peel_to_commit()?;
+        let sig = super::commit::default_signature(&repo)?;
+        super::sign::create_commit(
+            &repo,
+            Some("HEAD"),
+            &commit.author(),
+            &sig,
+            &message,
+            &tree,
+            &[&head],
+        )?;
+        repo.cleanup_state()?;
+        if let Some(queue) = queue {
+            if queue.oids.len() > 1 {
+                return cherry_pick_many_impl(path, &queue.oids[1..], queue.record_origin);
+            }
+        }
+        clear_pick_queue(&repo)?;
+        Ok(OpOutcome {
+            status: "ok".into(),
+            message: "Cherry-pick complete".into(),
+        })
     })
 }
 

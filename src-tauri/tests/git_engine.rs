@@ -980,6 +980,77 @@ fn cherry_pick_many_stops_at_the_first_conflict_and_reports_progress() {
     assert!(!repo.dir.join("after.txt").exists());
     assert!(head_message(&repo).starts_with("feat: clean pick\n"));
     assert!(!core::conflict_list(repo.path()).unwrap().is_empty());
+    let queue = repo.dir.join(".git/gitmoire-cherry-pick.json");
+    assert!(queue.exists());
+    assert_eq!(
+        core::cherry_pick_continue(repo.path()).unwrap().status,
+        "conflicts"
+    );
+    repo.write("a.txt", "resolved\n");
+    core::stage_all(repo.path()).unwrap();
+    assert_eq!(
+        core::cherry_pick_continue(repo.path()).unwrap().status,
+        "ok"
+    );
+    assert!(repo.dir.join("after.txt").exists());
+    assert!(head_message(&repo).starts_with("feat: after the conflict\n"));
+    assert!(!queue.exists());
+    assert!(core::cherry_pick_continue(repo.path()).is_err());
+}
+
+#[test]
+fn cherry_pick_queue_stops_again_and_abort_clears_remaining_picks() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    repo.write("b.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "source", None, true).unwrap();
+    repo.write("clean.txt", "clean\n");
+    let first = commit_all(&repo, "first");
+    repo.write("a.txt", "source\n");
+    let second = commit_all(&repo, "second");
+    repo.write("b.txt", "source\n");
+    let third = commit_all(&repo, "third");
+    repo.write("last.txt", "last\n");
+    let fourth = commit_all(&repo, "fourth");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("a.txt", "target\n");
+    repo.write("b.txt", "target\n");
+    commit_all(&repo, "target");
+    assert_eq!(
+        core::cherry_pick_many(
+            repo.path(),
+            &[first, second, third.clone(), fourth.clone()],
+            true
+        )
+        .unwrap()
+        .status,
+        "conflicts"
+    );
+    repo.write("a.txt", "resolved\n");
+    core::stage_file(repo.path(), "a.txt").unwrap();
+    assert_eq!(
+        core::cherry_pick_continue(repo.path()).unwrap().status,
+        "conflicts"
+    );
+    let queue = repo.dir.join(".git/gitmoire-cherry-pick.json");
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&queue).unwrap()).unwrap();
+    assert_eq!(saved["oids"], serde_json::json!([third, fourth]));
+    core::abort_merge(repo.path()).unwrap();
+    assert!(!queue.exists());
+    assert!(!repo.dir.join("last.txt").exists());
+    assert!(core::conflict_list(repo.path()).unwrap().is_empty());
+    assert!(core::cherry_pick_continue(repo.path()).is_err());
+}
+
+#[test]
+fn cherry_pick_queue_rejects_empty_and_invalid_inputs_without_persisting() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    assert!(core::cherry_pick_many(repo.path(), &[], false).is_err());
+    assert!(core::cherry_pick_many(repo.path(), &["invalid".into()], false).is_err());
+    assert!(!repo.dir.join(".git/gitmoire-cherry-pick.json").exists());
 }
 
 #[test]

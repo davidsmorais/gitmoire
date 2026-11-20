@@ -7,10 +7,11 @@ import { useGraph } from '@/features/graph/store';
 import { useCommitDraft } from '@/features/commit/draftStore';
 
 export async function abortMergeFlow(path: string): Promise<void> {
+  const operation = useRepo.getState().repo?.state === 'cherrypick' ? 'cherry-pick' : 'merge';
   const ok = await confirmDialog({
-    title: 'Abort merge?',
-    description: 'This resets the working copy to the state before the merge started.',
-    confirmLabel: 'Abort merge',
+    title: `Abort ${operation}?`,
+    description: 'This discards the unresolved changes and any queued commits. Completed commits are kept.',
+    confirmLabel: `Abort ${operation}`,
     destructive: true,
   });
   if (!ok) return;
@@ -20,7 +21,7 @@ export async function abortMergeFlow(path: string): Promise<void> {
     failToast('Abort', error);
     return;
   }
-  toast.success('Merge aborted');
+  toast.success(operation === 'merge' ? 'Merge aborted' : 'Cherry-pick aborted');
   useCommitDraft.getState().setDraft(path, '');
   try {
     await useRepo.getState().refresh();

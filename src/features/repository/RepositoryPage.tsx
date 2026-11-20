@@ -465,7 +465,7 @@ export function RepositoryPage() {
           if ((window.getSelection()?.toString() ?? '') !== '') return;
           const repo = useRepo.getState().repo;
           if (!repo) return;
-          if (repo.state === 'merge') void abortMergeFlow(repo.path);
+          if (repo.state === 'merge' || repo.state === 'cherrypick') void abortMergeFlow(repo.path);
           else if (repo.state === 'rebase') void abortRebaseFlow(repo.path);
           else if (useCommitDraft.getState().amendFor === repo.path) {
             useCommitDraft.getState().setAmend(repo.path, false);
