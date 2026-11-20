@@ -100,6 +100,53 @@ fn stage_commit_and_history() {
 }
 
 #[test]
+fn branch_light_list_defers_divergence_until_details_are_requested() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    let base = commit_all(&repo, "feat: base");
+    let head = core::repo_info(repo.path()).unwrap().head_branch.unwrap();
+    core::branch_create(repo.path(), "topic", None, true).unwrap();
+    repo.write("a.txt", "two\n");
+    commit_all(&repo, "feat: topic work");
+    core::checkout_branch(repo.path(), &head).unwrap();
+
+    let git = git2::Repository::open(repo.path()).unwrap();
+    git.reference(
+        "refs/remotes/origin/topic",
+        git2::Oid::from_str(&base).unwrap(),
+        false,
+        "test upstream",
+    )
+    .unwrap();
+    core::remote_add(repo.path(), "origin", "https://example.com/repo.git").unwrap();
+    core::set_config(Some(repo.path()), "branch.topic.remote", "origin", false).unwrap();
+    core::set_config(
+        Some(repo.path()),
+        "branch.topic.merge",
+        "refs/heads/topic",
+        false,
+    )
+    .unwrap();
+
+    let light = core::branches_light(repo.path()).unwrap();
+    let topic = light.iter().find(|branch| branch.name == "topic").unwrap();
+    assert!(!topic.is_head);
+    assert_eq!((topic.ahead, topic.behind), (0, 0));
+
+    let details = core::branch_details(repo.path()).unwrap();
+    let topic = details
+        .iter()
+        .find(|detail| detail.name == "topic")
+        .unwrap();
+    assert_eq!((topic.ahead, topic.behind), (1, 0));
+    assert!(topic.last_commit_time > 0);
+
+    let warm = core::branches_light(repo.path()).unwrap();
+    let topic = warm.iter().find(|branch| branch.name == "topic").unwrap();
+    assert_eq!((topic.ahead, topic.behind), (1, 0));
+}
+
+#[test]
 fn commit_refuses_an_empty_index() {
     let repo = TempRepo::new();
     repo.write("a.txt", "hello\n");

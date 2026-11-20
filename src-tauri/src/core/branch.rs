@@ -1,58 +1,216 @@
-use git2::{build::CheckoutBuilder, BranchType, Repository, ResetType};
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+use git2::{build::CheckoutBuilder, BranchType, Oid, Repository, ResetType};
 
 use crate::error::{AppError, AppResult};
 
-use super::types::{BranchInfo, CommitInfo, OpOutcome, RebaseTodoEntry};
+use super::types::{BranchDetail, BranchInfo, CommitInfo, OpOutcome, RebaseTodoEntry};
+
+const DETAIL_CACHE_CAP: usize = 4096;
+
+struct DetailEntry {
+    local_oid: String,
+    upstream_oid: Option<String>,
+    ahead: usize,
+    behind: usize,
+    last_commit_time: i64,
+    used: u64,
+}
+
+#[derive(Default)]
+struct DetailCache {
+    tick: u64,
+    entries: HashMap<(String, String), DetailEntry>,
+}
+
+fn detail_cache() -> &'static Mutex<DetailCache> {
+    static CACHE: OnceLock<Mutex<DetailCache>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(DetailCache::default()))
+}
+
+fn cached_detail(
+    path: &str,
+    name: &str,
+    local_oid: &str,
+    upstream_oid: Option<&str>,
+) -> Option<(usize, usize, i64)> {
+    let mut cache = detail_cache().lock().ok()?;
+    cache.tick += 1;
+    let tick = cache.tick;
+    let entry = cache
+        .entries
+        .get_mut(&(path.to_string(), name.to_string()))?;
+    if entry.local_oid != local_oid || entry.upstream_oid.as_deref() != upstream_oid {
+        return None;
+    }
+    entry.used = tick;
+    Some((entry.ahead, entry.behind, entry.last_commit_time))
+}
+
+fn remember_detail(
+    path: &str,
+    name: &str,
+    local_oid: &str,
+    upstream_oid: Option<&str>,
+    ahead: usize,
+    behind: usize,
+    last_commit_time: i64,
+) {
+    let Ok(mut cache) = detail_cache().lock() else {
+        return;
+    };
+    cache.tick += 1;
+    let tick = cache.tick;
+    cache.entries.insert(
+        (path.to_string(), name.to_string()),
+        DetailEntry {
+            local_oid: local_oid.to_string(),
+            upstream_oid: upstream_oid.map(String::from),
+            ahead,
+            behind,
+            last_commit_time,
+            used: tick,
+        },
+    );
+    if cache.entries.len() > DETAIL_CACHE_CAP {
+        let mut by_age: Vec<(String, String)> = cache.entries.keys().cloned().collect();
+        by_age.sort_by_key(|key| cache.entries.get(key).map(|entry| entry.used).unwrap_or(0));
+        let excess = cache.entries.len() - DETAIL_CACHE_CAP;
+        for key in by_age.into_iter().take(excess) {
+            cache.entries.remove(&key);
+        }
+    }
+}
+
+fn resolve_detail(
+    repo: &Repository,
+    path: &str,
+    name: &str,
+    local_oid: Oid,
+    upstream_oid: Option<Oid>,
+) -> (usize, usize, i64) {
+    let local_key = local_oid.to_string();
+    let upstream_key = upstream_oid.map(|oid| oid.to_string());
+    if let Some(hit) = cached_detail(path, name, &local_key, upstream_key.as_deref()) {
+        return hit;
+    }
+    let (ahead, behind) = match upstream_oid {
+        Some(up) => repo.graph_ahead_behind(local_oid, up).unwrap_or((0, 0)),
+        None => (0, 0),
+    };
+    let last_commit_time = repo
+        .find_commit(local_oid)
+        .map(|commit| commit.time().seconds())
+        .unwrap_or(0);
+    remember_detail(
+        path,
+        name,
+        &local_key,
+        upstream_key.as_deref(),
+        ahead,
+        behind,
+        last_commit_time,
+    );
+    (ahead, behind, last_commit_time)
+}
+
+fn branch_row(
+    repo: &Repository,
+    path: &str,
+    branch: &git2::Branch,
+    kind: BranchType,
+    detailed: bool,
+) -> AppResult<Option<BranchInfo>> {
+    let name = match branch.name()? {
+        Some(name) => name.to_string(),
+        None => return Ok(None),
+    };
+    let is_remote = kind == BranchType::Remote;
+    if is_remote && name.ends_with("/HEAD") {
+        return Ok(None);
+    }
+    let Some(local_oid) = branch.get().target() else {
+        return Ok(None);
+    };
+    let is_head = branch.is_head();
+    let (upstream, upstream_oid) = if is_remote {
+        (None, None)
+    } else {
+        match branch.upstream() {
+            Ok(up) => (up.name()?.map(String::from), up.get().target()),
+            Err(_) => (None, None),
+        }
+    };
+    let local_key = local_oid.to_string();
+    let upstream_key = upstream_oid.map(|oid| oid.to_string());
+    let (ahead, behind, last_commit_time) =
+        match cached_detail(path, &name, &local_key, upstream_key.as_deref()) {
+            Some(hit) => hit,
+            None if detailed || is_head => {
+                resolve_detail(repo, path, &name, local_oid, upstream_oid)
+            }
+            None => (0, 0, 0),
+        };
+    Ok(Some(BranchInfo {
+        is_head,
+        name,
+        is_remote,
+        upstream,
+        ahead,
+        behind,
+        target_oid: local_key,
+        last_commit_time,
+    }))
+}
 
 pub fn list(path: &str) -> AppResult<Vec<BranchInfo>> {
     let repo = super::repo::open(path)?;
     let mut result = Vec::new();
     for entry in repo.branches(None)? {
         let (branch, kind) = entry?;
-        let name = match branch.name()? {
-            Some(n) => n.to_string(),
-            None => continue,
-        };
-        let is_remote = kind == BranchType::Remote;
-        if is_remote && name.ends_with("/HEAD") {
-            continue;
+        if let Some(row) = branch_row(&repo, path, &branch, kind, true)? {
+            result.push(row);
         }
-        let target_oid = match branch.get().target() {
-            Some(o) => o,
-            None => continue,
+    }
+    result.sort_by(|a, b| (a.is_remote, &a.name).cmp(&(b.is_remote, &b.name)));
+    Ok(result)
+}
+
+pub fn list_light(path: &str) -> AppResult<Vec<BranchInfo>> {
+    let repo = super::repo::open(path)?;
+    let mut result = Vec::new();
+    for entry in repo.branches(None)? {
+        let (branch, kind) = entry?;
+        if let Some(row) = branch_row(&repo, path, &branch, kind, false)? {
+            result.push(row);
+        }
+    }
+    result.sort_by(|a, b| (a.is_remote, &a.name).cmp(&(b.is_remote, &b.name)));
+    Ok(result)
+}
+
+pub fn details(path: &str) -> AppResult<Vec<BranchDetail>> {
+    let repo = super::repo::open(path)?;
+    let mut result = Vec::new();
+    for entry in repo.branches(Some(BranchType::Local))? {
+        let (branch, _) = entry?;
+        let Some(name) = branch.name()? else {
+            continue;
         };
-        let last_commit_time = repo
-            .find_commit(target_oid)
-            .map(|commit| commit.time().seconds())
-            .unwrap_or(0);
-        let target_oid = target_oid.to_string();
-        let (upstream, ahead, behind) = if is_remote {
-            (None, 0, 0)
-        } else {
-            match branch.upstream() {
-                Ok(up) => {
-                    let up_name = up.name()?.map(String::from);
-                    let (a, b) = match (branch.get().target(), up.get().target()) {
-                        (Some(l), Some(u)) => repo.graph_ahead_behind(l, u).unwrap_or((0, 0)),
-                        _ => (0, 0),
-                    };
-                    (up_name, a, b)
-                }
-                Err(_) => (None, 0, 0),
-            }
+        let Some(local_oid) = branch.get().target() else {
+            continue;
         };
-        result.push(BranchInfo {
-            is_head: branch.is_head(),
-            name,
-            is_remote,
-            upstream,
+        let upstream_oid = branch.upstream().ok().and_then(|up| up.get().target());
+        let (ahead, behind, last_commit_time) =
+            resolve_detail(&repo, path, name, local_oid, upstream_oid);
+        result.push(BranchDetail {
+            name: name.to_string(),
             ahead,
             behind,
-            target_oid,
             last_commit_time,
         });
     }
-    result.sort_by(|a, b| (a.is_remote, &a.name).cmp(&(b.is_remote, &b.name)));
     Ok(result)
 }
 

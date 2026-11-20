@@ -157,7 +157,6 @@ export function RepositoryPage() {
     useEditorStore.getState().clearAllDrafts();
     ui.selectFile(null);
     ui.openConflict(null);
-    void reload(repoPath);
 
     let unlisten: (() => void) | undefined;
     let cancelled = false;

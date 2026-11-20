@@ -538,7 +538,12 @@ pub async fn repo_worktree_files(
 
 #[tauri::command]
 pub async fn branch_list(path: String) -> AppResult<Vec<BranchInfo>> {
-    blocking(move || branch::list(&path)).await
+    blocking(move || branch::list_light(&path)).await
+}
+
+#[tauri::command]
+pub async fn branch_details(path: String) -> AppResult<Vec<BranchDetail>> {
+    blocking(move || branch::details(&path)).await
 }
 
 #[tauri::command]

@@ -86,6 +86,13 @@ export interface BranchInfo {
   lastCommitTime: number;
 }
 
+export interface BranchDetail {
+  name: string;
+  ahead: number;
+  behind: number;
+  lastCommitTime: number;
+}
+
 export interface TagInfo {
   name: string;
   targetOid: string;

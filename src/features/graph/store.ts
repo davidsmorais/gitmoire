@@ -42,6 +42,7 @@ interface GraphState {
   pendingScrollIndex: number | null;
 
   reload: (path: string) => Promise<void>;
+  prepare: (path: string) => void;
   loadMore: (path: string) => Promise<void>;
   setFilters: (path: string, filters: Partial<GraphFilters>) => void;
   setFind: (path: string, query: FindQuery) => Promise<string | null>;
@@ -137,6 +138,28 @@ export const useGraph = create<GraphState>((set, get) => {
     layout: new GraphLayout(),
     lastPath: null,
     pendingScrollIndex: null,
+
+    prepare: (path: string) => {
+      if (get().lastPath === path) return;
+      findSeq += 1;
+      set({
+        commits: [],
+        rows: [],
+        version: get().version + 1,
+        maxLane: 0,
+        hasMore: true,
+        loading: false,
+        error: null,
+        selectedOid: null,
+        selectedOids: [],
+        filters: emptyFilters(),
+        find: null,
+        locatedOid: null,
+        layout: new GraphLayout(),
+        lastPath: path,
+        pendingScrollIndex: null,
+      });
+    },
 
     reload: async (path: string) => {
       const samePath = get().lastPath === path;

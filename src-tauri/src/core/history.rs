@@ -15,6 +15,7 @@ use super::types::{
 pub const SEARCH_MATCH_CAP: usize = 1000;
 
 const ORDER_CACHE_CAP: usize = 4;
+const DECORATION_CACHE_CAP: usize = 4;
 const FILE_PROGRESS_CACHE_CAP: usize = 16;
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -35,6 +36,12 @@ struct OrderEntry {
     order: Arc<HistoryOrder>,
 }
 
+struct DecorationEntry {
+    fingerprint: u64,
+    used: u64,
+    map: Arc<HashMap<Oid, Vec<RefInfo>>>,
+}
+
 #[derive(Clone)]
 struct FileProgress {
     fingerprint: u64,
@@ -48,6 +55,7 @@ struct FileProgress {
 struct HistoryCaches {
     tick: u64,
     orders: HashMap<(String, OrderKind), OrderEntry>,
+    decorations: HashMap<String, DecorationEntry>,
     files: HashMap<(String, String), FileProgress>,
 }
 
@@ -324,6 +332,53 @@ fn ref_decorations(repo: &Repository) -> HashMap<Oid, Vec<RefInfo>> {
     map
 }
 
+fn decorations_for(
+    repo: &Repository,
+    path: &str,
+    fingerprint: u64,
+) -> Arc<HashMap<Oid, Vec<RefInfo>>> {
+    {
+        let mut guard = caches().lock().unwrap();
+        guard.tick += 1;
+        let tick = guard.tick;
+        if let Some(entry) = guard.decorations.get_mut(path) {
+            if entry.fingerprint == fingerprint {
+                entry.used = tick;
+                return Arc::clone(&entry.map);
+            }
+        }
+    }
+    let map = Arc::new(ref_decorations(repo));
+    let mut guard = caches().lock().unwrap();
+    guard.tick += 1;
+    let tick = guard.tick;
+    guard
+        .decorations
+        .retain(|p, entry| p != path || entry.fingerprint == fingerprint);
+    while guard.decorations.len() >= DECORATION_CACHE_CAP && !guard.decorations.contains_key(path) {
+        let oldest = guard
+            .decorations
+            .iter()
+            .min_by_key(|(_, entry)| entry.used)
+            .map(|(key, _)| key.clone());
+        match oldest {
+            Some(key) => {
+                guard.decorations.remove(&key);
+            }
+            None => break,
+        }
+    }
+    guard.decorations.insert(
+        path.to_string(),
+        DecorationEntry {
+            fingerprint,
+            used: tick,
+            map: Arc::clone(&map),
+        },
+    );
+    map
+}
+
 fn remote_tips(repo: &Repository) -> AppResult<Vec<Oid>> {
     let mut tips: Vec<Oid> = Vec::new();
     let references = repo.references_glob("refs/remotes/*")?;
@@ -508,7 +563,7 @@ pub fn list(path: &str, query: HistoryQuery) -> AppResult<HistoryPage> {
         fingerprint,
     )?;
 
-    let decorations = ref_decorations(&repo);
+    let decorations = decorations_for(&repo, path, fingerprint);
     let head_oid = repo.head().ok().and_then(|h| h.target());
 
     let search = non_empty_lowercase(query.search.as_deref());
@@ -732,7 +787,7 @@ pub fn file_history(path: &str, file: &str, limit: usize, skip: usize) -> AppRes
     let fingerprint = history_fingerprint(&repo);
     let order = history_order(&repo, path, OrderKind::Head, fingerprint)?;
 
-    let decorations = ref_decorations(&repo);
+    let decorations = decorations_for(&repo, path, fingerprint);
     let head_oid = repo.head().ok().and_then(|h| h.target());
 
     let need = skip.saturating_add(limit).saturating_add(1);
@@ -763,7 +818,8 @@ pub fn file_history(path: &str, file: &str, limit: usize, skip: usize) -> AppRes
 pub fn single(path: &str, oid: &str) -> AppResult<CommitInfo> {
     let repo = super::repo::open(path)?;
     let commit = repo.find_commit(git2::Oid::from_str(oid)?)?;
-    let decorations = ref_decorations(&repo);
+    let fingerprint = history_fingerprint(&repo);
+    let decorations = decorations_for(&repo, path, fingerprint);
     let head_oid = repo.head().ok().and_then(|h| h.target());
     let on_remote = on_remote_oids(&repo, &[commit.id()]);
     let mut info = commit_info(&commit, &decorations, head_oid, &on_remote);

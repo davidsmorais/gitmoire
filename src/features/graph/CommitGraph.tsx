@@ -83,6 +83,22 @@ function graphNavSuspended(): boolean {
 
 const NO_REFS: string[] = [];
 
+const afterPaint = (run: () => void): (() => void) => {
+  const idle = (
+    window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    }
+  ).requestIdleCallback;
+  if (idle) {
+    const handle = idle(run, { timeout: 1200 });
+    return () =>
+      (window as Window & { cancelIdleCallback?: (handle: number) => void }).cancelIdleCallback?.(handle);
+  }
+  const timer = window.setTimeout(run, 200);
+  return () => window.clearTimeout(timer);
+};
+
 export function CommitGraph() {
   const repo = useRepo((s) => s.repo);
   const hiddenRefs = useHiddenRefs((s) => s.byRepo[repo?.path ?? ''] ?? NO_REFS);
@@ -169,6 +185,17 @@ export function CommitGraph() {
   const aiActivity = useAiWork((s) => s.activity);
 
   const path = repo?.path ?? '';
+  const graphActive = useUi((s) => s.activeCenterTabId === 'graph');
+  const initialLoadPath = useRef<string | null>(null);
+  useEffect(() => {
+    if (!graphActive || !path) return;
+    if (initialLoadPath.current === path) return;
+    useGraph.getState().prepare(path);
+    initialLoadPath.current = path;
+    return afterPaint(() => {
+      void useGraph.getState().reload(path);
+    });
+  }, [graphActive, path]);
   const logos = useProjects((s) => s.logos);
   const projectLogo = path ? logoFromMap(logos, path) : undefined;
   const bisect = useBisect((s) => s.bisect);

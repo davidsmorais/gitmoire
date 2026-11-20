@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type {
+  BranchDetail,
   BranchInfo,
   LfsSnapshot,
   RecentRepository,
@@ -12,6 +13,7 @@ import type {
   WorktreeInfo,
 } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
+import { readSnapshot, writeSnapshot, type RepoSnapshot } from './snapshotCache';
 
 interface RepoState {
   repo: RepositoryInfo | null;
@@ -39,6 +41,7 @@ interface RepoState {
   refresh: () => Promise<void>;
   refreshStatus: () => Promise<void>;
   refreshLfs: () => Promise<void>;
+  applyBranchDetails: (path: string, details: BranchDetail[]) => void;
   lfsBannerDismissed: boolean;
   dismissLfsBanner: () => void;
   setBusy: (label: string | null) => void;
@@ -51,6 +54,19 @@ let fullSeq = 0;
 let statusSeq = 0;
 let dirtySeq = 0;
 let lfsSeq = 0;
+let detailSeq = 0;
+let detailPath: string | null = null;
+let detailInFlight: Promise<void> | null = null;
+
+const snapshots = new Map<string, RepoSnapshot>();
+
+const cachedSnapshot = (path: string): RepoSnapshot | null => {
+  const existing = snapshots.get(path);
+  if (existing) return existing;
+  const stored = readSnapshot(path);
+  if (stored) snapshots.set(path, stored);
+  return stored;
+};
 
 const touchesGitattributes = (status: StatusSummary): boolean =>
   status.files.some((file) => file.path.split(/[\\/]/).pop() === '.gitattributes');
@@ -69,6 +85,23 @@ function worktreeMembershipChanged(prevPaths: Set<string> | null, status: Status
   if (status.files.length !== prevPaths.size) return true;
   return status.files.some((file) => !prevPaths.has(file.path));
 }
+
+const loadBranchDetails = (path: string): Promise<void> => {
+  if (detailInFlight && detailPath === path) return detailInFlight;
+  const seq = ++detailSeq;
+  detailPath = path;
+  const request = ipc
+    .branchDetails(path)
+    .then((details) => {
+      if (seq === detailSeq) useRepo.getState().applyBranchDetails(path, details);
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      if (seq === detailSeq) detailInFlight = null;
+    });
+  detailInFlight = request;
+  return request;
+};
 
 export const useRepo = create<RepoState>((set, get) => ({
   repo: null,
@@ -98,7 +131,6 @@ export const useRepo = create<RepoState>((set, get) => ({
 
   open: async (path: string) => {
     const seq = ++openSeq;
-    const previousPath = get().repo?.path;
     set({ opening: path });
     let repo: RepositoryInfo;
     try {
@@ -108,7 +140,29 @@ export const useRepo = create<RepoState>((set, get) => ({
       throw error;
     }
     if (seq !== openSeq) return repo;
-    if (previousPath !== undefined && previousPath !== repo.path) {
+    const cached = cachedSnapshot(repo.path);
+    if (cached) {
+      set({
+        repo,
+        profileId: null,
+        lastFetchAt: null,
+        opening: null,
+        refreshing: false,
+        status: cached.status,
+        lfs: cached.lfs,
+        lfsBannerDismissed: false,
+        branches: cached.branches,
+        tags: cached.tags,
+        stashes: cached.stashes,
+        remotes: cached.remotes,
+        submodules: cached.submodules,
+        worktrees: cached.worktrees,
+        conflicts: cached.conflicts,
+        statusVersion: get().statusVersion + 1,
+        explorerVersion: get().explorerVersion + 1,
+      });
+      void get().refresh();
+    } else {
       set({
         repo,
         profileId: null,
@@ -126,8 +180,11 @@ export const useRepo = create<RepoState>((set, get) => ({
         worktrees: [],
         conflicts: [],
       });
-    } else {
-      set({ repo, profileId: null, lastFetchAt: null, opening: null, refreshing: true });
+      try {
+        await get().refresh();
+      } finally {
+        if (seq === openSeq) set({ refreshing: false });
+      }
     }
     void ipc
       .configGet(repo.path, 'gitmoire.profile')
@@ -139,10 +196,14 @@ export const useRepo = create<RepoState>((set, get) => ({
       useUi.getState().addRepoTab(repo.path);
       useUi.getState().markWorktreeTab(repo.path, repo.isWorktree, repo.mainPath ?? null);
     });
-    try {
-      await get().refresh();
-    } finally {
-      if (seq === openSeq) set({ refreshing: false });
+    if (cached !== null) {
+      void get().refresh();
+    } else {
+      try {
+        await get().refresh();
+      } finally {
+        if (seq === openSeq) set({ refreshing: false });
+      }
     }
     void get().loadRecents();
     return repo;
@@ -205,9 +266,24 @@ export const useRepo = create<RepoState>((set, get) => ({
         statusVersion: state.statusVersion + 1,
         explorerVersion: state.explorerVersion + 1,
       }));
+      snapshots.set(path, {
+        repo: info,
+        status,
+        lfs: lfsEpoch === lfsSeq ? lfs : get().lfs,
+        branches,
+        tags,
+        stashes,
+        remotes,
+        submodules,
+        worktrees: merged,
+        conflicts,
+      });
+      const snapshot = snapshots.get(path);
+      if (snapshot) writeSnapshot(path, snapshot);
     } else {
       set({ repo: info, ...lfsPatch, branches, tags, stashes, remotes, submodules, worktrees: merged });
     }
+    void loadBranchDetails(path);
     if (merged.some((wt) => !wt.isCurrent && !wt.isMissing)) {
       const dirtyEpoch = ++dirtySeq;
       void ipc
@@ -235,6 +311,8 @@ export const useRepo = create<RepoState>((set, get) => ({
       statusVersion: state.statusVersion + 1,
       explorerVersion: state.explorerVersion + (worktreeMembershipChanged(prevPaths, status) ? 1 : 0),
     }));
+    const snapshot = snapshots.get(path);
+    if (snapshot) snapshots.set(path, { ...snapshot, status, conflicts });
     if (touchesGitattributes(status)) await get().refreshLfs();
   },
 
@@ -246,6 +324,30 @@ export const useRepo = create<RepoState>((set, get) => ({
     const lfs = await ipc.lfsStatus(path).catch(() => null);
     if (get().repo?.path !== path || seq !== lfsSeq) return;
     set({ lfs });
+    const snapshot = snapshots.get(path);
+    if (snapshot) snapshots.set(path, { ...snapshot, lfs });
+  },
+
+  applyBranchDetails: (path, details) => {
+    if (get().repo?.path !== path) return;
+    const byName = new Map(details.map((detail) => [detail.name, detail]));
+    const branches = get().branches.map((branch) => {
+      const detail = byName.get(branch.name);
+      if (!detail || branch.isRemote) return branch;
+      return {
+        ...branch,
+        ahead: detail.ahead,
+        behind: detail.behind,
+        lastCommitTime: detail.lastCommitTime,
+      };
+    });
+    set({ branches });
+    const snapshot = snapshots.get(path);
+    if (snapshot) {
+      const next = { ...snapshot, branches };
+      snapshots.set(path, next);
+      writeSnapshot(path, next);
+    }
   },
 
   dismissLfsBanner: () => set({ lfsBannerDismissed: true }),

@@ -156,6 +156,15 @@ pub struct BranchInfo {
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
+pub struct BranchDetail {
+    pub name: String,
+    pub ahead: usize,
+    pub behind: usize,
+    pub last_commit_time: i64,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct TagInfo {
     pub name: String,
     pub target_oid: String,

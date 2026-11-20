@@ -1,4 +1,5 @@
 import type {
+  BranchDetail,
   BranchInfo,
   BatchCommit,
   BisectMark,
@@ -527,6 +528,19 @@ Subject: [PATCH] demo
   async branches(path: string): Promise<BranchInfo[]> {
     if (!isTauri()) return [...demo.demoBranches];
     return invoke('branch_list', { path });
+  },
+  async branchDetails(path: string): Promise<BranchDetail[]> {
+    if (!isTauri()) {
+      return demo.demoBranches
+        .filter((branch) => !branch.isRemote)
+        .map((branch) => ({
+          name: branch.name,
+          ahead: branch.ahead,
+          behind: branch.behind,
+          lastCommitTime: branch.lastCommitTime,
+        }));
+    }
+    return invoke('branch_details', { path });
   },
   async createBranch(path: string, name: string, fromOid: string | null, checkout: boolean): Promise<void> {
     if (!isTauri()) return;
