@@ -60,8 +60,8 @@ const CARD_LAYOUTS: Record<
     rowHeight: 34,
     rowFont: 16,
     rowLabelFont: 16,
-    footerFont: 17,
-    markSize: 26,
+    footerFont: 20,
+    markSize: 40,
   },
   square: {
     width: 1080,
@@ -78,8 +78,8 @@ const CARD_LAYOUTS: Record<
     rowHeight: 52,
     rowFont: 18,
     rowLabelFont: 18,
-    footerFont: 18,
-    markSize: 28,
+    footerFont: 22,
+    markSize: 48,
   },
   portrait: {
     width: 1080,
@@ -96,8 +96,8 @@ const CARD_LAYOUTS: Record<
     rowHeight: 62,
     rowFont: 20,
     rowLabelFont: 20,
-    footerFont: 19,
-    markSize: 30,
+    footerFont: 24,
+    markSize: 48,
   },
 };
 
@@ -169,7 +169,7 @@ const drawMark = (context: CanvasRenderingContext2D, x: number, y: number, size:
   context.translate(x, y);
   context.scale(size / 512, size / 512);
   context.fillStyle = color;
-  context.fill(path);
+  context.fill(path, 'evenodd');
   context.restore();
 };
 
@@ -217,31 +217,37 @@ export const renderStatsCard = (
       );
       const tiles = card.tiles.slice(0, STATS_CARD_LIMIT);
       const gap = 20;
-      const tileWidth = (layout.width - layout.pad * 2 - gap * (Math.max(tiles.length, 1) - 1)) / Math.max(tiles.length, 1);
+      const columns = Math.max(1, layoutId === 'landscape' ? tiles.length : Math.min(tiles.length, 2));
+      const tileRows = Math.ceil(tiles.length / columns);
+      const tileWidth = (layout.width - layout.pad * 2 - gap * (columns - 1)) / columns;
       tiles.forEach((tile, index) => {
-        const x = layout.pad + index * (tileWidth + gap);
+        const x = layout.pad + (index % columns) * (tileWidth + gap);
+        const y = layout.tileTop + Math.floor(index / columns) * (layout.tileHeight + gap);
         context.fillStyle = surface;
-        context.fillRect(x, layout.tileTop, tileWidth, layout.tileHeight);
+        context.fillRect(x, y, tileWidth, layout.tileHeight);
         context.strokeStyle = border;
         context.lineWidth = 1;
-        context.strokeRect(x, layout.tileTop, tileWidth, layout.tileHeight);
+        context.strokeRect(x, y, tileWidth, layout.tileHeight);
         context.fillStyle = foreground;
         context.font = `700 ${layout.tileFont}px ${mono}`;
-        context.fillText(fitText(context, tile.value, tileWidth - 28), x + 18, layout.tileTop + layout.tileHeight * 0.58);
+        context.fillText(fitText(context, tile.value, tileWidth - 36), x + 18, y + layout.tileHeight * 0.58);
         context.fillStyle = muted;
         context.font = `400 ${layout.tileLabelFont}px ${mono}`;
-        context.fillText(fitText(context, tile.label, tileWidth - 28), x + 18, layout.tileTop + layout.tileHeight - 18);
+        const labelFont = Math.max(12, Math.min(layout.tileLabelFont, layout.tileLabelFont * (tileWidth - 38) / Math.max(1, context.measureText(tile.label).width)));
+        context.font = `400 ${labelFont}px ${mono}`;
+        context.fillText(fitText(context, tile.label, tileWidth - 36), x + 18, y + layout.tileHeight - 18);
       });
       if (card.section && card.section.rows.length > 0) {
         const rows = card.section.rows.slice(0, STATS_CARD_LIMIT);
+        const rowTop = Math.max(layout.rowTop, layout.tileTop + tileRows * (layout.tileHeight + gap) + 32);
         context.fillStyle = muted;
         context.font = `600 ${layout.sectionTitleFont}px ${mono}`;
-        context.fillText(card.section.title.toUpperCase(), layout.pad, layout.rowTop - 14);
+        context.fillText(card.section.title.toUpperCase(), layout.pad, rowTop - 14);
         const max = Math.max(1, ...rows.map((row) => row.value));
         const rowBarX = layout.pad + layout.width * 0.28;
         const rowBarWidth = layout.width - rowBarX - layout.pad - 140;
         rows.forEach((row, index) => {
-          const y = layout.rowTop + index * layout.rowHeight;
+          const y = rowTop + index * layout.rowHeight;
           context.fillStyle = foreground;
           context.font = `400 ${layout.rowFont}px ${mono}`;
           context.fillText(fitText(context, row.label, layout.width * 0.28 - 20), layout.pad, y + layout.rowHeight / 2 + 5);
@@ -257,29 +263,29 @@ export const renderStatsCard = (
         });
       }
       const footerY = layout.height - layout.pad + 6;
+      const brand = 'gitmoire.dev';
+      const brandGap = 16;
+      context.font = `600 ${layout.footerFont}px ${mono}`;
+      const brandWidth = layout.markSize + brandGap + context.measureText(brand).width;
+      const brandX = layout.width - layout.pad - brandWidth;
+      context.textBaseline = 'middle';
       context.fillStyle = muted;
       context.font = `400 ${layout.footerFont}px ${mono}`;
       context.fillText(
-        fitText(context, `${card.rangeLabel} · ${new Date().toLocaleDateString()}`, layout.width - layout.pad * 2 - 220),
+        fitText(context, `${card.rangeLabel} · ${new Date().toLocaleDateString()}`, brandX - layout.pad - 32),
         layout.pad,
         footerY,
       );
-      context.textAlign = 'right';
-      context.fillStyle = primary;
-      context.fillText('.dev', layout.width - layout.pad, footerY);
-      const devWidth = context.measureText('.dev').width;
       context.font = `600 ${layout.footerFont}px ${mono}`;
       context.fillStyle = foreground;
-      context.fillText('gitmoire', layout.width - layout.pad - devWidth - 4, footerY);
-      const wordWidth = context.measureText('gitmoire').width;
+      context.fillText(brand, brandX + layout.markSize + brandGap, footerY);
       drawMark(
         context,
-        layout.width - layout.pad - devWidth - wordWidth - 16,
-        footerY - layout.markSize + 2,
+        brandX,
+        footerY - layout.markSize / 2,
         layout.markSize,
         primary,
       );
-      context.textAlign = 'left';
       return new Promise<Blob>((done) =>
         canvas.toBlob((blob) => (blob ? done(blob) : reject(new Error('Could not encode the PNG'))), 'image/png'),
       );

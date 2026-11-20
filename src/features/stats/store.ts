@@ -26,7 +26,8 @@ export const buildStatsQuery = (
   preset: StatsRangePreset,
   excludeMerges: boolean,
   nowSecs = Math.floor(Date.now() / 1000),
-): StatsQuery => ({ since: rangeSince(preset, nowSecs), until: null, excludeMerges });
+  dateRange: { since: number | null; until: number | null } | null = null,
+): StatsQuery => ({ since: dateRange ? dateRange.since : rangeSince(preset, nowSecs), until: dateRange?.until ?? null, excludeMerges });
 
 export const collectIdentityEmails = (configured: (string | null)[], aliases: string[]): string[] => {
   const seen = new Set<string>();
@@ -41,6 +42,8 @@ interface StatsState {
   tab: StatsTab;
   preset: StatsRangePreset;
   excludeMerges: boolean;
+  dateRange: { since: number | null; until: number | null } | null;
+  setDateRange: (range: { since: number | null; until: number | null } | null) => void;
   repo: RepoStats | null;
   history: Milestone[];
   user: UserStats | null;
@@ -64,10 +67,18 @@ let repoSeq = 0;
 let userSeq = 0;
 let agentSeq = 0;
 
+const clearStats = () => {
+  repoSeq += 1;
+  userSeq += 1;
+  agentSeq += 1;
+  return { repo: null, user: null, agents: null, history: [], indexingPath: null, progress: null, error: null };
+};
+
 export const useStats = create<StatsState>((set, get) => ({
   tab: 'global',
   preset: 'all',
   excludeMerges: false,
+  dateRange: null,
   repo: null,
   history: [],
   user: null,
@@ -77,16 +88,17 @@ export const useStats = create<StatsState>((set, get) => ({
   loading: false,
   error: null,
 
-  setTab: (tab) => set({ tab }),
-  setPreset: (preset) => set({ preset }),
-  setExcludeMerges: (excludeMerges) => set({ excludeMerges }),
+  setTab: (tab) => set({ tab, ...clearStats() }),
+  setPreset: (preset) => set({ preset, dateRange: null, ...clearStats() }),
+  setDateRange: (dateRange) => set({ dateRange, ...clearStats() }),
+  setExcludeMerges: (excludeMerges) => set({ excludeMerges, ...clearStats() }),
   setProgress: (progress) => set({ progress }),
 
   loadRepo: async (path) => {
     const mine = ++repoSeq;
-    const { preset, excludeMerges } = get();
-    const query = buildStatsQuery(preset, excludeMerges);
-    set({ loading: true, error: null });
+    const { preset, excludeMerges, dateRange } = get();
+    const query = buildStatsQuery(preset, excludeMerges, undefined, dateRange);
+    set({ loading: true, error: null, repo: null, history: [] });
     try {
       const cached = await ipc.statsRepo(path, query);
       if (repoSeq !== mine) return;
@@ -108,8 +120,8 @@ export const useStats = create<StatsState>((set, get) => ({
 
   loadUser: async (currentRepoPath) => {
     const mine = ++userSeq;
-    const { preset, excludeMerges } = get();
-    const query = buildStatsQuery(preset, excludeMerges);
+    const { preset, excludeMerges, dateRange } = get();
+    const query = buildStatsQuery(preset, excludeMerges, undefined, dateRange);
     set({ loading: true, error: null });
     try {
       const recents = await ipc.recentRepositories();
@@ -136,7 +148,7 @@ export const useStats = create<StatsState>((set, get) => ({
         if (userSeq !== mine) return;
         set({ user: fresh });
       }
-      set({ indexingPath: null, progress: null });
+      if (userSeq === mine) set({ indexingPath: null, progress: null });
     } catch (error) {
       if (userSeq !== mine) return;
       set({ error: errorMessage(error), loading: false, indexingPath: null, progress: null });
@@ -145,10 +157,11 @@ export const useStats = create<StatsState>((set, get) => ({
 
   loadAgents: async () => {
     const mine = ++agentSeq;
-    const { preset } = get();
+    const { preset, dateRange } = get();
     set({ loading: true, error: null });
     try {
-      const usage = await ipc.agentUsage({ since: rangeSince(preset, Math.floor(Date.now() / 1000)), until: null });
+      const query = buildStatsQuery(preset, false, undefined, dateRange);
+      const usage = await ipc.agentUsage({ since: query.since, until: query.until });
       if (agentSeq !== mine) return;
       set({ agents: usage, loading: false });
     } catch (error) {

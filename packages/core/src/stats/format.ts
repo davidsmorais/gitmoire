@@ -1,4 +1,17 @@
-import type { AgentUsage, Milestone, RepoStats, UserStats } from './types';
+import type { AgentUsage, DayCount, Milestone, RepoStats, UserStats } from './types';
+
+export const longestActiveStreak = (days: DayCount[]): number => {
+  const stamps = [...new Set(days.filter((day) => day.count > 0).map((day) => Date.parse(`${day.day}T00:00:00Z`)))].sort((a, b) => a - b);
+  let longest = 0;
+  let current = 0;
+  let previous = -Infinity;
+  for (const stamp of stamps) {
+    current = stamp - previous === 86_400_000 ? current + 1 : 1;
+    longest = Math.max(longest, current);
+    previous = stamp;
+  }
+  return longest;
+};
 
 export type StatsRangePreset = 'all' | '30d' | '90d' | '1y';
 

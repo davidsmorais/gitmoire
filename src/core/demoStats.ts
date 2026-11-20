@@ -1,3 +1,4 @@
+import { longestActiveStreak } from '@darkmagicstudios/core';
 import type {
   AgentGroup,
   AgentRun,
@@ -111,6 +112,8 @@ export const demoRepoStats = (query: StatsQuery): RepoStats => {
     hotspots: HOTSPOTS,
     singleAuthorFiles: HOTSPOTS.filter((h) => h.authors === 1),
     makeup: MAKEUP,
+    biggestCommit: total > 0 ? { oid: 'e'.repeat(40), lines: 8420, ts: Date.parse(`${days[0].day}T00:00:00Z`) / 1000 } : null,
+    topLanguages: total > 0 ? MAKEUP.languages : [],
   };
 };
 
@@ -134,7 +137,7 @@ export const demoUserStats = (query: StatsQuery): UserStats => {
     days,
     hours,
     weekdays,
-    longestStreak: 14,
+    longestStreak: longestActiveStreak(days),
     currentStreak: 3,
     topRepos: [
       { repo: '/demo/gitmoire', commits: 212 },
@@ -146,6 +149,8 @@ export const demoUserStats = (query: StatsQuery): UserStats => {
     shortestGapSecs: 4,
     first: DEMO_NOW - 400 * DAY,
     last: DEMO_NOW,
+    biggestCommit: days.length > 0 ? { oid: 'e'.repeat(40), lines: 420, ts: Date.parse(`${days[0].day}T00:00:00Z`) / 1000 } : null,
+    topFiles: days.length > 0 ? HOTSPOTS.slice(0, 5).map((file) => ({ repo: '/demo/gitmoire', path: file.path, commits: file.commits })) : [],
   };
 };
 

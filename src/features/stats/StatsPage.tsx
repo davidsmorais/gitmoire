@@ -1,17 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Button,
   Spinner,
   Switch,
   Tabs,
   TabsList,
   TabsTrigger,
 } from '@darkmagicstudios/design-system';
-import { STATS_RANGE_PRESETS, type StatsProgress, type StatsRangePreset } from '@darkmagicstudios/core';
+import { STATS_RANGE_PRESETS, type StatsProgress } from '@darkmagicstudios/core';
 import { CommandPalette } from '@/components/CommandPalette';
 import { RepoTabs } from '@/components/RepoTabs';
 import { listen } from '@/core/ipc';
@@ -23,6 +19,7 @@ import { IndexProgress } from './IndexProgress';
 import { RepoStatsView } from './RepoStatsView';
 import { SectionCard } from './SectionCard';
 import { ShareCardDialog } from './ShareCardDialog';
+import { StatsRangeControl } from './StatsRangeControl';
 import { UserStatsView } from './UserStatsView';
 import {
   agentExportTarget,
@@ -41,6 +38,7 @@ export function StatsPage() {
   const tab = useStats((s) => s.tab);
   const preset = useStats((s) => s.preset);
   const excludeMerges = useStats((s) => s.excludeMerges);
+  const dateRange = useStats((s) => s.dateRange);
   const repo = useStats((s) => s.repo);
   const history = useStats((s) => s.history);
   const user = useStats((s) => s.user);
@@ -50,7 +48,6 @@ export function StatsPage() {
   const loading = useStats((s) => s.loading);
   const error = useStats((s) => s.error);
   const setTab = useStats((s) => s.setTab);
-  const setPreset = useStats((s) => s.setPreset);
   const setExcludeMerges = useStats((s) => s.setExcludeMerges);
   const cancelIndexing = useStats((s) => s.cancelIndexing);
   const repoPath = useRepo((s) => s.repo?.path ?? null);
@@ -78,9 +75,9 @@ export function StatsPage() {
 
   useEffect(() => {
     const state = useStats.getState();
-    if (tab === 'repo' && repoPath) void state.loadRepo(repoPath);
+    if (tab === 'repo' && repoPath) { void state.loadRepo(repoPath); void state.loadAgents(); }
     if (tab === 'global') void state.loadGlobal(repoPath);
-  }, [tab, preset, excludeMerges, repoPath]);
+  }, [tab, preset, excludeMerges, dateRange, repoPath]);
 
   const target: ExportTarget | null = useMemo(() => {
     if (tab === 'repo') return repo && repoPath ? repoExportTarget(repoPath, repo, history) : null;
@@ -88,8 +85,11 @@ export function StatsPage() {
     return agents ? agentExportTarget(agents) : null;
   }, [tab, repo, repoPath, history, user, agents]);
 
-  const rangeLabel = STATS_RANGE_PRESETS.find((option) => option.id === preset)?.label ?? 'All time';
+  const rangeLabel = dateRange
+    ? `${new Date((dateRange.since ?? 0) * 1000).toISOString().slice(0, 10)} – ${new Date((dateRange.until ?? Date.now() / 1000) * 1000).toISOString().slice(0, 10)} (UTC)`
+    : STATS_RANGE_PRESETS.find((option) => option.id === preset)?.label ?? 'All time';
   const shareLogo = tab === 'repo' ? repoLogo ?? null : null;
+  const wrappedReady = Boolean(target && agents && !indexingPath && !error && (tab === 'repo' ? repo : user));
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -102,25 +102,15 @@ export function StatsPage() {
               <TabsTrigger value="repo">{repoPath ? `Repo · ${repoLabel(repoPath)}` : 'Repo'}</TabsTrigger>
             </TabsList>
           </Tabs>
-          <Select value={preset} onValueChange={(value) => setPreset(value as StatsRangePreset)}>
-            <SelectTrigger className="h-8 w-40 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STATS_RANGE_PRESETS.map((option) => (
-                <SelectItem key={option.id} value={option.id} className="text-xs">
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <StatsRangeControl />
           <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
             <Switch checked={excludeMerges} onCheckedChange={setExcludeMerges} />
             Exclude merge commits
           </label>
           <span className="ml-auto" />
+          <Button size="sm" disabled={!wrappedReady} onClick={() => setShareOpen(true)}>Repo Wrapped</Button>
           <ExportMenu
-            disabled={!target}
+            disabled={!wrappedReady}
             onShare={() => setShareOpen(true)}
             onJson={() => target && exportJson(target)}
             onCsv={() => target && exportCsv(target)}
@@ -164,6 +154,7 @@ export function StatsPage() {
         target={target}
         rangeLabel={rangeLabel}
         logoUrl={shareLogo}
+        wrapped={agents ? { repoPath: tab === 'repo' ? repoPath : null, repo: tab === 'repo' ? repo : null, user: tab === 'global' ? user : null, agents, rangeLabel, logoUrl: shareLogo } : undefined}
         onClose={() => setShareOpen(false)}
       />
       <CommandPalette onRefresh={noRefresh} targetPath={repoPath} />

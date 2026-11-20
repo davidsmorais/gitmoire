@@ -76,6 +76,20 @@ export interface RepoStats {
   hotspots: Hotspot[];
   singleAuthorFiles: Hotspot[];
   makeup: Makeup;
+  biggestCommit?: BiggestCommit | null;
+  topLanguages?: LanguageStat[];
+}
+
+export interface BiggestCommit {
+  oid: string;
+  lines: number;
+  ts: number;
+}
+
+export interface WrappedFile {
+  repo: string;
+  path: string;
+  commits: number;
 }
 
 export interface RepoCommitTotal {
@@ -124,6 +138,8 @@ export interface UserStats {
   shortestGapSecs: number | null;
   first: number | null;
   last: number | null;
+  biggestCommit?: BiggestCommit | null;
+  topFiles?: WrappedFile[];
 }
 
 export type AgentRunOutcome = 'running' | 'finished' | 'failed' | 'cancelled';
