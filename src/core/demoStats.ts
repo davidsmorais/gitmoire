@@ -1,3 +1,4 @@
+import { longestActiveStreak } from '@darkmagicstudios/core';
 import type {
   AgentGroup,
   AgentRun,
@@ -136,7 +137,7 @@ export const demoUserStats = (query: StatsQuery): UserStats => {
     days,
     hours,
     weekdays,
-    longestStreak: 14,
+    longestStreak: longestActiveStreak(days),
     currentStreak: 3,
     topRepos: [
       { repo: '/demo/gitmoire', commits: 212 },

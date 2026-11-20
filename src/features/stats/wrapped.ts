@@ -1,4 +1,4 @@
-import { formatCompact, type AgentUsage, type DayCount, type RepoStats, type UserStats } from '@darkmagicstudios/core';
+import { formatCompact, longestActiveStreak as longestStreak, type AgentUsage, type DayCount, type RepoStats, type UserStats } from '@darkmagicstudios/core';
 import { repoLabel } from './dates';
 import type { StatsCard } from './exportFiles';
 
@@ -10,18 +10,7 @@ export interface WrappedPrivacy {
 
 export const PRIVATE_WRAPPED: WrappedPrivacy = { hideRepos: true, hideFiles: true, hideEmails: true };
 
-export const longestStreak = (days: DayCount[]): number => {
-  const stamps = [...new Set(days.filter((day) => day.count > 0).map((day) => Date.parse(`${day.day}T00:00:00Z`)))].sort((a, b) => a - b);
-  let longest = 0;
-  let current = 0;
-  let previous = -Infinity;
-  for (const stamp of stamps) {
-    current = stamp - previous === 86_400_000 ? current + 1 : 1;
-    longest = Math.max(longest, current);
-    previous = stamp;
-  }
-  return longest;
-};
+export { longestStreak };
 
 export interface WrappedInput {
   repoPath: string | null;

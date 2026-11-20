@@ -42,6 +42,7 @@ describe('Repo Wrapped', () => {
   it('renders personal cross-repo cards with identity-filtered highlights', () => {
     const cards = buildWrappedCards({ ...input, repoPath: null, repo: null, user: demoUserStats(query) });
     expect(cards[0].subtitle).toContain('Personal Wrapped');
+    expect(cards[0].tiles[1].value).toBe(`${demoUserStats(query).longestStreak} days`);
     expect(cards[1].section?.rows.length).toBeGreaterThan(0);
     expect(cards[2].tiles[0].value).toBe('4');
     expect(cards[2].section?.title).toContain('not attribution');
