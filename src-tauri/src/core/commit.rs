@@ -193,7 +193,8 @@ fn revert_impl(path: &str, oid: &str) -> AppResult<OpOutcome> {
     let head = repo.head()?.peel_to_commit()?;
     let summary = commit.summary().unwrap_or("").to_string();
     let full_oid = commit.id().to_string();
-    repo.commit(
+    super::sign::create_commit(
+        &repo,
         Some("HEAD"),
         &sig,
         &sig,

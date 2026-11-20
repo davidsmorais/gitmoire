@@ -71,6 +71,7 @@ import { fetchAllRemotes, pullDefault, pullWithPreview, pushDefault, requestMerg
 import { atomicCommitShortcut } from '@/features/commit/WorkingCopyPanel';
 import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow } from '@/features/repository/merge';
+import { continueCherryPick } from '@/features/conflicts/continueSequencer';
 import { DEFAULT_SIDEBAR_ELEMENTS, SIDEBAR_ELEMENT_LABELS, sidebarVisible, useUi, type SidebarElementsVisibility } from '@/features/ui/store';
 import { SIDEBAR_SECTIONS } from '@/features/sidebar/Sidebar';
 import { applyTheme, effectiveActionsFor, repoActionsKey, THEMES, themeBase, useSettings, type Theme, type ThemeMeta, type ScopedQuickCommit } from '@/features/settings/store';
@@ -531,6 +532,19 @@ export function CommandPalette({
       try {
         const outcome = await ipc.rebaseContinue(path);
         toastOutcome(outcome, 'Rebase continued');
+      } catch (error) {
+        failToast('Continue', error);
+      }
+      await onRefresh();
+    })();
+  };
+
+  const continuePick = () => {
+    close();
+    void (async () => {
+      try {
+        const outcome = await continueCherryPick(path);
+        toastOutcome(outcome, 'Cherry-pick continued');
       } catch (error) {
         failToast('Continue', error);
       }
@@ -1099,6 +1113,12 @@ export function CommandPalette({
             )}
             {repoState === 'merge' && (
               <PaletteItem icon={<Undo2 />} label="Abort merge" onSelect={abortMerge} />
+            )}
+            {repoState === 'cherrypick' && (
+              <>
+                <PaletteItem icon={<Redo2 />} label="Continue cherry-pick" onSelect={continuePick} />
+                <PaletteItem icon={<Undo2 />} label="Abort cherry-pick" onSelect={abortMerge} />
+              </>
             )}
             <PaletteItem icon={<Check />} label="Clear repository state" onSelect={clearState} />
           </Command.Group>

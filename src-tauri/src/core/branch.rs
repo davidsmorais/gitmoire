@@ -173,6 +173,7 @@ fn fast_forward_and_checkout(
     target: &git2::Commit,
 ) -> AppResult<()> {
     let refname = format!("refs/heads/{local_name}");
+    let previous = super::hooks::head(repo);
     let mut builder = CheckoutBuilder::new();
     builder.safe();
     repo.checkout_tree(target.as_object(), Some(&mut builder))?;
@@ -184,16 +185,19 @@ fn fast_forward_and_checkout(
     )?;
     repo.set_head(&refname)?;
     let _ = super::lfs::smudge_repo(repo);
+    super::hooks::post_checkout(repo, &previous, true);
     Ok(())
 }
 
 fn do_checkout(repo: &Repository, refname: &str) -> AppResult<()> {
+    let previous = super::hooks::head(repo);
     let obj = repo.revparse_single(refname)?;
     let mut builder = CheckoutBuilder::new();
     builder.safe();
     repo.checkout_tree(&obj, Some(&mut builder))?;
     repo.set_head(refname)?;
     let _ = super::lfs::smudge_repo(repo);
+    super::hooks::post_checkout(repo, &previous, true);
     Ok(())
 }
 
@@ -203,6 +207,7 @@ pub fn checkout_detached(path: &str, rev: &str) -> AppResult<()> {
 
 fn checkout_detached_impl(path: &str, rev: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
+    let previous = super::hooks::head(&repo);
     let obj = repo.revparse_single(rev)?;
     let commit = obj.peel(git2::ObjectType::Commit)?;
     let mut builder = CheckoutBuilder::new();
@@ -210,6 +215,7 @@ fn checkout_detached_impl(path: &str, rev: &str) -> AppResult<()> {
     repo.checkout_tree(&commit, Some(&mut builder))?;
     repo.set_head_detached(commit.id())?;
     let _ = super::lfs::smudge_repo(&repo);
+    super::hooks::post_checkout(&repo, &previous, true);
     Ok(())
 }
 
@@ -239,6 +245,7 @@ fn merge_impl(path: &str, branch: &str, no_ff: bool) -> AppResult<OpOutcome> {
         let mut head_ref = repo.head()?;
         head_ref.set_target(target, &format!("fast-forward merge {branch}"))?;
         let _ = super::lfs::smudge_repo(&repo);
+        super::hooks::post(&repo, "post-merge", &["0"]);
         return Ok(OpOutcome {
             status: "fast_forward".into(),
             message: format!("Fast-forwarded to {branch}"),
@@ -271,6 +278,7 @@ fn merge_impl(path: &str, branch: &str, no_ff: bool) -> AppResult<OpOutcome> {
         &[&head_commit, &their_commit],
     )?;
     repo.cleanup_state()?;
+    super::hooks::post(&repo, "post-merge", &["0"]);
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Merged {branch}"),
@@ -282,6 +290,7 @@ pub fn abort_merge(path: &str) -> AppResult<()> {
     let head = repo.head()?.peel(git2::ObjectType::Commit)?;
     repo.reset(&head, ResetType::Hard, None)?;
     repo.cleanup_state()?;
+    clear_pick_queue(&repo)?;
     Ok(())
 }
 
@@ -304,6 +313,7 @@ fn merge_continue_impl(path: &str) -> AppResult<OpOutcome> {
     drop(index);
     let message = super::commit::merge_message(path)?.unwrap_or_else(|| "Merge".into());
     super::commit::commit(path, &message, false)?;
+    super::hooks::post(&repo, "post-merge", &["0"]);
     Ok(OpOutcome {
         status: "ok".into(),
         message: "Merge complete".into(),
@@ -332,17 +342,57 @@ fn rebase_impl(path: &str, upstream: &str) -> AppResult<OpOutcome> {
                 message: "Rebase paused on conflicts. Resolve them, then continue.".into(),
             });
         }
-        match rebase.commit(None, &sig, None) {
-            Ok(_) => {}
-            Err(e) if e.code() == git2::ErrorCode::Applied => {}
-            Err(e) => return Err(e.into()),
-        }
+        commit_rebase_step(&repo, &mut rebase, &sig)?;
     }
     rebase.finish(Some(&sig))?;
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Rebased onto {upstream}"),
     })
+}
+
+fn commit_rebase_step(
+    repo: &Repository,
+    rebase: &mut git2::Rebase<'_>,
+    committer: &git2::Signature<'_>,
+) -> AppResult<()> {
+    let Some(current) = rebase.operation_current() else {
+        return Ok(());
+    };
+    let Some(op) = rebase.nth(current) else {
+        return Ok(());
+    };
+    let original = repo.find_commit(op.id())?;
+    let mut index = repo.index()?;
+    if index.has_conflicts() {
+        return Err(AppError::other(
+            "Conflicts are still unresolved — resolve them before continuing the rebase",
+        ));
+    }
+    let tree = repo.find_tree(index.write_tree()?)?;
+    let head = repo.head()?.peel_to_commit()?;
+    if tree.id() == head.tree_id() {
+        return Ok(());
+    }
+    let oid = super::sign::create_commit(
+        repo,
+        Some("HEAD"),
+        &original.author(),
+        committer,
+        &String::from_utf8_lossy(original.message_bytes()),
+        &tree,
+        &[&head],
+    )?;
+    let rewritten = repo.path().join("rebase-merge").join("rewritten");
+    if rewritten.parent().is_some_and(|dir| dir.exists()) {
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(rewritten)?;
+        writeln!(file, "{} {oid}", original.id())?;
+    }
+    Ok(())
 }
 
 fn interactive_rebase_dir(repo: &Repository) -> Option<std::path::PathBuf> {
@@ -428,11 +478,7 @@ fn rebase_continue_impl(path: &str) -> AppResult<OpOutcome> {
             });
         }
     }
-    match rebase.commit(None, &sig, None) {
-        Ok(_) => {}
-        Err(e) if e.code() == git2::ErrorCode::Applied => {}
-        Err(e) => return Err(e.into()),
-    }
+    commit_rebase_step(&repo, &mut rebase, &sig)?;
 
     while let Some(op) = rebase.next() {
         op?;
@@ -443,11 +489,7 @@ fn rebase_continue_impl(path: &str) -> AppResult<OpOutcome> {
                 message: "Rebase paused on conflicts. Resolve them, then continue.".into(),
             });
         }
-        match rebase.commit(None, &sig, None) {
-            Ok(_) => {}
-            Err(e) if e.code() == git2::ErrorCode::Applied => {}
-            Err(e) => return Err(e.into()),
-        }
+        commit_rebase_step(&repo, &mut rebase, &sig)?;
     }
     rebase.finish(Some(&sig))?;
     Ok(OpOutcome {
@@ -659,7 +701,7 @@ fn append_pick_origin(message: &str, oid: git2::Oid) -> String {
 }
 
 pub fn cherry_pick(path: &str, oid: &str, record_origin: bool) -> AppResult<OpOutcome> {
-    super::misc::with_submodule_sync(path, || cherry_pick_impl(path, oid, record_origin))
+    cherry_pick_many(path, &[oid.to_string()], record_origin)
 }
 
 fn cherry_pick_impl(path: &str, oid: &str, record_origin: bool) -> AppResult<OpOutcome> {
@@ -686,7 +728,8 @@ fn cherry_pick_impl(path: &str, oid: &str, record_origin: bool) -> AppResult<OpO
     } else {
         base_message.to_string()
     };
-    repo.commit(
+    super::sign::create_commit(
+        &repo,
         Some("HEAD"),
         &author,
         &sig,
@@ -705,15 +748,37 @@ pub fn cherry_pick_many(path: &str, oids: &[String], record_origin: bool) -> App
     if oids.is_empty() {
         return Err(AppError::other("no commits to cherry-pick"));
     }
-    if oids.len() == 1 {
-        return cherry_pick(path, &oids[0], record_origin);
+    let repo = super::repo::open(path)?;
+    if repo.state() != git2::RepositoryState::Clean
+        || repo.path().join("gitmoire-cherry-pick.json").exists()
+    {
+        return Err(AppError::other(
+            "Finish or abort the current operation before cherry-picking",
+        ));
+    }
+    for oid in oids {
+        repo.find_commit(git2::Oid::from_str(oid)?)?;
     }
     super::misc::with_submodule_sync(path, || cherry_pick_many_impl(path, oids, record_origin))
 }
 
 fn cherry_pick_many_impl(path: &str, oids: &[String], record_origin: bool) -> AppResult<OpOutcome> {
+    let repo = super::repo::open(path)?;
+    let queue = PickQueue {
+        oids: oids.to_vec(),
+        record_origin,
+    };
+    write_pick_queue(&repo, &queue)?;
     for (applied, oid) in oids.iter().enumerate() {
-        let outcome = cherry_pick_impl(path, oid, record_origin)?;
+        let outcome = match cherry_pick_impl(path, oid, record_origin) {
+            Ok(outcome) => outcome,
+            Err(e) => {
+                if repo.state() == git2::RepositoryState::Clean {
+                    clear_pick_queue(&repo)?;
+                }
+                return Err(e);
+            }
+        };
         if outcome.status == "conflicts" {
             let short = &oid[..8.min(oid.len())];
             let remaining = oids.len() - applied - 1;
@@ -730,10 +795,101 @@ fn cherry_pick_many_impl(path: &str, oids: &[String], record_origin: bool) -> Ap
                 ),
             });
         }
+        write_pick_queue(
+            &repo,
+            &PickQueue {
+                oids: oids[applied + 1..].to_vec(),
+                record_origin,
+            },
+        )?;
     }
+    clear_pick_queue(&repo)?;
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Cherry-picked {} commits", oids.len()),
+    })
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PickQueue {
+    oids: Vec<String>,
+    record_origin: bool,
+}
+
+fn write_pick_queue(repo: &git2::Repository, queue: &PickQueue) -> AppResult<()> {
+    let data = serde_json::to_vec(queue).map_err(|e| AppError::other(e.to_string()))?;
+    let temporary = repo.path().join("gitmoire-cherry-pick.json.lock");
+    std::fs::write(&temporary, data)?;
+    std::fs::rename(temporary, repo.path().join("gitmoire-cherry-pick.json"))?;
+    Ok(())
+}
+
+fn clear_pick_queue(repo: &git2::Repository) -> AppResult<()> {
+    match std::fs::remove_file(repo.path().join("gitmoire-cherry-pick.json")) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn cherry_pick_continue(path: &str) -> AppResult<OpOutcome> {
+    super::misc::with_submodule_sync(path, || {
+        let repo = super::repo::open(path)?;
+        if repo.state() == git2::RepositoryState::CherryPickSequence {
+            return Ok(OpOutcome {
+                status: "up_to_date".into(),
+                message: "All conflicts resolved. This cherry-pick was started outside gitmoire; run git cherry-pick --continue to finish it.".into(),
+            });
+        }
+        if repo.state() != git2::RepositoryState::CherryPick {
+            return Err(AppError::other("Not in the middle of a cherry-pick"));
+        }
+        let mut index = repo.index()?;
+        if index.has_conflicts() {
+            return Ok(OpOutcome {
+                status: "conflicts".into(),
+                message: "Conflicts are still unresolved.".into(),
+            });
+        }
+        let queue_path = repo.path().join("gitmoire-cherry-pick.json");
+        let queue: Option<PickQueue> = match std::fs::read(queue_path) {
+            Ok(data) => {
+                Some(serde_json::from_slice(&data).map_err(|e| AppError::other(e.to_string()))?)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.into()),
+        };
+        let oid = std::fs::read_to_string(repo.path().join("CHERRY_PICK_HEAD"))?;
+        let commit = repo.find_commit(git2::Oid::from_str(oid.trim())?)?;
+        let message = commit.message().unwrap_or("cherry-pick");
+        let message = if queue.as_ref().is_some_and(|q| q.record_origin) {
+            append_pick_origin(message, commit.id())
+        } else {
+            message.to_string()
+        };
+        let tree = repo.find_tree(index.write_tree()?)?;
+        let head = repo.head()?.peel_to_commit()?;
+        let sig = super::commit::default_signature(&repo)?;
+        super::sign::create_commit(
+            &repo,
+            Some("HEAD"),
+            &commit.author(),
+            &sig,
+            &message,
+            &tree,
+            &[&head],
+        )?;
+        repo.cleanup_state()?;
+        if let Some(queue) = queue {
+            if queue.oids.len() > 1 {
+                return cherry_pick_many_impl(path, &queue.oids[1..], queue.record_origin);
+            }
+        }
+        clear_pick_queue(&repo)?;
+        Ok(OpOutcome {
+            status: "ok".into(),
+            message: "Cherry-pick complete".into(),
+        })
     })
 }
 

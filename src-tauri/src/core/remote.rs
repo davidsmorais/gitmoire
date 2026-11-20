@@ -708,6 +708,57 @@ pub(crate) fn push_refspecs(branch: &str, force: bool, with_tags: bool) -> Vec<S
     refspecs
 }
 
+fn push_with_hooks(
+    repo: &Repository,
+    remote: &mut git2::Remote<'_>,
+    specs: &[&str],
+    configure: impl FnOnce(&mut RemoteCallbacks<'_>),
+) -> AppResult<()> {
+    let remote_name = remote.name().unwrap_or("").to_string();
+    let url = remote
+        .pushurl()
+        .or_else(|| remote.url())
+        .unwrap_or("")
+        .to_string();
+    let mut hook_error = None;
+    let result = {
+        let mut callbacks = make_callbacks();
+        configure(&mut callbacks);
+        callbacks.push_negotiation(|updates| {
+            let mut input = String::new();
+            for update in updates {
+                if update.src() == update.dst() {
+                    continue;
+                }
+                input.push_str(&format!(
+                    "{} {} {} {}\n",
+                    if update.dst().is_zero() {
+                        "(delete)"
+                    } else {
+                        update.src_refname().unwrap_or("")
+                    },
+                    update.dst(),
+                    update.dst_refname().unwrap_or(""),
+                    update.src(),
+                ));
+            }
+            if let Err(error) = super::hooks::run(repo, "pre-push", &[&remote_name, &url], &input) {
+                hook_error = Some(error);
+                return Err(git2::Error::from_str("pre-push hook failed"));
+            }
+            Ok(())
+        });
+        let mut opts = PushOptions::new();
+        opts.remote_callbacks(callbacks);
+        remote.push(specs, Some(&mut opts))
+    };
+    if let Some(error) = hook_error {
+        return Err(error);
+    }
+    result?;
+    Ok(())
+}
+
 pub fn push(
     path: &str,
     remote_name: &str,
@@ -726,7 +777,12 @@ pub fn push(
             .to_string(),
     };
 
-    let refspecs = push_refspecs(&branch_name, force, with_tags);
+    let mut refspecs = push_refspecs(&branch_name, force, false);
+    if with_tags {
+        for tag in repo.tag_names(None)?.iter().flatten() {
+            refspecs.push(format!("refs/tags/{tag}:refs/tags/{tag}"));
+        }
+    }
 
     let track_upstream = |repo: &Repository| -> AppResult<()> {
         if set_upstream {
@@ -736,6 +792,9 @@ pub fn push(
         Ok(())
     };
     if !with_tags && tracking_ref_matches(&repo, remote_name, &branch_name) {
+        let remote = repo.find_remote(remote_name)?;
+        let url = remote.pushurl().or_else(|| remote.url()).unwrap_or("");
+        super::hooks::run(&repo, "pre-push", &[remote_name, url], "")?;
         track_upstream(&repo)?;
         return Ok(OpOutcome {
             status: "up_to_date".into(),
@@ -746,8 +805,7 @@ pub fn push(
     prime_account_bindings(Some(&repo));
     let mut remote = repo.find_remote(remote_name)?;
     let rejected: std::sync::Arc<Mutex<Vec<(String, String)>>> = Default::default();
-    let mut callbacks = make_callbacks();
-    {
+    let configure = |callbacks: &mut RemoteCallbacks<'_>| {
         let rejected = std::sync::Arc::clone(&rejected);
         callbacks.push_update_reference(move |refname, status| {
             if let Some(reason) = status {
@@ -758,11 +816,9 @@ pub fn push(
             }
             Ok(())
         });
-    }
-    let mut opts = PushOptions::new();
-    opts.remote_callbacks(callbacks);
+    };
     let specs: Vec<&str> = refspecs.iter().map(String::as_str).collect();
-    remote.push(&specs, Some(&mut opts))?;
+    push_with_hooks(&repo, &mut remote, &specs, configure)?;
     let rejected = std::mem::take(&mut *rejected.lock().unwrap());
     if !rejected.is_empty() {
         return Err(rejection_error(remote_name, &rejected));
@@ -988,6 +1044,7 @@ fn point_branch_and_checkout(
     local_branch: &str,
     target: git2::Oid,
 ) -> AppResult<()> {
+    let previous = super::hooks::head(repo);
     let branch_ref = format!("refs/heads/{local_branch}");
     guard_branch_move(repo, local_branch, target)?;
     let commit = repo.find_commit(target)?;
@@ -997,6 +1054,7 @@ fn point_branch_and_checkout(
     repo.reference(&branch_ref, target, true, "pull request checkout")?;
     repo.set_head(&branch_ref)?;
     let _ = super::lfs::smudge_repo(repo);
+    super::hooks::post_checkout(repo, &previous, true);
     Ok(())
 }
 
@@ -1014,8 +1072,7 @@ pub fn delete_branch(path: &str, remote_name: &str, branch_name: &str) -> AppRes
     prime_account_bindings(Some(&repo));
     let mut remote = repo.find_remote(remote_name)?;
     let rejected: std::sync::Arc<Mutex<Vec<(String, String)>>> = Default::default();
-    let mut callbacks = make_callbacks();
-    {
+    let configure = |callbacks: &mut RemoteCallbacks<'_>| {
         let rejected = std::sync::Arc::clone(&rejected);
         callbacks.push_update_reference(move |refname, status| {
             if let Some(reason) = status {
@@ -1026,11 +1083,9 @@ pub fn delete_branch(path: &str, remote_name: &str, branch_name: &str) -> AppRes
             }
             Ok(())
         });
-    }
-    let mut opts = PushOptions::new();
-    opts.remote_callbacks(callbacks);
+    };
     let spec = format!(":refs/heads/{short}");
-    remote.push(&[spec.as_str()], Some(&mut opts))?;
+    push_with_hooks(&repo, &mut remote, &[spec.as_str()], configure)?;
     let rejected = std::mem::take(&mut *rejected.lock().unwrap());
     if !rejected.is_empty() {
         return Err(rejection_error(remote_name, &rejected));
@@ -1049,11 +1104,11 @@ pub fn push_tag(path: &str, remote_name: &str, tag: &str) -> AppResult<OpOutcome
     let repo = super::repo::open(path)?;
     prime_account_bindings(Some(&repo));
     let mut remote = repo.find_remote(remote_name)?;
-    let mut opts = PushOptions::new();
-    opts.remote_callbacks(make_callbacks());
-    remote.push(
+    push_with_hooks(
+        &repo,
+        &mut remote,
         &[&format!("refs/tags/{tag}:refs/tags/{tag}")],
-        Some(&mut opts),
+        |_| {},
     )?;
     Ok(OpOutcome {
         status: "ok".into(),
@@ -1088,6 +1143,9 @@ pub fn clone(
     }
 
     let repo = builder.clone(url, std::path::Path::new(into))?;
+    if !repo.is_empty()? {
+        super::hooks::post_checkout(&repo, &git2::Oid::zero().to_string(), true);
+    }
     let root = repo
         .workdir()
         .unwrap_or_else(|| repo.path())

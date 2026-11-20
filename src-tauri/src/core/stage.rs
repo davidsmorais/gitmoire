@@ -464,6 +464,7 @@ pub fn checkout_file(path: &str, file: &str, rev: &str) -> AppResult<()> {
         }
     }
     let _ = super::lfs::smudge_path(&repo, file);
+    super::hooks::post_checkout(&repo, &super::hooks::head(&repo), false);
     Ok(())
 }
 

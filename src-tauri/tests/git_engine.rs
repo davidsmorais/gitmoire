@@ -980,6 +980,105 @@ fn cherry_pick_many_stops_at_the_first_conflict_and_reports_progress() {
     assert!(!repo.dir.join("after.txt").exists());
     assert!(head_message(&repo).starts_with("feat: clean pick\n"));
     assert!(!core::conflict_list(repo.path()).unwrap().is_empty());
+    let queue = repo.dir.join(".git/gitmoire-cherry-pick.json");
+    assert!(queue.exists());
+    assert_eq!(
+        core::cherry_pick_continue(repo.path()).unwrap().status,
+        "conflicts"
+    );
+    repo.write("a.txt", "resolved\n");
+    core::stage_all(repo.path()).unwrap();
+    assert_eq!(
+        core::cherry_pick_continue(repo.path()).unwrap().status,
+        "ok"
+    );
+    assert!(repo.dir.join("after.txt").exists());
+    assert!(head_message(&repo).starts_with("feat: after the conflict\n"));
+    assert!(!queue.exists());
+    assert!(core::cherry_pick_continue(repo.path()).is_err());
+}
+
+#[test]
+fn cherry_pick_queue_stops_again_and_abort_clears_remaining_picks() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    repo.write("b.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "source", None, true).unwrap();
+    repo.write("clean.txt", "clean\n");
+    let first = commit_all(&repo, "first");
+    repo.write("a.txt", "source\n");
+    let second = commit_all(&repo, "second");
+    repo.write("b.txt", "source\n");
+    let third = commit_all(&repo, "third");
+    repo.write("last.txt", "last\n");
+    let fourth = commit_all(&repo, "fourth");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("a.txt", "target\n");
+    repo.write("b.txt", "target\n");
+    commit_all(&repo, "target");
+    assert_eq!(
+        core::cherry_pick_many(
+            repo.path(),
+            &[first, second, third.clone(), fourth.clone()],
+            true
+        )
+        .unwrap()
+        .status,
+        "conflicts"
+    );
+    repo.write("a.txt", "resolved\n");
+    core::stage_file(repo.path(), "a.txt").unwrap();
+    assert_eq!(
+        core::cherry_pick_continue(repo.path()).unwrap().status,
+        "conflicts"
+    );
+    let queue = repo.dir.join(".git/gitmoire-cherry-pick.json");
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&queue).unwrap()).unwrap();
+    assert_eq!(saved["oids"], serde_json::json!([third, fourth]));
+    core::abort_merge(repo.path()).unwrap();
+    assert!(!queue.exists());
+    assert!(!repo.dir.join("last.txt").exists());
+    assert!(core::conflict_list(repo.path()).unwrap().is_empty());
+    assert!(core::cherry_pick_continue(repo.path()).is_err());
+}
+
+#[test]
+fn cherry_pick_queue_is_cleared_when_local_changes_block_the_pick() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "source", None, true).unwrap();
+    repo.write("a.txt", "source\n");
+    let first = commit_all(&repo, "first");
+    repo.write("b.txt", "second\n");
+    let second = commit_all(&repo, "second");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("a.txt", "local edit\n");
+
+    let picks = [first, second];
+    assert!(core::cherry_pick_many(repo.path(), &picks, false).is_err());
+    assert!(!repo.dir.join(".git/gitmoire-cherry-pick.json").exists());
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
+
+    repo.write("a.txt", "base\n");
+    assert_eq!(
+        core::cherry_pick_many(repo.path(), &picks, false)
+            .unwrap()
+            .status,
+        "ok"
+    );
+    assert!(repo.dir.join("b.txt").exists());
+}
+
+#[test]
+fn cherry_pick_queue_rejects_empty_and_invalid_inputs_without_persisting() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    assert!(core::cherry_pick_many(repo.path(), &[], false).is_err());
+    assert!(core::cherry_pick_many(repo.path(), &["invalid".into()], false).is_err());
+    assert!(!repo.dir.join(".git/gitmoire-cherry-pick.json").exists());
 }
 
 #[test]
@@ -2075,6 +2174,339 @@ fn install_hook(repo: &TempRepo, name: &str, body: &str) {
     }
 }
 
+fn hook_push_fixture() -> (TempRepo, TempRepo, String, String) {
+    let repo = TempRepo::new();
+    let remote = TempRepo::new();
+    let bare = remote.dir.join("remote.git");
+    git2::Repository::init_bare(&bare).unwrap();
+    core::remote_add(repo.path(), "origin", &format!("file://{}", bare.display())).unwrap();
+    repo.write("a.txt", "one\n");
+    let oid = commit_all(&repo, "initial");
+    let branch = git2::Repository::open(repo.path())
+        .unwrap()
+        .head()
+        .unwrap()
+        .shorthand()
+        .unwrap()
+        .to_string();
+    (repo, remote, branch, oid)
+}
+
+#[test]
+fn operation_hooks_pre_push_contract_failure_and_toggle() {
+    let (repo, remote, branch, oid) = hook_push_fixture();
+    install_hook(&repo, "pre-push", "printf '%s\\n' \"$@\" > .git/hook-args; cat > .git/hook-input; echo blocked-out; echo blocked-err >&2; exit 1");
+    let error = core::push(repo.path(), "origin", None, false, false, false)
+        .err()
+        .unwrap();
+    let serialized = serde_json::to_value(&error).unwrap();
+    assert_eq!(serialized["code"], "hook_failed");
+    assert!(error.to_string().contains("blocked-out"));
+    assert!(error.to_string().contains("blocked-err"));
+    assert_eq!(
+        repo.read(".git/hook-args"),
+        format!("origin\nfile://{}/remote.git\n", remote.path())
+    );
+    assert_eq!(
+        repo.read(".git/hook-input"),
+        format!(
+            "refs/heads/{branch} {oid} refs/heads/{branch} {}\n",
+            git2::Oid::zero()
+        )
+    );
+    let bare = git2::Repository::open_bare(remote.dir.join("remote.git")).unwrap();
+    assert!(bare
+        .find_reference(&format!("refs/heads/{branch}"))
+        .is_err());
+    core::hook_set_enabled(repo.path(), "pre-push", false).unwrap();
+    core::push(repo.path(), "origin", None, false, false, true).unwrap();
+    assert_eq!(
+        bare.refname_to_id(&format!("refs/heads/{branch}"))
+            .unwrap()
+            .to_string(),
+        oid
+    );
+}
+
+#[test]
+fn operation_hooks_pre_push_updates_tags_and_deletion() {
+    let (repo, remote, branch, first) = hook_push_fixture();
+    core::push(repo.path(), "origin", None, false, false, false).unwrap();
+    install_hook(&repo, "pre-push", "cat > .git/hook-input");
+    repo.write("a.txt", "two\n");
+    let second = commit_all(&repo, "second");
+    core::push(repo.path(), "origin", None, false, false, false).unwrap();
+    assert_eq!(
+        repo.read(".git/hook-input"),
+        format!("refs/heads/{branch} {second} refs/heads/{branch} {first}\n")
+    );
+    core::tag_create(repo.path(), "v-test", None, None).unwrap();
+    core::push_tag(repo.path(), "origin", "v-test").unwrap();
+    assert_eq!(
+        repo.read(".git/hook-input"),
+        format!(
+            "refs/tags/v-test {second} refs/tags/v-test {}\n",
+            git2::Oid::zero()
+        )
+    );
+    core::remote_delete_branch(repo.path(), "origin", &branch).unwrap();
+    assert_eq!(
+        repo.read(".git/hook-input"),
+        format!(
+            "(delete) {} refs/heads/{branch} {second}\n",
+            git2::Oid::zero()
+        )
+    );
+    let bare = git2::Repository::open_bare(remote.dir.join("remote.git")).unwrap();
+    assert!(bare
+        .find_reference(&format!("refs/heads/{branch}"))
+        .is_err());
+}
+
+#[test]
+fn operation_hooks_pre_push_with_tags_and_push_url() {
+    let (repo, remote, branch, oid) = hook_push_fixture();
+    let url = remote.dir.join("push.git");
+    git2::Repository::init_bare(&url).unwrap();
+    core::set_config(
+        Some(repo.path()),
+        "remote.origin.pushurl",
+        url.to_str().unwrap(),
+        false,
+    )
+    .unwrap();
+    core::tag_create(repo.path(), "v-test", None, None).unwrap();
+    install_hook(
+        &repo,
+        "pre-push",
+        "printf '%s\\n' \"$@\" > .git/hook-args; cat > .git/hook-input",
+    );
+    core::push(repo.path(), "origin", None, false, true, false).unwrap();
+    assert_eq!(
+        repo.read(".git/hook-args"),
+        format!("origin\n{}\n", url.display())
+    );
+    let input = repo.read(".git/hook-input");
+    assert!(input.contains(&format!(
+        "refs/heads/{branch} {oid} refs/heads/{branch} {}\n",
+        git2::Oid::zero()
+    )));
+    assert!(input.contains(&format!(
+        "refs/tags/v-test {oid} refs/tags/v-test {}\n",
+        git2::Oid::zero()
+    )));
+}
+
+#[test]
+fn operation_hooks_pre_push_custom_path_empty_input_and_nonexecutable() {
+    let (repo, _remote, _branch, _oid) = hook_push_fixture();
+    install_hook(&repo, "pre-push", "cat > .git/hook-input");
+    std::fs::create_dir(repo.dir.join(".git/custom-hooks")).unwrap();
+    std::fs::rename(
+        repo.dir.join(".git/hooks/pre-push"),
+        repo.dir.join(".git/custom-hooks/pre-push"),
+    )
+    .unwrap();
+    core::set_config(
+        Some(repo.path()),
+        "core.hooksPath",
+        ".git/custom-hooks",
+        false,
+    )
+    .unwrap();
+    core::push(repo.path(), "origin", None, false, false, false).unwrap();
+    assert!(!repo.read(".git/hook-input").is_empty());
+    core::push(repo.path(), "origin", None, false, false, false).unwrap();
+    assert_eq!(repo.read(".git/hook-input"), "");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let hook = repo.dir.join(".git/custom-hooks/pre-push");
+        std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(hook, std::fs::Permissions::from_mode(0o644)).unwrap();
+        core::push(repo.path(), "origin", None, false, false, false).unwrap();
+    }
+}
+
+#[test]
+fn operation_hooks_checkout_branch_detached_and_file_are_nonblocking() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    let first = commit_all(&repo, "initial");
+    core::branch_create(repo.path(), "other", None, false).unwrap();
+    repo.write("a.txt", "two\n");
+    let second = commit_all(&repo, "second");
+    install_hook(
+        &repo,
+        "post-checkout",
+        "printf '%s %s %s\\n' \"$@\" >> .git/hook-args; echo checkout-failed >&2; exit 1",
+    );
+    core::checkout_branch(repo.path(), "other").unwrap();
+    assert_eq!(repo.read("a.txt"), "one\n");
+    core::checkout_detached(repo.path(), &second).unwrap();
+    core::checkout_file(repo.path(), "a.txt", &first).unwrap();
+    assert_eq!(
+        repo.read(".git/hook-args"),
+        format!("{second} {first} 1\n{first} {second} 1\n{second} {second} 0\n")
+    );
+}
+
+#[test]
+fn operation_hooks_checkout_honours_custom_path_and_toggle() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "initial");
+    core::branch_create(repo.path(), "other", None, false).unwrap();
+    install_hook(&repo, "post-checkout", "echo ran >> .git/hook-ran");
+    std::fs::create_dir(repo.dir.join(".git/custom-hooks")).unwrap();
+    std::fs::rename(
+        repo.dir.join(".git/hooks/post-checkout"),
+        repo.dir.join(".git/custom-hooks/post-checkout"),
+    )
+    .unwrap();
+    core::set_config(
+        Some(repo.path()),
+        "core.hooksPath",
+        ".git/custom-hooks",
+        false,
+    )
+    .unwrap();
+    core::checkout_branch(repo.path(), "other").unwrap();
+    assert_eq!(repo.read(".git/hook-ran"), "ran\n");
+    core::hook_set_enabled(repo.path(), "post-checkout", false).unwrap();
+    core::checkout_branch(repo.path(), "other").unwrap();
+    assert_eq!(repo.read(".git/hook-ran"), "ran\n");
+}
+
+#[test]
+fn operation_hooks_merge_fast_forward_normal_and_up_to_date() {
+    for no_ff in [false, true] {
+        let repo = TempRepo::new();
+        repo.write("a.txt", "one\n");
+        commit_all(&repo, "initial");
+        core::branch_create(repo.path(), "base", None, false).unwrap();
+        core::branch_create(repo.path(), "feature", None, true).unwrap();
+        repo.write("b.txt", "two\n");
+        commit_all(&repo, "feature");
+        core::checkout_branch(repo.path(), "base").unwrap();
+        install_hook(
+            &repo,
+            "post-merge",
+            "printf '%s\\n' \"$@\" >> .git/hook-args; echo merge-failed >&2; exit 1",
+        );
+        let result = core::merge(repo.path(), "feature", no_ff).unwrap();
+        assert_eq!(result.status, if no_ff { "ok" } else { "fast_forward" });
+        assert_eq!(repo.read(".git/hook-args"), "0\n");
+        assert_eq!(
+            core::merge(repo.path(), "feature", no_ff).unwrap().status,
+            "up_to_date"
+        );
+        assert_eq!(repo.read(".git/hook-args"), "0\n");
+    }
+}
+
+#[test]
+fn operation_hooks_pull_merge_and_remote_checkout() {
+    let (repo, _remote, branch, first) = hook_push_fixture();
+    core::push(repo.path(), "origin", None, false, false, true).unwrap();
+    repo.write("a.txt", "two\n");
+    let second = commit_all(&repo, "second");
+    core::branch_create(repo.path(), "feature", None, false).unwrap();
+    core::push(repo.path(), "origin", Some("feature"), false, false, false).unwrap();
+    core::push(repo.path(), "origin", None, false, false, false).unwrap();
+    core::reset(repo.path(), &first, "hard").unwrap();
+    install_hook(&repo, "post-merge", "echo \"$1\" >> .git/merge-args");
+    assert_eq!(
+        core::pull(repo.path(), "origin", Some("merge"))
+            .unwrap()
+            .status,
+        "fast_forward"
+    );
+    assert_eq!(repo.read(".git/merge-args"), "0\n");
+    install_hook(
+        &repo,
+        "post-checkout",
+        "printf '%s %s %s\\n' \"$@\" >> .git/checkout-args",
+    );
+    core::checkout_remote_ref(repo.path(), "origin", "refs/heads/feature", "pr", false).unwrap();
+    assert_eq!(
+        repo.read(".git/checkout-args"),
+        format!("{second} {second} 1\n")
+    );
+    assert_ne!(branch, "pr");
+}
+
+#[test]
+fn operation_hooks_remote_branch_fast_forward_and_checkout_failure() {
+    let (repo, _remote, branch, first) = hook_push_fixture();
+    core::push(repo.path(), "origin", None, false, false, true).unwrap();
+    repo.write("a.txt", "two\n");
+    let second = commit_all(&repo, "second");
+    core::push(repo.path(), "origin", None, false, false, false).unwrap();
+    core::reset(repo.path(), &first, "hard").unwrap();
+    install_hook(
+        &repo,
+        "post-checkout",
+        "printf '%s %s %s\\n' \"$@\" >> .git/hook-args",
+    );
+    core::checkout_branch(repo.path(), &format!("origin/{branch}")).unwrap();
+    assert_eq!(repo.read(".git/hook-args"), format!("{first} {second} 1\n"));
+    core::branch_create(repo.path(), "old", Some(&first), false).unwrap();
+    repo.write("a.txt", "dirty\n");
+    assert!(core::checkout_branch(repo.path(), "old").is_err());
+    assert_eq!(repo.read(".git/hook-args"), format!("{first} {second} 1\n"));
+}
+
+#[test]
+fn operation_hooks_worktree_uses_shared_hooks() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    let oid = commit_all(&repo, "initial");
+    core::branch_create(repo.path(), "feature", None, false).unwrap();
+    install_hook(
+        &repo,
+        "post-checkout",
+        "printf '%s %s %s\\n' \"$@\" >> \"$GIT_DIR/hook-args\"",
+    );
+    let (dir, _cleanup) = worktree_target(&repo, "hook-feature");
+    let created = add_worktree(&repo, &dir, "feature", false);
+    let linked = git2::Repository::open(&created).unwrap();
+    let args = linked.path().join("hook-args");
+    assert_eq!(
+        std::fs::read_to_string(&args).unwrap(),
+        format!("{} {oid} 1\n", git2::Oid::zero())
+    );
+    core::checkout_detached(&created, &oid).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(args).unwrap(),
+        format!("{} {oid} 1\n{oid} {oid} 1\n", git2::Oid::zero())
+    );
+}
+
+#[test]
+fn operation_hooks_conflicted_merge_waits_until_continue() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "base", None, false).unwrap();
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("a.txt", "feature\n");
+    commit_all(&repo, "feature");
+    core::checkout_branch(repo.path(), "base").unwrap();
+    repo.write("a.txt", "base change\n");
+    commit_all(&repo, "base change");
+    install_hook(&repo, "post-merge", "echo \"$1\" >> .git/hook-args; exit 1");
+    assert_eq!(
+        core::merge(repo.path(), "feature", false).unwrap().status,
+        "conflicts"
+    );
+    assert!(!repo.dir.join(".git/hook-args").exists());
+    repo.write("a.txt", "resolved\n");
+    core::stage_all(repo.path()).unwrap();
+    assert_eq!(core::merge_continue(repo.path()).unwrap().status, "ok");
+    assert_eq!(repo.read(".git/hook-args"), "0\n");
+}
+
 #[test]
 fn amend_without_message_keeps_the_message_byte_identical() {
     let repo = TempRepo::new();
@@ -2339,6 +2771,214 @@ fn signing_failure_blocks_the_commit_and_leaves_the_repo_untouched() {
     let status = core::status(repo.path()).unwrap();
     assert_eq!(status.files.len(), 1);
     assert_eq!(status.files[0].staged.as_deref(), Some("modified"));
+}
+
+fn enable_broken_signing(repo: &TempRepo) {
+    core::set_config(Some(repo.path()), "commit.gpgsign", "true", false).unwrap();
+    core::set_config(Some(repo.path()), "gpg.format", "ssh", false).unwrap();
+    core::set_config(
+        Some(repo.path()),
+        "user.signingkey",
+        "/nonexistent/signing_key",
+        false,
+    )
+    .unwrap();
+}
+
+#[test]
+fn cherry_pick_signs_when_signing_is_enabled() {
+    let repo = TempRepo::new();
+    let signing = SigningKey::generate();
+    signing.enable_for(&repo);
+
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "source", None, true).unwrap();
+    repo.write("picked.txt", "cherry\n");
+    let picked = commit_all(&repo, "add picked file");
+    core::checkout_branch(repo.path(), "master").unwrap();
+
+    let outcome = core::cherry_pick(repo.path(), &picked, true).unwrap();
+    assert_eq!(outcome.status, "ok");
+    let header = commit_header(&repo, "HEAD");
+    assert!(header.contains("SSH SIGNATURE"));
+    assert!(header.contains(&format!("(cherry picked from commit {picked})")));
+    assert_eq!(repo.read("picked.txt"), "cherry\n");
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
+}
+
+#[test]
+fn revert_signs_when_signing_is_enabled() {
+    let repo = TempRepo::new();
+    let signing = SigningKey::generate();
+    signing.enable_for(&repo);
+
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    repo.write("bad.txt", "mistake\n");
+    let bad = commit_all(&repo, "add bad file");
+
+    let outcome = core::revert(repo.path(), &bad).unwrap();
+    assert_eq!(outcome.status, "ok");
+    let header = commit_header(&repo, "HEAD");
+    assert!(header.contains("SSH SIGNATURE"));
+    assert!(header.contains(&format!("This reverts commit {bad}.")));
+    assert!(!repo.dir.join("bad.txt").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn rebase_keeps_commit_messages_that_are_not_utf8() {
+    use std::os::unix::ffi::OsStringExt;
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("f.txt", "f\n");
+    let output = Command::new("git")
+        .args(["add", "f.txt"])
+        .current_dir(&repo.dir)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let message = std::ffi::OsString::from_vec(b"caf\xe9 latin-1".to_vec());
+    let output = Command::new("git")
+        .args(["-c", "i18n.commitEncoding=ISO-8859-1", "commit", "-q", "-m"])
+        .arg(message)
+        .current_dir(&repo.dir)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("m.txt", "m\n");
+    commit_all(&repo, "master commit");
+    core::checkout_branch(repo.path(), "feature").unwrap();
+
+    assert_eq!(core::rebase(repo.path(), "master").unwrap().status, "ok");
+    let rewritten = head_message(&repo);
+    assert!(rewritten.starts_with("caf"));
+    assert!(rewritten.contains("latin-1"));
+}
+
+#[test]
+fn rebase_signs_every_rewritten_commit_when_signing_is_enabled() {
+    let repo = TempRepo::new();
+    let signing = SigningKey::generate();
+    signing.enable_for(&repo);
+
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("f1.txt", "1\n");
+    commit_all(&repo, "feature one");
+    repo.write("f2.txt", "2\n");
+    commit_all(&repo, "feature two");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("master.txt", "m\n");
+    commit_all(&repo, "master commit");
+
+    core::checkout_branch(repo.path(), "feature").unwrap();
+    let outcome = core::rebase(repo.path(), "master").unwrap();
+    assert_eq!(outcome.status, "ok");
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
+    assert_eq!(
+        history_summaries(&repo),
+        vec!["feature two", "feature one", "master commit", "base"]
+    );
+    assert_eq!(rev_parse(&repo, "HEAD~2"), rev_parse(&repo, "master"));
+    for rev in ["HEAD", "HEAD~1"] {
+        assert!(commit_header(&repo, rev).contains("SSH SIGNATURE"));
+    }
+    assert!(repo.dir.join("master.txt").exists());
+    assert!(repo.dir.join("f2.txt").exists());
+}
+
+#[test]
+fn rebase_continue_signs_the_resolved_and_remaining_commits() {
+    let repo = TempRepo::new();
+    let signing = SigningKey::generate();
+    signing.enable_for(&repo);
+
+    repo.write("f.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "topic", None, true).unwrap();
+    repo.write("f.txt", "topic\n");
+    commit_all(&repo, "topic change");
+    repo.write("g.txt", "more\n");
+    commit_all(&repo, "topic follow-up");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("f.txt", "master\n");
+    commit_all(&repo, "master change");
+
+    core::checkout_branch(repo.path(), "topic").unwrap();
+    let outcome = core::rebase(repo.path(), "master").unwrap();
+    assert_eq!(outcome.status, "conflicts");
+    core::conflict_resolve(repo.path(), "f.txt", "resolved\n").unwrap();
+    let outcome = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(outcome.status, "ok");
+
+    assert_eq!(core::repo_info(repo.path()).unwrap().state, "clean");
+    assert_eq!(
+        history_summaries(&repo),
+        vec!["topic follow-up", "topic change", "master change", "base"]
+    );
+    for rev in ["HEAD", "HEAD~1"] {
+        assert!(commit_header(&repo, rev).contains("SSH SIGNATURE"));
+    }
+    assert_eq!(repo.read("f.txt"), "resolved\n");
+}
+
+fn diverged_feature_and_master(repo: &TempRepo) -> (String, String) {
+    repo.write("a.txt", "base\n");
+    commit_all(repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("feature.txt", "f\n");
+    let feature = commit_all(repo, "feature commit");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("master.txt", "m\n");
+    let master = commit_all(repo, "master commit");
+    (feature, master)
+}
+
+fn signing_error<T, E: std::fmt::Display>(result: Result<T, E>) -> String {
+    match result {
+        Ok(_) => panic!("expected the signing failure to block the operation"),
+        Err(err) => err.to_string(),
+    }
+}
+
+#[test]
+fn signing_failure_blocks_cherry_pick() {
+    let repo = TempRepo::new();
+    let (feature, master) = diverged_feature_and_master(&repo);
+    enable_broken_signing(&repo);
+
+    let err = signing_error(core::cherry_pick(repo.path(), &feature, false));
+    assert!(err.contains("user.signingKey"));
+    assert_eq!(rev_parse(&repo, "HEAD"), master);
+}
+
+#[test]
+fn signing_failure_blocks_revert() {
+    let repo = TempRepo::new();
+    let (_, master) = diverged_feature_and_master(&repo);
+    enable_broken_signing(&repo);
+
+    let err = signing_error(core::revert(repo.path(), &master));
+    assert!(err.contains("user.signingKey"));
+    assert_eq!(rev_parse(&repo, "HEAD"), master);
+}
+
+#[test]
+fn signing_failure_blocks_rebase_and_leaves_the_branch_untouched() {
+    let repo = TempRepo::new();
+    let (feature, _) = diverged_feature_and_master(&repo);
+    enable_broken_signing(&repo);
+
+    core::checkout_branch(repo.path(), "feature").unwrap();
+    let err = signing_error(core::rebase(repo.path(), "master"));
+    assert!(err.contains("user.signingKey"));
+    assert_eq!(rev_parse(&repo, "refs/heads/feature"), feature);
 }
 
 fn add_origin(local: &TempRepo, origin: &TempRepo) {
