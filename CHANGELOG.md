@@ -6,6 +6,70 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Repo Wrapped recap cards.** Stats gains a private Wrapped view with
+  shareable recap cards covering commits, longest streak, busiest day and
+  hour, top languages, most-touched files, biggest commit and agent runs.
+  Privacy toggles hide repo names, file paths and emails, and filenames
+  stay stable for sharing.
+- **Continue a cherry-pick from the command palette.** When a cherry-pick
+  pauses on conflicts, the palette now offers Continue alongside Abort, so
+  a queued sequence can be resumed without hunting for the conflict view.
+
+### 🐛 Fixes
+
+- **Pushes and post-checkout operations respect git hooks.** Pre-push hooks
+  now run before a push and post-operation hooks run after fetch, pull,
+  checkout and similar actions, with a failure dialog showing hook output
+  instead of failing silently.
+- **Queued cherry-picks survive conflict resolution.** Resolving conflicts
+  resumes the rest of the queue instead of dropping it, resumed picks are
+  recorded for undo, stale queues are cleared when a pick never starts,
+  and sequences begun outside gitmoire explain how to finish. The same
+  queued flow works from the Conflict Resolver via the shared sequencer.
+- **Cherry-picks, reverts and rebases stay signed.** Rewritten commits now
+  route through the signing path, so commit.gpgsign setups no longer lose
+  signatures on those operations.
+- **Rebases keep non-UTF-8 commit messages.** Messages that are not valid
+  UTF-8 survive interactive rebase instead of being replaced or dropped.
+- **Shared stats cards keep custom dates and stay readable.** Applied custom
+  ranges survive navigation, square and portrait layouts use readable tile
+  grids, and exported PNGs render the repo logo and gitmoire.dev branding
+  clearly.
+
+### ✨ Enhancements
+
+- **Stats gains shareable Wrapped recap cards.** Repo and personal views
+  now build a Wrapped set summarising commits, streaks, busiest day and
+  hour, top languages and most-touched files, with a private mode that
+  hides repo names, file paths and emails. Cards export through the
+  existing PNG, JSON and CSV share flow with clear logo and
+  gitmoire.dev branding, and square and portrait layouts use readable
+  tile grids.
+- **Cherry-picks can continue from the command palette.** A Continue
+  cherry-pick action resumes the queued sequence after conflicts are
+  resolved, matching the conflict resolver flow.
+
+### 🐛 Fixes
+
+- **Cherry-picked, reverted and rebased commits stay signed.** Rewrites
+  through cherry-pick, revert and interactive rebase now route through
+  the signing path, so commit.gpgSign and SSH signing settings are
+  honoured instead of dropping signatures.
+- **Git hooks run around push and checkout operations.** Pre-push and
+  post-operation hooks fire with a failure dialog that names the hook,
+  so husky and custom hooks behave as they do on the command line.
+- **Queued cherry-picks survive conflict resolution.** Resolving a
+  conflicted pick and continuing now resumes the remaining queue, the
+  resumed picks are recorded for undo, and a pick that fails before
+  starting no longer leaves a stale queue behind. Sequences started
+  outside gitmoire explain how to finish them.
+- **Rebasing keeps non-UTF-8 commit messages.** Message bytes are
+  preserved through rebase instead of failing or mangling legacy
+  encodings.
+- **Stats ranges and demo data stay consistent.** Applied custom dates
+  survive navigation, and demo streaks match Wrapped activity.
 
 ## [0.16.0] — 2026-11-19
 
