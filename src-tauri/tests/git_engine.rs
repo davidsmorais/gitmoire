@@ -2798,6 +2798,40 @@ fn revert_signs_when_signing_is_enabled() {
     assert!(!repo.dir.join("bad.txt").exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn rebase_keeps_commit_messages_that_are_not_utf8() {
+    use std::os::unix::ffi::OsStringExt;
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("f.txt", "f\n");
+    let output = Command::new("git")
+        .args(["add", "f.txt"])
+        .current_dir(&repo.dir)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let message = std::ffi::OsString::from_vec(b"caf\xe9 latin-1".to_vec());
+    let output = Command::new("git")
+        .args(["-c", "i18n.commitEncoding=ISO-8859-1", "commit", "-q", "-m"])
+        .arg(message)
+        .current_dir(&repo.dir)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("m.txt", "m\n");
+    commit_all(&repo, "master commit");
+    core::checkout_branch(repo.path(), "feature").unwrap();
+
+    assert_eq!(core::rebase(repo.path(), "master").unwrap().status, "ok");
+    let rewritten = head_message(&repo);
+    assert!(rewritten.starts_with("caf"));
+    assert!(rewritten.contains("latin-1"));
+}
+
 #[test]
 fn rebase_signs_every_rewritten_commit_when_signing_is_enabled() {
     let repo = TempRepo::new();

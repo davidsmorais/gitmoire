@@ -379,7 +379,7 @@ fn commit_rebase_step(
         Some("HEAD"),
         &original.author(),
         committer,
-        original.message().unwrap_or(""),
+        &String::from_utf8_lossy(original.message_bytes()),
         &tree,
         &[&head],
     )?;
