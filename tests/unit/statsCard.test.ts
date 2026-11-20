@@ -27,6 +27,16 @@ describe('stats card layouts', () => {
     const labels = context.fillText.mock.calls.map(([text]) => text);
     expect(labels).toContain('2024-11-12');
     expect(labels).toContain('Busiest hour · author local');
+    expect(labels).toContain('gitmoire.dev');
+    expect(context.fill).toHaveBeenCalledWith(expect.anything(), 'evenodd');
+    const brand = context.fillText.mock.calls.find(([text]) => text === 'gitmoire.dev');
+    const [markX, markY] = context.translate.mock.calls[0];
+    const markSize = context.scale.mock.calls[0][0] * 512;
+    expect(markSize).toBeGreaterThanOrEqual(40);
+    expect(brand?.[1]).toBe(markX + markSize + 16);
+    expect(brand?.[2]).toBe(markY + markSize / 2);
+    expect(markX).toBeGreaterThan(0);
+    expect(markY + markSize).toBeLessThan(canvas.height);
     const tileRects = context.strokeRect.mock.calls;
     if (layout !== 'landscape') {
       expect(tileRects[0][0]).toBe(tileRects[2][0]);

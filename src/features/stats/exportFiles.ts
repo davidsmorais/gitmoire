@@ -60,8 +60,8 @@ const CARD_LAYOUTS: Record<
     rowHeight: 34,
     rowFont: 16,
     rowLabelFont: 16,
-    footerFont: 17,
-    markSize: 26,
+    footerFont: 20,
+    markSize: 40,
   },
   square: {
     width: 1080,
@@ -78,8 +78,8 @@ const CARD_LAYOUTS: Record<
     rowHeight: 52,
     rowFont: 18,
     rowLabelFont: 18,
-    footerFont: 18,
-    markSize: 28,
+    footerFont: 22,
+    markSize: 48,
   },
   portrait: {
     width: 1080,
@@ -96,8 +96,8 @@ const CARD_LAYOUTS: Record<
     rowHeight: 62,
     rowFont: 20,
     rowLabelFont: 20,
-    footerFont: 19,
-    markSize: 30,
+    footerFont: 24,
+    markSize: 48,
   },
 };
 
@@ -169,7 +169,7 @@ const drawMark = (context: CanvasRenderingContext2D, x: number, y: number, size:
   context.translate(x, y);
   context.scale(size / 512, size / 512);
   context.fillStyle = color;
-  context.fill(path);
+  context.fill(path, 'evenodd');
   context.restore();
 };
 
@@ -263,29 +263,29 @@ export const renderStatsCard = (
         });
       }
       const footerY = layout.height - layout.pad + 6;
+      const brand = 'gitmoire.dev';
+      const brandGap = 16;
+      context.font = `600 ${layout.footerFont}px ${mono}`;
+      const brandWidth = layout.markSize + brandGap + context.measureText(brand).width;
+      const brandX = layout.width - layout.pad - brandWidth;
+      context.textBaseline = 'middle';
       context.fillStyle = muted;
       context.font = `400 ${layout.footerFont}px ${mono}`;
       context.fillText(
-        fitText(context, `${card.rangeLabel} · ${new Date().toLocaleDateString()}`, layout.width - layout.pad * 2 - 220),
+        fitText(context, `${card.rangeLabel} · ${new Date().toLocaleDateString()}`, brandX - layout.pad - 32),
         layout.pad,
         footerY,
       );
-      context.textAlign = 'right';
-      context.fillStyle = primary;
-      context.fillText('.dev', layout.width - layout.pad, footerY);
-      const devWidth = context.measureText('.dev').width;
       context.font = `600 ${layout.footerFont}px ${mono}`;
       context.fillStyle = foreground;
-      context.fillText('gitmoire', layout.width - layout.pad - devWidth - 4, footerY);
-      const wordWidth = context.measureText('gitmoire').width;
+      context.fillText(brand, brandX + layout.markSize + brandGap, footerY);
       drawMark(
         context,
-        layout.width - layout.pad - devWidth - wordWidth - 16,
-        footerY - layout.markSize + 2,
+        brandX,
+        footerY - layout.markSize / 2,
         layout.markSize,
         primary,
       );
-      context.textAlign = 'left';
       return new Promise<Blob>((done) =>
         canvas.toBlob((blob) => (blob ? done(blob) : reject(new Error('Could not encode the PNG'))), 'image/png'),
       );
