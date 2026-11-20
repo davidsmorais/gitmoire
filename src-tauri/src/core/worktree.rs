@@ -340,6 +340,8 @@ pub fn add(path: &str, request: &WorktreeAddRequest) -> AppResult<String> {
     let mut opts = WorktreeAddOptions::new();
     opts.reference(Some(&reference));
     let created = main.worktree(&name, &target, Some(&opts))?;
+    let worktree_repo = Repository::open_from_worktree(&created)?;
+    super::hooks::post_checkout(&worktree_repo, &git2::Oid::zero().to_string(), true);
     Ok(clean_string(created.path()))
 }
 

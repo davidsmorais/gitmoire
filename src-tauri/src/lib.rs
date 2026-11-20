@@ -34,9 +34,9 @@ pub mod test_api {
     };
     pub use crate::core::blame::blame_file;
     pub use crate::core::branch::{
-        can_fast_forward, checkout_branch, cherry_pick, cherry_pick_many, create as branch_create,
-        list as branches, merge, merge_continue, rebase, rebase_commits, rebase_continue,
-        rebase_interactive, reset,
+        can_fast_forward, checkout_branch, checkout_detached, cherry_pick, cherry_pick_many,
+        create as branch_create, list as branches, merge, merge_continue, rebase, rebase_commits,
+        rebase_continue, rebase_interactive, reset,
     };
     pub use crate::core::commit::{
         amend, amend_checked, amend_message, commit, commit_checked, merge_message, revert,
@@ -81,8 +81,9 @@ pub mod test_api {
     };
     pub use crate::core::reflog::{list as reflog_list, restore as reflog_restore};
     pub use crate::core::remote::{
-        add as remote_add, checkout_remote_ref, fetch, fetch_remote_ref_branch,
-        list as remote_list, pull, pull_preview, pull_with, push,
+        add as remote_add, checkout_remote_ref, delete_branch as remote_delete_branch, fetch,
+        fetch_remote_ref_branch, list as remote_list, pull, pull_branch, pull_preview, pull_with,
+        push, push_tag,
     };
     pub use crate::core::repo::{
         cleanup_state, discover, info as repo_info, init, list_dir_entries, list_ignored_dirs,
@@ -130,8 +131,12 @@ pub fn run() {
             use tauri::{
                 menu::{Menu, MenuItem},
                 tray::TrayIconBuilder,
-                Manager,
+                Emitter, Manager,
             };
+            let hook_app = app.handle().clone();
+            let _ = core::hooks::FAILURE_HANDLER.set(Box::new(move |output| {
+                let _ = hook_app.emit("git-hook-failed", output);
+            }));
             if let Ok(dir) = app.path().app_config_dir() {
                 let _ = core::accounts::CONFIG_DIR.set(dir);
             }

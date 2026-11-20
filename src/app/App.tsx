@@ -7,6 +7,7 @@ import { SplashScreen } from './SplashScreen';
 import { ConfirmHost } from '@/components/confirm';
 import { ProfilePromptHost } from '@/components/profilePrompt';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { HookFailureHost } from '@/components/HookFailureHost';
 import { WelcomePage } from '@/features/repository/WelcomePage';
 import { AddAgentDialog } from '@/features/agents/AddAgentDialog';
 import { OrchestratorDialog } from '@/features/orchestra/OrchestratorDialog';
@@ -464,6 +465,7 @@ export function App() {
       </MemoryRouter>
       <ConfirmHost />
       <ProfilePromptHost />
+      <HookFailureHost />
       <UpdateDialog />
       <WhatsNewDialog />
       <Toaster
