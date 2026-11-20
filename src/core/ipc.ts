@@ -585,7 +585,7 @@ Subject: [PATCH] demo
     return invoke('branch_merge', { path, name, noFf });
   },
   async mergeAbort(path: string): Promise<void> {
-    if (!isTauri()) return;
+    if (!isTauri()) { demo.demoCherryPickAbort(); return; }
     return invoke('merge_abort', { path });
   },
   async mergeContinue(path: string): Promise<OpOutcome> {
@@ -637,8 +637,12 @@ Subject: [PATCH] demo
     if (!isTauri()) return { status: 'ok', message: 'Cherry-picked (demo)' };
     return invoke('cherry_pick', { path, oid, recordOrigin });
   },
+  async cherryPickContinue(path: string): Promise<OpOutcome> {
+    if (!isTauri()) return demo.demoCherryPickContinue();
+    return invoke('cherry_pick_continue', { path });
+  },
   async cherryPickMany(path: string, oids: string[], recordOrigin: boolean): Promise<OpOutcome> {
-    if (!isTauri()) return { status: 'ok', message: `Cherry-picked ${oids.length} commits (demo)` };
+    if (!isTauri()) return demo.demoCherryPickMany(oids);
     return invoke('cherry_pick_many', { path, oids, recordOrigin });
   },
   async reset(path: string, oid: string, mode: 'soft' | 'mixed' | 'hard'): Promise<void> {

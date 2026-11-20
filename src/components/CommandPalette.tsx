@@ -1100,6 +1100,9 @@ export function CommandPalette({
             {repoState === 'merge' && (
               <PaletteItem icon={<Undo2 />} label="Abort merge" onSelect={abortMerge} />
             )}
+            {repoState === 'cherrypick' && (
+              <PaletteItem icon={<Undo2 />} label="Abort cherry-pick" onSelect={abortMerge} />
+            )}
             <PaletteItem icon={<Check />} label="Clear repository state" onSelect={clearState} />
           </Command.Group>
         )}

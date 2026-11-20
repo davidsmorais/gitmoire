@@ -1,4 +1,4 @@
-import type { EditorInfo } from './ipc';
+import type { EditorInfo, OpOutcome } from './ipc';
 import type { BlameHunk, FileBlame } from '@darkmagicstudios/core';
 import { splitCommitMessage } from '@darkmagicstudios/core';
 import type {
@@ -812,6 +812,31 @@ export const defaultPalette = paletteFor('dark');
 `;
 
 const DEMO_CONFLICT_FILES = new Map<string, string>();
+
+let demoPickQueue: string[] = [];
+
+export function demoCherryPickMany(oids: string[]): OpOutcome {
+  if (oids.length < 2) return { status: 'ok', message: `Cherry-picked ${oids.length} commits (demo)` };
+  demoPickQueue = oids.slice(1);
+  demoRepo.state = 'cherrypick';
+  DEMO_CONFLICT_FILES.clear();
+  DEMO_CONFLICT_FILES.set('src/features/graph/drawGraph.ts', demoConflictContent);
+  return { status: 'conflicts', message: `Cherry-picked 1 of ${oids.length} commits. Conflicts to resolve; ${oids.length - 2} more commits are waiting (demo)` };
+}
+
+export function demoCherryPickContinue(): OpOutcome {
+  if (demoConflicts().length > 0) return { status: 'conflicts', message: 'Conflicts are still unresolved.' };
+  const count = demoPickQueue.length;
+  demoPickQueue = [];
+  demoRepo.state = 'clean';
+  return { status: 'ok', message: `Cherry-pick complete: resolved pick and ${Math.max(0, count - 1)} queued commits applied (demo)` };
+}
+
+export function demoCherryPickAbort(): void {
+  demoPickQueue = [];
+  demoRepo.state = 'clean';
+  DEMO_CONFLICT_FILES.clear();
+}
 
 export function demoConflicts(): string[] {
   return [...DEMO_CONFLICT_FILES.keys()];

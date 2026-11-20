@@ -635,6 +635,11 @@ pub async fn cherry_pick(path: String, oid: String, recordOrigin: bool) -> AppRe
 }
 
 #[tauri::command]
+pub async fn cherry_pick_continue(path: String) -> AppResult<OpOutcome> {
+    blocking(move || branch::cherry_pick_continue(&path)).await
+}
+
+#[tauri::command]
 pub async fn cherry_pick_many(
     path: String,
     oids: Vec<String>,

@@ -34,9 +34,9 @@ pub mod test_api {
     };
     pub use crate::core::blame::blame_file;
     pub use crate::core::branch::{
-        can_fast_forward, checkout_branch, checkout_detached, cherry_pick, cherry_pick_many,
-        create as branch_create, list as branches, merge, merge_continue, rebase, rebase_commits,
-        rebase_continue, rebase_interactive, reset,
+        abort_merge, can_fast_forward, checkout_branch, checkout_detached, cherry_pick,
+        cherry_pick_continue, cherry_pick_many, create as branch_create, list as branches, merge,
+        merge_continue, rebase, rebase_commits, rebase_continue, rebase_interactive, reset,
     };
     pub use crate::core::commit::{
         amend, amend_checked, amend_message, commit, commit_checked, merge_message, revert,
@@ -273,6 +273,7 @@ pub fn run() {
             commands::reflog_restore,
             commands::cherry_pick,
             commands::cherry_pick_many,
+            commands::cherry_pick_continue,
             commands::reset_to,
             commands::remote_list,
             commands::remote_add,
