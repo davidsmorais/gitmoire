@@ -187,12 +187,9 @@ export function CommitGraph() {
 
   const path = repo?.path ?? '';
   const graphActive = useUi((s) => s.activeCenterTabId === 'graph');
-  const initialLoadPath = useRef<string | null>(null);
   useEffect(() => {
     if (!graphActive || !path) return;
-    if (initialLoadPath.current === path) return;
     useGraph.getState().prepare(path);
-    initialLoadPath.current = path;
     return afterPaint(() => {
       void useGraph.getState().reload(path);
     });
