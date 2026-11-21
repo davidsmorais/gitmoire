@@ -12,6 +12,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Bot,
+  Swords,
   Check,
   ChevronsDownUp,
   Code,
@@ -96,6 +97,7 @@ import { AgentIcon } from '@/features/agents/AgentIcon';
 import type { WizardAvatar } from '@/features/agents/wizard/types';
 import { useAgents } from '@/features/agents/store';
 import { navigateToAgents } from '@/features/agents/agentsNavigate';
+import { openAgentsShell } from '@/features/agents/openAgentsShell';
 import { openPathGraph, openPathTerminal } from '@/features/agents/openRowTarget';
 import { formatCombo } from '@/shared/keymap';
 import { runCustomAction } from '@/features/actions/run';
@@ -1046,11 +1048,40 @@ export function CommandPalette({
 
         <Command.Group heading="Agents">
           <PaletteItem
+            icon={<SquareTerminal />}
+            label="New tab page…"
+            keys={formatCombo('ctrl+t')}
+            onSelect={() => {
+              close();
+              navigateToAgents();
+              useAgents.getState().openNewTabPage();
+            }}
+          />
+          <PaletteItem
+            icon={<SquareTerminal />}
+            label="New terminal tab…"
+            keys={formatCombo('ctrl+`')}
+            onSelect={() => {
+              close();
+              openAgentsShell(targetPath);
+            }}
+          />
+          <PaletteItem
             icon={<Bot />}
             label="Add agent…"
+            keys={formatCombo('alt+t')}
             onSelect={() => {
               close();
               openDialog('addAgent');
+            }}
+          />
+          <PaletteItem
+            icon={<Swords />}
+            label="Plan with the orchestrator…"
+            keys={formatCombo('alt+o')}
+            onSelect={() => {
+              close();
+              openDialog('orchestrator');
             }}
           />
           {detectedAgents.map((agent) => {
