@@ -28,7 +28,7 @@ async function expectAgentsView(page: Page): Promise<void> {
 test('command palette opens the new tab page and its cards launch in place', async ({ page }) => {
   await openDemoRepo(page);
   await page.keyboard.press('ControlOrMeta+p');
-  await page.getByPlaceholder('Type a command or search…').fill('New tab page');
+  await page.getByPlaceholder('Type a command, branch name, or @ for files…').fill('New tab page');
   await page.keyboard.press('Enter');
   await expectAgentsView(page);
   await expect(page.getByRole('heading', { name: 'New tab' })).toBeVisible();
@@ -47,7 +47,7 @@ test('alt+t opens the add agent dialog from the repo view', async ({ page }) => 
   await expectAgentsView(page);
   await expect(page.getByRole('dialog').getByText('Add agent')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog').getByText('Add agent')).toBeCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('alt+t opens the add agent dialog from the agents view', async ({ page }) => {
@@ -63,7 +63,7 @@ test('alt+o opens the orchestrator from the repo view', async ({ page }) => {
   await openDemoRepo(page);
   await page.keyboard.press('Alt+o');
   await expectAgentsView(page);
-  await expect(page.getByRole('dialog').getByText('Orchestrator')).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Orchestrator' })).toBeVisible();
   await page.keyboard.press('Escape');
 });
 
