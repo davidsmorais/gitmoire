@@ -106,6 +106,31 @@ function Shell() {
     [location.pathname, navigate],
   );
 
+  const agentGlobalShortcuts = useMemo<Shortcut[]>(() => {
+    if (location.pathname === '/welcome') return [];
+    const ensureAgentsRoute = () => {
+      if (location.pathname !== '/agents') navigate('/agents');
+    };
+    return [
+      {
+        id: 'agents.newAgent',
+        allowInInput: true,
+        handler: () => {
+          ensureAgentsRoute();
+          useUi.getState().openDialog('addAgent');
+        },
+      },
+      {
+        id: 'agents.orchestrator',
+        allowInInput: true,
+        handler: () => {
+          ensureAgentsRoute();
+          useUi.getState().openDialog('orchestrator');
+        },
+      },
+    ];
+  }, [location.pathname, navigate]);
+
   const agentRouteShortcuts = useMemo<Shortcut[]>(() => {
     if (location.pathname !== '/agents') return [];
     return [
@@ -158,7 +183,7 @@ function Shell() {
     ];
   }, [location.pathname]);
 
-  useShortcuts([...appShortcuts, ...agentRouteShortcuts, ...chromeRepoTabShortcuts]);
+  useShortcuts([...appShortcuts, ...agentGlobalShortcuts, ...agentRouteShortcuts, ...chromeRepoTabShortcuts]);
   useAgentSummonShortcuts();
   useOrchestraBus();
 

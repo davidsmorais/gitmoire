@@ -20,9 +20,11 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
   Hint,
+  Kbd,
   Spinner,
 } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
+import { formatCombo } from '@/shared/keymap';
 import { useProjects } from '@/features/home/projectsStore';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
@@ -405,7 +407,16 @@ export function AgentsSidebar({ className }: { className?: string }) {
 
       <div className="flex shrink-0 items-end gap-1.5 border-t border-border-subtle p-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <Hint label="Start an agent in the selected folder">
+          <Hint
+            label={
+              <span className="flex items-center gap-1">
+                Start an agent in the selected folder
+                {formatCombo('alt+t').map((cap) => (
+                  <Kbd key={cap}>{cap}</Kbd>
+                ))}
+              </span>
+            }
+          >
             <Button
               variant="secondary"
               size="sm"
@@ -416,7 +427,16 @@ export function AgentsSidebar({ className }: { className?: string }) {
               <Plus className="size-3.5" /> Add agent
             </Button>
           </Hint>
-          <Hint label="Open a shell in the selected folder">
+          <Hint
+            label={
+              <span className="flex items-center gap-1">
+                Open a shell in the selected folder
+                {formatCombo('ctrl+`').map((cap) => (
+                  <Kbd key={cap}>{cap}</Kbd>
+                ))}
+              </span>
+            }
+          >
             <Button
               variant="secondary"
               size="sm"
@@ -427,7 +447,16 @@ export function AgentsSidebar({ className }: { className?: string }) {
               <SquareTerminal className="size-3.5" /> Add terminal
             </Button>
           </Hint>
-          <Hint label="Plan and deploy several agents">
+          <Hint
+            label={
+              <span className="flex items-center gap-1">
+                Plan and deploy several agents
+                {formatCombo('alt+o').map((cap) => (
+                  <Kbd key={cap}>{cap}</Kbd>
+                ))}
+              </span>
+            }
+          >
             <Button
               variant="ghost"
               size="sm"

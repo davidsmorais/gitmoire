@@ -24,6 +24,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   Hint,
+  Kbd,
   cn,
 } from '@darkmagicstudios/design-system';
 import '@xterm/xterm/css/xterm.css';
@@ -35,8 +36,9 @@ import { TerminalWallpaperLayer } from '@/features/terminal/TerminalWallpaperLay
 import { createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal } from '@/features/terminal/xterm';
 import { flushTerminalInput, sendTerminalInput } from '@/features/terminal/inputBuffer';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
+import { formatCombo } from '@/shared/keymap';
 import { agentPaneKey, agentSessions, killAgentSession, type AgentSession } from './sessions';
-import { displayTitle, useAgents, type AgentTab } from './store';
+import { displayTitle, useAgents, isNewTabPage, type AgentTab } from './store';
 import { activateAgentTab } from './agentRepoNav';
 import { paneGrid, type AgentPane } from './panes';
 import { AgentPaneHeader } from './AgentPaneHeader';
@@ -54,6 +56,7 @@ import { isTerminalKeyClaim } from './terminalKeyClaim';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { openAgentsShell } from './openAgentsShell';
+import { NewTabPage } from './NewTabPage';
 
 type MenuState =
   | { x: number; y: number; kind: 'terminal'; paneKey: string; paneId: string | null; hasSelection: boolean }
@@ -558,7 +561,19 @@ export function AgentTerminal() {
     ];
   };
 
-  const tabMenuEntries = (tabId: string): AgentMenuEntry[] => [
+  const tabMenuEntries = (tabId: string): AgentMenuEntry[] => {
+    const tab = tabs.find((t) => t.id === tabId);
+    if (tab && isNewTabPage(tab)) {
+      return [
+        {
+          label: 'Close tab',
+          icon: <X />,
+          danger: true,
+          onSelect: () => closeAgent(tabId),
+        },
+      ];
+    }
+    return [
     {
       label: 'Rename',
       icon: <Pencil />,
@@ -585,7 +600,8 @@ export function AgentTerminal() {
       danger: true,
       onSelect: () => closeAgent(tabId),
     },
-  ];
+    ];
+  };
 
   return (
     <div className="glass-panel flex h-full min-h-0 flex-col" data-agent-pane="true">
@@ -607,7 +623,7 @@ export function AgentTerminal() {
                 key={tab.id}
                 role="tab"
                 aria-selected={isActive}
-                title={`${title} · ${tab.repoPath} (Alt+${index + 1})${titleSuffix}`}
+                title={`${title} · ${tab.repoPath || 'no folder selected'} (Alt+${index + 1})${titleSuffix}`}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   setMenu({ x: e.clientX, y: e.clientY, kind: 'tab', tabId: tab.id });
@@ -678,7 +694,16 @@ export function AgentTerminal() {
             <span className="truncate px-2 text-xs text-muted">Agents</span>
           )}
         </div>
-        <Hint label="Orchestrator: plan and deploy several agents">
+        <Hint
+          label={
+            <span className="flex items-center gap-1">
+              Orchestrator: plan and deploy several agents
+              {formatCombo('alt+o').map((cap) => (
+                <Kbd key={cap}>{cap}</Kbd>
+              ))}
+            </span>
+          }
+        >
           <Button
             variant="ghost"
             size="icon-sm"
@@ -700,7 +725,14 @@ export function AgentTerminal() {
             <Settings className="size-3.5" />
           </Button>
         </Hint>
-        <Hint label="New terminal">
+        <Hint
+          label={
+            <span className="flex items-center gap-1">
+              New terminal <Kbd>Ctrl</Kbd>
+              <Kbd>`</Kbd>
+            </span>
+          }
+        >
           <Button
             variant="ghost"
             size="icon-sm"
@@ -729,15 +761,20 @@ export function AgentTerminal() {
             <DropdownMenuItem onClick={() => useUi.getState().openDialog('addAgent')}>
               <Bot className="size-3.5" />
               Agent session
+              <MenuShortcut id="agents.newAgent" />
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!launchPath} onClick={() => openAgentsShell(launchPath)}>
               <SquareTerminal className="size-3.5" />
               Terminal
+              <MenuShortcut id="agents.newTerminal" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
       {active ? (
+        isNewTabPage(active) ? (
+          <NewTabPage tab={active} />
+        ) : (
         <div className="relative min-h-0 flex-1">
           <TerminalWallpaperLayer variant="agent" />
           <div
@@ -789,6 +826,7 @@ export function AgentTerminal() {
             })}
           </div>
         </div>
+        )
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
           <p className="text-xs leading-relaxed text-muted">

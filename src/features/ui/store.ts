@@ -143,6 +143,10 @@ export interface CreateWorktreePreset {
   forgeIssueNumber?: number;
 }
 
+export interface AddAgentPreset {
+  replaceTabId: string;
+}
+
 export interface OrchestratorPreset {
   issue: { kind: 'linear' | 'forge'; id: string };
 }
@@ -185,6 +189,7 @@ export type DialogContext =
   | EditCommitMessagePreset
   | CherryPickPreset
   | CreateWorktreePreset
+  | AddAgentPreset
   | OrchestratorPreset
   | StashPreset
   | StashBranchPreset

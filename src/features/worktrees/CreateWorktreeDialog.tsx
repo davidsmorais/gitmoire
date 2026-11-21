@@ -68,7 +68,8 @@ export function CreateWorktreeDialog() {
     !('section' in rawContext) &&
     !('direction' in rawContext) &&
     !('url' in rawContext) &&
-    !('issue' in rawContext)
+    !('issue' in rawContext) &&
+    !('replaceTabId' in rawContext)
       ? rawContext
       : null;
 

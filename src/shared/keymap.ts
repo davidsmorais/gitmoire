@@ -142,6 +142,22 @@ export const KEYMAP = [
     group: 'Panels',
   },
   { id: 'agent.closeTab', keys: ['ctrl+w'], label: 'Close active agent tab', scope: 'agents', group: 'Panels' },
+  { id: 'agents.newTab', keys: ['ctrl+t'], label: 'New tab page', scope: 'agents', group: 'Panels' },
+  { id: 'agents.newTerminal', keys: ['ctrl+`'], label: 'New terminal tab', scope: 'agents', group: 'Panels' },
+  {
+    id: 'agents.newAgent',
+    keys: ['alt+t'],
+    label: 'New agent session',
+    scope: ['repo', 'agents'],
+    group: 'Panels',
+  },
+  {
+    id: 'agents.orchestrator',
+    keys: ['alt+o'],
+    label: 'Plan with the orchestrator',
+    scope: ['repo', 'agents'],
+    group: 'Panels',
+  },
 
   { id: 'git.fetch', keys: ['f'], label: 'Fetch all remotes', scope: 'repo', group: 'Git' },
   { id: 'git.pull', keys: ['l'], label: 'Pull from upstream', scope: 'repo', group: 'Git' },

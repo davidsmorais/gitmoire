@@ -16,6 +16,12 @@ import { hasFreePaneSlot, normalizePanes, type AgentPane } from './panes';
 
 export type AgentSessionStatus = 'running' | 'attention' | 'exited';
 
+export const AGENTS_NEW_TAB_COMMAND_ID = 'builtin:newtab';
+
+export function isNewTabPage(tab: Pick<AgentTab, 'commandId'>): boolean {
+  return tab.commandId === AGENTS_NEW_TAB_COMMAND_ID;
+}
+
 export interface AgentTab {
   id: string;
   repoPath: string;
@@ -109,6 +115,29 @@ function launchIdentity(
   };
 }
 
+function tabFromLaunch(repoPath: string, id: string, launch: AgentLaunch): AgentTab {
+  const identity = launchIdentity(repoPath, id, launch);
+  return {
+    id,
+    repoPath,
+    name: launch.name,
+    program: launch.program,
+    args: launch.args ?? [],
+    commandId: launch.commandId,
+    color: launch.color,
+    icon: launch.icon,
+    status: 'running',
+    initialPrompt: launch.initialPrompt,
+    callsign: identity.callsign,
+    runId: identity.runId,
+    ...(launch.avatar ? { avatar: launch.avatar } : {}),
+    ...(launch.sessionId ? { sessionId: launch.sessionId } : {}),
+    env: identity.env,
+    ...(launch.orchestrated ? { orchestrated: true } : {}),
+    ...(launch.customName ? { customName: launch.customName } : {}),
+  };
+}
+
 function paneAsTab(pane: AgentPane, parent: AgentTab): AgentTab | null {
   const spec = pane.spec;
   if (!spec) return null;
@@ -165,6 +194,8 @@ interface AgentsState {
   detecting: boolean;
   recents: AgentRecent[];
   openAgent: (repoPath: string, launch: AgentLaunch) => string;
+  openNewTabPage: () => string;
+  replaceTab: (tabId: string, repoPath: string, launch: AgentLaunch) => string;
   focusOrOpenAgent: (repoPath: string, launch: AgentLaunch) => string;
   cycleAgent: (direction: 1 | -1) => void;
   jumpToAgent: (index: number) => void;
@@ -272,33 +303,43 @@ export const useAgents = create<AgentsState>()(
       setLaunchPath: (launchPath) => set({ launchPath }),
       openAgent: (repoPath, launch) => {
         const id = crypto.randomUUID();
-        const identity = launchIdentity(repoPath, id, launch);
         set((s) => ({
           launchPath: repoPath,
+          tabs: [...s.tabs, tabFromLaunch(repoPath, id, launch)],
+          activeId: id,
+        }));
+        return id;
+      },
+      openNewTabPage: () => {
+        const id = crypto.randomUUID();
+        set((s) => ({
           tabs: [
             ...s.tabs,
             {
               id,
-              repoPath,
-              name: launch.name,
-              program: launch.program,
-              args: launch.args ?? [],
-              commandId: launch.commandId,
-              color: launch.color,
-              icon: launch.icon,
-              ...(launch.avatar ? { avatar: launch.avatar } : {}),
+              repoPath: s.launchPath ?? '',
+              name: 'New tab',
+              program: '',
+              args: [],
+              commandId: AGENTS_NEW_TAB_COMMAND_ID,
               status: 'running',
-              initialPrompt: launch.initialPrompt,
-              callsign: identity.callsign,
-              runId: identity.runId,
-              ...(launch.sessionId ? { sessionId: launch.sessionId } : {}),
-              env: identity.env,
-              ...(launch.orchestrated ? { orchestrated: true } : {}),
-              ...(launch.customName ? { customName: launch.customName } : {}),
+              icon: '+',
             },
           ],
           activeId: id,
         }));
+        return id;
+      },
+      replaceTab: (tabId, repoPath, launch) => {
+        const id = crypto.randomUUID();
+        set((s) => {
+          const index = s.tabs.findIndex((t) => t.id === tabId);
+          const tab = tabFromLaunch(repoPath, id, launch);
+          const tabs = [...s.tabs];
+          if (index >= 0) tabs.splice(index, 1, tab);
+          else tabs.push(tab);
+          return { launchPath: repoPath, tabs, activeId: id };
+        });
         return id;
       },
       focusOrOpenAgent: (repoPath, launch) => {
@@ -350,7 +391,7 @@ export const useAgents = create<AgentsState>()(
           const tabs = s.tabs.filter((t) => t.id !== id);
           const activeId =
             s.activeId === id ? (tabs.length > 0 ? tabs[tabs.length - 1].id : null) : s.activeId;
-          const recents = tab ? pushRecent(s.recents, tab) : s.recents;
+          const recents = tab && !isNewTabPage(tab) ? pushRecent(s.recents, tab) : s.recents;
           return { tabs, activeId, recents };
         });
       },
@@ -362,7 +403,7 @@ export const useAgents = create<AgentsState>()(
           const tabs = s.tabs.filter((t) => t.id !== id);
           const activeId =
             s.activeId === id ? (tabs.length > 0 ? tabs[tabs.length - 1].id : null) : s.activeId;
-          const recents = tab ? pushRecent(s.recents, tab, true) : s.recents;
+          const recents = tab && !isNewTabPage(tab) ? pushRecent(s.recents, tab, true) : s.recents;
           return { tabs, activeId, recents };
         });
       },

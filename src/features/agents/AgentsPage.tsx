@@ -14,6 +14,7 @@ import { refreshWorkingStat } from './useWorkingStat';
 import { sidebarVisible, useUi, type PaletteMode } from '@/features/ui/store';
 import { useRepo } from '@/features/repository/store';
 import { useAgents } from './store';
+import { openAgentsShell } from './openAgentsShell';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { Button, Hint, cn } from '@darkmagicstudios/design-system';
 
@@ -88,6 +89,8 @@ export function AgentsPage() {
         id: 'repo.settings',
         handler: () => useUi.getState().openDialog('settings', { section: 'appearance', focusSearch: true }),
       },
+      { id: 'agents.newTab', allowInInput: true, handler: () => useAgents.getState().openNewTabPage() },
+      { id: 'agents.newTerminal', allowInInput: true, handler: () => openAgentsShell(useAgents.getState().launchPath) },
     ],
     [toggleSidebar, openPaletteForRepo],
   );

@@ -3,7 +3,7 @@ import { Button, Hint } from '@darkmagicstudios/design-system';
 import { openPathGraph, openPathTerminal } from './openRowTarget';
 
 export const RowActions = ({ path, name }: { path: string; name: string }) => (
-  <span className="absolute inset-y-0 right-1 flex items-center gap-0.5 rounded-md bg-surface-raised pl-1">
+  <span className="absolute inset-y-0 right-1 flex items-center gap-0.5 rounded-md bg-surface-raised pl-1 opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">
     <Hint label="Show graph">
       <Button
         variant="ghost"
@@ -18,21 +18,19 @@ export const RowActions = ({ path, name }: { path: string; name: string }) => (
         <GitGraph className="size-3" />
       </Button>
     </Hint>
-    <span className="flex items-center opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">
-      <Hint label="Terminal">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="size-6"
-          aria-label={`Open terminal in ${name}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            openPathTerminal(path);
-          }}
-        >
-          <SquareTerminal className="size-3" />
-        </Button>
-      </Hint>
-    </span>
+    <Hint label="Terminal">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="size-6"
+        aria-label={`Open terminal in ${name}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          openPathTerminal(path);
+        }}
+      >
+        <SquareTerminal className="size-3" />
+      </Button>
+    </Hint>
   </span>
 );

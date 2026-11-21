@@ -23,6 +23,7 @@ import { useRepo } from '@/features/repository/store';
 import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { useAgents, type AgentLaunch } from './store';
+import { agentsShellLaunch, openAgentsShell } from './openAgentsShell';
 import { DEFAULT_AGENT_STYLE, resolveAgentStyle } from './agentStyle';
 import { AgentIcon } from './AgentIcon';
 import { summonShortcutLabel } from '@/shared/summonShortcut';
@@ -36,12 +37,16 @@ import { useRepoBranches } from '@/features/worktrees/useRepoBranches';
 import { branchNameError, shortId, suggestAgentBranch } from '@/features/worktrees/agentBranchName';
 import { useUndo } from '@/features/history/undoStore';
 import { ipc } from '@/core/ipc';
-import { openAgentsShell } from './openAgentsShell';
 
 export function AddAgentDialog() {
   const open = useUi((s) => s.dialog === 'addAgent');
   const closeDialog = useUi((s) => s.closeDialog);
   const openDialog = useUi((s) => s.openDialog);
+  const dialogContext = useUi((s) => s.dialogContext);
+  const replaceTabId =
+    dialogContext && typeof dialogContext === 'object' && 'replaceTabId' in dialogContext
+      ? String(dialogContext.replaceTabId)
+      : null;
   const repoPathOpen = useRepo((s) => s.repo?.path ?? null);
   const launchPath = useAgents((s) => s.launchPath);
   const repoTabs = useUi((s) => s.repoTabs);
@@ -123,7 +128,8 @@ export function AddAgentDialog() {
         setCreating(false);
       }
     }
-    useAgents.getState().openAgent(cwd, agent);
+    if (replaceTabId) useAgents.getState().replaceTab(replaceTabId, cwd, agent);
+    else useAgents.getState().openAgent(cwd, agent);
     closeDialog();
   };
 
@@ -201,6 +207,11 @@ export function AddAgentDialog() {
           type="button"
           onClick={() => {
             if (!repoPath) return;
+            if (replaceTabId) {
+              useAgents.getState().replaceTab(replaceTabId, repoPath, agentsShellLaunch());
+              closeDialog();
+              return;
+            }
             openAgentsShell(repoPath);
             closeDialog();
           }}
