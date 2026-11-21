@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useState, useCallback, type MouseEvent } from 'react';
 import {
   Bot,
   ChevronRight,
@@ -118,6 +118,15 @@ export function AgentsSidebar({ className }: { className?: string }) {
       cancelled = true;
     };
   }, [fetchPaths]);
+
+  const reloadWorktrees = useCallback(async (path: string) => {
+    try {
+      const wts = await ipc.worktrees(path, false);
+      setLists((s) => ({ ...s, [path]: wts }));
+    } catch {
+      setLists((s) => ({ ...s, [path]: 'error' }));
+    }
+  }, []);
 
   const mainRows = useMemo(() => {
     const byMain = new Map<string, AgentsInventoryRow>();
@@ -396,6 +405,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
           version={statusVersion}
           lists={lists}
           onSelectPath={selectAgentWorktree}
+          onWorktreesChanged={reloadWorktrees}
         />
       ),
     },
