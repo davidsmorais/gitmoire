@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
+import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { useRepo } from './store';
 import { activateRepoJumpSlot, cycleRepoTab, requestCloseRepo } from './repoActions';
 import { useGraph } from '@/features/graph/store';
@@ -74,8 +75,8 @@ import { requestDiscardAllUnstaged, stageAllChanges, toggleAmend, toggleCommitFo
 import { useUndo } from '@/features/history/undoStore';
 import { useSettings } from '@/features/settings/store';
 import { ipc, listen } from '@/core/ipc';
-import { Logo, cn } from '@darkmagicstudios/design-system';
-import { basename } from '@/shared/utils';
+import { Button, Hint, Kbd, Logo, cn } from '@darkmagicstudios/design-system';
+import { basename, modKey } from '@/shared/utils';
 
 const OVERLAY_SHOW_DELAY = 250;
 const OVERLAY_MIN_VISIBLE = 450;
@@ -528,9 +529,9 @@ export function RepositoryPage() {
     >
       <RepoTabs />
       <Toolbar onRefresh={refreshAll} />
-      <div className="relative min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         <RepoLoadingOverlay />
-        <PanelGroup direction="horizontal" autoSaveId="gitmoire-main-v2">
+        <PanelGroup direction="horizontal" autoSaveId="gitmoire-main-v2" className="min-w-0 flex-1">
           <Panel
             ref={sidebarPanel}
             id="sidebar"
@@ -618,6 +619,32 @@ export function RepositoryPage() {
             {showInspector && <Inspector />}
           </Panel>
         </PanelGroup>
+        <div className="flex w-8 shrink-0 flex-col items-center border-l border-border-subtle bg-surface/40 pt-1.5">
+          <Hint
+            side="left"
+            label={
+              <span className="flex items-center gap-1">
+                {showInspector ? 'Hide right sidebar' : 'Show right sidebar'} <Kbd>{modKey()}</Kbd>
+                <Kbd>⇧</Kbd>
+                <Kbd>B</Kbd>
+              </span>
+            }
+          >
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={showInspector ? 'Hide right sidebar' : 'Show right sidebar'}
+              aria-pressed={inspectorOpen}
+              onClick={() => useUi.getState().toggleInspector()}
+            >
+              {showInspector ? (
+                <PanelRightClose className="size-4" />
+              ) : (
+                <PanelRightOpen className="size-4" />
+              )}
+            </Button>
+          </Hint>
+        </div>
       </div>
       <StatusBar />
 
