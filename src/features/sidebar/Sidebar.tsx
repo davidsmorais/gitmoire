@@ -1,5 +1,5 @@
 import { failToast, EMPTY } from '@/shared/copy';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
@@ -31,6 +31,7 @@ import {
   CircleDot,
   Home,
   MoveRight,
+  ListChecks,
   ListRestart,
   Lock,
   Maximize2,
@@ -74,6 +75,8 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { BranchCleanupDialog, type CleanupScope } from './BranchCleanupDialog';
+import { collectFolderBranches, rangeSelection, toggleSelection } from './branchSelection';
+import { deleteBranchesBatch, toastBranchDeleteResult } from '@/features/repository/deleteBranches';
 import { ipc, openExternal } from '@/core/ipc';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { worktreeGroupHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
@@ -354,6 +357,12 @@ export function Sidebar() {
   const [prMenu, setPrMenu] = useState<{ x: number; y: number; pr: PullRequestInfo } | null>(null);
   const [issueMenu, setIssueMenu] = useState<{ x: number; y: number; issue: IssueInfo } | null>(null);
   const [linearMenu, setLinearMenu] = useState<{ x: number; y: number; issue: LinearIssue } | null>(null);
+  const [folderMenu, setFolderMenu] = useState<{ x: number; y: number; folder: string } | null>(null);
+  const [selectedBranches, setSelectedBranches] = useState<Set<string>>(new Set());
+  const branchAnchor = useRef<string | null>(null);
+  const [deletingBranches, setDeletingBranches] = useState(false);
+  const [selectedWorktrees, setSelectedWorktrees] = useState<Set<string>>(new Set());
+  const [removingWorktrees, setRemovingWorktrees] = useState(false);
   const [remoteForm, setRemoteForm] = useState<{ original: string | null; name: string; url: string } | null>(null);
   const [savingRemote, setSavingRemote] = useState(false);
   const [deleteDialog, setDeleteDialog] = useState<{ branch: BranchInfo } | null>(null);
@@ -374,6 +383,12 @@ export function Sidebar() {
 
   const path = repo?.path ?? '';
   const mainRepoPath = repo?.mainPath ?? repo?.path ?? '';
+
+  useEffect(() => {
+    setSelectedBranches(new Set());
+    setSelectedWorktrees(new Set());
+    branchAnchor.current = null;
+  }, [path]);
   const agentScope = useMemo(
     () =>
       repoSessionScope(
@@ -528,6 +543,84 @@ export function Sidebar() {
     if (count > 0) toast.success(`Cleaned ${count} merged worktree${count === 1 ? '' : 's'}`);
   };
 
+  const toggleWorktreeSelected = (wtPath: string) => {
+    setSelectedWorktrees((s) => toggleSelection(s, wtPath));
+  };
+
+  const cleanupRemovedWorktree = (wtPath: string) => {
+    useUi.getState().closeRepoTab(wtPath);
+    killTerminalSession(wtPath);
+    useAgents.getState().closeAllForRepo(wtPath);
+  };
+
+  const removeSelectedWorktrees = async () => {
+    if (removingWorktrees) return;
+    const targets = worktrees.filter(
+      (w) => selectedWorktrees.has(w.path) && !w.isMain && !w.isCurrent && !w.isMissing,
+    );
+    if (targets.length === 0) return;
+    const dirtyCount = targets.filter(worktreeDirty).length;
+    const ok = await confirmGuarded(
+      {
+        title: `Remove ${targets.length} worktree${targets.length === 1 ? '' : 's'}?`,
+        description:
+          dirtyCount > 0
+            ? `${dirtyCount} of the folders have uncommitted changes. Removing them deletes the folders and everything in them. Branches and commits stay in the repository.`
+            : 'The folders are deleted. Branches and commits stay in the repository.',
+        path:
+          targets.slice(0, 8).map((w) => w.name).join(', ') +
+          (targets.length > 8 ? `, +${targets.length - 8} more` : ''),
+        confirmLabel: dirtyCount > 0 ? 'Delete changes and remove' : `Remove ${targets.length} worktrees`,
+        destructive: true,
+      },
+      {
+        confirmEnabled: () => useSettings.getState().confirmRemoveWorktree,
+        onDismiss: () => useSettings.getState().setConfirmRemoveWorktree(false),
+      },
+    );
+    if (!ok) return;
+    setRemovingWorktrees(true);
+    let removed = 0;
+    const failed: string[] = [];
+    for (const wt of targets) {
+      try {
+        await ipc.worktreeRemove(path, wt.name, worktreeDirty(wt));
+        cleanupRemovedWorktree(wt.path);
+        removed += 1;
+      } catch {
+        failed.push(wt.name);
+      }
+    }
+    setRemovingWorktrees(false);
+    setSelectedWorktrees(new Set());
+    if (removed > 0) toast.success(`Removed ${removed} worktree${removed === 1 ? '' : 's'}`);
+    for (const name of failed) toast.error(`Could not remove ${name}`);
+    await refreshAll();
+  };
+
+  const forgetSelectedWorktrees = async () => {
+    if (removingWorktrees) return;
+    const targets = worktrees.filter((w) => selectedWorktrees.has(w.path) && w.isMissing);
+    if (targets.length === 0) return;
+    setRemovingWorktrees(true);
+    let removed = 0;
+    for (const wt of targets) {
+      try {
+        await ipc.worktreeRemove(path, wt.name, false);
+        cleanupRemovedWorktree(wt.path);
+        removed += 1;
+      } catch {
+        toast.error(`Could not forget ${wt.name}`);
+      }
+    }
+    setRemovingWorktrees(false);
+    setSelectedWorktrees(new Set());
+    if (removed > 0) {
+      toast.success(`Forgot ${removed} missing worktree${removed === 1 ? '' : 's'}`);
+      await refreshAll();
+    }
+  };
+
   const dropMerge = async (source: string, target: string, noFf: boolean) => {
     setDropAction(null);
     if (await runMergeSequence(source, target, noFf)) await refreshAll();
@@ -611,6 +704,102 @@ export function Sidebar() {
     () => branches.filter((b) => !b.isRemote && (!q || b.name.toLowerCase().includes(q))),
     [branches, q],
   );
+  const localNames = useMemo(() => locals.map((b) => b.name), [locals]);
+
+  useEffect(() => {
+    setSelectedBranches(new Set());
+    branchAnchor.current = null;
+  }, [path]);
+
+  const deletableSelectedBranches = useMemo(
+    () => locals.filter((b) => selectedBranches.has(b.name) && !b.isHead && !heldBy.has(b.name)),
+    [locals, selectedBranches, heldBy],
+  );
+  const skippedSelectedBranches = selectedBranches.size - deletableSelectedBranches.length;
+
+  const toggleBranchSelected = (name: string) => {
+    branchAnchor.current = name;
+    setSelectedBranches((s) => toggleSelection(s, name));
+  };
+
+  const deleteSelectedBranches = async () => {
+    if (deletingBranches) return;
+    const targets = deletableSelectedBranches;
+    if (targets.length === 0) return;
+    const ok = await confirmGuarded(
+      {
+        title: `Delete ${targets.length} branch${targets.length === 1 ? '' : 'es'}?`,
+        description:
+          'The branch pointers are deleted. Merged commits stay reachable from the branch they merged into; unmerged commits become unreachable unless another ref holds them.',
+        path:
+          targets.slice(0, 8).map((b) => b.name).join(', ') +
+          (targets.length > 8 ? `, +${targets.length - 8} more` : ''),
+        confirmLabel: `Delete ${targets.length} branch${targets.length === 1 ? '' : 'es'}`,
+        destructive: true,
+      },
+      {
+        confirmEnabled: () => useSettings.getState().confirmDeleteBranch,
+        onDismiss: () => useSettings.getState().setConfirmDeleteBranch(false),
+      },
+    );
+    if (!ok) return;
+    setDeletingBranches(true);
+    const result = await deleteBranchesBatch(path, targets);
+    setDeletingBranches(false);
+    setSelectedBranches(new Set());
+    branchAnchor.current = null;
+    toastBranchDeleteResult(result);
+    await refreshAll();
+  };
+
+  const selectFolderBranches = (folder: string) => {
+    setFolderMenu(null);
+    const names = collectFolderBranches(locals, folder);
+    if (names.length === 0) return;
+    setSelectedBranches((s) => new Set([...s, ...names]));
+  };
+
+  const deleteFolderBranches = async (folder: string) => {
+    setFolderMenu(null);
+    if (deletingBranches) return;
+    const names = collectFolderBranches(locals, folder);
+    const nameSet = new Set(names);
+    const targets = locals.filter(
+      (b) => nameSet.has(b.name) && !b.isHead && !heldBy.has(b.name),
+    );
+    if (targets.length === 0) {
+      toast.info(
+        names.length === 0
+          ? 'No branches under this folder.'
+          : 'Every branch under this folder is checked out — nothing to delete.',
+      );
+      return;
+    }
+    const skipped = names.length - targets.length;
+    const ok = await confirmGuarded(
+      {
+        title: `Delete ${targets.length} branch${targets.length === 1 ? '' : 'es'} under "${folder}/"?`,
+        description:
+          'The branch pointers are deleted. Merged commits stay reachable from the branch they merged into; unmerged commits become unreachable unless another ref holds them.' +
+          (skipped > 0 ? ` ${skipped} checked-out branch${skipped === 1 ? ' stays' : 'es stay'} untouched.` : ''),
+        path:
+          targets.slice(0, 8).map((b) => b.name).join(', ') +
+          (targets.length > 8 ? `, +${targets.length - 8} more` : ''),
+        confirmLabel: `Delete ${targets.length} branch${targets.length === 1 ? '' : 'es'}`,
+        destructive: true,
+      },
+      {
+        confirmEnabled: () => useSettings.getState().confirmDeleteBranch,
+        onDismiss: () => useSettings.getState().setConfirmDeleteBranch(false),
+      },
+    );
+    if (!ok) return;
+    setDeletingBranches(true);
+    const result = await deleteBranchesBatch(path, targets);
+    setDeletingBranches(false);
+    toastBranchDeleteResult(result);
+    await refreshAll();
+  };
   const remoteBranches = useMemo(
     () => branches.filter((b) => b.isRemote && (!q || b.name.toLowerCase().includes(q))),
     [branches, q],
@@ -622,6 +811,17 @@ export function Sidebar() {
         (w) => !q || w.name.toLowerCase().includes(q) || (w.branch ?? '').toLowerCase().includes(q),
       ),
     [worktrees, q],
+  );
+  const removableWorktrees = useMemo(
+    () =>
+      filteredWorktrees.filter(
+        (w) => selectedWorktrees.has(w.path) && !w.isMain && !w.isCurrent && !w.isMissing,
+      ),
+    [filteredWorktrees, selectedWorktrees],
+  );
+  const forgettableWorktrees = useMemo(
+    () => filteredWorktrees.filter((w) => selectedWorktrees.has(w.path) && w.isMissing),
+    [filteredWorktrees, selectedWorktrees],
   );
   const filteredPrs = useMemo(
     () =>
@@ -917,6 +1117,7 @@ export function Sidebar() {
   const mainLogo = repo ? (logoFromMap(projectLogos, repo.mainPath ?? repo.path) ?? logoFromMap(projectLogos, repo.path)) : undefined;
   const renderWorktree = (wt: WorktreeInfo) => {
     const dirty = worktreeDirty(wt);
+    const selected = selectedWorktrees.has(wt.path);
     const subtitle = wt.isMissing
       ? 'folder missing'
       : wt.isDetached
@@ -928,7 +1129,13 @@ export function Sidebar() {
         key={wt.path}
         role="button"
         tabIndex={0}
-        onClick={() => openWorktree(wt)}
+        onClick={(e) => {
+          if ((e.metaKey || e.ctrlKey) && !wt.isMain) {
+            toggleWorktreeSelected(wt.path);
+            return;
+          }
+          openWorktree(wt);
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') openWorktree(wt);
         }}
@@ -938,6 +1145,7 @@ export function Sidebar() {
         }}
         className={cn(
           'group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised',
+          selected && 'bg-primary/10',
           wt.isCurrent ? 'cursor-default text-primary' : wt.isMissing ? 'cursor-default text-muted' : 'cursor-pointer',
         )}
         title={
@@ -945,10 +1153,32 @@ export function Sidebar() {
             ? `${wt.path} — this folder no longer exists`
             : wt.isCurrent
               ? `${wt.path} — open in this tab`
-              : `${wt.path} — click to switch to this worktree`
+              : `${wt.path} — click to switch to this worktree, ⌘/Ctrl+click to select`
         }
       >
-        <HeadMark active={wt.isCurrent} />
+        <span className="relative flex size-3.5 shrink-0 items-center justify-center">
+          <span
+            className={cn(
+              'absolute inset-0 flex items-center justify-center',
+              selected && 'opacity-0',
+            )}
+          >
+            <HeadMark active={wt.isCurrent} />
+          </span>
+          <span
+            className={cn(
+              'absolute inset-0 items-center justify-center',
+              selected ? 'flex' : 'hidden group-hover:flex group-focus-within:flex',
+            )}
+          >
+            <Checkbox
+              className="size-3"
+              checked={selected}
+              aria-label={`Select ${wt.name}`}
+              onCheckedChange={() => toggleWorktreeSelected(wt.path)}
+            />
+          </span>
+        </span>
         {mainLogo && !wt.isMain && (
           <img
             src={mainLogo}
@@ -993,7 +1223,9 @@ export function Sidebar() {
     );
   };
 
-  const renderLocalBranch = (branch: BranchInfo, label: string, depth: number) => (
+  const renderLocalBranch = (branch: BranchInfo, label: string, depth: number) => {
+    const selected = selectedBranches.has(branch.name);
+    return (
     <div
       key={branch.name}
       draggable
@@ -1041,6 +1273,7 @@ export function Sidebar() {
       className={cn(
         'group relative flex cursor-grab items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-surface-raised active:cursor-grabbing',
         filters.branch === branch.name && 'bg-surface-raised',
+        selected && 'bg-primary/10',
         branch.isHead &&
           'font-medium text-primary before:absolute before:inset-y-1 before:left-0 before:w-[3px] before:rounded-full before:bg-primary',
         branch.isHead &&
@@ -1050,8 +1283,31 @@ export function Sidebar() {
         dragging === branch.name && 'opacity-40',
         dropTarget === branch.name && 'bg-primary/10 ring-1 ring-inset ring-primary/60',
       )}
-      title={`${branch.name} — drag onto another branch to merge or rebase`}
+      title={`${branch.name} — drag onto another branch to merge or rebase, ⌘/Ctrl+click to select`}
     >
+      <span className="relative flex size-3.5 shrink-0 items-center justify-center">
+        <span
+          className={cn(
+            'absolute inset-0 flex items-center justify-center',
+            selected && 'opacity-0',
+          )}
+        >
+          <HeadMark active={branch.isHead} />
+        </span>
+        <span
+          className={cn(
+            'absolute inset-0 items-center justify-center',
+            selected ? 'flex' : 'hidden group-hover:flex group-focus-within:flex',
+          )}
+        >
+          <Checkbox
+            className="size-3"
+            checked={selected}
+            aria-label={`Select ${branch.name}`}
+            onCheckedChange={() => toggleBranchSelected(branch.name)}
+          />
+        </span>
+      </span>
       <button
         className="flex min-w-0 flex-1 items-center gap-2 text-left"
         onDoubleClick={() => {
@@ -1059,14 +1315,25 @@ export function Sidebar() {
           if (held) openWorktree(held);
           else void act(`Checkout ${branch.name}`, () => ipc.checkout(path, branch.name), { kind: 'checkout' });
         }}
-        onClick={() => setFilters(path, { branch: filters.branch === branch.name ? '' : branch.name })}
+        onClick={(e) => {
+          if (e.shiftKey) {
+            const range = rangeSelection(localNames, branchAnchor.current, branch.name);
+            branchAnchor.current = range.anchor;
+            setSelectedBranches(new Set(range.names));
+            return;
+          }
+          if (e.metaKey || e.ctrlKey) {
+            toggleBranchSelected(branch.name);
+            return;
+          }
+          setFilters(path, { branch: filters.branch === branch.name ? '' : branch.name });
+        }}
         title={
           heldBy.has(branch.name)
             ? `${branch.name} — checked out in worktree ${heldBy.get(branch.name)?.name}; double-click to switch there`
-            : `${branch.name} — click to filter graph, double-click to checkout`
+            : `${branch.name} — click to filter graph, double-click to checkout, ⌘/Ctrl+click to select`
         }
       >
-        <HeadMark active={branch.isHead} />
         <span className="min-w-0 truncate">{label}</span>
         {heldBy.has(branch.name) && (
           <FolderTree
@@ -1091,7 +1358,8 @@ export function Sidebar() {
         <MoreHorizontal className="size-3.5" />
       </Button>
     </div>
-  );
+    );
+  };
 
   const renderRemoteBranch = (branch: BranchInfo, label: string, depth: number) => (
     <div
@@ -1160,7 +1428,10 @@ export function Sidebar() {
                     e.preventDefault();
                     setRemoteMenu({ x: e.clientX, y: e.clientY, remote });
                   }
-                : undefined
+                : (e) => {
+                    e.preventDefault();
+                    setFolderMenu({ x: e.clientX, y: e.clientY, folder: node.path });
+                  }
             }
           >
             <button
@@ -1182,7 +1453,7 @@ export function Sidebar() {
               <span className="min-w-0 truncate">{node.key}</span>
               <span className="text-[10px] text-faint">{leafCount(node)}</span>
             </button>
-            {remote && (
+            {remote ? (
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -1192,6 +1463,20 @@ export function Sidebar() {
                   e.stopPropagation();
                   const rect = e.currentTarget.getBoundingClientRect();
                   setRemoteMenu({ x: rect.left, y: rect.bottom + 4, remote });
+                }}
+              >
+                <MoreHorizontal className="size-3.5" />
+              </Button>
+            ) : (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="mr-0.5 shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                aria-label={`Folder ${node.key} actions`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setFolderMenu({ x: rect.left, y: rect.bottom + 4, folder: node.path });
                 }}
               >
                 <MoreHorizontal className="size-3.5" />
@@ -1392,6 +1677,36 @@ export function Sidebar() {
                 <div className="px-2 py-1 pl-7 text-xs text-faint">+{locals.length - FLAT_FILTER_CAP} more…</div>
               )}
               {noFilterMatches && <div className="px-2 py-1 pl-7 text-xs text-faint">No refs match the filter.</div>}
+              {selectedBranches.size > 0 && (
+                <div className="sticky bottom-0 z-10 -mx-2 mb-1 flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface-raised px-2 py-1.5 shadow-soft">
+                  <span className="min-w-0 flex-1 truncate text-xs text-muted">
+                    {selectedBranches.size} branch{selectedBranches.size === 1 ? '' : 'es'} selected
+                    {skippedSelectedBranches > 0 &&
+                      ` · ${skippedSelectedBranches} skipped (HEAD or in a worktree)`}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => {
+                      setSelectedBranches(new Set());
+                      branchAnchor.current = null;
+                    }}
+                  >
+                    Clear
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    className="shrink-0"
+                    disabled={deletableSelectedBranches.length === 0 || deletingBranches}
+                    onClick={() => void deleteSelectedBranches()}
+                  >
+                    <Trash2 className="size-3.5" />
+                    {deletingBranches ? 'Deleting…' : `Delete ${capCount(deletableSelectedBranches.length)}`}
+                  </Button>
+                </div>
+              )}
             </Section>
             {spacerAfter('branches')}
           </>
@@ -1649,6 +1964,44 @@ export function Sidebar() {
               {worktrees.length > 1 && filteredWorktrees.map(renderWorktree)}
               {worktrees.length > 1 && q && filteredWorktrees.length === 0 && (
                 <div className="px-2 py-1 pl-7 text-xs text-faint">No worktrees match the filter.</div>
+              )}
+              {selectedWorktrees.size > 0 && (
+                <div className="sticky bottom-0 z-10 -mx-2 mb-1 flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface-raised px-2 py-1.5 shadow-soft">
+                  <span className="min-w-0 flex-1 truncate text-xs text-muted">
+                    {selectedWorktrees.size} worktree{selectedWorktrees.size === 1 ? '' : 's'} selected
+                    {selectedWorktrees.size - removableWorktrees.length - forgettableWorktrees.length > 0 &&
+                      ' · main and current stay'}
+                  </span>
+                  {forgettableWorktrees.length > 0 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0"
+                      disabled={removingWorktrees}
+                      onClick={() => void forgetSelectedWorktrees()}
+                    >
+                      Forget {capCount(forgettableWorktrees.length)}
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => setSelectedWorktrees(new Set())}
+                  >
+                    Clear
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    className="shrink-0"
+                    disabled={removableWorktrees.length === 0 || removingWorktrees}
+                    onClick={() => void removeSelectedWorktrees()}
+                  >
+                    <Trash2 className="size-3.5" />
+                    {removingWorktrees ? 'Removing…' : `Remove ${capCount(removableWorktrees.length)}`}
+                  </Button>
+                </div>
               )}
             </Section>
             {spacerAfter('worktrees')}
@@ -2514,6 +2867,29 @@ export function Sidebar() {
                 )}
               </>
             )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+
+      {folderMenu && (
+        <DropdownMenu open onOpenChange={(o) => !o && setFolderMenu(null)}>
+          <DropdownMenuTrigger asChild>
+            <span style={{ position: 'fixed', left: folderMenu.x, top: folderMenu.y }} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="bottom">
+            <DropdownMenuLabel className="max-w-64 truncate font-mono">{folderMenu.folder}/</DropdownMenuLabel>
+            <DropdownMenuItem
+              onClick={() => selectFolderBranches(folderMenu.folder)}
+            >
+              <ListChecks /> Select branches in folder…
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              destructive
+              onClick={() => void deleteFolderBranches(folderMenu.folder)}
+            >
+              <Trash2 /> Delete branches in folder…
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       )}
