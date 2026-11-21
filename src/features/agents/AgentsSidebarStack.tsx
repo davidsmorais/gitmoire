@@ -1,9 +1,8 @@
 import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { Button, cn } from '@darkmagicstudios/design-system';
-import { AgentsSidebarEmpty } from './AgentsSidebarEmpty';
+import { SidebarEmpty, SidebarSection } from '@/components/SidebarSection';
 import { useAgents } from './store';
-import { AgentsSidebarSection } from './AgentsSidebarSection';
 import {
   isSectionOpen,
   resizeAdjacent,
@@ -63,7 +62,7 @@ export function AgentsSidebarStack({ items }: { items: AgentsSidebarStackItem[] 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
       {visible.length === 0 && (
-        <AgentsSidebarEmpty
+        <SidebarEmpty
           icon={<SlidersHorizontal />}
           title="All sidebar sections are hidden"
           description="Customize or restore sidebar sections to display repositories, agents, or git."
@@ -93,7 +92,7 @@ export function AgentsSidebarStack({ items }: { items: AgentsSidebarStackItem[] 
             if (el) nodes.current.set(meta.id, el);
             else nodes.current.delete(meta.id);
           }}>
-            <AgentsSidebarSection
+            <SidebarSection
               className="h-full"
               icon={item.icon}
               title={meta.title}
@@ -103,7 +102,7 @@ export function AgentsSidebarStack({ items }: { items: AgentsSidebarStackItem[] 
               action={item.action}
             >
               {item.body}
-            </AgentsSidebarSection>
+            </SidebarSection>
             {open && next && nextOpen && (
               <div
                 role="separator"

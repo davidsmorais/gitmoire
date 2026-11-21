@@ -75,6 +75,7 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { BranchCleanupDialog, type CleanupScope } from './BranchCleanupDialog';
+import { SidebarSection, SidebarEmpty } from '@/components/SidebarSection';
 import { collectFolderBranches, rangeSelection, toggleSelection } from './branchSelection';
 import { deleteBranchesBatch, toastBranchDeleteResult } from '@/features/repository/deleteBranches';
 import { ipc, openExternal } from '@/core/ipc';
@@ -179,33 +180,6 @@ const outcomeOk = (result: unknown) => {
 
 const FLAT_FILTER_CAP = 300;
 
-function SidebarEmpty({
-  icon,
-  title,
-  description,
-  action,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="mx-1 mb-1 mt-0.5 flex flex-col gap-2 rounded-lg border border-dashed border-border-subtle bg-surface-raised/40 p-3">
-      <div className="flex items-start gap-2.5">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary [&_svg]:size-5">
-          {icon}
-        </span>
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-xs font-medium text-foreground">{title}</span>
-          <span className="text-[11px] leading-relaxed text-muted">{description}</span>
-        </span>
-      </div>
-      {action}
-    </div>
-  );
-}
-
 export const SIDEBAR_SECTIONS = [
   'changes',
   'branches',
@@ -218,52 +192,6 @@ export const SIDEBAR_SECTIONS = [
   'stashes',
   'submodules',
 ] as const;
-
-function Section({
-  icon,
-  title,
-  count,
-  children,
-  open,
-  onToggle,
-  onContextMenu,
-  action,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  count: number;
-  children: React.ReactNode;
-  open: boolean;
-  onToggle: () => void;
-  onContextMenu?: (e: React.MouseEvent) => void;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className={cn('flex flex-col', open ? 'min-h-[5.5rem] shrink' : 'shrink-0')}>
-      <div
-        className="group flex w-full shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted hover:bg-surface-raised"
-        onContextMenu={onContextMenu}
-      >
-        <button
-          className="flex min-w-0 flex-1 items-center gap-1.5"
-          aria-expanded={open}
-          onClick={onToggle}
-        >
-          <ChevronRight className={cn('size-3.5 shrink-0 transition-transform duration-150', open && 'rotate-90')} />
-          {icon}
-          <span className="truncate">{title}</span>
-          <span className="text-faint">{count}</span>
-        </button>
-        {action && (
-          <span className="opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-            {action}
-          </span>
-        )}
-      </div>
-      {open && <div className="mt-0.5 min-h-0 flex-1 overflow-y-auto pb-1">{children}</div>}
-    </div>
-  );
-}
 
 export function Sidebar() {
   const navigate = useNavigate();
@@ -1606,7 +1534,7 @@ export function Sidebar() {
 
       <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
         {sidebarElements.changes !== false && (
-          <Section
+          <SidebarSection
             {...section('changes')}
             icon={<FileDiff className="size-3.5" />}
             title="Changes"
@@ -1634,11 +1562,11 @@ export function Sidebar() {
                 </button>
               );
             })}
-          </Section>
+          </SidebarSection>
         )}
         {sidebarElements.branches && (
           <>
-            <Section
+            <SidebarSection
               {...section('branches')}
               icon={<GitBranch className="size-3.5" />}
               title="Branches"
@@ -1707,14 +1635,14 @@ export function Sidebar() {
                   </Button>
                 </div>
               )}
-            </Section>
+            </SidebarSection>
             {spacerAfter('branches')}
           </>
         )}
 
         {sidebarElements.agents && (
           <>
-            <Section
+            <SidebarSection
               {...section('agents')}
               icon={<Bot className="size-3.5" />}
               title="Agents"
@@ -1879,14 +1807,14 @@ export function Sidebar() {
                   </div>
                 );
               })}
-            </Section>
+            </SidebarSection>
             {spacerAfter('agents')}
           </>
         )}
 
         {sidebarElements.worktrees && (
           <>
-            <Section
+            <SidebarSection
               {...section('worktrees')}
               icon={<FolderTree className="size-3.5" />}
               title="Worktrees"
@@ -2003,7 +1931,7 @@ export function Sidebar() {
                   </Button>
                 </div>
               )}
-            </Section>
+            </SidebarSection>
             {spacerAfter('worktrees')}
           </>
         )}
@@ -2012,7 +1940,7 @@ export function Sidebar() {
           <>
             {showPullRequestSection && forgeRemote && sidebarElements.pullRequests && (
               <>
-                <Section
+                <SidebarSection
                   {...section('pullRequests')}
                   icon={<GitPullRequest className="size-3.5" />}
                   title={forgeNoun(forgeRemote.kind, { plural: true, capitalize: true })}
@@ -2102,14 +2030,14 @@ export function Sidebar() {
                       </Button>
                     </div>
                   ))}
-                </Section>
+                </SidebarSection>
                 {spacerAfter('pullRequests')}
               </>
             )}
             {showPullRequestSection && forgeRemote && <PullRequestDetailDialog />}
             {showIssueSection && sidebarElements.issues && (
               <>
-                <Section
+                <SidebarSection
                   {...section('issues')}
                   icon={<CircleDot className="size-3.5" />}
                   title="Issues"
@@ -2291,7 +2219,7 @@ export function Sidebar() {
                       ))}
                     </>
                   )}
-                </Section>
+                </SidebarSection>
                 {spacerAfter('issues')}
                 <IssueDetailDialog />
               </>
@@ -2302,7 +2230,7 @@ export function Sidebar() {
 
         {sidebarElements.remotes && (
           <>
-            <Section
+            <SidebarSection
               {...section('remotes')}
               icon={<Cloud className="size-3.5" />}
               title="Remotes"
@@ -2359,14 +2287,14 @@ export function Sidebar() {
                 remotes
                   .filter((r) => !remoteTree.some((node) => !node.branch && node.key === r.name))
                   .map(renderBranchlessRemote)}
-            </Section>
+            </SidebarSection>
             {spacerAfter('remotes')}
           </>
         )}
 
         {sidebarElements.tags && (
           <>
-            <Section
+            <SidebarSection
               icon={<TagIcon className="size-3.5" />}
               title="Tags"
               count={filteredTags.length}
@@ -2422,14 +2350,14 @@ export function Sidebar() {
                   </Button>
                 </div>
               ))}
-            </Section>
+            </SidebarSection>
             {spacerAfter('tags')}
           </>
         )}
 
         {sidebarElements.stashes && (
           <>
-            <Section
+            <SidebarSection
               icon={<Archive className="size-3.5" />}
               title="Stashes"
               count={stashes.length}
@@ -2482,14 +2410,14 @@ export function Sidebar() {
                   </Button>
                 </div>
               ))}
-            </Section>
+            </SidebarSection>
             {spacerAfter('stashes')}
           </>
         )}
 
         {submodules.length > 0 && sidebarElements.submodules && (
           <>
-            <Section {...section('submodules')} icon={<Boxes className="size-3.5" />} title="Submodules" count={submodules.length}>
+            <SidebarSection {...section('submodules')} icon={<Boxes className="size-3.5" />} title="Submodules" count={submodules.length}>
               {submodules.map((sub) => (
                 <div
                   key={sub.name}
@@ -2517,7 +2445,7 @@ export function Sidebar() {
                   </Button>
                 </div>
               ))}
-            </Section>
+            </SidebarSection>
             {spacerAfter('submodules')}
           </>
         )}

@@ -61,6 +61,21 @@ describe('matches: shifted symbols', () => {
   });
 });
 
+describe('matches: agents view bindings', () => {
+  it('binds ctrl+t and ctrl+` without meta or shift', () => {
+    expect(matches(key('t', { ctrlKey: true }), 'ctrl+t')).toBe(true);
+    expect(matches(key('t', { metaKey: true }), 'ctrl+t')).toBe(false);
+    expect(matches(key('`', { ctrlKey: true }), 'ctrl+`')).toBe(true);
+    expect(matches(key('`', {}), 'ctrl+`')).toBe(false);
+  });
+
+  it('binds alt+t and alt+o by physical key', () => {
+    expect(matches(key('T', { altKey: true, code: 'KeyT' }), 'alt+t')).toBe(true);
+    expect(matches(key('O', { altKey: true, code: 'KeyO' }), 'alt+o')).toBe(true);
+    expect(matches(key('t', { code: 'KeyT' }), 'alt+t')).toBe(false);
+  });
+});
+
 describe('matches: repository and change navigation', () => {
   it('binds mod+shift+[ and ] on layouts that report the shifted symbol', () => {
     expect(matches(key('{', { ctrlKey: true, shiftKey: true }), 'mod+shift+{')).toBe(true);
