@@ -62,6 +62,23 @@ export async function confirmDialog(options: ConfirmOptions): Promise<boolean> {
   return (await useConfirmStore.getState().ask(options)) === 'confirm';
 }
 
+export interface ConfirmGuard {
+  confirmEnabled: () => boolean;
+  onDismiss: () => void;
+}
+
+export async function confirmGuarded(options: ConfirmOptions, guard: ConfirmGuard): Promise<boolean> {
+  if (!guard.confirmEnabled()) return true;
+  return confirmDialog({
+    ...options,
+    doNotShowAgain: {
+      onChange: (hide) => {
+        if (hide) guard.onDismiss();
+      },
+    },
+  });
+}
+
 export function confirmChoiceDialog(options: ConfirmOptions): Promise<ConfirmChoice> {
   return useConfirmStore.getState().ask(options);
 }

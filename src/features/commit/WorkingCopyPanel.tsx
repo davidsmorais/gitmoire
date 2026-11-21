@@ -40,7 +40,7 @@ import { CommitPrefixPicker, type CommitPrefixPickerHandle } from './CommitPrefi
 import { AtomicCommitsDialog } from './AtomicCommitsDialog';
 import { HookFailedDialog } from '@/components/HookFailedDialog';
 import { populateAmendMessage, requestDiscardAllUnstaged, stageAllChanges } from './workingCopyActions';
-import { confirmDialog } from '@/components/confirm';
+import { confirmDialog, confirmGuarded } from '@/components/confirm';
 import { addToGitignore, ignoreChoicesFor } from './ignoreActions';
 import { CoAuthorsDialog } from './CoAuthorsDialog';
 import { LfsBanner } from './LfsBanner';
@@ -1515,25 +1515,22 @@ export function WorkingCopyPanel() {
               destructive
               onClick={() => {
                 const file = fileMenu.file;
-                if (!useSettings.getState().confirmDeleteFile) {
-                  void run(() => ipc.deleteFile(path, file.path), 'Delete failed');
-                  return;
-                }
-                void confirmDialog({
-                  title: 'Delete file?',
-                  description:
-                    file.unstaged === 'untracked'
-                      ? 'The file is untracked — deleting it cannot be undone.'
-                      : 'The file will be removed from your working tree. It can be restored with Discard (the deletion shows as a change).',
-                  path: file.path,
-                  confirmLabel: 'Delete',
-                  destructive: true,
-                  doNotShowAgain: {
-                    onChange: (hide) => {
-                      if (hide) useSettings.getState().setConfirmDeleteFile(false);
-                    },
+                void confirmGuarded(
+                  {
+                    title: 'Delete file?',
+                    description:
+                      file.unstaged === 'untracked'
+                        ? 'The file is untracked — deleting it cannot be undone.'
+                        : 'The file will be removed from your working tree. It can be restored with Discard (the deletion shows as a change).',
+                    path: file.path,
+                    confirmLabel: 'Delete',
+                    destructive: true,
                   },
-                }).then((ok) => {
+                  {
+                    confirmEnabled: () => useSettings.getState().confirmDeleteFile,
+                    onDismiss: () => useSettings.getState().setConfirmDeleteFile(false),
+                  },
+                ).then((ok) => {
                   if (ok) void run(() => ipc.deleteFile(path, file.path), 'Delete failed');
                 });
               }}

@@ -2941,6 +2941,86 @@ export function SettingsDialog() {
                     }
                   />
 
+                  <SettingCard
+                    settingId="warnings"
+                    className={cn(flashHitId === 'warnings' && 'ring-2 ring-primary/60')}
+                    title="Warnings"
+                    description="Confirmation dialogs before destructive git actions. Turning one off runs that action without asking — the same as dismissing its dialog with “Do not show again”."
+                  >
+                    <div className="flex flex-col divide-y divide-border-subtle">
+                      <SettingRow
+                        title="Delete file"
+                        control={
+                          <Switch
+                            checked={settings.confirmDeleteFile}
+                            onCheckedChange={settings.setConfirmDeleteFile}
+                            aria-label="Confirm before deleting a file"
+                          />
+                        }
+                      />
+                      <SettingRow
+                        title="Delete branch"
+                        control={
+                          <Switch
+                            checked={settings.confirmDeleteBranch}
+                            onCheckedChange={settings.setConfirmDeleteBranch}
+                            aria-label="Confirm before deleting a branch"
+                          />
+                        }
+                      />
+                      <SettingRow
+                        title="Hard reset"
+                        control={
+                          <Switch
+                            checked={settings.confirmHardReset}
+                            onCheckedChange={settings.setConfirmHardReset}
+                            aria-label="Confirm before a hard reset"
+                          />
+                        }
+                      />
+                      <SettingRow
+                        title="Force push"
+                        control={
+                          <Switch
+                            checked={settings.confirmForcePush}
+                            onCheckedChange={settings.setConfirmForcePush}
+                            aria-label="Confirm before a force push"
+                          />
+                        }
+                      />
+                      <SettingRow
+                        title="Remove worktree"
+                        control={
+                          <Switch
+                            checked={settings.confirmRemoveWorktree}
+                            onCheckedChange={settings.setConfirmRemoveWorktree}
+                            aria-label="Confirm before removing a worktree"
+                          />
+                        }
+                      />
+                      <SettingRow
+                        title="Drop stash"
+                        control={
+                          <Switch
+                            checked={settings.confirmDropStash}
+                            onCheckedChange={settings.setConfirmDropStash}
+                            aria-label="Confirm before dropping a stash"
+                          />
+                        }
+                      />
+                      <SettingRow
+                        title="Discard all unstaged"
+                        control={
+                          <Switch
+                            checked={settings.confirmDiscardUnstaged}
+                            onCheckedChange={settings.setConfirmDiscardUnstaged}
+                            aria-label="Confirm before discarding all unstaged changes"
+                          />
+                        }
+                      />
+                    </div>
+                  </SettingCard>
+
                   <CliToolCard />
 
                   <EditorCard />

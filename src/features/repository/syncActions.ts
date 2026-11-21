@@ -3,9 +3,10 @@ import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
 import { ipc } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
+import { useSettings } from '@/features/settings/store';
 import { useUi, type MergePickerDirection } from '@/features/ui/store';
 import { ensureRepoProfile } from '@/features/settings/profiles';
-import { confirmChoiceDialog, confirmDialog } from '@/components/confirm';
+import { confirmChoiceDialog, confirmGuarded } from '@/components/confirm';
 import {
   describePullPreview,
   pullPreviewNeedsWarning,
@@ -141,12 +142,18 @@ export function pushDefault(onRefresh: () => Promise<void>): Promise<void> {
 
 export function confirmForcePush(remote: string, branch: string | null): Promise<boolean> {
   const target = branch ? `${remote}/${branch}` : `the branch on ${remote}`;
-  return confirmDialog({
-    title: 'Force push?',
-    description: `${target} will be replaced with your local branch. Commits that exist only on the remote are lost, and anyone who pulled it has to reset.`,
-    confirmLabel: 'Force push',
-    destructive: true,
-  });
+  return confirmGuarded(
+    {
+      title: 'Force push?',
+      description: `${target} will be replaced with your local branch. Commits that exist only on the remote are lost, and anyone who pulled it has to reset.`,
+      confirmLabel: 'Force push',
+      destructive: true,
+    },
+    {
+      confirmEnabled: () => useSettings.getState().confirmForcePush,
+      onDismiss: () => useSettings.getState().setConfirmForcePush(false),
+    },
+  );
 }
 
 export async function pushForceDefault(onRefresh: () => Promise<void>): Promise<void> {

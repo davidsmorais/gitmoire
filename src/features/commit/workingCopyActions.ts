@@ -2,7 +2,7 @@ import { joinCommitMessage } from '@darkmagicstudios/core';
 import { failToast } from '@/shared/copy';
 import { toast } from 'sonner';
 import { ipc } from '@/core/ipc';
-import { confirmDialog } from '@/components/confirm';
+import { confirmGuarded } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
 import { useAiWork } from '@/features/ai/workStore';
 import { useSettings } from '@/features/settings/store';
@@ -65,13 +65,19 @@ export function requestDiscardAllUnstaged(): Promise<void> {
     toast.info('Working tree clean — nothing to discard');
     return Promise.resolve();
   }
-  return confirmDialog({
-    title: `Discard all ${count} change${count === 1 ? '' : 's'}?`,
-    description:
-      'Every unstaged change will be reverted and untracked files will be deleted. This cannot be undone — not even with ⌘Z.',
-    confirmLabel: 'Discard all',
-    destructive: true,
-  }).then((ok) => {
+  return confirmGuarded(
+    {
+      title: `Discard all ${count} change${count === 1 ? '' : 's'}?`,
+      description:
+        'Every unstaged change will be reverted and untracked files will be deleted. This cannot be undone — not even with ⌘Z.',
+      confirmLabel: 'Discard all',
+      destructive: true,
+    },
+    {
+      confirmEnabled: () => useSettings.getState().confirmDiscardUnstaged,
+      onDismiss: () => useSettings.getState().setConfirmDiscardUnstaged(false),
+    },
+  ).then((ok) => {
     if (ok && useRepo.getState().repo?.path === path) void discardAllUnstaged(path);
   });
 }

@@ -862,6 +862,12 @@ interface SettingsState {
   showIssues: boolean;
   cherryPickRecordOrigin: boolean;
   confirmDeleteFile: boolean;
+  confirmDeleteBranch: boolean;
+  confirmHardReset: boolean;
+  confirmForcePush: boolean;
+  confirmRemoveWorktree: boolean;
+  confirmDropStash: boolean;
+  confirmDiscardUnstaged: boolean;
   worktreeRoot: string | null;
   worktreeSetupScript: string;
   worktreeSetupScripts: Record<string, string>;
@@ -932,6 +938,12 @@ interface SettingsState {
   setShowIssues: (value: boolean) => void;
   setCherryPickRecordOrigin: (value: boolean) => void;
   setConfirmDeleteFile: (value: boolean) => void;
+  setConfirmDeleteBranch: (value: boolean) => void;
+  setConfirmHardReset: (value: boolean) => void;
+  setConfirmForcePush: (value: boolean) => void;
+  setConfirmRemoveWorktree: (value: boolean) => void;
+  setConfirmDropStash: (value: boolean) => void;
+  setConfirmDiscardUnstaged: (value: boolean) => void;
   setWorktreeRoot: (value: string | null) => void;
   setWorktreeSetupScript: (value: string) => void;
   setWorktreeSetupScriptForRepo: (repoPath: string, value: string | null) => void;
@@ -1096,6 +1108,12 @@ export const useSettings = create<SettingsState>()(
       showIssues: true,
       cherryPickRecordOrigin: true,
       confirmDeleteFile: true,
+      confirmDeleteBranch: true,
+      confirmHardReset: true,
+      confirmForcePush: true,
+      confirmRemoveWorktree: true,
+      confirmDropStash: true,
+      confirmDiscardUnstaged: true,
       worktreeRoot: null,
       worktreeSetupScript: '',
       worktreeSetupScripts: {},
@@ -1272,6 +1290,12 @@ export const useSettings = create<SettingsState>()(
       setShowIssues: (showIssues) => set({ showIssues }),
       setCherryPickRecordOrigin: (cherryPickRecordOrigin) => set({ cherryPickRecordOrigin }),
       setConfirmDeleteFile: (confirmDeleteFile) => set({ confirmDeleteFile }),
+      setConfirmDeleteBranch: (confirmDeleteBranch) => set({ confirmDeleteBranch }),
+      setConfirmHardReset: (confirmHardReset) => set({ confirmHardReset }),
+      setConfirmForcePush: (confirmForcePush) => set({ confirmForcePush }),
+      setConfirmRemoveWorktree: (confirmRemoveWorktree) => set({ confirmRemoveWorktree }),
+      setConfirmDropStash: (confirmDropStash) => set({ confirmDropStash }),
+      setConfirmDiscardUnstaged: (confirmDiscardUnstaged) => set({ confirmDiscardUnstaged }),
       setWorktreeRoot: (worktreeRoot) => set({ worktreeRoot }),
       setWorktreeSetupScript: (worktreeSetupScript) => set({ worktreeSetupScript }),
       setWorktreeSetupScriptForRepo: (repoPath, value) => {
@@ -1759,6 +1783,12 @@ export const useSettings = create<SettingsState>()(
           commitPrefixes: stored.commitPrefixes ?? [],
           commitPrefixTemplate: stored.commitPrefixTemplate ?? '',
           confirmDeleteFile: stored.confirmDeleteFile ?? true,
+          confirmDeleteBranch: stored.confirmDeleteBranch ?? true,
+          confirmHardReset: stored.confirmHardReset ?? true,
+          confirmForcePush: stored.confirmForcePush ?? true,
+          confirmRemoveWorktree: stored.confirmRemoveWorktree ?? true,
+          confirmDropStash: stored.confirmDropStash ?? true,
+          confirmDiscardUnstaged: stored.confirmDiscardUnstaged ?? true,
           commitPrefixesOverrides: sanitizeCommitPrefixesOverrides(stored.commitPrefixesOverrides),
           commitPrefixTemplateOverrides: sanitizeCommitPrefixTemplateOverrides(
             stored.commitPrefixTemplateOverrides,

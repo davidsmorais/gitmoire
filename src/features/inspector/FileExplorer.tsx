@@ -28,7 +28,7 @@ import {
 } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
 import { FileIcon } from '@/components/FileIcon';
-import { confirmDialog } from '@/components/confirm';
+import { confirmGuarded } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
 import {
@@ -124,23 +124,20 @@ export function FileExplorer() {
 
   const requestDeleteFile = (file: string) => {
     setMenu(null);
-    if (!useSettings.getState().confirmDeleteFile) {
-      void deleteFile(file);
-      return;
-    }
-    void confirmDialog({
-      title: 'Delete file?',
-      description:
-        'The file will be removed from your working tree. Tracked files can be restored with Discard; untracked files cannot be recovered.',
-      path: file,
-      confirmLabel: 'Delete',
-      destructive: true,
-      doNotShowAgain: {
-        onChange: (hide) => {
-          if (hide) useSettings.getState().setConfirmDeleteFile(false);
-        },
+    void confirmGuarded(
+      {
+        title: 'Delete file?',
+        description:
+          'The file will be removed from your working tree. Tracked files can be restored with Discard; untracked files cannot be recovered.',
+        path: file,
+        confirmLabel: 'Delete',
+        destructive: true,
       },
-    }).then((ok) => {
+      {
+        confirmEnabled: () => useSettings.getState().confirmDeleteFile,
+        onDismiss: () => useSettings.getState().setConfirmDeleteFile(false),
+      },
+    ).then((ok) => {
       if (ok) void deleteFile(file);
     });
   };

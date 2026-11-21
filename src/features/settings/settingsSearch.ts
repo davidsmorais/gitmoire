@@ -48,6 +48,12 @@ export const SETTING_SEARCH_HITS: SettingSearchHit[] = [
   { id: 'repo-logo', section: 'appearance', scope: 'repository', text: 'repository logo project icon' },
   { id: 'sidebar-elements', section: 'appearance', scope: 'global', text: 'sidebar sections elements visibility branches' },
   { id: 'auto-fetch', section: 'git', scope: 'global', text: 'auto fetch interval pull remote refresh' },
+  {
+    id: 'warnings',
+    section: 'git',
+    scope: 'global',
+    text: 'warnings confirm confirmation dialogs delete branch hard reset force push worktree stash discard do not show again',
+  },
   { id: 'git-identity', section: 'git', scope: 'repository', text: 'git identity user name email author committer' },
   { id: 'profiles', section: 'git', scope: 'global', text: 'identity profiles linked accounts' },
   { id: 'commit-prefix', section: 'incantations', scope: 'global', text: 'commit prefix conventional commits emoji gitmoji default template' },

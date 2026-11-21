@@ -1,6 +1,6 @@
 import { toast } from 'sonner';
 import { ipc } from '@/core/ipc';
-import { confirmDialog } from '@/components/confirm';
+import { confirmDialog, confirmGuarded } from '@/components/confirm';
 import { failToast } from '@/shared/copy';
 import { useRepo } from './store';
 import { useUi } from '@/features/ui/store';
@@ -137,15 +137,21 @@ export async function requestCloseRepo(path: string): Promise<void> {
   if (!branch || isDetached) return;
   const branchBase = mainPath ?? useRepo.getState().repo?.path ?? null;
   if (!branchBase) return;
-  const deleteBranch = await confirmDialog({
-    title: `Also delete branch "${branch}"?`,
-    description: isMerged
-      ? `The worktree folder is gone. ${branch} is merged, so deleting the branch is safe.`
-      : `The worktree folder is gone. Commits on ${branch} become unreachable unless merged.`,
-    confirmLabel: 'Delete branch',
-    cancelLabel: 'Keep branch',
-    destructive: true,
-  });
+  const deleteBranch = await confirmGuarded(
+    {
+      title: `Also delete branch "${branch}"?`,
+      description: isMerged
+        ? `The worktree folder is gone. ${branch} is merged, so deleting the branch is safe.`
+        : `The worktree folder is gone. Commits on ${branch} become unreachable unless merged.`,
+      confirmLabel: 'Delete branch',
+      cancelLabel: 'Keep branch',
+      destructive: true,
+    },
+    {
+      confirmEnabled: () => useSettings.getState().confirmDeleteBranch,
+      onDismiss: () => useSettings.getState().setConfirmDeleteBranch(false),
+    },
+  );
   if (!deleteBranch) return;
   try {
     await ipc.deleteBranch(branchBase, branch, false);

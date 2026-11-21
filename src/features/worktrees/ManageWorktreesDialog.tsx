@@ -15,7 +15,8 @@ import {
   Kbd,
 } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
-import { confirmDialog } from '@/components/confirm';
+import { confirmGuarded } from '@/components/confirm';
+import { useSettings } from '@/features/settings/store';
 import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { useUi } from '@/features/ui/store';
@@ -105,17 +106,23 @@ export function ManageWorktreesDialog() {
       }
       return;
     }
-    const ok = await confirmDialog({
-      title: deleteBranch && wt.branch
-        ? `Remove worktree "${wt.name}" and delete branch "${wt.branch}"?`
-        : `Remove worktree "${wt.name}"?`,
-      description: dirty
-        ? `This folder has uncommitted changes. Removing it deletes the folder and everything in it. The branch and its commits stay unless you delete the branch too.`
-        : `The folder is deleted. The branch and its commits stay unless you delete the branch too.`,
-      path: wt.path,
-      confirmLabel: dirty ? 'Delete changes and remove' : 'Remove worktree',
-      destructive: true,
-    });
+    const ok = await confirmGuarded(
+      {
+        title: deleteBranch && wt.branch
+          ? `Remove worktree "${wt.name}" and delete branch "${wt.branch}"?`
+          : `Remove worktree "${wt.name}"?`,
+        description: dirty
+          ? `This folder has uncommitted changes. Removing it deletes the folder and everything in it. The branch and its commits stay unless you delete the branch too.`
+          : `The folder is deleted. The branch and its commits stay unless you delete the branch too.`,
+        path: wt.path,
+        confirmLabel: dirty ? 'Delete changes and remove' : 'Remove worktree',
+        destructive: true,
+      },
+      {
+        confirmEnabled: () => useSettings.getState().confirmRemoveWorktree,
+        onDismiss: () => useSettings.getState().setConfirmRemoveWorktree(false),
+      },
+    );
     if (!ok) return;
     setBusy(wt.name);
     try {
@@ -153,12 +160,18 @@ export function ManageWorktreesDialog() {
   const deleteBranchOnly = async (index: number) => {
     const wt = rows[index];
     if (!wt?.branch || wt.isDetached) return;
-    const ok = await confirmDialog({
-      title: `Delete branch "${wt.branch}"?`,
-      description: `The worktree folder stays. Commits on ${wt.branch} become unreachable unless merged.`,
-      confirmLabel: 'Delete branch',
-      destructive: true,
-    });
+    const ok = await confirmGuarded(
+      {
+        title: `Delete branch "${wt.branch}"?`,
+        description: `The worktree folder stays. Commits on ${wt.branch} become unreachable unless merged.`,
+        confirmLabel: 'Delete branch',
+        destructive: true,
+      },
+      {
+        confirmEnabled: () => useSettings.getState().confirmDeleteBranch,
+        onDismiss: () => useSettings.getState().setConfirmDeleteBranch(false),
+      },
+    );
     if (!ok) return;
     setBusy(wt.name);
     try {

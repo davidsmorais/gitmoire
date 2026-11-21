@@ -47,7 +47,8 @@ import {
   visibleGutterWidth,
 } from '@/features/graph/laneGeometry';
 import { WipRow } from './WipRow';
-import { confirmDialog } from '@/components/confirm';
+import { confirmDialog, confirmGuarded } from '@/components/confirm';
+import { useSettings } from '@/features/settings/store';
 import { commitWithLfsGuard } from '@/features/commit/lfsGuard';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
@@ -560,13 +561,19 @@ export function CommitGraph() {
         toast.error('Cannot reset to a stash entry — pick a regular commit');
         return;
       }
-      void confirmDialog({
-        title: `Hard reset to ${commit.shortOid}?`,
-        description:
-          'HEAD, the index and your working tree will all move to this commit. Uncommitted work is discarded and cannot be recovered.',
-        confirmLabel: 'Hard reset',
-        destructive: true,
-      }).then((ok) => {
+      void confirmGuarded(
+        {
+          title: `Hard reset to ${commit.shortOid}?`,
+          description:
+            'HEAD, the index and your working tree will all move to this commit. Uncommitted work is discarded and cannot be recovered.',
+          confirmLabel: 'Hard reset',
+          destructive: true,
+        },
+        {
+          confirmEnabled: () => useSettings.getState().confirmHardReset,
+          onDismiss: () => useSettings.getState().setConfirmHardReset(false),
+        },
+      ).then((ok) => {
         if (!ok) return;
         useUi.getState().setResetPending(null);
         void act(`Hard reset to ${commit.shortOid}`, () => ipc.reset(path, commit.oid, 'hard'), {

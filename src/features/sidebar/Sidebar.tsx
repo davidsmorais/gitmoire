@@ -77,7 +77,7 @@ import { BranchCleanupDialog, type CleanupScope } from './BranchCleanupDialog';
 import { ipc, openExternal } from '@/core/ipc';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { worktreeGroupHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
-import { confirmDialog } from '@/components/confirm';
+import { confirmDialog, confirmGuarded } from '@/components/confirm';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { useCompare } from '@/features/compare/store';
@@ -446,15 +446,21 @@ export function Sidebar() {
     }
     const dirty = worktreeDirty(wt);
     const branchNote = wt.branch ? ` The branch ${wt.branch} and its commits stay in the repository.` : ' Commits stay in the repository.';
-    const ok = await confirmDialog({
-      title: `Remove worktree "${wt.name}"?`,
-      description: dirty
-        ? `This folder has uncommitted changes. Removing it deletes the folder and everything in it.${branchNote}`
-        : `The folder is deleted.${branchNote}`,
-      path: wt.path,
-      confirmLabel: dirty ? 'Delete changes and remove' : 'Remove worktree',
-      destructive: true,
-    });
+    const ok = await confirmGuarded(
+      {
+        title: `Remove worktree "${wt.name}"?`,
+        description: dirty
+          ? `This folder has uncommitted changes. Removing it deletes the folder and everything in it.${branchNote}`
+          : `The folder is deleted.${branchNote}`,
+        path: wt.path,
+        confirmLabel: dirty ? 'Delete changes and remove' : 'Remove worktree',
+        destructive: true,
+      },
+      {
+        confirmEnabled: () => useSettings.getState().confirmRemoveWorktree,
+        onDismiss: () => useSettings.getState().setConfirmRemoveWorktree(false),
+      },
+    );
     if (!ok) return;
     if (!wt.isCurrent) {
       await act(`Remove worktree ${wt.name}`, () => ipc.worktreeRemove(path, wt.name, dirty));
@@ -484,15 +490,21 @@ export function Sidebar() {
   const pruneMergedWorktree = async (wt: WorktreeInfo) => {
     if (wt.isMain || wt.isMissing || wt.isDetached || !wt.branch || !wt.isMerged) return;
     const dirty = worktreeDirty(wt);
-    const ok = await confirmDialog({
-      title: `Remove worktree "${wt.name}" and delete branch "${wt.branch}"?`,
-      description: dirty
-        ? 'This folder has uncommitted changes. Removing it deletes the folder and everything in it, and the branch is deleted too.'
-        : 'The folder is deleted and the branch is deleted too. Merged commits stay reachable from the branch it merged into.',
-      path: wt.path,
-      confirmLabel: dirty ? 'Delete changes and prune' : 'Remove worktree and delete branch',
-      destructive: true,
-    });
+    const ok = await confirmGuarded(
+      {
+        title: `Remove worktree "${wt.name}" and delete branch "${wt.branch}"?`,
+        description: dirty
+          ? 'This folder has uncommitted changes. Removing it deletes the folder and everything in it, and the branch is deleted too.'
+          : 'The folder is deleted and the branch is deleted too. Merged commits stay reachable from the branch it merged into.',
+        path: wt.path,
+        confirmLabel: dirty ? 'Delete changes and prune' : 'Remove worktree and delete branch',
+        destructive: true,
+      },
+      {
+        confirmEnabled: () => useSettings.getState().confirmRemoveWorktree,
+        onDismiss: () => useSettings.getState().setConfirmRemoveWorktree(false),
+      },
+    );
     if (!ok) return;
     await pruneMergedWorktreeEntry(path, wt, dirty, worktrees);
     await refreshAll();
@@ -866,14 +878,20 @@ export function Sidebar() {
       for (const c of counterparts) parts.push(`remote branch "${c.short}" on ${c.remote}`);
     }
     if (parts.length === 0) return;
-    const ok = await confirmDialog({
-      title: `Delete ${parts.join(' and ')}?`,
-      description: deleteRemote
-        ? 'Remote deletes cannot be undone. Local deletes drop the branch pointer; merged commits stay reachable.'
-        : 'The branch pointer is deleted. Merged commits stay reachable from the branch they merged into.',
-      confirmLabel: 'Delete branch',
-      destructive: true,
-    });
+    const ok = await confirmGuarded(
+      {
+        title: `Delete ${parts.join(' and ')}?`,
+        description: deleteRemote
+          ? 'Remote deletes cannot be undone. Local deletes drop the branch pointer; merged commits stay reachable.'
+          : 'The branch pointer is deleted. Merged commits stay reachable from the branch they merged into.',
+        confirmLabel: 'Delete branch',
+        destructive: true,
+      },
+      {
+        confirmEnabled: () => useSettings.getState().confirmDeleteBranch,
+        onDismiss: () => useSettings.getState().setConfirmDeleteBranch(false),
+      },
+    );
     if (!ok) return;
     setDeleteDialog(null);
     if (deleteLocal && !isRemoteTarget) {
@@ -2373,13 +2391,19 @@ export function Sidebar() {
               destructive
               onClick={() => {
                 const stash = stashMenu.stash;
-                void confirmDialog({
-                  title: 'Drop this stash?',
-                  description: 'The stashed changes are deleted and cannot be recovered.',
-                  path: stash.message,
-                  confirmLabel: 'Drop stash',
-                  destructive: true,
-                }).then((ok) => {
+                void confirmGuarded(
+                  {
+                    title: 'Drop this stash?',
+                    description: 'The stashed changes are deleted and cannot be recovered.',
+                    path: stash.message,
+                    confirmLabel: 'Drop stash',
+                    destructive: true,
+                  },
+                  {
+                    confirmEnabled: () => useSettings.getState().confirmDropStash,
+                    onDismiss: () => useSettings.getState().setConfirmDropStash(false),
+                  },
+                ).then((ok) => {
                   if (ok) void act('Drop stash', () => ipc.stashDrop(path, stash.index));
                 });
               }}
