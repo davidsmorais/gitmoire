@@ -8,6 +8,23 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### ✨ Enhancements
 
+- **Agents view shortcuts and a new tab page.** `Ctrl+T` opens a browser-style
+  new tab page with agent, terminal and orchestrator launch cards, `Ctrl+\``
+  opens a terminal tab, and `Alt+T` / `Alt+O` open the add-agent dialog and
+  orchestrator from the repo or agents view. Shortcut caps appear on hover in
+  the sidebar footer, tab strip actions and command palette.
+- **Sidebar and worktree management get multi-select.** Branch rows support
+  hover checkboxes, `⌘/Ctrl`-click and `Shift` ranges with a bulk delete bar,
+  branch folders offer select-in-folder and delete-folder actions, and worktrees
+  can be multi-selected for bulk remove or forget in both the repo sidebar and
+  the agents view.
+- **The repo sidebar gets a right-edge inspector rail.** The graph view now
+  mirrors the agents view with a slim collapse rail for the right sidebar, and
+  its tooltip carries the `mod+shift+b` shortcut.
+- **Destructive confirmations can be dismissed.** Branch delete, hard reset,
+  force push, worktree removal, stash drop and discard-all-unstaged dialogs now
+  offer “Do not show again”, with switches in Settings → Git → Warnings to
+  re-enable them.
 - **Repo Wrapped recap cards.** Stats gains a private Wrapped view with
   shareable recap cards covering commits, longest streak, busiest day and
   hour, top languages, most-touched files, biggest commit and agent runs.
@@ -19,6 +36,10 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### 🐛 Fixes
 
+- **Sidebar sections read the same across views.** Repo and agents sidebars now
+  share section and empty-state components, with consistent header vocabulary,
+  count chips and hover-revealed actions; repository row actions in the agents
+  sidebar reveal both buttons on hover.
 - **Pushes and post-checkout operations respect git hooks.** Pre-push hooks
   now run before a push and post-operation hooks run after fetch, pull,
   checkout and similar actions, with a failure dialog showing hook output
@@ -37,39 +58,6 @@ All notable changes to gitmoire are documented here. The format follows
   ranges survive navigation, square and portrait layouts use readable tile
   grids, and exported PNGs render the repo logo and gitmoire.dev branding
   clearly.
-
-### ✨ Enhancements
-
-- **Stats gains shareable Wrapped recap cards.** Repo and personal views
-  now build a Wrapped set summarising commits, streaks, busiest day and
-  hour, top languages and most-touched files, with a private mode that
-  hides repo names, file paths and emails. Cards export through the
-  existing PNG, JSON and CSV share flow with clear logo and
-  gitmoire.dev branding, and square and portrait layouts use readable
-  tile grids.
-- **Cherry-picks can continue from the command palette.** A Continue
-  cherry-pick action resumes the queued sequence after conflicts are
-  resolved, matching the conflict resolver flow.
-
-### 🐛 Fixes
-
-- **Cherry-picked, reverted and rebased commits stay signed.** Rewrites
-  through cherry-pick, revert and interactive rebase now route through
-  the signing path, so commit.gpgSign and SSH signing settings are
-  honoured instead of dropping signatures.
-- **Git hooks run around push and checkout operations.** Pre-push and
-  post-operation hooks fire with a failure dialog that names the hook,
-  so husky and custom hooks behave as they do on the command line.
-- **Queued cherry-picks survive conflict resolution.** Resolving a
-  conflicted pick and continuing now resumes the remaining queue, the
-  resumed picks are recorded for undo, and a pick that fails before
-  starting no longer leaves a stale queue behind. Sequences started
-  outside gitmoire explain how to finish them.
-- **Rebasing keeps non-UTF-8 commit messages.** Message bytes are
-  preserved through rebase instead of failing or mangling legacy
-  encodings.
-- **Stats ranges and demo data stay consistent.** Applied custom dates
-  survive navigation, and demo streaks match Wrapped activity.
 
 ## [0.16.0] — 2026-11-19
 
