@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.17.0] — 2026-11-21
+
 ### ✨ Enhancements
 
 - **Agents view shortcuts and a new tab page.** `Ctrl+T` opens a browser-style
@@ -58,7 +61,6 @@ All notable changes to gitmoire are documented here. The format follows
   ranges survive navigation, square and portrait layouts use readable tile
   grids, and exported PNGs render the repo logo and gitmoire.dev branding
   clearly.
-
 ## [0.16.0] — 2026-11-19
 
 ### ✨ Enhancements
