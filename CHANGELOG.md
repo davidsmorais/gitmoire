@@ -11,6 +11,10 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### ✨ Enhancements
 
+- **New tabs and recent agent launchers in the agents view.** Hovering a tab
+  reveals a `+` that inserts a new tab page to its right on the same
+  repository, and the sidebar footer shows the three agents used most recently
+  on the selected project with a chevron for the rest.
 - **Agents view shortcuts and a new tab page.** `Ctrl+T` opens a browser-style
   new tab page with agent, terminal and orchestrator launch cards, `Ctrl+\``
   opens a terminal tab, and `Alt+T` / `Alt+O` open the add-agent dialog and

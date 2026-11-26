@@ -194,7 +194,7 @@ interface AgentsState {
   detecting: boolean;
   recents: AgentRecent[];
   openAgent: (repoPath: string, launch: AgentLaunch) => string;
-  openNewTabPage: () => string;
+  openNewTabPage: (options?: { repoPath?: string; afterId?: string }) => string;
   replaceTab: (tabId: string, repoPath: string, launch: AgentLaunch) => string;
   focusOrOpenAgent: (repoPath: string, launch: AgentLaunch) => string;
   cycleAgent: (direction: 1 | -1) => void;
@@ -310,24 +310,26 @@ export const useAgents = create<AgentsState>()(
         }));
         return id;
       },
-      openNewTabPage: () => {
+      openNewTabPage: (options) => {
         const id = crypto.randomUUID();
-        set((s) => ({
-          tabs: [
-            ...s.tabs,
-            {
-              id,
-              repoPath: s.launchPath ?? '',
-              name: 'New tab',
-              program: '',
-              args: [],
-              commandId: AGENTS_NEW_TAB_COMMAND_ID,
-              status: 'running',
-              icon: '+',
-            },
-          ],
-          activeId: id,
-        }));
+        set((s) => {
+          const repoPath = options?.repoPath ?? s.launchPath ?? '';
+          const tab: AgentTab = {
+            id,
+            repoPath,
+            name: 'New tab',
+            program: '',
+            args: [],
+            commandId: AGENTS_NEW_TAB_COMMAND_ID,
+            status: 'running',
+            icon: '+',
+          };
+          const tabs = [...s.tabs];
+          const index = options?.afterId ? tabs.findIndex((t) => t.id === options.afterId) : -1;
+          if (index >= 0) tabs.splice(index + 1, 0, tab);
+          else tabs.push(tab);
+          return { launchPath: repoPath || s.launchPath, tabs, activeId: id };
+        });
         return id;
       },
       replaceTab: (tabId, repoPath, launch) => {

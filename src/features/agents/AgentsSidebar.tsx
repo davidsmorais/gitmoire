@@ -40,6 +40,7 @@ import { openAgentsShell } from './openAgentsShell';
 import { AgentsSidebarSessions } from './AgentsSidebarSessions';
 import { AgentsSidebarPrevious } from './AgentsSidebarPrevious';
 import { AgentsSidebarDetected } from './AgentsSidebarDetected';
+import { AgentsSidebarRecentAgents } from './AgentsSidebarRecentAgents';
 import { AgentsSidebarStack, type AgentsSidebarStackItem } from './AgentsSidebarStack';
 import { AgentsSidebarViewMenu } from './AgentsSidebarViewMenu';
 import { AgentsSidebarGit } from './AgentsSidebarGit';
@@ -477,7 +478,10 @@ export function AgentsSidebar({ className }: { className?: string }) {
             </Button>
           </Hint>
         </div>
-        <AgentsSidebarViewMenu />
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          <AgentsSidebarRecentAgents />
+          <AgentsSidebarViewMenu />
+        </div>
       </div>
 
       {repoMenu && (

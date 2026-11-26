@@ -290,6 +290,7 @@ export function AgentTerminal() {
   const splitAgent = useAgents((s) => s.splitAgent);
   const closeAgentPane = useAgents((s) => s.closeAgentPane);
   const launchPath = useAgents((s) => s.launchPath);
+  const openNewTabPage = useAgents((s) => s.openNewTabPage);
   const recents = useAgents((s) => s.recents);
   const resumeRecent = useAgents((s) => s.resumeRecent);
   const theme = useSettings((s) => s.theme);
@@ -682,6 +683,14 @@ export function AgentTerminal() {
                 )}
                 <button
                   className="shrink-0 rounded p-0.5 text-faint opacity-0 hover:bg-surface hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                  aria-label={`New tab to the right of ${title}`}
+                  title="New tab (Ctrl+T)"
+                  onClick={() => openNewTabPage({ repoPath: tab.repoPath, afterId: tab.id })}
+                >
+                  <Plus className="size-3" />
+                </button>
+                <button
+                  className="shrink-0 rounded p-0.5 text-faint opacity-0 hover:bg-surface hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
                   aria-label={`Close ${title}`}
                   onClick={() => closeAgent(tab.id)}
                 >
@@ -758,6 +767,11 @@ export function AgentTerminal() {
             </DropdownMenuTrigger>
           </Hint>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => openNewTabPage()}>
+              <Plus className="size-3.5" />
+              New tab
+              <MenuShortcut id="agents.newTab" />
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => useUi.getState().openDialog('addAgent')}>
               <Bot className="size-3.5" />
               Agent session
