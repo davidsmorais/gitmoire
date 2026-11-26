@@ -39,6 +39,10 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### 🐛 Fixes
 
+- **Checkout errors offer a way into the worktree holding the branch.** When a
+  branch is already checked out in another worktree, the failure toast now
+  carries an “Open worktree in gitmoire” action that opens that worktree in
+  its own tab.
 - **Sidebar sections read the same across views.** Repo and agents sidebars now
   share section and empty-state components, with consistent header vocabulary,
   count chips and hover-revealed actions; repository row actions in the agents
