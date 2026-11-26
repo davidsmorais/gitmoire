@@ -39,6 +39,11 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### 🐛 Fixes
 
+- **Keyboard shortcuts reach gitmoire while a terminal has focus.** Agent tab
+  switching (`Alt+1–9`, `Alt+←/→`, `Ctrl+Tab`), new agent and terminal tabs,
+  pane split/close and the panel toggles are no longer swallowed by xterm.
+  `Alt+←/→` still move by word in the repository shell, where no agent binding
+  is live.
 - **Checkout errors offer a way into the worktree holding the branch.** When a
   branch is already checked out in another worktree, the failure toast now
   carries an “Open worktree in gitmoire” action that opens that worktree in

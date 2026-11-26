@@ -98,8 +98,8 @@ export const KEYMAP = [
   { id: 'repo.nextTab', keys: ['mod+tab'], label: 'Next tab', scope: 'repo', group: 'Panels' },
   { id: 'terminal.copy', keys: ['ctrl+shift+c'], label: 'Copy terminal selection', scope: 'repo', group: 'Panels', reference: true },
   { id: 'terminal.paste', keys: ['ctrl+shift+v'], label: 'Paste into terminal', scope: 'repo', group: 'Panels', reference: true },
-  { id: 'terminal.split', keys: ['ctrl+shift+d'], label: 'Split terminal', scope: 'repo', group: 'Panels' },
-  { id: 'terminal.closePane', keys: ['ctrl+shift+w'], label: 'Close active terminal pane', scope: 'repo', group: 'Panels' },
+  { id: 'terminal.split', keys: ['ctrl+shift+d'], label: 'Split terminal', scope: ['repo', 'agents'], group: 'Panels' },
+  { id: 'terminal.closePane', keys: ['ctrl+shift+w'], label: 'Close active terminal pane', scope: ['repo', 'agents'], group: 'Panels' },
   { id: 'terminal.prevPane', keys: ['ctrl+['], label: 'Previous terminal pane', scope: 'repo', group: 'Panels' },
   { id: 'terminal.nextPane', keys: ['ctrl+]'], label: 'Next terminal pane', scope: 'repo', group: 'Panels' },
   {

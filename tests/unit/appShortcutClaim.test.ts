@@ -102,7 +102,54 @@ describe('app shortcut claim', () => {
     onRoute('/agents');
     expect(isAppShortcutClaim(key('f', { altKey: true, code: 'KeyF' }))).toBe(false);
     expect(isAppShortcutClaim(key('.', { altKey: true, code: 'Period' }))).toBe(false);
+  });
+
+  it('claims the agent and terminal alt bindings in both views', () => {
+    for (const route of ['/repo', '/agents']) {
+      onRoute(route);
+      for (const letter of ['a', 't', 'o', 'p']) {
+        expect(
+          isAppShortcutClaim(key(letter.toUpperCase(), { altKey: true, code: `Key${letter.toUpperCase()}` })),
+        ).toBe(true);
+      }
+    }
+    onRoute('/agents');
+    expect(isAppShortcutClaim(key('1', { altKey: true, code: 'Digit1' }))).toBe(true);
+    expect(isAppShortcutClaim(key('å', { altKey: true, code: 'KeyA' }))).toBe(true);
+    expect(isAppShortcutClaim(key('ArrowLeft', { altKey: true }))).toBe(true);
+    onRoute('/repo');
     expect(isAppShortcutClaim(key('1', { altKey: true, code: 'Digit1' }))).toBe(false);
     expect(isAppShortcutClaim(key('ArrowLeft', { altKey: true }))).toBe(false);
+  });
+
+  it('claims the agents ctrl shortcuts that open tabs and terminals', () => {
+    onRoute('/agents');
+    expect(isAppShortcutClaim(key('t', { ctrlKey: true }))).toBe(true);
+    expect(isAppShortcutClaim(key('`', { ctrlKey: true }))).toBe(true);
+    expect(isAppShortcutClaim(key('w', { ctrlKey: true }))).toBe(true);
+    expect(isAppShortcutClaim(key('ArrowUp', { ctrlKey: true, shiftKey: true }))).toBe(true);
+    expect(isAppShortcutClaim(key('ArrowDown', { ctrlKey: true, shiftKey: true }))).toBe(true);
+    onRoute('/repo');
+    expect(isAppShortcutClaim(key('t', { ctrlKey: true }))).toBe(false);
+  });
+
+  it('claims terminal pane and panel shortcuts in both views', () => {
+    for (const route of ['/repo', '/agents']) {
+      onRoute(route);
+      expect(isAppShortcutClaim(key('D', { ctrlKey: true, shiftKey: true }))).toBe(true);
+      expect(isAppShortcutClaim(key('W', { ctrlKey: true, shiftKey: true }))).toBe(true);
+    }
+    onRoute('/repo');
+    expect(isAppShortcutClaim(key('[', { ctrlKey: true }))).toBe(true);
+    expect(isAppShortcutClaim(key(']', { ctrlKey: true }))).toBe(true);
+    expect(isAppShortcutClaim(key('`', { ctrlKey: true }))).toBe(true);
+    expect(isAppShortcutClaim(key('e', { ctrlKey: true, shiftKey: true }))).toBe(true);
+  });
+
+  it('leaves shell control keys to the terminal', () => {
+    onRoute('/repo');
+    expect(isAppShortcutClaim(key('c', { ctrlKey: true }))).toBe(false);
+    expect(isAppShortcutClaim(key('z', { ctrlKey: true }))).toBe(false);
+    expect(isAppShortcutClaim(key('r', { ctrlKey: true }))).toBe(false);
   });
 });

@@ -136,13 +136,13 @@ export function createXtermSession(variant: TerminalSurfaceVariant = 'dock'): Xt
       sendTerminalInput(session, '\n');
       return false;
     }
+    if (isAppShortcutClaim(event)) {
+      return false;
+    }
     const altArrow = ALT_ARROW_FINAL[event.key];
     if (altArrow && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       event.preventDefault();
       sendTerminalInput(session, `\x1b[1;3${altArrow}`);
-      return false;
-    }
-    if (isAppShortcutClaim(event)) {
       return false;
     }
     const keyLower = event.key.toLowerCase();
