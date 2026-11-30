@@ -11,6 +11,11 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### ✨ Enhancements
 
+- **Worktrees are renamed inline.** Hovering a linked worktree row reveals an
+  edit button next to its name; renaming moves the folder on disk and updates
+  agent recents. Worktrees that are open in a tab or running agent sessions
+  must be closed first. The row’s `…` action also sits a little further from
+  the sidebar edge.
 - **New tabs and recent agent launchers in the agents view.** Hovering a tab
   reveals a `+` that inserts a new tab page to its right on the same
   repository, and the sidebar footer shows the three agents used most recently
