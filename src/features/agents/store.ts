@@ -224,6 +224,7 @@ interface AgentsState {
   ) => string;
   consumeInitialPrompt: (id: string, paneId?: string | null) => string | null;
   setLaunchPath: (path: string | null) => void;
+  remapRepoPath: (from: string, to: string) => void;
   ensureLaunchPath: (path: string | undefined) => void;
   hiddenInventoryPaths: string[];
   collapsedInventoryRepos: Record<string, boolean>;
@@ -301,6 +302,13 @@ export const useAgents = create<AgentsState>()(
         set((s) => (s.launchPath ? s : { launchPath: path }));
       },
       setLaunchPath: (launchPath) => set({ launchPath }),
+      remapRepoPath: (from, to) =>
+        set((s) => ({
+          launchPath: s.launchPath === from ? to : s.launchPath,
+          recents: s.recents.map((recent) =>
+            recent.repoPath === from ? { ...recent, repoPath: to } : recent,
+          ),
+        })),
       openAgent: (repoPath, launch) => {
         const id = crypto.randomUUID();
         set((s) => ({

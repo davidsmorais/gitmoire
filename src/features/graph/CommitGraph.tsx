@@ -670,7 +670,7 @@ export function CommitGraph() {
           .getState()
           .open(held.path)
           .catch((error) =>
-            toast.error(`Could not open ${held.name}: ${(error as { message?: string }).message ?? error}`),
+            toast.error(`Could not open ${held.displayName}: ${(error as { message?: string }).message ?? error}`),
           );
         return;
       }
@@ -693,7 +693,7 @@ export function CommitGraph() {
       if (!local) return;
       const held = currentWorktrees.find((w) => w.branch === name && !w.isCurrent);
       if (held) {
-        toast.error(`${name} is checked out in worktree ${held.name} — reset it from there`);
+        toast.error(`${name} is checked out in worktree ${held.displayName} — reset it from there`);
         return;
       }
       const losing =

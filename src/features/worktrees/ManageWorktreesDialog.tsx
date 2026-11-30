@@ -76,7 +76,7 @@ export function ManageWorktreesDialog() {
       await useRepo.getState().open(wt.path);
       closeDialog();
     } catch (error) {
-      toast.error(`Could not open ${wt.name}: ${(error as { message?: string }).message ?? error}`);
+      toast.error(`Could not open ${wt.displayName}: ${(error as { message?: string }).message ?? error}`);
     }
   };
 
@@ -97,7 +97,7 @@ export function ManageWorktreesDialog() {
       setBusy(wt.name);
       try {
         await ipc.worktreeRemove(path, wt.name, false);
-        toast.success(`Forgot ${wt.name}`);
+        toast.success(`Forgot ${wt.displayName}`);
         await refreshAll();
       } catch (error) {
         failToast('Forget', error);
@@ -109,8 +109,8 @@ export function ManageWorktreesDialog() {
     const ok = await confirmGuarded(
       {
         title: deleteBranch && wt.branch
-          ? `Remove worktree "${wt.name}" and delete branch "${wt.branch}"?`
-          : `Remove worktree "${wt.name}"?`,
+          ? `Remove worktree "${wt.displayName}" and delete branch "${wt.branch}"?`
+          : `Remove worktree "${wt.displayName}"?`,
         description: dirty
           ? `This folder has uncommitted changes. Removing it deletes the folder and everything in it. The branch and its commits stay unless you delete the branch too.`
           : `The folder is deleted. The branch and its commits stay unless you delete the branch too.`,
@@ -141,12 +141,12 @@ export function ManageWorktreesDialog() {
       if (deleteBranch && wt.branch && !wt.isDetached) {
         try {
           await ipc.deleteBranch(targetPath, wt.branch, false);
-          toast.success(`Removed ${wt.name} and deleted ${wt.branch}`);
+          toast.success(`Removed ${wt.displayName} and deleted ${wt.branch}`);
         } catch (error) {
           failToast(`Worktree removed, but deleting ${wt.branch}`, error);
         }
       } else {
-        toast.success(`Removed worktree ${wt.name}`);
+        toast.success(`Removed worktree ${wt.displayName}`);
       }
       await useRepo.getState().refresh();
       await useGraph.getState().reload(useRepo.getState().repo?.path ?? targetPath);
@@ -237,7 +237,7 @@ export function ManageWorktreesDialog() {
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">
-                    {wt.name}
+                    {wt.displayName}
                     {wt.isCurrent && <span className="ml-2 text-[10px] text-primary">current</span>}
                     {wt.isMerged && (
                       <Badge tone="success" className="ml-2">
@@ -261,7 +261,7 @@ export function ManageWorktreesDialog() {
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={`Open AI CLI in ${wt.name}`}
+                    aria-label={`Open AI CLI in ${wt.displayName}`}
                     disabled={busy === wt.name || wt.isMissing || !cliCount}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -276,7 +276,7 @@ export function ManageWorktreesDialog() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={`Remove ${wt.name} and delete branch ${wt.branch}`}
+                      aria-label={`Remove ${wt.displayName} and delete branch ${wt.branch}`}
                       disabled={busy === wt.name}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -290,7 +290,7 @@ export function ManageWorktreesDialog() {
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Remove ${wt.name}`}
+                  aria-label={`Remove ${wt.displayName}`}
                   disabled={busy === wt.name}
                   onClick={(e) => {
                     e.stopPropagation();

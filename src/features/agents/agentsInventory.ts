@@ -15,6 +15,7 @@ export function inventoryBasename(path: string): string {
 export function stubWorktree(path: string, isMain: boolean): WorktreeInfo {
   return {
     name: inventoryBasename(path),
+    displayName: inventoryBasename(path),
     path,
     branch: null,
     headOid: null,

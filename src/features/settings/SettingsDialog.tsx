@@ -2232,7 +2232,7 @@ function WorktreeManageCard() {
           return (
             <div key={wt.path} className="flex items-center gap-2 rounded-md border border-border-subtle px-2.5 py-1.5">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-medium text-foreground">{wt.name}</span>
+                <span className="block truncate text-xs font-medium text-foreground">{wt.displayName}</span>
                 <span className="block truncate font-mono text-[10px] text-faint">
                   {wt.branch ?? (wt.isDetached ? `detached @ ${wt.headOid?.slice(0, 8) ?? '?'}` : 'no branch')} · {wt.path}
                 </span>

@@ -13,7 +13,7 @@ import { killTerminalSession } from '@/features/terminal/sessions';
 import { useAgents } from './store';
 import { openPathGraph } from './openRowTarget';
 import { AgentsSidebarWorkingChanges } from './AgentsSidebarWorkingChanges';
-import { inventoryBasename, type WorktreeListState } from './agentsInventory';
+import type { WorktreeListState } from './agentsInventory';
 
 export function AgentsSidebarGit({
   repoPath,
@@ -69,7 +69,7 @@ export function AgentsSidebarGit({
             ? `${dirtyCount} of the folders have uncommitted changes. Removing them deletes the folders and everything in them. Branches and commits stay in the repository.`
             : 'The folders are deleted. Branches and commits stay in the repository.',
         path:
-          targets.slice(0, 8).map((w) => w.name).join(', ') +
+          targets.slice(0, 8).map((w) => w.displayName).join(', ') +
           (targets.length > 8 ? `, +${targets.length - 8} more` : ''),
         confirmLabel: dirtyCount > 0 ? 'Delete changes and remove' : `Remove ${targets.length} worktrees`,
         destructive: true,
@@ -89,7 +89,7 @@ export function AgentsSidebarGit({
         cleanupRemovedWorktree(wt.path);
         removed += 1;
       } catch {
-        failed.push(wt.name);
+        failed.push(wt.displayName);
       }
     }
     setRemoving(false);
@@ -113,7 +113,7 @@ export function AgentsSidebarGit({
         cleanupRemovedWorktree(wt.path);
         removed += 1;
       } catch {
-        toast.error(`Could not forget ${wt.name}`);
+        toast.error(`Could not forget ${wt.displayName}`);
       }
     }
     setRemoving(false);
@@ -198,13 +198,13 @@ export function AgentsSidebarGit({
                         <Checkbox
                           className="size-3"
                           checked={isSelected}
-                          aria-label={`Select ${worktree.name}`}
+                          aria-label={`Select ${worktree.displayName}`}
                           onCheckedChange={() => toggleSelected(worktree.path)}
                         />
                       </span>
                     </span>
                     <span className="min-w-0 flex-1 truncate font-medium">
-                      {worktree.isMain ? inventoryBasename(worktree.path) : worktree.name}
+                      {worktree.displayName}
                     </span>
                     {worktree.branch && (
                       <span className="max-w-20 shrink-[999] truncate font-mono text-[10px] text-faint">

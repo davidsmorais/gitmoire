@@ -89,6 +89,7 @@ import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { SIDEBAR_ELEMENT_LABELS, useUi } from '@/features/ui/store';
 import { displayTitle, useAgents } from '@/features/agents/store';
+import { InlineRename } from '@/features/agents/InlineRename';
 import { openAgentsShell } from '@/features/agents/openAgentsShell';
 import { inventoryBasename } from '@/features/agents/agentsInventory';
 import {
@@ -291,6 +292,7 @@ export function Sidebar() {
   const [deletingBranches, setDeletingBranches] = useState(false);
   const [selectedWorktrees, setSelectedWorktrees] = useState<Set<string>>(new Set());
   const [removingWorktrees, setRemovingWorktrees] = useState(false);
+  const [renamingWorktree, setRenamingWorktree] = useState<string | null>(null);
   const [remoteForm, setRemoteForm] = useState<{ original: string | null; name: string; url: string } | null>(null);
   const [savingRemote, setSavingRemote] = useState(false);
   const [deleteDialog, setDeleteDialog] = useState<{ branch: BranchInfo } | null>(null);
@@ -349,7 +351,7 @@ export function Sidebar() {
       .getState()
       .open(wt.path)
       .catch((error) =>
-        toast.error(`Could not open ${wt.name}: ${(error as { message?: string }).message ?? error}`),
+        toast.error(`Could not open ${wt.displayName}: ${(error as { message?: string }).message ?? error}`),
       );
   };
 
@@ -381,17 +383,50 @@ export function Sidebar() {
     }
   };
 
+  const worktreeRenameBlocker = (wt: WorktreeInfo): string | null => {
+    if (wt.isMain) return 'The main worktree cannot be renamed.';
+    if (wt.isMissing) return 'The worktree folder is missing — forget it instead.';
+    if (wt.isLocked) return `Unlock “${wt.displayName}” before renaming it.`;
+    const ui = useUi.getState();
+    if (ui.repoTabs.includes(wt.path) || useRepo.getState().repo?.path === wt.path) {
+      return 'Close this worktree’s tab before renaming it.';
+    }
+    if (agentTabsAll.some((tab) => tab.repoPath === wt.path)) {
+      return 'Close agent sessions in this worktree before renaming it.';
+    }
+    return null;
+  };
+
+  const renameWorktree = async (wt: WorktreeInfo, value: string) => {
+    setRenamingWorktree(null);
+    const next = value.trim();
+    if (!next || next === wt.displayName) return;
+    const blocker = worktreeRenameBlocker(wt);
+    if (blocker) {
+      toast.error(blocker);
+      return;
+    }
+    try {
+      const renamedPath = await ipc.worktreeRename(path, wt.name, next);
+      useAgents.getState().remapRepoPath(wt.path, renamedPath);
+      toast.success(`Renamed worktree to ${next}`);
+      await refreshAll();
+    } catch (error) {
+      failToast('Rename worktree', error);
+    }
+  };
+
   const removeWorktree = async (wt: WorktreeInfo) => {
     if (wt.isMain) return;
     if (wt.isMissing) {
-      await act(`Forget ${wt.name}`, () => ipc.worktreeRemove(path, wt.name, false));
+      await act(`Forget ${wt.displayName}`, () => ipc.worktreeRemove(path, wt.name, false));
       return;
     }
     const dirty = worktreeDirty(wt);
     const branchNote = wt.branch ? ` The branch ${wt.branch} and its commits stay in the repository.` : ' Commits stay in the repository.';
     const ok = await confirmGuarded(
       {
-        title: `Remove worktree "${wt.name}"?`,
+        title: `Remove worktree "${wt.displayName}"?`,
         description: dirty
           ? `This folder has uncommitted changes. Removing it deletes the folder and everything in it.${branchNote}`
           : `The folder is deleted.${branchNote}`,
@@ -406,7 +441,7 @@ export function Sidebar() {
     );
     if (!ok) return;
     if (!wt.isCurrent) {
-      await act(`Remove worktree ${wt.name}`, () => ipc.worktreeRemove(path, wt.name, dirty));
+      await act(`Remove worktree ${wt.displayName}`, () => ipc.worktreeRemove(path, wt.name, dirty));
       return;
     }
     const main = worktrees.find((w) => w.isMain);
@@ -414,7 +449,7 @@ export function Sidebar() {
     try {
       await useRepo.getState().open(main.path);
     } catch (error) {
-      toast.error(`Could not switch to ${main.name}: ${(error as { message?: string }).message ?? error}`);
+      toast.error(`Could not switch to ${main.displayName}: ${(error as { message?: string }).message ?? error}`);
       return;
     }
     useUi.getState().closeRepoTab(wt.path);
@@ -422,7 +457,7 @@ export function Sidebar() {
     useAgents.getState().closeAllForRepo(wt.path);
     try {
       await ipc.worktreeRemove(main.path, wt.name, dirty);
-      toast.success(`Removed worktree ${wt.name}`);
+      toast.success(`Removed worktree ${wt.displayName}`);
       await useRepo.getState().refresh();
       await graphReload(main.path);
     } catch (error) {
@@ -435,7 +470,7 @@ export function Sidebar() {
     const dirty = worktreeDirty(wt);
     const ok = await confirmGuarded(
       {
-        title: `Remove worktree "${wt.name}" and delete branch "${wt.branch}"?`,
+        title: `Remove worktree "${wt.displayName}" and delete branch "${wt.branch}"?`,
         description: dirty
           ? 'This folder has uncommitted changes. Removing it deletes the folder and everything in it, and the branch is deleted too.'
           : 'The folder is deleted and the branch is deleted too. Merged commits stay reachable from the branch it merged into.',
@@ -496,7 +531,7 @@ export function Sidebar() {
             ? `${dirtyCount} of the folders have uncommitted changes. Removing them deletes the folders and everything in them. Branches and commits stay in the repository.`
             : 'The folders are deleted. Branches and commits stay in the repository.',
         path:
-          targets.slice(0, 8).map((w) => w.name).join(', ') +
+          targets.slice(0, 8).map((w) => w.displayName).join(', ') +
           (targets.length > 8 ? `, +${targets.length - 8} more` : ''),
         confirmLabel: dirtyCount > 0 ? 'Delete changes and remove' : `Remove ${targets.length} worktrees`,
         destructive: true,
@@ -516,7 +551,7 @@ export function Sidebar() {
         cleanupRemovedWorktree(wt.path);
         removed += 1;
       } catch {
-        failed.push(wt.name);
+        failed.push(wt.displayName);
       }
     }
     setRemovingWorktrees(false);
@@ -538,7 +573,7 @@ export function Sidebar() {
         cleanupRemovedWorktree(wt.path);
         removed += 1;
       } catch {
-        toast.error(`Could not forget ${wt.name}`);
+        toast.error(`Could not forget ${wt.displayName}`);
       }
     }
     setRemovingWorktrees(false);
@@ -736,7 +771,7 @@ export function Sidebar() {
   const filteredWorktrees = useMemo(
     () =>
       worktrees.filter(
-        (w) => !q || w.name.toLowerCase().includes(q) || (w.branch ?? '').toLowerCase().includes(q),
+        (w) => !q || w.displayName.toLowerCase().includes(q) || (w.branch ?? '').toLowerCase().includes(q),
       ),
     [worktrees, q],
   );
@@ -1046,6 +1081,7 @@ export function Sidebar() {
   const renderWorktree = (wt: WorktreeInfo) => {
     const dirty = worktreeDirty(wt);
     const selected = selectedWorktrees.has(wt.path);
+    const canRename = !wt.isMain && !wt.isMissing && !wt.isLocked;
     const subtitle = wt.isMissing
       ? 'folder missing'
       : wt.isDetached
@@ -1102,7 +1138,7 @@ export function Sidebar() {
             <Checkbox
               className="size-3"
               checked={selected}
-              aria-label={`Select ${wt.name}`}
+              aria-label={`Select ${wt.displayName}`}
               onCheckedChange={() => toggleWorktreeSelected(wt.path)}
             />
           </span>
@@ -1118,7 +1154,18 @@ export function Sidebar() {
         )}
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="min-w-0 truncate">{wt.name}</span>
+            {renamingWorktree === wt.path ? (
+              <InlineRename
+                initial={wt.displayName}
+                ariaLabel={`Rename worktree ${wt.displayName}`}
+                placeholder="Worktree name"
+                className="h-4 min-w-0 flex-1 text-[11px]"
+                onCommit={(value) => void renameWorktree(wt, value)}
+                onCancel={() => setRenamingWorktree(null)}
+              />
+            ) : (
+              <span className="min-w-0 truncate">{wt.displayName}</span>
+            )}
             {wt.isMain && <Home className="size-3 shrink-0 text-faint" aria-label="Main worktree" />}
             {wt.isLocked && <Lock className="size-3 shrink-0 text-faint" aria-label="Locked" />}
             {wt.isMerged && (
@@ -1131,14 +1178,33 @@ export function Sidebar() {
             ) : dirty ? (
               <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-label="Uncommitted changes" />
             ) : null}
+            {canRename && renamingWorktree !== wt.path && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="size-4 shrink-0 p-0 text-faint opacity-0 hover:bg-surface hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                aria-label={`Rename ${wt.displayName}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const blocker = worktreeRenameBlocker(wt);
+                  if (blocker) {
+                    toast.error(blocker);
+                    return;
+                  }
+                  setRenamingWorktree(wt.path);
+                }}
+              >
+                <Pencil className="size-3" />
+              </Button>
+            )}
           </span>
           <span className="truncate font-mono text-[10px] text-faint">{subtitle}</span>
         </span>
         <Button
           variant="ghost"
           size="icon-sm"
-          className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-          aria-label={`${wt.name} actions`}
+          className="mr-0.5 shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+          aria-label={`${wt.displayName} actions`}
           onClick={(e) => {
             e.stopPropagation();
             const rect = e.currentTarget.getBoundingClientRect();
@@ -1258,7 +1324,7 @@ export function Sidebar() {
         }}
         title={
           heldBy.has(branch.name)
-            ? `${branch.name} — checked out in worktree ${heldBy.get(branch.name)?.name}; double-click to switch there`
+            ? `${branch.name} — checked out in worktree ${heldBy.get(branch.name)?.displayName}; double-click to switch there`
             : `${branch.name} — click to filter graph, double-click to checkout, ⌘/Ctrl+click to select`
         }
       >
@@ -1266,7 +1332,7 @@ export function Sidebar() {
         {heldBy.has(branch.name) && (
           <FolderTree
             className="size-3 shrink-0 text-faint"
-            aria-label={`Checked out in worktree ${heldBy.get(branch.name)?.name}`}
+            aria-label={`Checked out in worktree ${heldBy.get(branch.name)?.displayName}`}
           />
         )}
         {branch.ahead > 0 && <Badge tone="primary">↑{capCount(branch.ahead)}</Badge>}

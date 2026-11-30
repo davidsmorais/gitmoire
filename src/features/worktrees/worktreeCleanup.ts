@@ -30,10 +30,10 @@ export async function releaseOrchestraWorktree(cwd: string): Promise<void> {
   useAgents.getState().closeAllForRepo(cwd);
   try {
     await ipc.worktreeRemove(mainPath, wt.name, false);
-    toast.success(`Removed worktree ${wt.name}`);
+    toast.success(`Removed worktree ${wt.displayName}`);
     await refreshRepoAfterWorktreeChange(mainPath);
   } catch (error) {
-    failToast(`Remove worktree ${wt.name}`, error);
+    failToast(`Remove worktree ${wt.displayName}`, error);
   }
 }
 
@@ -50,7 +50,7 @@ export async function pruneMergedWorktreeEntry(
       try {
         await useRepo.getState().open(main.path);
       } catch (error) {
-        failToast(`Switch to ${main.name}`, error);
+        failToast(`Switch to ${main.displayName}`, error);
         return;
       }
     }
@@ -66,7 +66,7 @@ export async function pruneMergedWorktreeEntry(
   }
   try {
     await ipc.deleteBranch(mainPath, wt.branch, false);
-    toast.success(`Removed ${wt.name} and deleted ${wt.branch}`);
+    toast.success(`Removed ${wt.displayName} and deleted ${wt.branch}`);
   } catch (error) {
     failToast(`Worktree removed, but deleting ${wt.branch}`, error);
   }

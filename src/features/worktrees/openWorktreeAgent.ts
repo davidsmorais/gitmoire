@@ -23,7 +23,7 @@ export async function openWorktreeCli(worktree: WorktreeInfo, promptText?: strin
     try {
       await useRepo.getState().open(worktree.path);
     } catch (error) {
-      toast.error(`Could not open ${worktree.name}: ${(error as { message?: string }).message ?? error}`);
+      toast.error(`Could not open ${worktree.displayName}: ${(error as { message?: string }).message ?? error}`);
       return;
     }
   }
@@ -40,5 +40,5 @@ export async function openWorktreeCli(worktree: WorktreeInfo, promptText?: strin
     avatar: style.avatar,
     ...(launch.initialPrompt ? { initialPrompt: launch.initialPrompt } : {}),
   });
-  toast.success(`Opened ${agent.label} in ${worktree.name}`);
+  toast.success(`Opened ${agent.label} in ${worktree.displayName}`);
 }

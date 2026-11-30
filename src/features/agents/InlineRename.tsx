@@ -6,11 +6,15 @@ export const InlineRename = ({
   onCommit,
   onCancel,
   className,
+  placeholder = 'Session name (empty resets)',
+  ariaLabel = 'Session name',
 }: {
   initial: string;
   onCommit: (value: string) => void;
   onCancel: () => void;
   className?: string;
+  placeholder?: string;
+  ariaLabel?: string;
 }) => {
   const [value, setValue] = useState(initial);
   const settled = useRef(false);
@@ -30,9 +34,9 @@ export const InlineRename = ({
   return (
     <input
       autoFocus
-      aria-label="Session name"
+      aria-label={ariaLabel}
       value={value}
-      placeholder="Session name (empty resets)"
+      placeholder={placeholder}
       onChange={(e) => setValue(e.target.value)}
       onBlur={commit}
       onMouseDown={(e: MouseEvent) => e.stopPropagation()}
