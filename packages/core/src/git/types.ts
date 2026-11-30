@@ -13,6 +13,7 @@ export interface RepositoryInfo {
 
 export interface WorktreeInfo {
   name: string;
+  displayName: string;
   path: string;
   branch: string | null;
   headOid: string | null;

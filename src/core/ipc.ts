@@ -847,6 +847,7 @@ Subject: [PATCH] demo
       return [
         {
           name,
+          displayName: name,
           path,
           branch: 'main',
           headOid: demo.demoWorktrees[0]?.headOid ?? null,
@@ -872,6 +873,10 @@ Subject: [PATCH] demo
   async worktreeRemove(path: string, name: string, force: boolean): Promise<void> {
     if (!isTauri()) return;
     return invoke('worktree_remove', { path, name, force });
+  },
+  async worktreeRename(path: string, name: string, newName: string): Promise<string> {
+    if (!isTauri()) return newName;
+    return invoke('worktree_rename', { path, name, newName });
   },
   async worktreePrune(path: string): Promise<string[]> {
     if (!isTauri()) return demo.demoWorktrees.filter((w) => w.isMissing).map((w) => w.name);

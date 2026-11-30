@@ -460,6 +460,7 @@ export const demoTags: TagInfo[] = [
 export const demoWorktrees: WorktreeInfo[] = [
   {
     name: 'gitmoire',
+    displayName: 'gitmoire',
     path: '/Users/demo/projects/gitmoire',
     branch: 'main',
     headOid: ALL_COMMITS[0].oid,
@@ -473,6 +474,7 @@ export const demoWorktrees: WorktreeInfo[] = [
   },
   {
     name: 'gitmoire-feature-diff-viewer',
+    displayName: 'gitmoire-feature-diff-viewer',
     path: '/Users/demo/projects/gitmoire-feature-diff-viewer',
     branch: 'feature/diff-viewer',
     headOid: ALL_COMMITS[7].oid,
@@ -486,6 +488,7 @@ export const demoWorktrees: WorktreeInfo[] = [
   },
   {
     name: 'gitmoire-widget-polish',
+    displayName: 'gitmoire-widget-polish',
     path: '/Users/demo/projects/gitmoire-widget-polish',
     branch: 'feature/widget-polish',
     headOid: ALL_COMMITS[30].oid,
@@ -499,6 +502,7 @@ export const demoWorktrees: WorktreeInfo[] = [
   },
   {
     name: 'gitmoire-fix-stash-race',
+    displayName: 'gitmoire-fix-stash-race',
     path: '/Users/demo/projects/gitmoire-fix-stash-race',
     branch: 'fix/stash-race',
     headOid: ALL_COMMITS[12].oid,

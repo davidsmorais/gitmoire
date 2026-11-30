@@ -139,8 +139,10 @@ pub fn list_with(path: &str, include_dirty: bool) -> AppResult<Vec<WorktreeInfo>
 
     let main_is_current = normalize(&main_workdir) == current;
     let (branch, head_oid, is_detached) = head_of(&main);
+    let main_name = super::repo::repo_name(&clean_string(&main_workdir));
     result.push(WorktreeInfo {
-        name: super::repo::repo_name(&clean_string(&main_workdir)),
+        name: main_name.clone(),
+        display_name: main_name,
         path: clean_string(&main_workdir),
         branch,
         head_oid,
@@ -187,6 +189,10 @@ pub fn list_with(path: &str, include_dirty: bool) -> AppResult<Vec<WorktreeInfo>
         );
         result.push(WorktreeInfo {
             name,
+            display_name: wt_path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
             path: clean_string(&wt_path),
             branch,
             head_oid,
@@ -343,6 +349,69 @@ pub fn add(path: &str, request: &WorktreeAddRequest) -> AppResult<String> {
     let worktree_repo = Repository::open_from_worktree(&created)?;
     super::hooks::post_checkout(&worktree_repo, &git2::Oid::zero().to_string(), true);
     Ok(clean_string(created.path()))
+}
+
+pub fn rename(path: &str, name: &str, new_name: &str) -> AppResult<String> {
+    let main = open_main(path)?;
+    let new_name = new_name.trim();
+    if new_name.is_empty() {
+        return Err(AppError::other("choose a name for the worktree"));
+    }
+    if new_name == "." || new_name == ".." || new_name.chars().any(|c| c == '/' || c == '\\') {
+        return Err(AppError::other(
+            "worktree names cannot contain path separators",
+        ));
+    }
+    let wt = main
+        .find_worktree(name)
+        .map_err(|_| AppError::other(format!("worktree '{name}' not found")))?;
+    if matches!(wt.is_locked(), Ok(WorktreeLockStatus::Locked(_))) {
+        return Err(AppError::other(format!(
+            "worktree '{name}' is locked — unlock it before renaming"
+        )));
+    }
+    let old_path = wt.path().to_path_buf();
+    if !old_path.exists() {
+        return Err(AppError::other(format!(
+            "worktree '{name}' has no folder to rename — forget it instead"
+        )));
+    }
+    if old_path.file_name().and_then(|current| current.to_str()) == Some(new_name) {
+        return Ok(clean_string(&old_path));
+    }
+    let parent = old_path
+        .parent()
+        .ok_or_else(|| AppError::other("the worktree folder has no parent directory"))?;
+    let target = parent.join(new_name);
+    if target.exists() {
+        return Err(AppError::other(format!(
+            "{} already exists — pick another name",
+            clean_string(&target)
+        )));
+    }
+    let workdir = main
+        .workdir()
+        .ok_or_else(|| AppError::other("bare repositories have no working tree"))?;
+    let output = crate::proc::hidden("git")
+        .arg("-C")
+        .arg(workdir)
+        .args(["worktree", "move"])
+        .arg(&old_path)
+        .arg(&target)
+        .output()
+        .map_err(|error| {
+            AppError::other(format!("could not run git to move the worktree: {error}"))
+        })?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let detail = stderr.trim();
+        return Err(AppError::other(if detail.is_empty() {
+            "git could not move the worktree".to_string()
+        } else {
+            detail.to_string()
+        }));
+    }
+    Ok(clean_string(&target))
 }
 
 pub fn remove(path: &str, name: &str, force: bool) -> AppResult<()> {

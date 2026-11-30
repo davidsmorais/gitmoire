@@ -3793,6 +3793,55 @@ fn worktree_copy_env_skips_tracked_files_and_missing_folders() {
 }
 
 #[test]
+fn worktree_rename_moves_the_folder_and_keeps_the_worktree_usable() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, false).unwrap();
+    let (dir, _cleanup) = worktree_target(&repo, "rename");
+    add_worktree(&repo, &dir, "feature", false);
+
+    let original = core::worktree_list(repo.path())
+        .unwrap()
+        .into_iter()
+        .find(|wt| !wt.is_main)
+        .unwrap();
+    let old_path = PathBuf::from(&original.path);
+    let new_name = "renamed-worktree";
+    let new_path = old_path.parent().unwrap().join(new_name);
+    let _new_cleanup = CleanupDir(new_path.clone());
+
+    let invalid = core::worktree_rename(repo.path(), &original.name, "../escape");
+    assert!(invalid.is_err());
+
+    let returned = core::worktree_rename(repo.path(), &original.name, new_name).unwrap();
+    assert_eq!(canonical(&returned), canonical(new_path.to_str().unwrap()));
+    assert!(!old_path.exists());
+    assert!(new_path.join("a.txt").exists());
+
+    let list = core::worktree_list(repo.path()).unwrap();
+    let renamed = list.iter().find(|wt| !wt.is_main).unwrap();
+    assert_eq!(renamed.name, original.name);
+    assert_eq!(renamed.display_name, new_name);
+    assert_eq!(
+        canonical(&renamed.path),
+        canonical(new_path.to_str().unwrap())
+    );
+    assert_eq!(
+        core::repo_info(&renamed.path)
+            .unwrap()
+            .head_branch
+            .as_deref(),
+        Some("feature")
+    );
+
+    let again_path = new_path.with_file_name("renamed-again");
+    let _again_cleanup = CleanupDir(again_path.clone());
+    let again = core::worktree_rename(repo.path(), &original.name, "renamed-again").unwrap();
+    assert_eq!(canonical(&again), canonical(again_path.to_str().unwrap()));
+}
+
+#[test]
 fn worktree_remove_refuses_dirty_trees_unless_forced() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");

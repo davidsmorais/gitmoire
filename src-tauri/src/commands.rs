@@ -898,6 +898,11 @@ pub async fn worktree_remove(path: String, name: String, force: bool) -> AppResu
 }
 
 #[tauri::command]
+pub async fn worktree_rename(path: String, name: String, newName: String) -> AppResult<String> {
+    blocking(move || worktree::rename(&path, &name, &newName)).await
+}
+
+#[tauri::command]
 pub async fn worktree_prune(path: String) -> AppResult<Vec<String>> {
     blocking(move || worktree::prune(&path)).await
 }

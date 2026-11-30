@@ -18,6 +18,7 @@ pub struct RepositoryInfo {
 #[serde(rename_all = "camelCase")]
 pub struct WorktreeInfo {
     pub name: String,
+    pub display_name: String,
     pub path: String,
     pub branch: Option<String>,
     pub head_oid: Option<String>,
