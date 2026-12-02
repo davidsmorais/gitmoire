@@ -6,6 +6,15 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Replay your repository's history.** Stats gains a Replay button (also
+  “Replay history” in the command palette) that animates the commit graph
+  from the first commit, or a chosen date or commit range, to HEAD:
+  branches fork and merge across moiré rings, sigils and runes while tags
+  and branch tips light up. Play, pause, scrub and change speed, then export
+  a 10–60 s GIF or MP4 in 720p, 1080p, square or portrait. Long histories
+  are sampled so merges, forks and tagged commits stay in the replay.
 
 ### Enhancements
 
