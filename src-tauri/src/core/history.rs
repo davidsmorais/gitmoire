@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use git2::{Oid, Repository, Sort};
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 
 use super::types::{
     CommitInfo, HistoryPage, HistoryPosition, HistoryQuery, HistorySearch, HistorySearchQuery,
@@ -840,13 +840,15 @@ pub fn replay(path: &str, query: ReplayQuery) -> AppResult<Vec<ReplayCommit>> {
     let decorations = ref_decorations(&repo);
     let mut walk = repo.revwalk()?;
     walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME | Sort::REVERSE)?;
-    match query
+    let to = query
         .to
         .as_deref()
         .map(str::trim)
         .filter(|rev| !rev.is_empty())
-    {
-        Some(rev) => walk.push(replay_commit_id(&repo, rev)?)?,
+        .map(|rev| replay_commit_id(&repo, rev))
+        .transpose()?;
+    match to {
+        Some(to) => walk.push(to)?,
         None => {
             walk.push_glob("refs/heads")?;
             walk.push_glob("refs/tags")?;
@@ -863,6 +865,13 @@ pub fn replay(path: &str, query: ReplayQuery) -> AppResult<Vec<ReplayCommit>> {
         .filter(|rev| !rev.is_empty())
     {
         let from = repo.find_commit(replay_commit_id(&repo, rev)?)?;
+        if let Some(to) = to {
+            if to != from.id() && !repo.graph_descendant_of(to, from.id())? {
+                return Err(AppError::other(
+                    "the start commit is not an ancestor of the end commit",
+                ));
+            }
+        }
         for parent in from.parent_ids() {
             walk.hide(parent)?;
         }

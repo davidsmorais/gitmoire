@@ -6858,6 +6858,16 @@ fn replay_lists_history_oldest_first_within_a_range() {
     assert_eq!(ranged.len(), 2);
     assert_eq!(ranged[0].oid, second);
 
+    assert!(core::history_replay(
+        repo.path(),
+        core::ReplayQuery {
+            from: Some(third.clone()),
+            to: Some(second.clone()),
+            ..Default::default()
+        },
+    )
+    .is_err());
+
     let capped = core::history_replay(
         repo.path(),
         core::ReplayQuery {
