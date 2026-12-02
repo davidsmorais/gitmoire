@@ -44,8 +44,8 @@ export interface ReplayModel {
 
 export const REPLAY_MAX_NODES = 600;
 
-const isLandmark = (commit: ReplayCommit, children: number): boolean =>
-  commit.refs.length > 0 || commit.parents.length !== 1 || children > 1;
+const isLandmark = (commit: ReplayCommit, children: number, sideTip: boolean): boolean =>
+  sideTip || commit.refs.length > 0 || commit.parents.length !== 1 || children > 1;
 
 export function sampleReplay(commits: readonly ReplayCommit[], maxNodes = REPLAY_MAX_NODES): ReplayCommit[] {
   if (commits.length <= maxNodes) return commits.slice();
@@ -53,12 +53,13 @@ export function sampleReplay(commits: readonly ReplayCommit[], maxNodes = REPLAY
   for (const commit of commits) {
     for (const parent of commit.parents) children.set(parent, (children.get(parent) ?? 0) + 1);
   }
+  const sideTips = new Set(commits.flatMap((commit) => commit.parents.slice(1)));
   const keep = new Set<number>([0, commits.length - 1]);
   const landmarks: number[] = [];
   const plain: number[] = [];
   commits.forEach((commit, i) => {
     if (i === 0 || i === commits.length - 1) return;
-    (isLandmark(commit, children.get(commit.oid) ?? 0) ? landmarks : plain).push(i);
+    (isLandmark(commit, children.get(commit.oid) ?? 0, sideTips.has(commit.oid)) ? landmarks : plain).push(i);
   });
   const pick = (from: number[], budget: number) => {
     if (budget <= 0) return;
@@ -101,6 +102,7 @@ export function sampleReplay(commits: readonly ReplayCommit[], maxNodes = REPLAY
 
 export function buildReplayModel(commits: readonly ReplayCommit[], maxNodes = REPLAY_MAX_NODES): ReplayModel {
   const sampled = sampleReplay(commits, maxNodes);
+  const merges = new Set(commits.filter((c) => c.parents.length > 1).map((c) => c.oid));
   const indexOf = new Map(sampled.map((c, i) => [c.oid, i]));
   const graphInput = sampled
     .map((c) => ({ oid: c.oid, parents: c.parents.filter((p) => indexOf.has(p)) }))
@@ -134,7 +136,7 @@ export function buildReplayModel(commits: readonly ReplayCommit[], maxNodes = RE
       parents,
       edges: [{ lane: node?.lane ?? 0, color: node?.color ?? 0 }, ...(node?.merges ?? [])],
       refs: c.refs,
-      isMerge: parents.length > 1,
+      isMerge: merges.has(c.oid),
       isFork: (children.get(c.oid) ?? 0) > 1,
       at: sampled.length > 1 ? acc / totalWeight : 1,
     };

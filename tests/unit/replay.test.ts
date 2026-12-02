@@ -88,3 +88,22 @@ describe('buildReplayModel', () => {
     expect(revealedCount(model, 0.5)).toBeLessThan(11);
   });
 });
+
+describe('replay merges', () => {
+  it('keeps a merge whose second parent is outside the range', () => {
+    const model = buildReplayModel([commit('a', [], 0), commit('m', ['a', 'outside'], 60)]);
+    expect(model.nodes[1].isMerge).toBe(true);
+  });
+
+  it('keeps a sampled side branch distinct from the mainline', () => {
+    const history: ReplayCommit[] = [commit('root', [], 0)];
+    for (let i = 0; i < 40; i++) history.push(commit(`main${i}`, [i === 0 ? 'root' : `main${i - 1}`], 60 + i * 120));
+    for (let i = 0; i < 40; i++) history.push(commit(`side${i}`, [i === 0 ? 'root' : `side${i - 1}`], 120 + i * 120));
+    history.push(commit('merge', ['main39', 'side39'], 10_000));
+    for (let i = 0; i < 40; i++) history.push(commit(`tail${i}`, [i === 0 ? 'merge' : `tail${i - 1}`], 10_060 + i * 60));
+    const sampled = sampleReplay(history, 8);
+    const merge = sampled.find((c) => c.oid === 'merge');
+    expect(merge?.parents).toHaveLength(2);
+    expect(buildReplayModel(history, 8).nodes.find((n) => n.oid === 'merge')?.isMerge).toBe(true);
+  });
+});
