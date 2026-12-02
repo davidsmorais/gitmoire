@@ -1,5 +1,7 @@
 import type { CommitInfo } from '../git/types';
 
+export type GraphCommit = Pick<CommitInfo, 'oid' | 'parents'>;
+
 export interface LaneRef {
   lane: number;
   color: number;
@@ -51,7 +53,7 @@ export class GraphLayout {
     return this._maxLane;
   }
 
-  add(commits: readonly CommitInfo[]): void {
+  add(commits: readonly GraphCommit[]): void {
     for (const commit of commits) this.addOne(commit);
   }
 
@@ -63,7 +65,7 @@ export class GraphLayout {
     return color;
   }
 
-  private addOne(commit: CommitInfo): void {
+  private addOne(commit: GraphCommit): void {
     const row = this.rows.length;
     this.rowByOid.set(commit.oid, row);
 
@@ -162,7 +164,7 @@ export function flatGraphRows(commits: readonly CommitInfo[], startRow = 0): Gra
   }));
 }
 
-export function layoutGraph(commits: readonly CommitInfo[]): {
+export function layoutGraph(commits: readonly GraphCommit[]): {
   rows: readonly GraphRow[];
   maxLane: number;
 } {

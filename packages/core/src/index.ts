@@ -10,6 +10,7 @@ export * from './git/autosquash';
 export * from './git/fileFilter';
 export * from './git/blameable';
 export * from './graph/layout';
+export * from './replay/timeline';
 export * from './diff/wordDiff';
 export * from './diff/renderCap';
 export * from './git/imageMime';
