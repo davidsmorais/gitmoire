@@ -44,8 +44,8 @@ export interface ReplayModel {
 
 export const REPLAY_MAX_NODES = 600;
 
-const isLandmark = (commit: ReplayCommit, children: number, sideTip: boolean): boolean =>
-  sideTip || commit.refs.length > 0 || commit.parents.length !== 1 || children > 1;
+const isLandmark = (commit: ReplayCommit, children: number): boolean =>
+  commit.refs.length > 0 || commit.parents.length !== 1 || children > 1;
 
 export function sampleReplay(commits: readonly ReplayCommit[], maxNodes = REPLAY_MAX_NODES): ReplayCommit[] {
   if (commits.length <= maxNodes) return commits.slice();
@@ -57,9 +57,10 @@ export function sampleReplay(commits: readonly ReplayCommit[], maxNodes = REPLAY
   const keep = new Set<number>([0, commits.length - 1]);
   const landmarks: number[] = [];
   const plain: number[] = [];
+  const sides: number[] = [];
   commits.forEach((commit, i) => {
     if (i === 0 || i === commits.length - 1) return;
-    (isLandmark(commit, children.get(commit.oid) ?? 0, sideTips.has(commit.oid)) ? landmarks : plain).push(i);
+    (isLandmark(commit, children.get(commit.oid) ?? 0) ? landmarks : sideTips.has(commit.oid) ? sides : plain).push(i);
   });
   const pick = (from: number[], budget: number) => {
     if (budget <= 0) return;
@@ -74,6 +75,7 @@ export function sampleReplay(commits: readonly ReplayCommit[], maxNodes = REPLAY
   const structural = landmarks.filter((i) => commits[i].refs.length === 0);
   pick(tagged, maxNodes - keep.size);
   pick(structural, maxNodes - keep.size);
+  pick(sides, maxNodes - keep.size);
   pick(plain, maxNodes - keep.size);
 
   const byOid = new Map(commits.map((c) => [c.oid, c]));

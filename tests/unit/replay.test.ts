@@ -106,4 +106,19 @@ describe('replay merges', () => {
     expect(merge?.parents).toHaveLength(2);
     expect(buildReplayModel(history, 8).nodes.find((n) => n.oid === 'merge')?.isMerge).toBe(true);
   });
+
+  it('keeps every merge before side tips when the budget is tight', () => {
+    const history: ReplayCommit[] = [commit('root', [], 0)];
+    let main = 'root';
+    for (let b = 0; b < 6; b++) {
+      history.push(commit(`side${b}`, [main], b * 1000 + 100));
+      history.push(commit(`main${b}`, [main], b * 1000 + 200));
+      history.push(commit(`merge${b}`, [`main${b}`, `side${b}`], b * 1000 + 300));
+      main = `merge${b}`;
+    }
+    for (let i = 0; i < 20; i++) history.push(commit(`tail${i}`, [i === 0 ? main : `tail${i - 1}`], 10_000 + i * 60));
+    const oids = sampleReplay(history, 10).map((c) => c.oid);
+    for (let b = 0; b < 6; b++) expect(oids).toContain(`merge${b}`);
+  });
 });
+
