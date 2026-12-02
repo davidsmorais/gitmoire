@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   Button,
   Spinner,
@@ -31,6 +31,9 @@ import {
 } from './exportActions';
 import { repoLabel } from './dates';
 import { useStats, type StatsTab } from './store';
+import { useReplay } from '@/features/replay/store';
+
+const ReplayDialog = lazy(() => import('@/features/replay/ReplayDialog').then((m) => ({ default: m.ReplayDialog })));
 
 const noRefresh = async (): Promise<void> => undefined;
 
@@ -53,6 +56,8 @@ export function StatsPage() {
   const repoPath = useRepo((s) => s.repo?.path ?? null);
   const repoLogo = useProjects((s) => (repoPath ? logoFromMap(s.logos, repoPath) : undefined));
   const [shareOpen, setShareOpen] = useState(false);
+  const replayOpen = useReplay((s) => s.open);
+  const setReplayOpen = useReplay((s) => s.setOpen);
 
   useEffect(() => {
     void useProjects.getState().load();
@@ -108,6 +113,7 @@ export function StatsPage() {
             Exclude merge commits
           </label>
           <span className="ml-auto" />
+          <Button size="sm" variant="secondary" disabled={!repoPath} onClick={() => setReplayOpen(true)}>Replay</Button>
           <Button size="sm" disabled={!wrappedReady} onClick={() => setShareOpen(true)}>Repo Wrapped</Button>
           <ExportMenu
             disabled={!wrappedReady}
@@ -157,6 +163,11 @@ export function StatsPage() {
         wrapped={agents ? { repoPath: tab === 'repo' ? repoPath : null, repo: tab === 'repo' ? repo : null, user: tab === 'global' ? user : null, agents, rangeLabel, logoUrl: shareLogo } : undefined}
         onClose={() => setShareOpen(false)}
       />
+      {replayOpen && (
+        <Suspense fallback={null}>
+          <ReplayDialog open={replayOpen} repoPath={repoPath} title={repoPath ? repoLabel(repoPath) : 'gitmoire'} onClose={() => setReplayOpen(false)} />
+        </Suspense>
+      )}
       <CommandPalette onRefresh={noRefresh} targetPath={repoPath} />
     </div>
   );

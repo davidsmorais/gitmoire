@@ -1,0 +1,27 @@
+import { useLayoutEffect, useRef } from 'react';
+import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
+import type { ReplayModel } from '@darkmagicstudios/core';
+import { drawReplayFrame, type ReplayPalette } from './draw';
+
+export interface ReplayProps extends Record<string, unknown> {
+  model: ReplayModel;
+  palette: ReplayPalette;
+  title: string;
+}
+
+export const ReplayComposition = ({ model, palette, title }: ReplayProps) => {
+  const frame = useCurrentFrame();
+  const { width, height, fps, durationInFrames } = useVideoConfig();
+  const canvas = useRef<HTMLCanvasElement>(null);
+
+  useLayoutEffect(() => {
+    const ctx = canvas.current?.getContext('2d');
+    if (ctx) drawReplayFrame(ctx, { model, palette, title, frame, fps, durationInFrames, width, height });
+  }, [model, palette, title, frame, fps, durationInFrames, width, height]);
+
+  return (
+    <AbsoluteFill>
+      <canvas ref={canvas} width={width} height={height} style={{ width: '100%', height: '100%' }} data-testid="replay-canvas" />
+    </AbsoluteFill>
+  );
+};

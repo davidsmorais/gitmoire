@@ -51,6 +51,8 @@ import type {
   Milestone,
   RepoCommitTotal,
   RepoStats,
+  ReplayCommit,
+  ReplayQuery,
   StatsQuery,
   UserStats,
 } from '@darkmagicstudios/core';
@@ -462,6 +464,13 @@ Subject: [PATCH] demo
   async historySetHidden(path: string, refs: string[]): Promise<void> {
     if (!isTauri()) return;
     return invoke('history_set_hidden', { path, refs });
+  },
+  async historyReplay(path: string, query: ReplayQuery): Promise<ReplayCommit[]> {
+    if (!isTauri()) {
+      await delay(60);
+      return demo.demoReplay(query);
+    }
+    return invoke('history_replay', { path, query });
   },
   async history(path: string, query: HistoryQuery): Promise<HistoryPage> {
     if (!isTauri()) {

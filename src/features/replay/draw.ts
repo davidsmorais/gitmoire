@@ -1,0 +1,408 @@
+import { revealedCount, type ReplayModel, type ReplayNode } from '@darkmagicstudios/core';
+
+export interface ReplayPalette {
+  background: string;
+  foreground: string;
+  muted: string;
+  accent: string;
+  glow: string;
+  gold: string;
+  lanes: string[];
+  fontSans: string;
+  fontMono: string;
+}
+
+export interface ReplayFrameInput {
+  model: ReplayModel;
+  palette: ReplayPalette;
+  title: string;
+  frame: number;
+  fps: number;
+  durationInFrames: number;
+  width: number;
+  height: number;
+}
+
+const TAU = Math.PI * 2;
+const RUNE_STROKES: [number, number, number, number][] = [
+  [0, -0.5, 0.35, -0.2],
+  [0, -0.5, -0.35, -0.2],
+  [0, -0.15, 0.35, 0.15],
+  [0, -0.15, -0.35, 0.15],
+  [0, 0.2, 0.35, 0.5],
+  [0, 0.2, -0.35, 0.5],
+  [0.35, -0.2, 0, 0.1],
+  [-0.35, -0.2, 0, 0.1],
+];
+const DATE_FORMAT = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+export const hsl = (raw: string, alpha = 1) => `hsl(${raw} / ${alpha})`;
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+const easeOutBack = (t: number) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
+
+const hash = (n: number) => {
+  let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
+  x ^= x >>> 13;
+  x = Math.imul(x, 0xc2b2ae35);
+  return (x ^ (x >>> 16)) >>> 0;
+};
+
+const rand = (seed: number) => hash(seed) / 4294967296;
+
+export function replayTiming(fps: number, durationInFrames: number) {
+  const intro = Math.min(1.2 * fps, durationInFrames * 0.12);
+  const outro = Math.min(1.5 * fps, durationInFrames * 0.15);
+  return { intro, grow: Math.max(1, durationInFrames - intro - outro) };
+}
+
+function drawRune(ctx: CanvasRenderingContext2D, seed: number, x: number, y: number, size: number, rotation = 0) {
+  const bits = hash(seed);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+  ctx.beginPath();
+  ctx.moveTo(0, -size / 2);
+  ctx.lineTo(0, size / 2);
+  let drawn = 0;
+  for (let i = 0; i < RUNE_STROKES.length && drawn < 3; i++) {
+    if (((bits >>> (i * 3)) & 3) !== 0) continue;
+    const [ax, ay, bx, by] = RUNE_STROKES[i];
+    ctx.moveTo(ax * size, ay * size);
+    ctx.lineTo(bx * size, by * size);
+    drawn++;
+  }
+  if (drawn === 0) {
+    const [ax, ay, bx, by] = RUNE_STROKES[bits % RUNE_STROKES.length];
+    ctx.moveTo(ax * size, ay * size);
+    ctx.lineTo(bx * size, by * size);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawMoire(ctx: CanvasRenderingContext2D, input: ReplayFrameInput, s: number, t: number) {
+  const { width: w, height: h, palette } = input;
+  const maxR = Math.hypot(w, h) * 0.75;
+  const gap = 9 * s;
+  const centers: [number, number, string][] = [
+    [w * 0.5 + Math.cos(t * 0.35) * w * 0.07, h * 0.5 + Math.sin(t * 0.27) * h * 0.06, palette.accent],
+    [w * 0.5 - Math.cos(t * 0.31) * w * 0.07, h * 0.5 - Math.sin(t * 0.23) * h * 0.06, palette.glow],
+  ];
+  ctx.lineWidth = 1.3 * s;
+  for (const [cx, cy, color] of centers) {
+    ctx.strokeStyle = hsl(color, 0.075);
+    ctx.beginPath();
+    for (let r = gap; r < maxR; r += gap) {
+      ctx.moveTo(cx + r, cy);
+      ctx.arc(cx, cy, r, 0, TAU);
+    }
+    ctx.stroke();
+  }
+}
+
+function drawHexagram(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rotation: number) {
+  ctx.beginPath();
+  for (const offset of [0, Math.PI]) {
+    for (let i = 0; i <= 3; i++) {
+      const a = rotation + offset + (i * TAU) / 3 - Math.PI / 2;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+  }
+  ctx.stroke();
+}
+
+function drawSigil(ctx: CanvasRenderingContext2D, input: ReplayFrameInput, s: number, t: number, drawIn: number, glow: number) {
+  const { width: w, height: h, palette } = input;
+  const cx = w / 2;
+  const cy = h / 2;
+  const r = Math.min(w, h) * 0.42;
+  const rot = t * 0.12;
+  const sweep = TAU * easeOut(drawIn);
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = hsl(palette.glow, 0.14 + glow * 0.12);
+  ctx.lineWidth = 2 * s;
+  for (const k of [1, 0.86, 0.36]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * k, rot - Math.PI / 2, rot - Math.PI / 2 + sweep);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = drawIn;
+  drawHexagram(ctx, cx, cy, r * 0.84, -rot * 0.6);
+  ctx.strokeStyle = hsl(palette.gold, 0.18 + glow * 0.14);
+  ctx.lineWidth = 1.8 * s;
+  const runes = 32;
+  for (let i = 0; i < runes; i++) {
+    const a = rot + (i * TAU) / runes;
+    drawRune(ctx, i + 7, cx + Math.cos(a) * r * 0.93, cy + Math.sin(a) * r * 0.93, r * 0.07, a + Math.PI / 2);
+  }
+  ctx.restore();
+}
+
+function drawDrift(ctx: CanvasRenderingContext2D, input: ReplayFrameInput, s: number, t: number) {
+  const { width: w, height: h, palette } = input;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 26; i++) {
+    const speed = 12 + rand(i * 5 + 1) * 30;
+    const x = rand(i * 5 + 2) * w + Math.sin(t * 0.6 + i) * 18 * s;
+    const y = (((rand(i * 5 + 3) * h - t * speed * s) % (h + 80 * s)) + h + 80 * s) % (h + 80 * s) - 40 * s;
+    ctx.strokeStyle = hsl(i % 3 === 0 ? palette.gold : palette.glow, 0.06 + rand(i * 5 + 4) * 0.12);
+    ctx.lineWidth = 1.6 * s;
+    drawRune(ctx, i * 13, x, y, (14 + rand(i) * 18) * s, Math.sin(t * 0.4 + i) * 0.4);
+  }
+  ctx.restore();
+}
+
+function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, input: ReplayFrameInput, s: number, alpha: number, sigil: boolean) {
+  const { palette } = input;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = `600 ${15 * s}px ${palette.fontMono}`;
+  const pad = 8 * s;
+  const icon = sigil ? 16 * s : 0;
+  const tw = ctx.measureText(text).width;
+  const bw = tw + pad * 2 + icon;
+  const bh = 26 * s;
+  const bx = x - bw / 2;
+  const by = y - bh / 2;
+  ctx.fillStyle = hsl(palette.background, 0.85);
+  ctx.strokeStyle = hsl(color, 0.9);
+  ctx.lineWidth = 1.5 * s;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, bw, bh, bh / 2);
+  ctx.fill();
+  ctx.stroke();
+  if (sigil) {
+    ctx.lineWidth = 1.3 * s;
+    drawHexagram(ctx, bx + pad + 5 * s, y, 6 * s, 0);
+  }
+  ctx.fillStyle = hsl(color);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, bx + pad + icon, y + 1 * s);
+  ctx.restore();
+}
+
+const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+export function replayProgress(fps: number, durationInFrames: number, frame: number) {
+  const { intro, grow } = replayTiming(fps, durationInFrames);
+  return clamp01((frame - intro) / grow);
+}
+
+export function drawReplayFrame(ctx: CanvasRenderingContext2D, input: ReplayFrameInput) {
+  const { model, palette, frame, fps, durationInFrames, width: w, height: h } = input;
+  const s = Math.min(w, h) / 1080;
+  const t = frame / fps;
+  const { intro, grow } = replayTiming(fps, durationInFrames);
+  const progress = clamp01((frame - intro) / grow);
+  const outro = clamp01((frame - intro - grow) / Math.max(1, durationInFrames - intro - grow));
+  const nodes = model.nodes;
+  const n = nodes.length;
+
+  ctx.save();
+  ctx.fillStyle = hsl(palette.background);
+  ctx.fillRect(0, 0, w, h);
+  const vignette = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
+  vignette.addColorStop(0, hsl(palette.accent, 0.22));
+  vignette.addColorStop(0.6, hsl(palette.accent, 0.05));
+  vignette.addColorStop(1, hsl(palette.background, 0.9));
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, w, h);
+  drawMoire(ctx, input, s, t);
+  drawSigil(ctx, input, s, t, clamp01(frame / Math.max(1, intro)), outro);
+  drawDrift(ctx, input, s, t);
+
+  const shown = n === 0 ? 0 : revealedCount(model, progress);
+  let head = Math.max(0, shown - 1);
+  if (shown > 0 && shown < n) {
+    const a = nodes[shown - 1].at;
+    const b = nodes[shown].at;
+    head += b > a ? clamp01((progress - a) / (b - a)) : 0;
+  }
+
+  const padX = 90 * s;
+  const x0 = padX;
+  const x1 = w - padX;
+  const y0 = 190 * s;
+  const y1 = h - 230 * s;
+  const laneGap = Math.min(64 * s, (y1 - y0) / Math.max(1, model.maxLane));
+  const graphH = model.maxLane * laneGap;
+  const top = (y0 + y1) / 2 - graphH / 2;
+  const areaW = x1 - x0;
+  const spacing = n > 1 ? Math.min(140 * s, Math.max(26 * s, areaW / (n - 1))) : 0;
+  const fullW = (n - 1) * spacing;
+  const camera = fullW <= areaW ? 0 : Math.min(fullW - areaW, Math.max(0, head * spacing - areaW * 0.78));
+  const xOf = (i: number) => x0 + i * spacing - camera;
+  const yOf = (node: ReplayNode) => top + node.lane * laneGap;
+  const lane = (c: number) => palette.lanes[c % palette.lanes.length];
+  const headX = xOf(head);
+  const nodeFrame = (node: ReplayNode) => intro + node.at * grow;
+
+  if (shown > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, headX + 1, h);
+    ctx.clip();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const pass of [0, 1]) {
+      ctx.lineWidth = (pass === 0 ? 10 : 3) * s;
+      for (let i = 1; i < n; i++) {
+        const child = nodes[i];
+        if (child.parents.length === 0) continue;
+        const xc = xOf(i);
+        child.parents.forEach((p, j) => {
+          if (p > head) return;
+          const parent = nodes[p];
+          const xp = xOf(p);
+          if (xc < -spacing || xp > w + spacing) return;
+          const yp = yOf(parent);
+          const yc = yOf(child);
+          const edge = child.edges[j] ?? child.edges[0];
+          const yl = top + edge.lane * laneGap;
+          ctx.strokeStyle = hsl(lane(edge.color), pass === 0 ? 0.18 : 0.95);
+          const d = Math.min(spacing, (xc - xp) / 2);
+          ctx.beginPath();
+          ctx.moveTo(xp, yp);
+          if (yl !== yp) ctx.bezierCurveTo(xp + d * 0.5, yp, xp + d * 0.5, yl, xp + d, yl);
+          ctx.lineTo(yl !== yc ? xc - d : xc, yl);
+          if (yl !== yc) ctx.bezierCurveTo(xc - d * 0.5, yl, xc - d * 0.5, yc, xc, yc);
+          ctx.stroke();
+        });
+      }
+    }
+    ctx.restore();
+  }
+
+  for (let i = 0; i < shown; i++) {
+    const node = nodes[i];
+    const x = xOf(i);
+    if (x < -60 * s || x > w + 60 * s) continue;
+    const y = yOf(node);
+    const age = frame - nodeFrame(node);
+    const pop = easeOutBack(clamp01(age / (0.35 * fps)));
+    const color = lane(node.color);
+    const r = 6 * s * pop;
+    if ((node.isMerge || node.isFork) && age < 0.9 * fps) {
+      const k = clamp01(age / (0.9 * fps));
+      ctx.strokeStyle = hsl(node.isMerge ? palette.gold : palette.glow, 1 - k);
+      ctx.lineWidth = 2 * s;
+      ctx.beginPath();
+      ctx.arc(x, y, 8 * s + k * 46 * s, 0, TAU);
+      ctx.stroke();
+      ctx.save();
+      ctx.globalAlpha = 1 - k;
+      drawHexagram(ctx, x, y, 8 * s + k * 30 * s, k * 1.5);
+      ctx.restore();
+    }
+    ctx.fillStyle = hsl(color, 0.25);
+    ctx.beginPath();
+    ctx.arc(x, y, r * 2.2, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = node.isMerge ? hsl(palette.background) : hsl(color);
+    ctx.strokeStyle = hsl(color);
+    ctx.lineWidth = 2.5 * s;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  for (let i = 0; i < shown; i++) {
+    const node = nodes[i];
+    if (node.refs.length === 0) continue;
+    const x = xOf(i);
+    if (x < -200 * s || x > w + 200 * s) continue;
+    const y = yOf(node);
+    const alpha = clamp01((frame - nodeFrame(node)) / (0.4 * fps));
+    const tags = node.refs.filter((r) => r.kind === 'tag').slice(0, 2);
+    const branches = node.refs.filter((r) => r.kind === 'localBranch' || r.kind === 'head').slice(0, 2);
+    tags.forEach((ref, k) => {
+      label(ctx, truncate(ref.shorthand, 22), x, y - (30 + k * 30) * s, palette.gold, input, s, alpha, true);
+    });
+    branches.forEach((ref, k) => {
+      label(ctx, truncate(ref.shorthand, 22), x, y + (30 + k * 30) * s, lane(node.color), input, s, alpha, false);
+    });
+  }
+
+  const current = shown > 0 ? nodes[shown - 1] : null;
+  if (current) {
+    const x = xOf(shown - 1);
+    const y = yOf(current);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+    const orb = ctx.createRadialGradient(x, y, 0, x, y, 34 * s);
+    orb.addColorStop(0, hsl(palette.foreground, 0.9));
+    orb.addColorStop(0.3, hsl(palette.glow, 0.55 + pulse * 0.2));
+    orb.addColorStop(1, hsl(palette.glow, 0));
+    ctx.fillStyle = orb;
+    ctx.beginPath();
+    ctx.arc(x, y, 34 * s, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = hsl(palette.gold, 0.7);
+    ctx.lineWidth = 1.5 * s;
+    ctx.beginPath();
+    ctx.arc(x, y, 20 * s, t * 2, t * 2 + TAU * 0.7);
+    ctx.stroke();
+    for (let k = 0; k < 6; k++) {
+      const a = t * 1.5 + (k * TAU) / 6;
+      drawRune(ctx, k + 101, x + Math.cos(a) * 28 * s, y + Math.sin(a) * 28 * s, 7 * s, a);
+    }
+  }
+
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = hsl(palette.gold, 0.9);
+  ctx.font = `700 ${18 * s}px ${palette.fontMono}`;
+  ctx.fillText('GITMOIRE · REPLAY', padX, 76 * s);
+  ctx.fillStyle = hsl(palette.foreground);
+  ctx.font = `700 ${46 * s}px ${palette.fontSans}`;
+  ctx.fillText(truncate(input.title, 36), padX, 130 * s);
+  if (n > 0) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = hsl(palette.muted);
+    ctx.font = `500 ${20 * s}px ${palette.fontMono}`;
+    ctx.fillText(`${DATE_FORMAT.format(nodes[0].time * 1000)} → ${DATE_FORMAT.format(nodes[n - 1].time * 1000)}`, w - padX, 76 * s);
+    ctx.textAlign = 'left';
+  }
+
+  if (current) {
+    let merges = 0;
+    let tags = 0;
+    for (let i = 0; i < shown; i++) {
+      if (nodes[i].isMerge) merges++;
+      tags += nodes[i].refs.filter((r) => r.kind === 'tag').length;
+    }
+    const base = h - 120 * s;
+    ctx.fillStyle = hsl(palette.foreground);
+    ctx.font = `700 ${34 * s}px ${palette.fontMono}`;
+    ctx.fillText(DATE_FORMAT.format(current.time * 1000), padX, base);
+    ctx.fillStyle = hsl(palette.muted);
+    ctx.font = `500 ${20 * s}px ${palette.fontSans}`;
+    ctx.fillText(truncate(`${current.shortOid}  ${current.summary} — ${current.author}`, Math.floor(w / (12 * s))), padX, base + 38 * s);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = hsl(palette.foreground);
+    ctx.font = `700 ${34 * s}px ${palette.fontMono}`;
+    const count = Math.round((model.total * shown) / n);
+    ctx.fillText(`${count.toLocaleString('en-US')} commits`, w - padX, base);
+    ctx.fillStyle = hsl(palette.muted);
+    ctx.font = `500 ${20 * s}px ${palette.fontMono}`;
+    ctx.fillText(`${merges} merges · ${tags} tags`, w - padX, base + 38 * s);
+    ctx.textAlign = 'left';
+  }
+
+  const barY = h - 44 * s;
+  ctx.fillStyle = hsl(palette.muted, 0.2);
+  ctx.fillRect(padX, barY, w - padX * 2, 3 * s);
+  const bar = ctx.createLinearGradient(padX, 0, w - padX, 0);
+  bar.addColorStop(0, hsl(palette.accent));
+  bar.addColorStop(1, hsl(palette.gold));
+  ctx.fillStyle = bar;
+  ctx.fillRect(padX, barY, (w - padX * 2) * progress, 3 * s);
+
+  ctx.restore();
+}

@@ -9,6 +9,7 @@ import {
   Archive,
   ArchiveRestore,
   BarChart3,
+  Clapperboard,
   ArrowDownToLine,
   ArrowUpFromLine,
   Bot,
@@ -98,6 +99,7 @@ import { AgentIcon } from '@/features/agents/AgentIcon';
 import type { WizardAvatar } from '@/features/agents/wizard/types';
 import { useAgents } from '@/features/agents/store';
 import { navigateToAgents } from '@/features/agents/agentsNavigate';
+import { useReplay } from '@/features/replay/store';
 import { openAgentsShell } from '@/features/agents/openAgentsShell';
 import { openPathGraph, openPathTerminal } from '@/features/agents/openRowTarget';
 import { formatCombo } from '@/shared/keymap';
@@ -887,6 +889,15 @@ export function CommandPalette({
             label="Open stats"
             onSelect={() => {
               close();
+              navigate('/stats');
+            }}
+          />
+          <PaletteItem
+            icon={<Clapperboard />}
+            label="Replay history"
+            onSelect={() => {
+              close();
+              useReplay.getState().setOpen(true);
               navigate('/stats');
             }}
           />

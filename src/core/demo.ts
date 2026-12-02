@@ -1,6 +1,7 @@
 import type { EditorInfo, OpOutcome } from './ipc';
 import type { BlameHunk, FileBlame } from '@darkmagicstudios/core';
 import { fileDiffToPatch, splitCommitMessage } from '@darkmagicstudios/core';
+import type { ReplayCommit, ReplayQuery } from '@darkmagicstudios/core';
 import type {
   LfsSnapshot,
   WorkingStat,
@@ -270,6 +271,30 @@ export function demoImageDataUrl(path: string, repoPath: string | null): string 
     `<text x="48" y="55" font-family="system-ui,sans-serif" font-size="15" font-weight="600" ` +
     `fill="white" text-anchor="middle">${label}</text></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+export function demoReplay(query: ReplayQuery): ReplayCommit[] {
+  let commits = [...ALL_COMMITS].reverse();
+  const find = (rev: string | undefined) => {
+    const q = rev?.trim().toLowerCase();
+    return q ? commits.findIndex((c) => c.oid.startsWith(q) || c.refs.some((r) => r.shorthand.toLowerCase() === q)) : -1;
+  };
+  const to = find(query.to);
+  if (to >= 0) commits = commits.slice(0, to + 1);
+  const from = find(query.from);
+  if (from >= 0) commits = commits.slice(from);
+  commits = commits.filter(
+    (c) => (query.since === undefined || c.committer.time >= query.since) && (query.until === undefined || c.committer.time <= query.until),
+  );
+  const limit = query.limit ?? commits.length;
+  return commits.slice(Math.max(0, commits.length - limit)).map((c) => ({
+    oid: c.oid,
+    summary: c.summary,
+    author: c.author.name,
+    time: c.committer.time,
+    parents: c.parents,
+    refs: c.refs,
+  }));
 }
 
 export function demoHistory(query: HistoryQuery): HistoryPage {
