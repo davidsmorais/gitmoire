@@ -9,7 +9,7 @@ use crate::error::AppResult;
 
 use super::types::{
     CommitInfo, HistoryPage, HistoryPosition, HistoryQuery, HistorySearch, HistorySearchQuery,
-    RefInfo, SignatureInfo,
+    RefInfo, ReplayCommit, ReplayQuery, SignatureInfo,
 };
 
 pub const SEARCH_MATCH_CAP: usize = 1000;
@@ -827,4 +827,68 @@ pub fn single(path: &str, oid: &str) -> AppResult<CommitInfo> {
         info.parents.truncate(1);
     }
     Ok(info)
+}
+
+const REPLAY_LIMIT: usize = 50_000;
+
+fn replay_commit_id(repo: &Repository, rev: &str) -> AppResult<Oid> {
+    Ok(repo.revparse_single(rev)?.peel_to_commit()?.id())
+}
+
+pub fn replay(path: &str, query: ReplayQuery) -> AppResult<Vec<ReplayCommit>> {
+    let repo = super::repo::open(path)?;
+    let decorations = ref_decorations(&repo);
+    let mut walk = repo.revwalk()?;
+    walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME | Sort::REVERSE)?;
+    match query
+        .to
+        .as_deref()
+        .map(str::trim)
+        .filter(|rev| !rev.is_empty())
+    {
+        Some(rev) => walk.push(replay_commit_id(&repo, rev)?)?,
+        None => {
+            walk.push_glob("refs/heads")?;
+            walk.push_glob("refs/tags")?;
+            walk.push_glob("refs/remotes")?;
+            if let Some(head) = repo.head().ok().and_then(|head| head.target()) {
+                walk.push(head)?;
+            }
+        }
+    }
+    if let Some(rev) = query
+        .from
+        .as_deref()
+        .map(str::trim)
+        .filter(|rev| !rev.is_empty())
+    {
+        let from = repo.find_commit(replay_commit_id(&repo, rev)?)?;
+        for parent in from.parent_ids() {
+            walk.hide(parent)?;
+        }
+    }
+    let mut commits = Vec::new();
+    for oid in walk {
+        let oid = oid?;
+        let commit = repo.find_commit(oid)?;
+        let time = commit.time().seconds();
+        if query.since.is_some_and(|since| time < since)
+            || query.until.is_some_and(|until| time > until)
+        {
+            continue;
+        }
+        commits.push(ReplayCommit {
+            oid: oid.to_string(),
+            summary: commit.summary().unwrap_or("").to_string(),
+            author: commit.author().name().unwrap_or("").to_string(),
+            time,
+            parents: commit.parent_ids().map(|p| p.to_string()).collect(),
+            refs: decorations.get(&oid).cloned().unwrap_or_default(),
+        });
+    }
+    let limit = query.limit.unwrap_or(REPLAY_LIMIT).clamp(1, REPLAY_LIMIT);
+    if commits.len() > limit {
+        commits.drain(..commits.len() - limit);
+    }
+    Ok(commits)
 }

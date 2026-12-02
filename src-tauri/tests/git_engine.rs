@@ -6826,3 +6826,46 @@ fn omarchy_theme_wallpapers_come_from_the_theme_folder() {
         assert!(!urls.is_empty(), "picked wallpapers resolve to data urls");
     }
 }
+
+#[test]
+fn replay_lists_history_oldest_first_within_a_range() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    let first = commit_all(&repo, "feat: first");
+    repo.write("a.txt", "two\n");
+    let second = commit_all(&repo, "feat: second");
+    repo.write("a.txt", "three\n");
+    let third = commit_all(&repo, "feat: third");
+
+    let all = core::history_replay(repo.path(), core::ReplayQuery::default()).unwrap();
+    let oids: Vec<&str> = all.iter().map(|c| c.oid.as_str()).collect();
+    assert_eq!(oids, vec![first.as_str(), second.as_str(), third.as_str()]);
+    assert_eq!(all[1].parents, vec![first.clone()]);
+    assert!(all[2]
+        .refs
+        .iter()
+        .any(|r| r.kind == "head" || r.kind == "localBranch"));
+
+    let ranged = core::history_replay(
+        repo.path(),
+        core::ReplayQuery {
+            from: Some(second.clone()),
+            to: Some(third.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(ranged.len(), 2);
+    assert_eq!(ranged[0].oid, second);
+
+    let capped = core::history_replay(
+        repo.path(),
+        core::ReplayQuery {
+            limit: Some(1),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(capped.len(), 1);
+    assert_eq!(capped[0].oid, third);
+}

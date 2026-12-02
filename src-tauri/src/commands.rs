@@ -487,6 +487,11 @@ pub async fn history_list(path: String, query: HistoryQuery) -> AppResult<Histor
 }
 
 #[tauri::command]
+pub async fn history_replay(path: String, query: ReplayQuery) -> AppResult<Vec<ReplayCommit>> {
+    blocking(move || history::replay(&path, query)).await
+}
+
+#[tauri::command]
 pub async fn history_search(path: String, query: HistorySearchQuery) -> AppResult<HistorySearch> {
     blocking(move || history::search(&path, query)).await
 }

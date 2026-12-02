@@ -52,8 +52,8 @@ pub mod test_api {
         DIFF_LINE_CAP,
     };
     pub use crate::core::history::{
-        file_history, list as history, position as history_position, search as history_search,
-        set_hidden_refs as history_set_hidden, single as history_commit,
+        file_history, list as history, position as history_position, replay as history_replay,
+        search as history_search, set_hidden_refs as history_set_hidden, single as history_commit,
     };
     pub use crate::core::hooks::{hook_read, hook_set_enabled, hooks_list};
     pub use crate::core::ignore::{
@@ -104,7 +104,7 @@ pub mod test_api {
     pub use crate::core::types::HistorySearchQuery;
     pub use crate::core::types::RebaseTodoEntry;
     pub use crate::core::types::WorktreeAddRequest;
-    pub use crate::core::types::{HistoryPage, HistoryQuery};
+    pub use crate::core::types::{HistoryPage, HistoryQuery, ReplayQuery};
     pub use crate::core::working_stat::{working_stat, WorkingStat, WorkingStatFile};
     pub use crate::core::worktree::{
         add as worktree_add, copy_env_files as worktree_copy_env, env_files as worktree_env_files,
@@ -247,6 +247,7 @@ pub fn run() {
             commands::merge_can_ff,
             commands::commit_revert,
             commands::history_list,
+            commands::history_replay,
             commands::history_position,
             commands::history_search,
             commands::history_commit,

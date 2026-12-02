@@ -129,6 +129,32 @@ pub struct RebaseTodoEntry {
     pub message: Option<String>,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplayQuery {
+    #[serde(default)]
+    pub since: Option<i64>,
+    #[serde(default)]
+    pub until: Option<i64>,
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub to: Option<String>,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplayCommit {
+    pub oid: String,
+    pub summary: String,
+    pub author: String,
+    pub time: i64,
+    pub parents: Vec<String>,
+    pub refs: Vec<RefInfo>,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryQuery {
