@@ -92,7 +92,12 @@ export function ReplayDialog({ open, repoPath, title, onClose }: { open: boolean
   const durationInFrames = seconds * FPS;
 
   useEffect(() => {
-    if (!open || !repoPath) return;
+    if (!open) return;
+    if (!repoPath) {
+      setCommits(null);
+      setError('Open a repository to replay its history.');
+      return;
+    }
     let live = true;
     setCommits(null);
     setError(null);

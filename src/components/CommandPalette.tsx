@@ -892,15 +892,17 @@ export function CommandPalette({
               navigate('/stats');
             }}
           />
-          <PaletteItem
-            icon={<Clapperboard />}
-            label="Replay history"
-            onSelect={() => {
-              close();
-              useReplay.getState().setOpen(true);
-              navigate('/stats');
-            }}
-          />
+          {repo && (
+            <PaletteItem
+              icon={<Clapperboard />}
+              label="Replay history"
+              onSelect={() => {
+                close();
+                useReplay.getState().setOpen(true);
+                navigate('/stats');
+              }}
+            />
+          )}
           <PaletteItem
             icon={<History />}
             label="Open reflog"
