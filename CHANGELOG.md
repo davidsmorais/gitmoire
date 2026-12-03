@@ -6,20 +6,34 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Enhancements
+
+- **Worktrees are renamed inline.** Hovering a linked worktree row reveals an
+  edit button next to its name; renaming moves the folder on disk and updates
+  agent recents so sessions keep pointing at the worktree in its new location.
+  Worktrees that are open in a tab or running agent sessions must be closed
+  first, and main, locked and missing worktrees stay read-only.
+- **New tabs and recent agent launchers in the agents view.** Hovering a tab
+  reveals a `+` that inserts a new tab page directly to its right on the same
+  repository, and the sidebar footer lists the three agent types used most
+  recently on the selected project, with a chevron for the rest.
+
+### 🐛 Fixes
+
+- **Keyboard shortcuts reach gitmoire while a terminal has focus.** Agent tab
+  switching (`Alt+1–9`, `Alt+←/→`, `Ctrl+Tab`), new agent and terminal tabs,
+  pane split/close and the panel toggles are no longer swallowed by xterm.
+  `Alt+←/→` still move by word in the repository shell, where no agent binding
+  is live.
+- **Checkout errors offer a way into the worktree holding the branch.** When a
+  branch is already checked out in another worktree, the failure toast now
+  carries an “Open worktree in gitmoire” action that opens that worktree in
+  its own tab.
 
 ## [0.17.0] — 2026-11-21
 
 ### ✨ Enhancements
 
-- **Worktrees are renamed inline.** Hovering a linked worktree row reveals an
-  edit button next to its name; renaming moves the folder on disk and updates
-  agent recents. Worktrees that are open in a tab or running agent sessions
-  must be closed first. The row’s `…` action also sits a little further from
-  the sidebar edge.
-- **New tabs and recent agent launchers in the agents view.** Hovering a tab
-  reveals a `+` that inserts a new tab page to its right on the same
-  repository, and the sidebar footer shows the three agents used most recently
-  on the selected project with a chevron for the rest.
 - **Agents view shortcuts and a new tab page.** `Ctrl+T` opens a browser-style
   new tab page with agent, terminal and orchestrator launch cards, `Ctrl+\``
   opens a terminal tab, and `Alt+T` / `Alt+O` open the add-agent dialog and
@@ -48,15 +62,6 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### 🐛 Fixes
 
-- **Keyboard shortcuts reach gitmoire while a terminal has focus.** Agent tab
-  switching (`Alt+1–9`, `Alt+←/→`, `Ctrl+Tab`), new agent and terminal tabs,
-  pane split/close and the panel toggles are no longer swallowed by xterm.
-  `Alt+←/→` still move by word in the repository shell, where no agent binding
-  is live.
-- **Checkout errors offer a way into the worktree holding the branch.** When a
-  branch is already checked out in another worktree, the failure toast now
-  carries an “Open worktree in gitmoire” action that opens that worktree in
-  its own tab.
 - **Sidebar sections read the same across views.** Repo and agents sidebars now
   share section and empty-state components, with consistent header vocabulary,
   count chips and hover-revealed actions; repository row actions in the agents
