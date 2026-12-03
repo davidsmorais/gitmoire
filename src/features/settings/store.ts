@@ -21,6 +21,7 @@ import {
   type CommitPrefixList,
   type CommitPrefixRule,
   type CommitStyle,
+  type ReviewPreset,
   type ReviewStyle,
 } from '@darkmagicstudios/core';
 import { ipc, isTauri } from '@/core/ipc';
@@ -894,6 +895,9 @@ interface SettingsState {
   aiStatus: AiConnectionStatus;
   aiKeysMigrated: boolean;
   aiStyle: AiStyleConfig;
+  reviewAgent: string | null;
+  reviewPresetId: string;
+  reviewPresets: ReviewPreset[];
   commitPrefixes: CommitPrefixList[];
   commitPrefixTemplate: string;
   commitPrefixesOverrides: Record<string, CommitPrefixList[]>;
@@ -996,6 +1000,9 @@ interface SettingsState {
   setAiStatus: (status: AiConnectionStatus) => void;
   setCommitStyle: (style: Partial<CommitStyle>) => void;
   setReviewStyle: (style: Partial<ReviewStyle>) => void;
+  setReviewAgent: (agent: string | null) => void;
+  setReviewPresetId: (id: string) => void;
+  setReviewPresets: (presets: ReviewPreset[]) => void;
   setAtomicStyle: (style: Partial<AtomicStyle>) => void;
   setCommitPrefixes: (lists: CommitPrefixList[]) => void;
   setCommitPrefixTemplate: (template: string) => void;
@@ -1050,6 +1057,25 @@ function sanitizeAiProfiles(value: unknown): Partial<Record<AiProviderKind, AiPr
     }
   }
   return profiles;
+}
+
+export function sanitizeReviewPresets(value: unknown): ReviewPreset[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const presets: ReviewPreset[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const record = entry as Record<string, unknown>;
+    const id = typeof record.id === 'string' ? record.id.trim().slice(0, 48) : '';
+    const label = typeof record.label === 'string' ? record.label.trim().slice(0, 80) : '';
+    const instructions =
+      typeof record.instructions === 'string' ? record.instructions.trim().slice(0, 6000) : '';
+    if (!id || !label || !instructions || seen.has(id)) continue;
+    seen.add(id);
+    presets.push({ id, label, instructions, builtIn: false });
+    if (presets.length >= 20) break;
+  }
+  return presets;
 }
 
 const AI_CONNECTION_KEYS = ['provider', 'apiKey', 'baseUrl', 'model', 'cliAgent', 'cliPath'] as const;
@@ -1144,6 +1170,9 @@ export const useSettings = create<SettingsState>()(
       aiStatus: 'untested',
       aiKeysMigrated: false,
       aiStyle: DEFAULT_AI_STYLE,
+      reviewAgent: null,
+      reviewPresetId: 'general',
+      reviewPresets: [],
       commitPrefixes: [],
       commitPrefixTemplate: '',
       commitPrefixesOverrides: {},
@@ -1638,6 +1667,9 @@ export const useSettings = create<SettingsState>()(
         set((s) => ({ aiStyle: { ...s.aiStyle, commit: { ...s.aiStyle.commit, ...style } } })),
       setReviewStyle: (style) =>
         set((s) => ({ aiStyle: { ...s.aiStyle, review: { ...s.aiStyle.review, ...style } } })),
+      setReviewAgent: (reviewAgent) => set({ reviewAgent }),
+      setReviewPresetId: (reviewPresetId) => set({ reviewPresetId }),
+      setReviewPresets: (presets) => set({ reviewPresets: presets.slice(0, 20) }),
       setAtomicStyle: (style) =>
         set((s) => ({ aiStyle: { ...s.aiStyle, atomic: { ...s.aiStyle.atomic, ...style } } })),
       setCommitPrefixes: (lists) =>
@@ -1757,6 +1789,15 @@ export const useSettings = create<SettingsState>()(
             review: { ...current.aiStyle.review, ...(stored.aiStyle?.review ?? {}) },
             atomic: { ...current.aiStyle.atomic, ...(stored.aiStyle?.atomic ?? {}) },
           },
+          reviewAgent:
+            typeof stored.reviewAgent === 'string' && stored.reviewAgent.trim()
+              ? stored.reviewAgent.trim()
+              : null,
+          reviewPresetId:
+            typeof stored.reviewPresetId === 'string' && stored.reviewPresetId.trim()
+              ? stored.reviewPresetId.trim()
+              : 'general',
+          reviewPresets: sanitizeReviewPresets(stored.reviewPresets),
           agentCommands: sanitizeAgentCommands(stored.agentCommands),
           builtinAgents:
             stored.builtinAgents === undefined && !isTauri()

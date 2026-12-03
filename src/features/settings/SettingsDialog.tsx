@@ -39,6 +39,7 @@ import {
   AI_PROVIDER_PRESETS,
   ATOMIC_COMMITS_INSTRUCTIONS,
   ATOMIC_STYLE_MODES,
+  BUILTIN_REVIEW_PRESETS,
   COMMIT_PREFIX_MAX,
   COMMIT_STYLE_PRESETS,
   DEFAULT_COMMIT_PREFIXES,
@@ -1219,6 +1220,105 @@ function ReviewStyleCard() {
           to a repository and its content joins these conventions for that repository, so the whole team
           reviews by the same rules. Project rules win on conflict.
         </p>
+      </div>
+    </SettingCard>
+  );
+}
+
+function ReviewPresetsCard() {
+  const presets = useSettings((s) => s.reviewPresets);
+  const setReviewPresets = useSettings((s) => s.setReviewPresets);
+  const [label, setLabel] = useState('');
+  const [instructions, setInstructions] = useState('');
+
+  const addPreset = () => {
+    const cleanLabel = label.trim();
+    const cleanInstructions = instructions.trim();
+    if (!cleanLabel || !cleanInstructions) return;
+    const id = `custom-${Date.now().toString(36)}`;
+    setReviewPresets([...presets, { id, label: cleanLabel, instructions: cleanInstructions }]);
+    setLabel('');
+    setInstructions('');
+  };
+
+  const updatePreset = (id: string, patch: { label?: string; instructions?: string }) => {
+    setReviewPresets(
+      presets.map((preset) => (preset.id === id ? { ...preset, ...patch } : preset)),
+    );
+  };
+
+  return (
+    <SettingCard
+      title="Agent review presets"
+      description="The focus an installed CLI agent gets when it reviews a diff. Built-ins are fixed; custom presets persist for every repository."
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1.5">
+          {BUILTIN_REVIEW_PRESETS.map((preset) => (
+            <div key={preset.id} className="flex items-start gap-2 text-xs">
+              <Badge tone="neutral" className="mt-0.5 shrink-0">
+                {preset.label}
+              </Badge>
+              <span className="min-w-0 flex-1 text-muted">{preset.instructions}</span>
+            </div>
+          ))}
+        </div>
+        {presets.length > 0 && (
+          <div className="flex flex-col gap-3 border-t border-border-subtle pt-3">
+            {presets.map((preset) => (
+              <div key={preset.id} className="flex flex-col gap-2 rounded-md border border-border-subtle p-2.5">
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={preset.label}
+                    aria-label="Preset name"
+                    onChange={(event) => updatePreset(preset.id, { label: event.target.value })}
+                  />
+                  <Hint label="Delete this preset">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Delete ${preset.label}`}
+                      onClick={() => setReviewPresets(presets.filter((entry) => entry.id !== preset.id))}
+                    >
+                      <Trash2 className="size-3.5 text-danger" />
+                    </Button>
+                  </Hint>
+                </div>
+                <Textarea
+                  value={preset.instructions}
+                  aria-label="Preset instructions"
+                  rows={2}
+                  onChange={(event) => updatePreset(preset.id, { instructions: event.target.value })}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-col gap-2 border-t border-border-subtle pt-3">
+          <span className="text-[10px] font-semibold uppercase tracking-wide text-faint">New preset</span>
+          <Input
+            value={label}
+            onChange={(event) => setLabel(event.target.value)}
+            placeholder="Preset name, e.g. Accessibility"
+            aria-label="New preset name"
+          />
+          <Textarea
+            value={instructions}
+            onChange={(event) => setInstructions(event.target.value)}
+            placeholder="What should the agent focus on?"
+            aria-label="New preset instructions"
+            rows={3}
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            className="self-start"
+            disabled={!label.trim() || !instructions.trim()}
+            onClick={addPreset}
+          >
+            <Plus className="size-3" /> Add preset
+          </Button>
+        </div>
       </div>
     </SettingCard>
   );
@@ -3385,6 +3485,7 @@ export function SettingsDialog() {
                   <BuiltinAgentsCard />
                   <OrchestrationRolesCard />
                   <ReviewStyleCard />
+                  <ReviewPresetsCard />
                   <AtomicCommitsCard />
                 </div>
               )}
