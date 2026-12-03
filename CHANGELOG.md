@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [0.17.1] — 2026-12-03
+
 ### ✨ Enhancements
 
 - **Worktrees are renamed inline.** Hovering a linked worktree row reveals an
@@ -29,7 +32,6 @@ All notable changes to gitmoire are documented here. The format follows
   branch is already checked out in another worktree, the failure toast now
   carries an “Open worktree in gitmoire” action that opens that worktree in
   its own tab.
-
 ## [0.17.0] — 2026-11-21
 
 ### ✨ Enhancements
