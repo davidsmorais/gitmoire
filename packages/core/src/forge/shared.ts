@@ -29,6 +29,7 @@ export function createForgeJsonRequest(
         res.status,
       );
     }
+    if (res.status === 204 || res.body.trim() === '') return null;
     try {
       return JSON.parse(res.body);
     } catch {
@@ -50,6 +51,10 @@ export function overallCheckStatus(entries: PullRequestCheckEntry[]): PullReques
   if (entries.some((entry) => entry.state === 'failing')) return 'failing';
   if (entries.some((entry) => entry.state === 'pending')) return 'pending';
   return 'passing';
+}
+
+export function forgeSupportsReview(kind: ForgeKind | null | undefined): boolean {
+  return kind === 'github' || kind === 'gitlab' || kind === 'bitbucket';
 }
 
 export function forgeNoun(

@@ -1,4 +1,5 @@
 import type { HttpClient } from '../../ai/types';
+import { reviewDiffFilesFromUnifiedPatch } from '../../ai/review';
 import type { ForgeRemote } from '../remote';
 import type { ForgeProvider } from '../provider';
 import { createForgeJsonRequest, overallCheckStatus, pullRequestCheckoutSpec, toUnix } from '../shared';
@@ -14,8 +15,11 @@ import {
   type PullRequestCheckoutSpec,
   type PullRequestCommit,
   type PullRequestDetail,
+  type PullRequestDiff,
   type PullRequestInfo,
   type PullRequestReviewState,
+  type SubmitReviewInput,
+  type SubmitReviewResult,
 } from '../types';
 
 interface BitbucketEndpoint {
@@ -91,6 +95,22 @@ export function bitbucketForgeProvider(remote: ForgeRemote, http: HttpClient): F
   const requestJson = createForgeJsonRequest(http, 'bitbucket', 'Bitbucket', bitbucketMessage);
   const request = (method: 'GET' | 'POST', path: string, payload?: unknown): Promise<unknown> =>
     requestJson(`${apiBase}${path}`, method, payload);
+  const requestRaw = async (path: string): Promise<string> => {
+    const res = await http({
+      url: `${apiBase}${path}`,
+      method: 'GET',
+      headers: { accept: 'text/plain' },
+    });
+    if (res.status < 200 || res.status >= 300) {
+      const detail = bitbucketMessage(res.body);
+      throw new ForgeError(
+        `Bitbucket request failed (${res.status})${detail ? `: ${detail}` : ''}`,
+        'bitbucket',
+        res.status,
+      );
+    }
+    return res.body;
+  };
 
   const mapPull = (pull: BitbucketPull): PullRequestInfo => {
     const sourceRepo = pull.source?.repository?.full_name ?? null;
@@ -185,6 +205,58 @@ export function bitbucketForgeProvider(remote: ForgeRemote, http: HttpClient): F
         throw new ForgeError('Bitbucket returned an unexpected response', 'bitbucket');
       }
       return data.values.map(mapCommit);
+    },
+    async pullRequestDiff(number: number): Promise<PullRequestDiff> {
+      const [pull, raw] = await Promise.all([
+        request('GET', `/repositories/${repoPath}/pullrequests/${number}`) as Promise<BitbucketPull>,
+        requestRaw(`/repositories/${repoPath}/pullrequests/${number}/diff`),
+      ]);
+      const files = reviewDiffFilesFromUnifiedPatch(raw);
+      return {
+        headSha: pull.source?.commit?.hash ?? '',
+        files,
+      };
+    },
+    async submitReview(input: SubmitReviewInput): Promise<SubmitReviewResult> {
+      if (!input.body.trim() && input.comments.length === 0) {
+        throw new ForgeError('Nothing to post: add a summary or at least one finding', 'bitbucket');
+      }
+      const errors: string[] = [];
+      let summary = false;
+      if (input.body.trim()) {
+        try {
+          await request('POST', `/repositories/${repoPath}/pullrequests/${input.number}/comments`, {
+            content: { raw: input.body },
+          });
+          summary = true;
+        } catch (error) {
+          errors.push((error as { message?: string }).message ?? String(error));
+        }
+      }
+      let inline = 0;
+      for (const comment of input.comments) {
+        try {
+          await request('POST', `/repositories/${repoPath}/pullrequests/${input.number}/comments`, {
+            content: { raw: comment.body },
+            inline: {
+              path: comment.path,
+              ...(comment.side === 'old'
+                ? { from: comment.endLine }
+                : { to: comment.endLine }),
+            },
+          });
+          inline += 1;
+        } catch (error) {
+          errors.push((error as { message?: string }).message ?? String(error));
+        }
+      }
+      return {
+        url: `${remote.webUrl}/pull-requests/${input.number}`,
+        inline,
+        summary,
+        failed: errors.length,
+        errors,
+      };
     },
     async listPullRequestChecks(number: number): Promise<PullRequestChecks | null> {
       try {

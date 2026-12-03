@@ -12,8 +12,10 @@ import {
   type PullRequestCheckoutSpec,
   type PullRequestCommit,
   type PullRequestDetail,
+  type PullRequestDiff,
   type PullRequestInfo,
   type PullRequestReviewState,
+  type SubmitReviewResult,
 } from '../types';
 
 interface AzureUser {
@@ -238,6 +240,12 @@ export function azureForgeProvider(remote: ForgeRemote, http: HttpClient): Forge
         ...(reviewers.length ? { reviewers } : {}),
       })) as AzurePull;
       return mapPull(data);
+    },
+    async pullRequestDiff(): Promise<PullRequestDiff> {
+      throw new ForgeError('Agent reviews are not available for Azure DevOps yet', 'azure');
+    },
+    async submitReview(): Promise<SubmitReviewResult> {
+      throw new ForgeError('Agent reviews are not available for Azure DevOps yet', 'azure');
     },
     checkoutSpec(pr: PullRequestInfo): PullRequestCheckoutSpec | null {
       return pullRequestCheckoutSpec('azure', pr);

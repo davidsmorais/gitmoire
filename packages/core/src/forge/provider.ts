@@ -9,7 +9,10 @@ import type {
   PullRequestCheckoutSpec,
   PullRequestCommit,
   PullRequestDetail,
+  PullRequestDiff,
   PullRequestInfo,
+  SubmitReviewInput,
+  SubmitReviewResult,
 } from './types';
 import { githubForgeProvider } from './providers/github';
 import { gitlabForgeProvider } from './providers/gitlab';
@@ -24,6 +27,8 @@ export interface ForgeProvider {
   getPullRequest(number: number): Promise<PullRequestDetail>;
   listPullRequestCommits(number: number): Promise<PullRequestCommit[]>;
   listPullRequestChecks(number: number): Promise<PullRequestChecks | null>;
+  pullRequestDiff(number: number): Promise<PullRequestDiff>;
+  submitReview(input: SubmitReviewInput): Promise<SubmitReviewResult>;
   /** False when the adapter has no issue tracker integration (Bitbucket Server, Azure DevOps). */
   readonly supportsIssues: boolean;
   listOpenIssues(): Promise<IssueInfo[]>;

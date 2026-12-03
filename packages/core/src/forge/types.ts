@@ -66,6 +66,51 @@ export interface IssueDetail {
   body: string;
 }
 
+export interface PullRequestDiffFile {
+  path: string;
+  oldPath: string | null;
+  patch: string;
+  additions: number;
+  deletions: number;
+  binary: boolean;
+}
+
+export interface PullRequestDiff {
+  headSha: string;
+  files: PullRequestDiffFile[];
+  diffRefs?: {
+    baseSha: string;
+    startSha: string;
+    headSha: string;
+  };
+  truncatedFiles?: number;
+}
+
+export interface ReviewInlineComment {
+  path: string;
+  oldPath?: string | null;
+  startLine: number | null;
+  endLine: number;
+  side: 'old' | 'new';
+  body: string;
+}
+
+export interface SubmitReviewInput {
+  number: number;
+  body: string;
+  comments: ReviewInlineComment[];
+  headSha?: string | null;
+  diffRefs?: PullRequestDiff['diffRefs'];
+}
+
+export interface SubmitReviewResult {
+  url: string | null;
+  inline: number;
+  summary: boolean;
+  failed: number;
+  errors: string[];
+}
+
 export interface ForgeUser {
   id: string;
   username: string;

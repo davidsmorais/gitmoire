@@ -1,4 +1,5 @@
 import type { HttpClient } from '../../ai/types';
+import { makeReviewFile } from '../../ai/review';
 import type { ForgeRemote } from '../remote';
 import type { ForgeProvider } from '../provider';
 import { createForgeJsonRequest, overallCheckStatus, pullRequestCheckoutSpec, toUnix } from '../shared';
@@ -14,8 +15,11 @@ import {
   type PullRequestCheckoutSpec,
   type PullRequestCommit,
   type PullRequestDetail,
+  type PullRequestDiff,
   type PullRequestInfo,
   type PullRequestReviewState,
+  type SubmitReviewInput,
+  type SubmitReviewResult,
 } from '../types';
 
 interface GithubUser {
@@ -65,6 +69,15 @@ interface GithubCommit {
   sha?: string;
   commit?: { message?: string; author?: { name?: string; date?: string } | null } | null;
   author?: GithubUser | null;
+}
+
+interface GithubFile {
+  filename?: string;
+  previous_filename?: string | null;
+  additions?: number;
+  deletions?: number;
+  patch?: string;
+  status?: string;
 }
 
 interface GithubCheckRun {
@@ -213,6 +226,60 @@ export function githubForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
       )) as GithubCommit[];
       if (!Array.isArray(data)) throw new ForgeError('GitHub returned an unexpected response', 'github');
       return data.map(mapCommit);
+    },
+    async pullRequestDiff(number: number): Promise<PullRequestDiff> {
+      const [pull, files] = await Promise.all([
+        request('GET', `/repos/${repoPath}/pulls/${number}`) as Promise<GithubPull>,
+        request(
+          'GET',
+          `/repos/${repoPath}/pulls/${number}/files?per_page=100`,
+        ) as Promise<GithubFile[]>,
+      ]);
+      if (!Array.isArray(files)) throw new ForgeError('GitHub returned an unexpected response', 'github');
+      return {
+        headSha: pull.head?.sha ?? '',
+        files: files
+          .filter((file) => file.filename)
+          .map((file) =>
+            makeReviewFile({
+              path: file.filename as string,
+              oldPath: file.previous_filename ?? null,
+              patch: file.patch ?? '',
+              additions: file.additions,
+              deletions: file.deletions,
+              binary: !file.patch,
+            }),
+          ),
+        ...(files.length >= 100 ? { truncatedFiles: 100 } : {}),
+      };
+    },
+    async submitReview(input: SubmitReviewInput): Promise<SubmitReviewResult> {
+      const comments = input.comments.map((comment) => {
+        const start = comment.startLine && comment.startLine !== comment.endLine ? comment.startLine : null;
+        return {
+          path: comment.path,
+          line: comment.endLine,
+          side: comment.side === 'old' ? 'LEFT' : 'RIGHT',
+          ...(start ? { start_line: start, start_side: comment.side === 'old' ? 'LEFT' : 'RIGHT' } : {}),
+          body: comment.body,
+        };
+      });
+      if (!input.body.trim() && comments.length === 0) {
+        throw new ForgeError('Nothing to post: add a summary or at least one finding', 'github');
+      }
+      const data = (await request('POST', `/repos/${repoPath}/pulls/${input.number}/reviews`, {
+        event: 'COMMENT',
+        body: input.body,
+        ...(input.headSha ? { commit_id: input.headSha } : {}),
+        ...(comments.length > 0 ? { comments } : {}),
+      })) as { html_url?: string };
+      return {
+        url: data.html_url ?? null,
+        inline: comments.length,
+        summary: input.body.trim().length > 0,
+        failed: 0,
+        errors: [],
+      };
     },
     async listPullRequestChecks(number: number): Promise<PullRequestChecks | null> {
       try {

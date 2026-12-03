@@ -18,8 +18,10 @@ import {
   type PullRequestCheckoutSpec,
   type PullRequestCommit,
   type PullRequestDetail,
+  type PullRequestDiff,
   type PullRequestInfo,
   type PullRequestReviewState,
+  type SubmitReviewResult,
 } from '../types';
 
 interface BitbucketServerUser {
@@ -268,6 +270,12 @@ export function bitbucketServerForgeProvider(
           : {}),
       })) as BitbucketServerPull;
       return mapPull(data);
+    },
+    async pullRequestDiff(): Promise<PullRequestDiff> {
+      throw new ForgeError('Agent reviews are not available for Bitbucket Server yet', 'bitbucket-server');
+    },
+    async submitReview(): Promise<SubmitReviewResult> {
+      throw new ForgeError('Agent reviews are not available for Bitbucket Server yet', 'bitbucket-server');
     },
     checkoutSpec(pr: PullRequestInfo): PullRequestCheckoutSpec | null {
       return pullRequestCheckoutSpec('bitbucket-server', pr);

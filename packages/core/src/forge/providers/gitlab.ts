@@ -1,4 +1,5 @@
 import type { HttpClient } from '../../ai/types';
+import { makeReviewFile } from '../../ai/review';
 import type { ForgeRemote } from '../remote';
 import type { ForgeProvider } from '../provider';
 import { createForgeJsonRequest, overallCheckStatus, pullRequestCheckoutSpec, toUnix } from '../shared';
@@ -14,8 +15,11 @@ import {
   type PullRequestCheckoutSpec,
   type PullRequestCommit,
   type PullRequestDetail,
+  type PullRequestDiff,
   type PullRequestInfo,
   type PullRequestReviewState,
+  type SubmitReviewInput,
+  type SubmitReviewResult,
 } from '../types';
 
 interface GitlabMergeRequest {
@@ -58,6 +62,21 @@ interface GitlabCommit {
   message?: string;
   author_name?: string;
   authored_date?: string;
+}
+
+interface GitlabChange {
+  old_path?: string;
+  new_path?: string;
+  new_file?: boolean;
+  deleted_file?: boolean;
+  renamed_file?: boolean;
+  diff?: string;
+}
+
+interface GitlabChanges {
+  sha?: string;
+  diff_refs?: { base_sha?: string; start_sha?: string; head_sha?: string };
+  changes?: GitlabChange[];
 }
 
 interface GitlabPipeline {
@@ -189,6 +208,84 @@ export function gitlabForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
       )) as GitlabCommit[];
       if (!Array.isArray(data)) throw new ForgeError('GitLab returned an unexpected response', 'gitlab');
       return data.map(mapCommit);
+    },
+    async pullRequestDiff(number: number): Promise<PullRequestDiff> {
+      const data = (await request(
+        'GET',
+        `/projects/${projectId}/merge_requests/${number}/changes`,
+      )) as GitlabChanges;
+      const refs = {
+        baseSha: data.diff_refs?.base_sha ?? '',
+        startSha: data.diff_refs?.start_sha ?? '',
+        headSha: data.diff_refs?.head_sha ?? data.sha ?? '',
+      };
+      const changes = Array.isArray(data.changes) ? data.changes : [];
+      return {
+        headSha: refs.headSha,
+        diffRefs: refs,
+        files: changes
+          .filter((change) => change.new_path || change.old_path)
+          .map((change) =>
+            makeReviewFile({
+              path: change.new_path ?? change.old_path ?? '',
+              oldPath: change.old_path ?? null,
+              patch: change.diff ?? '',
+              binary: !change.diff,
+            }),
+          ),
+      };
+    },
+    async submitReview(input: SubmitReviewInput): Promise<SubmitReviewResult> {
+      const refs = input.diffRefs;
+      if (!refs?.baseSha || !refs.startSha || !refs.headSha) {
+        throw new ForgeError('GitLab needs diff refs before posting a review', 'gitlab');
+      }
+      if (!input.body.trim() && input.comments.length === 0) {
+        throw new ForgeError('Nothing to post: add a summary or at least one finding', 'gitlab');
+      }
+      const createDraft = (payload: Record<string, unknown>): Promise<unknown> =>
+        request('POST', `/projects/${projectId}/merge_requests/${input.number}/draft_notes`, payload);
+      const errors: string[] = [];
+      let summary = false;
+      if (input.body.trim()) {
+        await createDraft({ body: input.body });
+        summary = true;
+      }
+      let inline = 0;
+      for (const comment of input.comments) {
+        try {
+          await createDraft({
+            body: comment.body,
+            position: {
+              base_sha: refs.baseSha,
+              start_sha: refs.startSha,
+              head_sha: refs.headSha,
+              position_type: 'text',
+              old_path: comment.oldPath ?? comment.path,
+              new_path: comment.path,
+              ...(comment.side === 'old'
+                ? { old_line: comment.endLine }
+                : { new_line: comment.endLine }),
+            },
+          });
+          inline += 1;
+        } catch (error) {
+          errors.push((error as { message?: string }).message ?? String(error));
+        }
+      }
+      if (summary || inline > 0) {
+        await request(
+          'POST',
+          `/projects/${projectId}/merge_requests/${input.number}/draft_notes/bulk_publish`,
+        );
+      }
+      return {
+        url: `${remote.webUrl}/-/merge_requests/${input.number}`,
+        inline,
+        summary,
+        failed: errors.length,
+        errors,
+      };
     },
     async listPullRequestChecks(number: number): Promise<PullRequestChecks | null> {
       try {
