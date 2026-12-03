@@ -7,6 +7,21 @@ All notable changes to gitmoire are documented here. The format follows
 ## [Unreleased]
 
 
+### Enhancements
+
+- **Agent review over any diff.** Review working changes, a branch range, or a
+  pull request with an installed CLI agent (Claude Code, Codex, Gemini,
+  OpenCode, Cursor, Antigravity). Findings arrive as inline draft comments with
+  severity, editable bodies and optional suggestions; a side panel jumps between
+  them and bulk-discards what you do not want. Built-in General, Security,
+  Performance and No nitpicks presets ship with editable custom presets.
+- **Post a review as one batch.** Drafts stay local until you press Post review.
+  GitHub receives one review request, GitLab creates draft notes then publishes
+  them in bulk, and Bitbucket receives comments one by one. Findings outside the
+  diff fall back into the summary, and a moved head is flagged before posting.
+  Reviews with no pull request stay local, and every run lands in the agent run
+  log.
+
 ## [0.17.1] — 2026-12-03
 
 ### ✨ Enhancements
