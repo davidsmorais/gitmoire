@@ -169,6 +169,7 @@ pub fn run() {
             Ok(())
         })
         .manage(terminal::TerminalState::default())
+        .manage(std::sync::Arc::new(ai_cli::ReviewRuns::default()))
         .manage(std::sync::Arc::new(orchestra::OrchestraState::default()))
         .manage(watcher::WatcherState::default())
         .manage(commands::StatsState::default())
@@ -348,6 +349,10 @@ pub fn run() {
             commands::ai_cli_models,
             commands::ai_cli_sessions,
             commands::ai_cli_run,
+            commands::ai_cli_review_start,
+            commands::ai_cli_review_cancel,
+            commands::review_drafts_load,
+            commands::review_drafts_save,
             commands::hooks_list,
             commands::hook_read,
             commands::hook_set_enabled,

@@ -5,6 +5,7 @@ import type {
   BisectMark,
   BisectState,
   CliAgentInfo,
+  CliReviewRequest,
   CliRunRequest,
   CliRunResult,
   CliSessionInfo,
@@ -1213,6 +1214,36 @@ Subject: [PATCH] demo
       return demo.demoCliRun();
     }
     return invoke('ai_cli_run', { request });
+  },
+  async aiCliReviewStart(request: CliReviewRequest): Promise<string> {
+    if (!isTauri()) {
+      await delay(120);
+      return `demo-review-${Date.now()}`;
+    }
+    return invoke('ai_cli_review_start', { request });
+  },
+  async aiCliReviewCancel(runId: string): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('ai_cli_review_cancel', { runId });
+  },
+  async reviewDraftsLoad(repoPath: string): Promise<unknown[]> {
+    if (!isTauri()) {
+      try {
+        const raw = localStorage.getItem(`gitmoire-demo-reviews:${repoPath}`);
+        const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return invoke('review_drafts_load', { repoPath });
+  },
+  async reviewDraftsSave(repoPath: string, sessions: unknown[]): Promise<void> {
+    if (!isTauri()) {
+      localStorage.setItem(`gitmoire-demo-reviews:${repoPath}`, JSON.stringify(sessions));
+      return;
+    }
+    return invoke('review_drafts_save', { repoPath, sessions });
   },
 
   async actionRunBackground(

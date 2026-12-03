@@ -20,6 +20,7 @@ pub mod projects;
 pub mod reflog;
 pub mod remote;
 pub mod repo;
+pub mod review_store;
 pub mod sign;
 pub mod stage;
 pub mod stats;

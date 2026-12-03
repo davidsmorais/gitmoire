@@ -3,7 +3,7 @@ import { failToast, errorMessage, EMPTY, DONE } from '@/shared/copy';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
-import { AlertTriangle, Archive, BookmarkPlus, Code, Copy, ExternalLink, EyeOff, Folder, FolderOpen, History, Layers, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, Users, X } from 'lucide-react';
+import { AlertTriangle, Archive, Bot, BookmarkPlus, Code, Copy, ExternalLink, EyeOff, Folder, FolderOpen, History, Layers, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, Users, X } from 'lucide-react';
 import type { BatchCommit, FileStatus, WorkUnitFile } from '@darkmagicstudios/core';
 import { aiCapabilities, applyCommitPrefix, buildStagedReviewSignature, filterFiles, hasCommittedHistory, hashText, PROJECT_REVIEW_FILE, joinCommitMessage, parseCoAuthors, renderCommitPrefix, setCoAuthors, splitCommitMessage } from '@darkmagicstudios/core';
 import {
@@ -27,6 +27,7 @@ import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { focusRequests, useUi } from '@/features/ui/store';
 import { aiConfigured, getAiProvider } from '@/features/ai/client';
+import { openReviewStart } from '@/features/review/store';
 import { AiText } from '@/features/ai/AiText';
 import { AiResultDialog } from '@/features/ai/AiResultDialog';
 import { useAiWork } from '@/features/ai/workStore';
@@ -1800,6 +1801,17 @@ export function WorkingCopyPanel() {
               >
                 <Layers className="size-3 text-primary" />
                 Atomic commits
+              </Button>
+            </Hint>
+            <Hint label="Run a local CLI agent over your changes and collect draft review comments">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={reviewBusy || committing || aiBusy}
+                onClick={() => openReviewStart({ kind: 'working', label: 'Working changes' })}
+              >
+                <Bot className="size-3 text-primary" />
+                Run agent
               </Button>
             </Hint>
             <Hint label="Review staged changes with AI before committing">

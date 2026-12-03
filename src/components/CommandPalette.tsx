@@ -70,6 +70,7 @@ import {
 } from '@/features/commit/workingCopyActions';
 import { fetchAllRemotes, pullDefault, pullWithPreview, pushDefault, requestMergePicker, requestResetArm } from '@/features/repository/syncActions';
 import { atomicCommitShortcut } from '@/features/commit/WorkingCopyPanel';
+import { openReviewStart } from '@/features/review/store';
 import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { continueCherryPick } from '@/features/conflicts/continueSequencer';
@@ -863,6 +864,22 @@ export function CommandPalette({
             onSelect={() => {
               close();
               revealInRepo(() => requestResetArm());
+            }}
+          />
+          <PaletteItem
+            icon={<Bot />}
+            label="Review working changes with agent…"
+            onSelect={() => {
+              close();
+              openReviewStart({ kind: 'working', label: 'Working changes' });
+            }}
+          />
+          <PaletteItem
+            icon={<GitPullRequest />}
+            label="Review branch with agent…"
+            onSelect={() => {
+              close();
+              openReviewStart({ kind: 'branch', label: 'Branch changes' });
             }}
           />
           <PaletteItem

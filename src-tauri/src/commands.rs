@@ -1269,6 +1269,24 @@ pub async fn ai_cli_run(
 }
 
 #[tauri::command]
+pub fn ai_cli_review_start(
+    app: AppHandle,
+    runs: State<'_, std::sync::Arc<crate::ai_cli::ReviewRuns>>,
+    request: crate::ai_cli::ReviewRunRequest,
+) -> AppResult<String> {
+    crate::ai_cli::start_review(app, runs.inner(), request)
+}
+
+#[tauri::command]
+pub fn ai_cli_review_cancel(
+    runs: State<'_, std::sync::Arc<crate::ai_cli::ReviewRuns>>,
+    runId: String,
+) -> AppResult<()> {
+    crate::ai_cli::cancel_review(runs.inner(), &runId);
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn action_run_background(
     cwd: String,
     program: String,
@@ -1499,6 +1517,24 @@ pub async fn stats_user(
         crate::core::stats::user_stats(&projects_base(&app)?, &repoPaths, &emails, &query, now)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn review_drafts_load(
+    app: AppHandle,
+    repo_path: String,
+) -> AppResult<Vec<serde_json::Value>> {
+    blocking(move || crate::core::review_store::load(&projects_base(&app)?, &repo_path)).await
+}
+
+#[tauri::command]
+pub async fn review_drafts_save(
+    app: AppHandle,
+    repo_path: String,
+    sessions: Vec<serde_json::Value>,
+) -> AppResult<()> {
+    blocking(move || crate::core::review_store::save(&projects_base(&app)?, &repo_path, &sessions))
+        .await
 }
 
 #[tauri::command]

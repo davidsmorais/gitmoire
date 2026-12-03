@@ -1,6 +1,6 @@
 import type { EditorInfo, OpOutcome } from './ipc';
 import type { BlameHunk, FileBlame } from '@darkmagicstudios/core';
-import { splitCommitMessage } from '@darkmagicstudios/core';
+import { fileDiffToPatch, splitCommitMessage } from '@darkmagicstudios/core';
 import type {
   LfsSnapshot,
   WorkingStat,
@@ -976,8 +976,59 @@ const demoCheckRuns = () => [
   { name: 'test', status: 'in_progress', conclusion: null, details_url: null },
 ];
 
+function demoReviewPatch(): string {
+  return fileDiffToPatch(demoFileDiff);
+}
+
+function demoReviewFiles() {
+  const patch = demoReviewPatch();
+  return demoCommitFiles().map((file, index) => ({
+    filename: file.path,
+    previous_filename: file.oldPath,
+    additions: file.additions,
+    deletions: file.deletions,
+    patch: index === 0 ? patch : undefined,
+    status: file.status,
+  }));
+}
+
 export function demoForgeResponse(request: HttpRequest): HttpResponse {
   const url = request.url;
+  if (url.includes('/pulls/') && url.includes('/files')) {
+    return { status: 200, body: JSON.stringify(demoReviewFiles()) };
+  }
+  if (url.includes('/pulls/') && url.endsWith('/reviews') && request.method === 'POST') {
+    return {
+      status: 200,
+      body: JSON.stringify({ html_url: 'https://github.com/demo-user/gitmoire/pull/12#pullrequestreview-1' }),
+    };
+  }
+  if (url.includes('/merge_requests/') && url.endsWith('/changes')) {
+    return {
+      status: 200,
+      body: JSON.stringify({
+        sha: demoPulls()[0].head.sha,
+        diff_refs: { base_sha: 'base-demo', start_sha: 'start-demo', head_sha: demoPulls()[0].head.sha },
+        changes: demoReviewFiles().map((file) => ({
+          old_path: file.previous_filename ?? file.filename,
+          new_path: file.filename,
+          diff: file.patch,
+        })),
+      }),
+    };
+  }
+  if (url.includes('/draft_notes/bulk_publish')) {
+    return { status: 201, body: JSON.stringify({}) };
+  }
+  if (url.endsWith('/draft_notes')) {
+    return { status: 201, body: JSON.stringify({ id: Date.now() }) };
+  }
+  if (url.includes('/pullrequests/') && url.endsWith('/diff')) {
+    return { status: 200, body: demoReviewPatch() };
+  }
+  if (url.includes('/pullrequests/') && url.endsWith('/comments')) {
+    return { status: 201, body: JSON.stringify({ id: Date.now() }) };
+  }
   if (url.endsWith('/user') || url.includes('/user?')) {
     return {
       status: 200,

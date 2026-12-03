@@ -33,6 +33,12 @@ const ConflictResolver = lazy(() =>
 );
 import { RepoDialogs } from './RepoDialogs';
 import { CloneDialog } from './CloneDialog';
+const LazyReviewWorkspace = lazy(() =>
+  import('@/features/review/ReviewWorkspace').then((m) => ({ default: m.ReviewWorkspace })),
+);
+const LazyReviewStartDialog = lazy(() =>
+  import('@/features/review/ReviewStartDialog').then((m) => ({ default: m.ReviewStartDialog })),
+);
 import { lazyDialog } from '@/components/LazyDialog';
 import { useReflog } from '@/features/reflog/store';
 import { usePatch } from '@/features/patch/store';
@@ -67,6 +73,7 @@ const ManageWorktreesDialog = lazyDialog(
   () => useUi((s) => s.dialog === 'manageWorktrees'),
 );
 import { useForge } from '@/features/forge/store';
+import { useReview } from '@/features/review/store';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { fetchAllRemotes, pullDefault, pushDefault, pushForceDefault, pushTagsDefault, requestMergePicker, requestResetArm } from './syncActions';
 import { abortMergeFlow, abortRebaseFlow } from './merge';
@@ -146,6 +153,7 @@ export function RepositoryPage() {
   const centerTabs = useUi((s) => s.centerTabs);
   const activeCenterTabId = useUi((s) => s.activeCenterTabId);
   const closeCenterDiff = useUi((s) => s.closeCenterDiff);
+  const reviewOpen = useReview((s) => s.workspaceOpen);
   const repoPath = repo?.path ?? null;
   useEffect(() => {
     if (!repoPath) {
@@ -153,6 +161,7 @@ export function RepositoryPage() {
       return;
     }
     useGraph.getState().select(null);
+    useReview.getState().closeWorkspace();
     const ui = useUi.getState();
     ui.closeAllCenterTabs();
     useEditorStore.getState().clearAllDrafts();
@@ -411,6 +420,10 @@ export function RepositoryPage() {
       {
         id: 'repo.escape',
         handler: () => {
+          if (useReview.getState().workspaceOpen) {
+            useReview.getState().closeWorkspace();
+            return;
+          }
           const ui = useUi.getState();
           if (ui.resetPending) {
             ui.setResetPending(null);
@@ -574,19 +587,27 @@ export function RepositoryPage() {
                 <PanelGroup direction="horizontal" autoSaveId="gitmoire-center-top">
                   <Panel minSize={20}>
                     <div className="flex h-full flex-col">
-                      {centerTabs.length > 0 && <CenterTabs />}
+                      {!reviewOpen && centerTabs.length > 0 && <CenterTabs />}
                       <div className="relative min-h-0 flex-1">
-                        <div className={activeCenterTabId === 'graph' ? 'h-full' : 'hidden'}>
-                          <CommitGraph key={repo.path} />
-                        </div>
-                        {centerEditor ? (
-                          <EditorPanel key={centerEditor} file={centerEditor} />
-                        ) : centerDiff ? (
-                          <DiffPanel target={centerDiff} />
+                        {reviewOpen ? (
+                          <Suspense fallback={null}>
+                            <LazyReviewWorkspace />
+                          </Suspense>
                         ) : (
-                          centerFileHistory && (
-                            <FileHistoryPanel key={centerFileHistory} file={centerFileHistory} />
-                          )
+                          <>
+                            <div className={activeCenterTabId === 'graph' ? 'h-full' : 'hidden'}>
+                              <CommitGraph key={repo.path} />
+                            </div>
+                            {centerEditor ? (
+                              <EditorPanel key={centerEditor} file={centerEditor} />
+                            ) : centerDiff ? (
+                              <DiffPanel target={centerDiff} />
+                            ) : (
+                              centerFileHistory && (
+                                <FileHistoryPanel key={centerFileHistory} file={centerFileHistory} />
+                              )
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -659,6 +680,9 @@ export function RepositoryPage() {
       <ManageWorktreesDialog />
       <InteractiveRebaseDialog />
       <EditCommitMessageDialog />
+      <Suspense fallback={null}>
+        <LazyReviewStartDialog />
+      </Suspense>
       <CloneDialog
         onCloned={(path) =>
           void useRepo

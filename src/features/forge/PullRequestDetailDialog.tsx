@@ -7,6 +7,7 @@ import {
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
+  SearchCheck,
 } from 'lucide-react';
 import {
   Badge,
@@ -22,6 +23,7 @@ import {
 } from '@darkmagicstudios/design-system';
 import {
   forgeNoun,
+  forgeSupportsReview,
   type PullRequestChecks,
   type PullRequestCheckState,
   type PullRequestCommit,
@@ -32,6 +34,7 @@ import {
 import { openExternal } from '@/core/ipc';
 import { errorMessage } from '@/shared/copy';
 import { timeAgo } from '@/shared/utils';
+import { openReviewStart } from '@/features/review/store';
 import { forgeProviderFor, useForge } from './store';
 
 type Tone = 'neutral' | 'primary' | 'success' | 'danger' | 'info';
@@ -272,6 +275,27 @@ export function PullRequestDetailDialog() {
         <DialogFooter>
           <Button variant="secondary" onClick={closeDetail}>
             Close
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={!forgeSupportsReview(remote.kind)}
+            onClick={() => {
+              closeDetail();
+              openReviewStart({
+                kind: 'pullRequest',
+                label: `#${pr.number} ${title}`,
+                pullRequest: {
+                  number: pr.number,
+                  url: pr.url,
+                  baseBranch: pr.targetBranch,
+                  sourceBranch: pr.sourceBranch,
+                  headSha: pr.headSha,
+                },
+              });
+            }}
+          >
+            <SearchCheck className="size-3.5 text-primary" />
+            Review with agent
           </Button>
           <Button onClick={() => void openExternal(pr.url)}>
             <ExternalLink className="size-3.5" />
