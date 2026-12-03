@@ -23,6 +23,7 @@ export * from './ai/models';
 export * as aiCapabilities from './ai/capabilities';
 export * from './ai/atomic';
 export * from './ai/cliAgents';
+export * from './ai/review';
 export * from './forge/pullRequestUrl';
 export * from './forge/webUrl';
 export * from './forge/links';
