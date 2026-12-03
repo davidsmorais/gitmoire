@@ -70,6 +70,30 @@ export interface CliRunResult {
 
 export type CliRunner = (request: CliRunRequest) => Promise<CliRunResult>;
 
+export interface CliReviewRequest {
+  program: string;
+  args: string[];
+  stdin: string;
+  cwd: string;
+  timeoutSecs?: number;
+  runId?: string;
+}
+
+export interface CliReviewLine {
+  runId: string;
+  stream: 'stdout' | 'stderr';
+  line: string;
+}
+
+export interface CliReviewDone {
+  runId: string;
+  status: number;
+  cancelled: boolean;
+  timedOut: boolean;
+  output: string;
+  stderr: string;
+}
+
 export interface CliSessionInfo {
   id: string;
   title: string;

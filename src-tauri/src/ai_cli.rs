@@ -1,9 +1,13 @@
-use std::io::{Read, Write};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter};
 
 use crate::error::{AppError, AppResult};
 
@@ -46,6 +50,49 @@ pub struct CliRunResult {
     pub stdout: String,
     pub stderr: String,
     pub output: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewRunRequest {
+    pub program: String,
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub stdin: String,
+    pub cwd: String,
+    #[serde(default)]
+    pub timeout_secs: Option<u64>,
+    #[serde(default)]
+    pub run_id: Option<String>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReviewLineEvent {
+    run_id: String,
+    stream: String,
+    line: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReviewDoneEvent {
+    run_id: String,
+    status: i32,
+    cancelled: bool,
+    timed_out: bool,
+    output: String,
+    stderr: String,
+}
+
+struct ReviewHandle {
+    cancelled: Arc<AtomicBool>,
+    child: Arc<Mutex<Option<Child>>>,
+}
+
+#[derive(Default)]
+pub struct ReviewRuns {
+    inner: Mutex<HashMap<String, ReviewHandle>>,
 }
 
 pub(crate) struct Captured {
@@ -574,6 +621,218 @@ pub fn run(request: CliRunRequest) -> AppResult<CliRunResult> {
         stderr: captured.stderr,
         output,
     })
+}
+
+fn read_review_stream<R: Read>(reader: R, stream: &str, app: &AppHandle, run_id: &str) -> String {
+    let mut out = String::new();
+    let mut buffer = Vec::new();
+    let mut reader = BufReader::new(reader);
+    loop {
+        buffer.clear();
+        match reader.read_until(b'\n', &mut buffer) {
+            Ok(0) => break,
+            Ok(_) => {
+                let text = String::from_utf8_lossy(&buffer);
+                let line = text.trim_end_matches(['\r', '\n']).to_string();
+                let _ = app.emit(
+                    "ai-review-line",
+                    ReviewLineEvent {
+                        run_id: run_id.to_string(),
+                        stream: stream.to_string(),
+                        line: line.clone(),
+                    },
+                );
+                if out.len() < 2 * 1024 * 1024 {
+                    out.push_str(&line);
+                    out.push('\n');
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    out
+}
+
+pub fn start_review(
+    app: AppHandle,
+    runs: &Arc<ReviewRuns>,
+    request: ReviewRunRequest,
+) -> AppResult<String> {
+    if !is_supported(&request.program) {
+        return Err(AppError::other(format!(
+            "{} is not a supported AI CLI",
+            request.program
+        )));
+    }
+    let cwd = PathBuf::from(&request.cwd);
+    if !cwd.is_dir() {
+        return Err(AppError::other("the review working directory is missing"));
+    }
+    let timeout = Duration::from_secs(request.timeout_secs.unwrap_or(300).clamp(1, 1800));
+    let mut output_file: Option<PathBuf> = None;
+    let args: Vec<String> = request
+        .args
+        .iter()
+        .map(|arg| {
+            if arg == OUTPUT_FILE_PLACEHOLDER {
+                let file = output_file.get_or_insert_with(temp_output_path).clone();
+                file.to_string_lossy().into_owned()
+            } else {
+                arg.clone()
+            }
+        })
+        .collect();
+    let (program, launch_args) = launch_command(&request.program, &args);
+    let program_dir = program.parent().map(Path::to_path_buf);
+    let mut command = crate::proc::hidden(&program);
+    command
+        .args(&launch_args)
+        .current_dir(&cwd)
+        .env("PATH", search_path(program_dir.as_deref()))
+        .env("NO_COLOR", "1")
+        .env("CLICOLOR", "0")
+        .env("TERM", "dumb")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command
+        .spawn()
+        .map_err(|e| AppError::other(format!("failed to launch: {e}")))?;
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let stdin_pipe = child.stdin.take();
+
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    let run_id = request
+        .run_id
+        .filter(|id| !id.trim().is_empty())
+        .unwrap_or_else(|| format!("review-{}-{nanos}", std::process::id()));
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let child_slot = Arc::new(Mutex::new(Some(child)));
+    runs.inner
+        .lock()
+        .map_err(|_| AppError::other("review runner is busy"))?
+        .insert(
+            run_id.clone(),
+            ReviewHandle {
+                cancelled: Arc::clone(&cancelled),
+                child: Arc::clone(&child_slot),
+            },
+        );
+
+    let worker_id = run_id.clone();
+    let worker_runs = Arc::clone(runs);
+    let stdin_data = request.stdin.into_bytes();
+    let output_path = output_file;
+    std::thread::spawn(move || {
+        let stdin_writer = std::thread::spawn(move || {
+            if let Some(mut pipe) = stdin_pipe {
+                let _ = pipe.write_all(&stdin_data);
+            }
+        });
+        let stdout_app = app.clone();
+        let stdout_id = worker_id.clone();
+        let stdout_reader = stdout.map(|pipe| {
+            std::thread::spawn(move || read_review_stream(pipe, "stdout", &stdout_app, &stdout_id))
+        });
+        let stderr_app = app.clone();
+        let stderr_id = worker_id.clone();
+        let stderr_reader = stderr.map(|pipe| {
+            std::thread::spawn(move || read_review_stream(pipe, "stderr", &stderr_app, &stderr_id))
+        });
+
+        let started = Instant::now();
+        let mut timed_out = false;
+        let status: i32;
+        loop {
+            let exit = {
+                let mut guard = child_slot.lock().expect("review child slot");
+                match guard.as_mut() {
+                    Some(child) => match child.try_wait() {
+                        Ok(Some(exit)) => Some(exit.code().unwrap_or(-1)),
+                        Ok(None) => None,
+                        Err(_) => Some(-1),
+                    },
+                    None => Some(-1),
+                }
+            };
+            if let Some(code) = exit {
+                status = code;
+                break;
+            }
+            if cancelled.load(Ordering::SeqCst) {
+                if let Ok(mut guard) = child_slot.lock() {
+                    if let Some(child) = guard.as_mut() {
+                        let _ = child.kill();
+                    }
+                }
+                status = -1;
+                break;
+            }
+            if started.elapsed() >= timeout {
+                timed_out = true;
+                if let Ok(mut guard) = child_slot.lock() {
+                    if let Some(child) = guard.as_mut() {
+                        let _ = child.kill();
+                    }
+                }
+                status = -1;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let _ = stdin_writer.join();
+        let stdout_text = stdout_reader
+            .and_then(|reader| reader.join().ok())
+            .unwrap_or_default();
+        let stderr_text = stderr_reader
+            .and_then(|reader| reader.join().ok())
+            .unwrap_or_default();
+        let output = output_path
+            .as_ref()
+            .and_then(|file| std::fs::read_to_string(file).ok())
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or(stdout_text);
+        if let Some(file) = output_path.as_ref() {
+            let _ = std::fs::remove_file(file);
+        }
+        let _ = app.emit(
+            "ai-review-done",
+            ReviewDoneEvent {
+                run_id: worker_id.clone(),
+                status,
+                cancelled: cancelled.load(Ordering::SeqCst),
+                timed_out,
+                output,
+                stderr: stderr_text.chars().take(6000).collect(),
+            },
+        );
+        if let Ok(mut map) = worker_runs.inner.lock() {
+            map.remove(&worker_id);
+        }
+    });
+
+    Ok(run_id)
+}
+
+pub fn cancel_review(runs: &Arc<ReviewRuns>, run_id: &str) {
+    let Ok(map) = runs.inner.lock() else {
+        return;
+    };
+    let Some(handle) = map.get(run_id) else {
+        return;
+    };
+    let cancelled = Arc::clone(&handle.cancelled);
+    let child_slot = Arc::clone(&handle.child);
+    drop(map);
+    cancelled.store(true, Ordering::SeqCst);
+    let mut slot = child_slot.lock().ok();
+    if let Some(child) = slot.as_mut().and_then(|value| value.as_mut()) {
+        let _ = child.kill();
+    }
 }
 
 #[cfg(test)]
