@@ -18,7 +18,7 @@
 ---
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="Opening a repo, browsing the graph, jumping to a diff, resolving a conflict" width="920" />
+  <img src="docs/assets/demo.webp" alt="gitmoire trailer: the commit graph, agents, battleplans, diffs, AI commits, conflict resolution and themes" width="920" />
 </p>
 
 Look, I'm going to be honest with you: every Git client I tried was a website wearing a trench coat. Slow to open, a gigabyte on disk, and a login screen before I could even commit a typo fix. Insulting.
