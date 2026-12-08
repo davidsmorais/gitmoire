@@ -20,7 +20,7 @@
       "@darkmagicstudios/core/*": ["./packages/core/src/*"],
       "@darkmagicstudios/design-system": ["./packages/design-system/src/index.ts"],
       "@darkmagicstudios/design-system/*": ["./packages/design-system/src/*"],
-      "@dsmorais/dark-magic-avatars": ["./packages/dark-magic-avatars/src/index.ts"]
+      "dark-magic-avatars": ["./packages/dark-magic-avatars/src/index.ts"]
     },
     "baseUrl": "."
   }

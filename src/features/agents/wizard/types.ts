@@ -23,4 +23,4 @@ export {
   type StaffId,
   type WizardAvatar,
   type WizardAvatarVariant,
-} from '@dsmorais/dark-magic-avatars';
+} from 'dark-magic-avatars';

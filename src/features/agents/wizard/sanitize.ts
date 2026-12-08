@@ -1,4 +1,4 @@
-import { seededWizardAvatar, type WizardAvatar } from '@dsmorais/dark-magic-avatars';
+import { seededWizardAvatar, type WizardAvatar } from 'dark-magic-avatars';
 import { styleForAgent } from '../agentStyle';
 
 export {
@@ -7,7 +7,7 @@ export {
   randomWizardAvatar,
   sanitizeWizardAvatar,
   withWizardVariant,
-} from '@dsmorais/dark-magic-avatars';
+} from 'dark-magic-avatars';
 
 export function defaultWizardAvatarFor(agentId: string): WizardAvatar {
   return seededWizardAvatar(agentId, styleForAgent(agentId).color);

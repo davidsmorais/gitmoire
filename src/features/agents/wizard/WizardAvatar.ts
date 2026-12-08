@@ -1,1 +1,1 @@
-export { WizardAvatar, type WizardAvatarProps } from '@dsmorais/dark-magic-avatars';
+export { WizardAvatar, type WizardAvatarProps } from 'dark-magic-avatars';

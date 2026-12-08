@@ -5,7 +5,7 @@ import {
   type RoleChoice,
   type RoleId,
 } from '@/features/orchestra/roles';
-import { seededWizardAvatar } from '@dsmorais/dark-magic-avatars';
+import { seededWizardAvatar } from 'dark-magic-avatars';
 import { DEFAULT_AGENT_STYLE } from '@/features/agents/agentStyle';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';

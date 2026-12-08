@@ -5,7 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@darkmagicstudios/core': path.resolve(__dirname, 'packages/core/src/index.ts'),
-      '@dsmorais/dark-magic-avatars': path.resolve(__dirname, 'packages/dark-magic-avatars/src/index.ts'),
+      'dark-magic-avatars': path.resolve(__dirname, 'packages/dark-magic-avatars/src/index.ts'),
       '@': path.resolve(__dirname, 'src'),
     },
   },

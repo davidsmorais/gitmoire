@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@dsmorais/dark-magic-avatars"><img src="https://img.shields.io/npm/v/@dsmorais/dark-magic-avatars?color=8C15F9" alt="npm version"></a>
-  <a href="https://bundlephobia.com/package/@dsmorais/dark-magic-avatars"><img src="https://img.shields.io/bundlephobia/minzip/@dsmorais/dark-magic-avatars?color=8C15F9" alt="bundle size"></a>
+  <a href="https://www.npmjs.com/package/dark-magic-avatars"><img src="https://img.shields.io/npm/v/dark-magic-avatars?color=8C15F9" alt="npm version"></a>
+  <a href="https://bundlephobia.com/package/dark-magic-avatars"><img src="https://img.shields.io/bundlephobia/minzip/dark-magic-avatars?color=8C15F9" alt="bundle size"></a>
   <a href="https://github.com/davidsmorais/dark-magic-avatars/actions/workflows/ci.yml"><img src="https://github.com/davidsmorais/dark-magic-avatars/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/npm/l/@dsmorais/dark-magic-avatars?color=8C15F9" alt="MIT license">
+  <img src="https://img.shields.io/npm/l/dark-magic-avatars?color=8C15F9" alt="MIT license">
 </p>
 
 Give every user, bot or AI agent their own little wizard. Six bodies, six hats, six pairs of eyes, six mouths, six staffs and six capes. Every part except the body can be switched off, and each one takes its own color. That's over 100,000 shape combinations before colors come in. The output is a crisp 64×64 SVG, or the same wizard as 32×32 pixel art with `variant="8bit"`. React is the only dependency, and it renders on the server.
@@ -14,7 +14,7 @@ Give every user, bot or AI agent their own little wizard. Six bodies, six hats, 
 Extracted from [gitmoire](https://github.com/dark-magic-studios/gitmoire), where each AI coding agent gets a wizard.
 
 ```bash
-npm install @dsmorais/dark-magic-avatars
+npm install dark-magic-avatars
 ```
 
 ## A wizard per seed
@@ -22,7 +22,7 @@ npm install @dsmorais/dark-magic-avatars
 Hand it any string (a user id, an email, an agent name) and you get the same wizard every time. The second argument is the accent color for the hat and cape.
 
 ```tsx
-import { WizardAvatar, seededWizardAvatar } from '@dsmorais/dark-magic-avatars';
+import { WizardAvatar, seededWizardAvatar } from 'dark-magic-avatars';
 
 <WizardAvatar avatar={seededWizardAvatar('merlin', '#8C15F9')} size={96} />
 ```
@@ -44,7 +44,7 @@ Every part has a pixel-art twin. The same avatar is drawn on a 32×32 grid with 
 The style can be saved with the wizard, so users can pick it themselves. Set `variant: '8bit'` on the avatar and every `<WizardAvatar>` that draws it goes pixel. `WizardBuilder` has a **Style** row for this.
 
 ```tsx
-import { WizardAvatar, seededWizardAvatar, withWizardVariant } from '@dsmorais/dark-magic-avatars';
+import { WizardAvatar, seededWizardAvatar, withWizardVariant } from 'dark-magic-avatars';
 
 const pixelMerlin = withWizardVariant(seededWizardAvatar('merlin', '#8C15F9'), '8bit');
 <WizardAvatar avatar={pixelMerlin} size={96} />
@@ -95,7 +95,7 @@ Each part has six variants. Everything but the body also has `none`.
 An avatar is plain JSON, so you can store it in a database, in `localStorage` or in a URL. Colors are `#RRGGBB`. The outline shade of each part is derived from its main color.
 
 ```tsx
-import { WizardAvatar } from '@dsmorais/dark-magic-avatars';
+import { WizardAvatar } from 'dark-magic-avatars';
 
 const wizard: WizardAvatar = {
   v: 1,
@@ -127,8 +127,8 @@ const wizard: WizardAvatar = {
 
 ```tsx
 import { useState } from 'react';
-import { WizardBuilder, seededWizardAvatar } from '@dsmorais/dark-magic-avatars';
-import '@dsmorais/dark-magic-avatars/builder.css';
+import { WizardBuilder, seededWizardAvatar } from 'dark-magic-avatars';
+import 'dark-magic-avatars/builder.css';
 
 function WizardEditor({ userId }: { userId: string }) {
   const [wizard, setWizard] = useState(() => seededWizardAvatar(userId));
@@ -155,7 +155,7 @@ The stylesheet is optional. Without it you get bare markup with `wa-*` class nam
 Saved avatars come back from places you don't control. `sanitizeWizardAvatar` turns untrusted input into a valid wizard. Unknown part ids and bad colors fall back to defaults, `variant` is kept only when it is `'8bit'`, and anything without `v: 1` returns `undefined`, so you can fall back to something else.
 
 ```ts
-import { sanitizeWizardAvatar, seededWizardAvatar } from '@dsmorais/dark-magic-avatars';
+import { sanitizeWizardAvatar, seededWizardAvatar } from 'dark-magic-avatars';
 
 const wizard =
   sanitizeWizardAvatar(JSON.parse(localStorage.getItem('wizard') ?? 'null')) ?? seededWizardAvatar(user.id);

@@ -38,7 +38,7 @@ gitmoire/
 │       ├── tailwind-preset.ts ← maps tokens → Tailwind utilities; keyframes
 │       ├── lib/cn.ts          ← clsx + tailwind-merge
 │       └── components/        ← Button, Input, Dialog, DropdownMenu, Tooltip/Hint, HoverCard, Tabs, Select, Switch, Checkbox, Badge (forwardRef), Kbd, Spinner, Separator, Logo
-├── packages/dark-magic-avatars/   ← @dsmorais/dark-magic-avatars — PUBLIC npm package (ESM, tsc → dist/). SVG wizard parts (vector + 8-bit pixel twins in pixel.ts/pixelParts.ts, picked by `variant`), sanitize/seed/random, WizardAvatar + unstyled WizardBuilder. App aliases it to src/; src/features/agents/wizard/{types,palette,parts,sanitize,WizardAvatar} are thin re-exports. Relative imports need `.js` extensions (NodeNext). Upstream lives at github.com/davidsmorais/dark-magic-avatars; publish from there and mirror changes here
+├── packages/dark-magic-avatars/   ← dark-magic-avatars — PUBLIC npm package (ESM, tsc → dist/). SVG wizard parts (vector + 8-bit pixel twins in pixel.ts/pixelParts.ts, picked by `variant`), sanitize/seed/random, WizardAvatar + unstyled WizardBuilder. App aliases it to src/; src/features/agents/wizard/{types,palette,parts,sanitize,WizardAvatar} are thin re-exports. Relative imports need `.js` extensions (NodeNext). Upstream lives at github.com/davidsmorais/dark-magic-avatars; publish from there and mirror changes here
 ├── docs/                      ← Architecture, UI-Guidelines, Development, Contributing, Roadmap, Coding-Standards
 ├── tests/
 │   ├── unit/                  ← vitest: graphLayout, wordDiff, conflicts

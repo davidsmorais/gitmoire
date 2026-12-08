@@ -1,5 +1,5 @@
 {
-  "name": "@dsmorais/dark-magic-avatars",
+  "name": "dark-magic-avatars",
   "version": "0.2.0",
   "description": "Composable SVG wizard avatars for React: 6 bodies, hats, eyes, mouths, staffs and capes, plus a builder UI.",
   "license": "MIT",

@@ -14,9 +14,6 @@ importers:
       '@darkmagicstudios/design-system':
         specifier: workspace:*
         version: link:packages/design-system
-      '@dsmorais/dark-magic-avatars':
-        specifier: workspace:*
-        version: link:packages/dark-magic-avatars
       '@fontsource-variable/inter':
         specifier: ^5.1.0
         version: 5.3.0
@@ -53,6 +50,9 @@ importers:
       cmdk:
         specifier: ^1.0.4
         version: 1.1.1(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      dark-magic-avatars:
+        specifier: workspace:*
+        version: link:packages/dark-magic-avatars
       framer-motion:
         specifier: ^11.13.1
         version: 11.18.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1)

@@ -1,4 +1,4 @@
-import { seededWizardAvatar } from '@dsmorais/dark-magic-avatars';
+import { seededWizardAvatar } from 'dark-magic-avatars';
 import type { WizardAvatar } from './wizard/types';
 
 export interface AgentStyle {

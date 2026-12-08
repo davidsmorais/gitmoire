@@ -5,4 +5,4 @@ export {
   normalizeHexDraft,
   partColors,
   shadeColor,
-} from '@dsmorais/dark-magic-avatars';
+} from 'dark-magic-avatars';
