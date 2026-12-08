@@ -122,3 +122,14 @@ describe('replay merges', () => {
   });
 });
 
+
+describe('demoReplay', () => {
+  it('narrows to a valid range and rejects a reversed one', async () => {
+    const { demoReplay } = await import('@/core/demo');
+    const range = demoReplay({ to: 'v0.4.0' });
+    const start = range[range.length - 3].oid.slice(0, 7);
+    expect(demoReplay({ from: start, to: 'v0.4.0' })).toHaveLength(3);
+    expect(() => demoReplay({ from: 'main', to: 'v0.4.0' })).toThrow('not an ancestor');
+    expect(() => demoReplay({ from: 'nope-not-a-ref' })).toThrow('not found');
+  });
+});

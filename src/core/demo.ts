@@ -277,12 +277,15 @@ export function demoReplay(query: ReplayQuery): ReplayCommit[] {
   let commits = [...ALL_COMMITS].reverse();
   const find = (rev: string | undefined) => {
     const q = rev?.trim().toLowerCase();
-    return q ? commits.findIndex((c) => c.oid.startsWith(q) || c.refs.some((r) => r.shorthand.toLowerCase() === q)) : -1;
+    if (!q) return -1;
+    const index = commits.findIndex((c) => c.oid.startsWith(q) || c.refs.some((r) => r.shorthand.toLowerCase() === q));
+    if (index < 0) throw new Error(`revision '${rev?.trim()}' not found`);
+    return index;
   };
   const to = find(query.to);
-  if (to >= 0) commits = commits.slice(0, to + 1);
   const from = find(query.from);
-  if (from >= 0) commits = commits.slice(from);
+  if (from >= 0 && to >= 0 && from > to) throw new Error('the start commit is not an ancestor of the end commit');
+  commits = commits.slice(Math.max(0, from), to >= 0 ? to + 1 : commits.length);
   commits = commits.filter(
     (c) => (query.since === undefined || c.committer.time >= query.since) && (query.until === undefined || c.committer.time <= query.until),
   );
