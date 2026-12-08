@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/desktop/src-tauri/icons/icon.png" width="96" alt="gitmoire" />
+  <img src="src-tauri/icons/icon.png" width="96" alt="gitmoire" />
 </p>
 
 <h1 align="center">gitmoire</h1>
@@ -31,7 +31,7 @@ Free. MIT. Yours.
 
 - **Tiny, because I respect your SSD.** 14 MB universal `.dmg`, ~28 MB installed. GitKraken needs ~1 GB. Do the math, I'll wait.
 - **Fast, because it's native.** Git runs on Rust + libgit2, not a pile of shell scripts. 100k commits scroll like 50.
-- **Focused, because I have taste.** If GitKraken ships 100 features, I ship the best 25. No plugin marketplace, no AI slop dashboard, no PR review theater.
+- **Focused, because I have taste.** If GitKraken ships 100 features, I ship the best 25. No plugin marketplace, no AI slop dashboard.
 - **Yours, because obviously.** Identity profiles live in your repo config, never your global gitconfig. Your tokens live in your OS keyring. Nothing phones home — there's literally nothing to phone home *to*.
 
 ## How it works
@@ -65,7 +65,6 @@ Three layers, zero magic: a React frontend you'd actually enjoy, one typed IPC b
 
 ## What I left out (on purpose, don't @ me)
 
-- **In-app PR review.** The forge does it better — CI logs, suggestions, threads. I give you an Open in browser button and keep my dignity.
 - **Telemetry / accounts / cloud.** Nothing to sign up for, nothing tracking you.
 - **Plugin marketplace.** Not yet. The palette, sidebar, and inspector are already list-driven, so… eventually. Maybe.
 
@@ -115,7 +114,7 @@ Tests (I actually run these, unlike some people):
 pnpm typecheck
 pnpm test                                       # vitest unit tests
 pnpm test:e2e                                   # Playwright against demo mode
-cd apps/desktop/src-tauri && cargo test         # Rust engine vs real temp repos
+cd src-tauri && cargo test         # Rust engine vs real temp repos
 ```
 
 Quit the running app before `pnpm tauri:build` or the `.dmg` bundler gets cranky. Export your signing key if you want the updater artifacts, otherwise the `.app` still builds fine.
@@ -124,13 +123,19 @@ Quit the running app before `pnpm tauri:build` or the `.dmg` bundler gets cranky
 
 | Path | Contents |
 | --- | --- |
-| `apps/desktop` | Tauri v2 app — React frontend + Rust engine |
+| `src` + `src-tauri` | Tauri v2 app — React frontend + Rust engine |
 | `packages/core` | Pure domain: graph layout, word diff, conflicts, forge + AI adapters |
 | `packages/design-system` | Tokens, Tailwind preset, UI primitives |
 | `docs` | Architecture, development, distribution, roadmap |
 | `tests` | Unit + e2e |
 
 Details in [docs/Architecture.md](docs/Architecture.md). Bugs and ideas in [issues](https://github.com/dark-magic-studios/gitmoire/issues) — I read them all, I just don't always agree.
+
+## Support
+
+If gitmoire saves you a gigabyte and a headache, buy me a coffee.
+
+<a href="https://www.buymeacoffee.com/davidmorais"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=davidmorais&button_colour=40DCA5&font_colour=ffffff&font_family=Lato&outline_colour=000000&coffee_colour=FFDD00" alt="Buy me a coffee" /></a>
 
 ## License
 

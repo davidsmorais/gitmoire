@@ -1,51 +1,29 @@
-# AGENTS.md — gitmoire Desktop App Guide & Multi-Agent Harness
+# AGENTS.md — gitmoire Developer Guide
 
-> For product vision see `PRODUCT.md`, for gotchas/decisions see `DECISIONS.md`, for testing/release/history see `MEMORY.md`, for active sprint tasks see `TASKS.md`.
-> **Scope: `apps/desktop` only.** `apps/website` (Astro marketing site) is out of scope and stripped from this doc.
+> Guide for contributors and coding agents working on the gitmoire desktop app.
+> Architecture decisions and hard-won gotchas live in `DECISIONS.md`; user-visible changes in `CHANGELOG.md`.
 
-## Multi-Agent Harness & Agent Registry (Silicon Valley Cast)
+## Guardrails
 
-gitmoire uses a multi-agent harness configured with the Silicon Valley cast. Subagents are discovered natively from `.agents/agents/<slug>/agent.md`.
-
-| Agent | Slug | Role | Core Responsibility | Key Tools / Skills |dsfa
-| :--- | :--- | :--- | :--- | :--- |
-| **Jared** | `jared` | Orchestrator | Maintains battle plans (`.hocus/_potions/*.md`), tracks task dependencies, and delegates discrete work packages to subagents with exact context. | `invoke_subagent`, `send_message`, `/jared-orchestrate` |
-| **Richard** | `richard` | Planner | System architecture, algorithmic correctness, drafting comprehensive battle plans, ensuring clean separation between Rust engine and TypeScript domain. | `view_file`, `write_to_file`, `/richard-draft-potion` |
-| **Gilfoyle** | `gilfoyle` | Reviewer & Systems | libgit2 safety, memory safety, keyring security, audit of diff/conflict edge cases, cynical performance reviews. | `run_command`, `/gilfoyle-pr-review`, `/gilfoyle-codebase-review` |
-| **Dinesh** | `dinesh` | Feature Dev | React components, Tailwind styling, Zustand store interactions, keyboard navigation, and IPC bridge consumption. | `edit`, `write`, `run_command`, `/dinesh-pr-open`, `/dinesh-pr-feedback` |
-| **Erlich** | `erlich` | Product Strategist | Release notes, `PRODUCT.md` evolution, `CHANGELOG.md` curation, documentation clarity, and keeping marketing alignment crisp. | `write`, `read`, `/erlich-readme`, `/erlich-changelog`, `/erlich-update-product` |
-| **Jian-Yang** | `jian-yang` | QA & Tester | Vitest edge cases, Cargo git-engine integration tests, and Playwright synthetic demo validations. | `run_command`, `read`, `/jianyang-smart-test` |
-| **Gavin** | `gavin` | Executive | Maintaining and rendering `dashboard.html` to visualize harness readiness, agent states, active potions, and system metrics. | `write`, `read`, `/gavin-render-dashboard` |
-| **Laurie** | `laurie` | Configurator | Enforcing exact schema alignment across Antigravity, Claude Code, Cursor, OpenCode, Codex, and Copilot. | `read`, `write`, `run_command`, `/laurie-resolve-config` |
-
-### Specialized Repository Skills (`.agents/skills/`)
-- `gitmoire-tauri-command`: Rust engine command scaffolding, `blocking()` wrapper, typed IPC bridge in `ipc.ts`, demo mode mock.
-- `gitmoire-ui-component`: Token-based component generation with Radix primitives, forwardRef, CVA, and tooltip invariants.
-- `gitmoire-zustand-store`: Feature store architecture with explicit view-preferences vs transient state boundaries.
-- `gitmoire-git-engine-test`: Rust engine integration tests against real temporary git repositories via `test_api`.
-
-### Active Guardrails & Spells (`_spells/`)
-- `no-inline-comments`: Strictly forbids inline comments and docstrings in code files.
-- `no-raw-hex-colors`: Blocks hardcoded hex colors; CSS variables from `tokens.css` required.
-- `no-bare-command-new`: Requires `proc::hidden(program)` for process execution on Windows.
-- `no-in-app-pr-review`: Preserves the non-goal status of in-app pull request review workflows.
-- `tauri-command-signature`: Standardized pattern for native IPC endpoints.
-- `design-system-component`: Standardized pattern for Radix/CVA tokenized UI primitives.
+- **No inline comments**: source files carry no comments or docstrings. Express intent through naming and structure; put explanations in `DECISIONS.md`.
+- **No raw hex colors**: use CSS variables from `packages/design-system/src/tokens.css`.
+- **No bare `Command::new`**: spawn processes through `proc::hidden(program)` so no console window flashes on Windows.
+- **Tauri commands** follow the standard pattern: `blocking()` wrapper in Rust, typed bridge in `ipc.ts`, demo-mode mock.
+- **UI primitives** follow the design-system pattern: Radix + CVA + tokens, `forwardRef`.
 
 
-## Monorepo Layout (desktop only)
+## Repository Layout
 
 ```
 gitmoire/
-├── AGENTS.md · PRODUCT.md · DECISIONS.md · MEMORY.md
+├── AGENTS.md · DECISIONS.md · CHANGELOG.md
 ├── package.json               ← root scripts, pnpm workspace root
-├── pnpm-workspace.yaml        ← apps/desktop, packages/*
+├── pnpm-workspace.yaml        ← packages/*
 ├── tsconfig.base.json         ← strict TS + path aliases
 ├── vitest.config.ts           ← unit tests at repo root (tests/unit)
-├── apps/desktop/              ← THE app (@darkmagicstudios/desktop — package name pending rename)
-│   ├── index.html · vite.config.ts · tailwind.config.ts · postcss.config.js
-│   ├── src/                   ← React frontend (see § Frontend)
-│   └── src-tauri/             ← Rust engine (see § Rust Engine)
+├── index.html · vite.config.ts · tailwind.config.ts · postcss.config.js
+├── src/                       ← React frontend (see § Frontend)
+├── src-tauri/                 ← Rust engine (see § Rust Engine)
 ├── packages/core/             ← @darkmagicstudios/core — pure TS domain (no React)
 │   └── src/
 │       ├── git/types.ts       ← serde-mirrored domain types (CommitInfo, FileDiff…)
@@ -60,7 +38,7 @@ gitmoire/
 │       ├── tailwind-preset.ts ← maps tokens → Tailwind utilities; keyframes
 │       ├── lib/cn.ts          ← clsx + tailwind-merge
 │       └── components/        ← Button, Input, Dialog, DropdownMenu, Tooltip/Hint, HoverCard, Tabs, Select, Switch, Checkbox, Badge (forwardRef), Kbd, Spinner, Separator, Logo
-├── packages/dark-magic-avatars/   ← @dsmorais/dark-magic-avatars — PUBLIC npm package (ESM, tsc → dist/). SVG wizard parts, sanitize/seed/random, WizardAvatar + unstyled WizardBuilder. App aliases it to src/; src/features/agents/wizard/{types,palette,parts,sanitize,WizardAvatar} are thin re-exports. Relative imports need `.js` extensions (NodeNext). Upstream lives at github.com/davidsmorais/dark-magic-avatars (~/Projects/dark-magic-avatars); publish from there and mirror changes here
+├── packages/dark-magic-avatars/   ← @dsmorais/dark-magic-avatars — PUBLIC npm package (ESM, tsc → dist/). SVG wizard parts, sanitize/seed/random, WizardAvatar + unstyled WizardBuilder. App aliases it to src/; src/features/agents/wizard/{types,palette,parts,sanitize,WizardAvatar} are thin re-exports. Relative imports need `.js` extensions (NodeNext). Upstream lives at github.com/davidsmorais/dark-magic-avatars; publish from there and mirror changes here
 ├── docs/                      ← Architecture, UI-Guidelines, Development, Contributing, Roadmap, Coding-Standards
 ├── tests/
 │   ├── unit/                  ← vitest: graphLayout, wordDiff, conflicts
@@ -69,7 +47,7 @@ gitmoire/
 └── .github/                   ← issue/PR templates only (no CI; builds run in gitmoire-releases)
 ```
 
-**Import aliases**: `@/` = `apps/desktop/src`; `@darkmagicstudios/core` and `@darkmagicstudios/design-system` resolve to package **sources** (vite alias + tsconfig paths — no build step).
+**Import aliases**: `@/` = `src`; `@darkmagicstudios/core` and `@darkmagicstudios/design-system` resolve to package **sources** (vite alias + tsconfig paths — no build step).
 
 ## Commands (run from repo root unless stated)
 
@@ -81,7 +59,7 @@ gitmoire/
 | `pnpm typecheck` / `pnpm test` | TS across packages / vitest unit tests |
 | `pnpm lint` | Biome linter (`biome.json`) over `src/`, `tests/`, `packages/*/src`; formatter is disabled (existing code is not uniformly formatted), many rules are warnings |
 | `pnpm test:e2e` | Playwright against demo mode |
-| `cd apps/desktop/src-tauri && cargo test` | git engine integration tests (real temp repos) |
+| `cd src-tauri && cargo test` | git engine integration tests (real temp repos) |
 | `pnpm tauri:build` | release bundles (.app + .dmg in `src-tauri/target/release/bundle/`) |
 | `pnpm release:patch` / `:minor` / `:major` | release-it bumps + tags + pushes; then `pnpm run deploy` in gitmoire-releases builds all platforms into a draft release |
 | `pnpm release:build` / `:upload` / `:local` | local Tauri build and/or `gh release upload` for current version |
@@ -99,7 +77,7 @@ gitmoire/
 - Rust fmt/clippy are CI gates: `cargo fmt --check && cargo clippy --all-targets -- -D warnings`.
 - macOS bundles are ad-hoc signed (`bundle.macOS.signingIdentity: "-"`, DMS-012) so macOS TCC folder consent persists once per installed version instead of re-prompting every launch; `release.yml` verifies **every** produced `.app` with `codesign --verify` (no `APPLE_*` secrets needed for ad-hoc). Developer ID + notarization stay the future path for cross-update persistence.
 
-## Rust Engine — `apps/desktop/src-tauri/src/`
+## Rust Engine — `src-tauri/src/`
 
 ```
 main.rs / lib.rs      ← builder: plugins(dialog, opener), setup sets accounts::CONFIG_DIR, manage(TerminalState, WatcherState), ~80 commands, pub mod test_api
@@ -153,7 +131,7 @@ core/
 - Destructive ops verify outcomes (discard → leftover paths).
 - Projects/logos: `projects.json` (app config dir) holds registered project directories + per-repo logos; logos are `data:image/...` URLs ≤2MB, validated at the persistence boundary on write; `image_data_url(path, Some(repoPath))` canonicalizes and confines reads to the repo workdir (rejects `..`, absolute-path base-discard, out-of-repo symlinks); a corrupt store is backed up to `projects.json.bak` and reset. Scan is iterative `std::fs` (no walkdir), skips dot-dirs, prunes descent inside a found repo, caps 20k visited dirs / 2k repos.
 
-## Frontend — `apps/desktop/src/`
+## Frontend — `src/`
 
 ```
 main.tsx · app/App.tsx        ← providers, MemoryRouter, splash→welcome (or /repo via CLI), ConfirmHost, Toaster, zoom shortcuts
@@ -213,7 +191,7 @@ Dark Magic Studios voice lives in `src/shared/copy.ts` (taglines, empty states, 
 
 ## Code Style: NO Inline Comments
 
-Source files contain **no comments** — not doc-comments, not explainers. Express intent via naming/structure; put explanations in `PRODUCT.md`/`DECISIONS.md`/`MEMORY.md`/`AGENTS.md` and `docs/`. Allowed: `eslint-disable`, `@ts-expect-error`, `/// <reference>`, Rust `#[allow]`.
+Source files contain **no comments** — not doc-comments, not explainers. Express intent via naming/structure; put explanations in `DECISIONS.md`/`AGENTS.md` and `docs/`. Allowed: `eslint-disable`, `@ts-expect-error`, `/// <reference>`, Rust `#[allow]`.
 
 ## Design System Rules
 

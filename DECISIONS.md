@@ -1,20 +1,18 @@
 # DECISIONS.md — gitmoire Architecture Decisions & Hard-Won Gotchas
 
-> Brand rename: gitmoire → gitmoire. Code identifiers (`@darkmagicstudios/*`, `gitmoire.*`, `gitmoire.app`) still use old prefix — rename pending.
-> Website gotchas G14/G15 removed — desktop-only doc.
+> Architecture decisions and gotchas for the gitmoire desktop app.
 
 ## Design Principles
 
 - **25 features done well** — minimal, GitKraken-inspired but not clone. Never copy assets/layouts.
 - **Repo-local identity only** — never touch global gitconfig (G6). Profiles stored per-repo.
 - **No OAuth device-flow** — deliberate removal (G18): GitHub-only, fork-breaking, expires in 2h for GitLab/Bitbucket, Atlassian has no device grant.
-- **No in-app PR review** — parked (PRODUCT.md); "Open in browser" is the path.
 - **No telemetry / no cloud** — MIT, local only.
 - **Commit signing is config-driven, zero UI** — reads git config, never reimplements (G33).
 
 ---
 
-## Hard-Won Gotchas (do not re-learn these) — G1–G49 (G14/G15 website-only removed)
+## Hard-Won Gotchas (do not re-learn these) — G1–G49
 
 - **G1 — libgit2 pathspecs are fnmatch**: `"*"` matches everything, `"."` matches NOTHING
   (unlike git CLI). Caused the unstage-all bug.

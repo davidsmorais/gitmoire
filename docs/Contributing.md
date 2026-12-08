@@ -15,7 +15,7 @@ Thank you for helping make everyday Git delightful! 🙏
 3. Make sure the gates pass locally:
    ```bash
    pnpm typecheck && pnpm test
-   cd apps/desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+   cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
    ```
 4. Open a PR with a conventional-commit title, a short "why", and screenshots for UI changes.
 5. Keep commit messages clean. `Co-authored-by` is for people who wrote the change with

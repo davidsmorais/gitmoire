@@ -1,7 +1,7 @@
 # gitmoire design system — TTY specification
 
 > **Status:** proposed 2026-09-24. This is the target design language for the desktop app.
-> Where it disagrees with `uikit-reference.md` or `docs/UI-Guidelines.md` (radii, the
+> Where it disagrees with `docs/UI-Guidelines.md` (radii, the
 > Inter/mono split, "no unicode symbols", glass, ornament), **this file wins**. Tokens
 > still live in `src/tokens.css` / `src/themes.css`; this file says what they are for.
 
@@ -329,4 +329,4 @@ Sentence case stays. In addition:
 3. Home: ASCII hero, numbered recents, key-driven actions.
 4. `FileIcon` → devicons; `AgentIcon`/`BrandIcon`.
 5. Inspector, diff, dialogs, settings.
-6. Update `uikit-reference.md` and `docs/UI-Guidelines.md` to point here.
+6. Update `docs/UI-Guidelines.md` to point here.

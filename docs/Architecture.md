@@ -4,7 +4,7 @@ gitmoire follows Clean Architecture with feature-based folders. Dependencies poi
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  React UI (apps/desktop/src)                                │
+│  React UI (src)                                             │
 │  features/* — repository, graph, commit, diff, conflicts,   │
 │               sidebar, history, inspector, editor, terminal,│
 │               settings, ai, updater, ui                     │
@@ -20,7 +20,7 @@ gitmoire follows Clean Architecture with feature-based folders. Dependencies poi
 │  IPC boundary: src/core/ipc.ts (typed commands)             │
 │  Tauri invoke ⇄ Rust — or demo backend in a plain browser   │
 ├─────────────────────────────────────────────────────────────┤
-│  Rust engine (apps/desktop/src-tauri)                       │
+│  Rust engine (src-tauri)                                    │
 │  commands.rs (thin) → core/* (repo, history, stage, commit, │
 │  branch, remote, accounts, misc, diff, conflict) over       │
 │  git2/libgit2 · terminal.rs (portable-pty) · watcher.rs     │

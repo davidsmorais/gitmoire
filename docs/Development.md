@@ -20,7 +20,7 @@
 | `pnpm typecheck` | TypeScript across all packages |
 | `pnpm test` / `pnpm test:watch` | unit tests (Vitest) |
 | `pnpm test:e2e` | Playwright against demo mode |
-| `cd apps/desktop/src-tauri && cargo test` | git engine integration tests (real temp repos) |
+| `cd src-tauri && cargo test` | git engine integration tests (real temp repos) |
 | `pnpm tauri:build` | production bundles (.dmg/.msi/.deb/.AppImage) |
 | `pnpm release:patch` | release-it: bump, changelog, tag, push; CI creates the draft GitHub release and uploads all platforms |
 | `pnpm release:build` / `pnpm release:upload` / `pnpm release:local` | build and/or upload bundles from this machine |
@@ -37,7 +37,7 @@
 
 ## Working on the Rust engine
 
-The engine lives in `apps/desktop/src-tauri/src/core/`, one module per domain area. Conventions:
+The engine lives in `src-tauri/src/core/`, one module per domain area. Conventions:
 
 - Commands (`commands.rs`) stay thin — parse args, call `core::*`, return serde types.
 - Everything blocking goes through the `blocking()` helper (`spawn_blocking`).
@@ -52,7 +52,7 @@ The engine lives in `apps/desktop/src-tauri/src/core/`, one module per domain ar
 
 Installed AI-CLI agents (Claude Code, Codex, Gemini CLI, OpenCode) follow a different
 path: add the agent's argv/stdin shape in `packages/core/src/ai/cliAgents.ts` and its
-binary to the allowlist in `apps/desktop/src-tauri/src/ai_cli.rs`.
+binary to the allowlist in `src-tauri/src/ai_cli.rs`.
 
 ## Release
 

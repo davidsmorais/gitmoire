@@ -1731,8 +1731,6 @@ export const useSettings = create<SettingsState>()(
       merge: (persisted, current) => {
         const stored = (persisted ?? {}) as Partial<SettingsState>;
         if (
-          stored.theme === ('moire-dusk' as Theme) ||
-          stored.theme === ('moire-dawn' as Theme) ||
           stored.theme === ('dark' as Theme) ||
           !stored.theme ||
           (stored.theme !== 'omarchy' && !THEMES.some((t) => t.id === stored.theme))

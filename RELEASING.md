@@ -2,8 +2,7 @@
 
 How a version goes from `master` to a published GitHub release that existing
 installs auto-update to. For signing, notarization, and package-manager detail
-see [`docs/Distribution.md`](docs/Distribution.md); the mandatory version-sweep
-also lives in `MEMORY.md` §10.
+see [`docs/Distribution.md`](docs/Distribution.md).
 
 ## TL;DR
 
@@ -117,8 +116,7 @@ Only `CHANGELOG.md` history and genuinely historical prose may still match.
 5. `docs/Distribution.md` — Homebrew cask example.
 6. `docs/Roadmap.md` — "Updated for vX" header + "Shipped" range, moving newly
    shipped items out of "Next".
-7. `CLAUDE.md` — test counts in §9 and the §5/§6 subsystem map for anything
-   that shipped.
+7. `AGENTS.md` — subsystem map for anything that shipped.
 8. `dark-magic-studios/homebrew-tap` repo —
    `Casks/gitmoire.rb` `version` + `sha256` (`shasum -a 256` of the new
    universal dmg, **after** artifacts are published). See

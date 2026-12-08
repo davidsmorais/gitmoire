@@ -11,7 +11,6 @@ const OUTPUT_CONTRACT = [
   'Use each unit id at most once and only ids listed below. Omit files with no units. Create at least one commit.',
 ].join('\n');
 
-// Source of truth for this text is .agents/skills/atomic-commits/SKILL.md.
 export const ATOMIC_COMMITS_INSTRUCTIONS = [
   'Split the uncommitted changes into atomic commits: each commit must be exactly one logical change.',
   'Possible logical changes: a single bug fix (with its tests), a single complete-but-minimal feature, a single refactor with no behaviour change, a single dependency update, or a single documentation improvement.',

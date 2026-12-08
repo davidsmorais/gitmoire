@@ -6,7 +6,11 @@ target/
 coverage/
 playwright-report/
 test-results/
-apps/desktop/src-tauri/gen/
+src-tauri/gen/
+*.exe
+*.msi
+*.dmg
+*.ttc
 
 # Secrets & credentials — never commit
 *.key
@@ -31,3 +35,28 @@ graphify-out/
 .opencode/
 .idea/
 .claude/
+
+# Agent / harness tooling & internal notes — local only
+.agents/
+.hocus/
+_spells
+hocus.md
+skills-lock.json
+CLAUDE.md
+MEMORY.md
+PRODUCT.md
+TASKS.md
+OPEN_SOURCE_AUDIT.md
+docs/audit/
+docs/Launch-Checklist.md
+
+# Design scratch & marketing assets — local only
+dashboard.html
+ui-kit.html
+uikit-reference.md
+new-themes-preview.html
+trailer/
+trailer.mp3
+gitmoire-trailer*.mp4
+gitmoire-logo(1).svg
+MAX_LOGO_BYTES

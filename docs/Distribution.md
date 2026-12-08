@@ -166,4 +166,3 @@ signed/notarized, submit to homebrew-cask proper for
   the next deploy; no duplication.
 - SEO: meta/OG/JSON-LD, sitemap, Google Search Console verified
   (URL-prefix property), `robots.txt` → `sitemap-index.xml`.
-- Launch/verification runbook: `docs/Launch-Checklist.md`.
