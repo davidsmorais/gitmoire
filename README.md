@@ -5,13 +5,14 @@
 <h1 align="center">gitmoire</h1>
 
 <p align="center">
-  <b>Git, with a little dark magic.</b> Your 1 GB Electron client called — it's embarrassed.
+  <b>Git, with a little dark magic.</b><br/>
+  A 14 MB grimoire for your repositories, and a war room for your coding agents.
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-8C15F9.svg" /></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-374151.svg" />
-  <img alt="Size" src="https://img.shields.io/badge/size-14_MB_dmg-8C15F9.svg" />
+  <img alt="Size" src="https://img.shields.io/badge/size-14_MB-8C15F9.svg" />
   <a href="https://gitmoire.app/"><img alt="Website" src="https://img.shields.io/badge/website-gitmoire.app-8C15F9.svg" /></a>
 </p>
 
@@ -21,77 +22,109 @@
   <img src="docs/assets/demo.webp" alt="gitmoire trailer: the commit graph, agents, battleplans, diffs, AI commits, conflict resolution and themes" width="920" />
 </p>
 
-Look, I'm going to be honest with you: every Git client I tried was a website wearing a trench coat. Slow to open, a gigabyte on disk, and a login screen before I could even commit a typo fix. Insulting.
+Your history is a tangle. Branches, conflicts, chaos. And now there are four AI agents in four terminals, each one sure it's on the right branch.
 
-So I built gitmoire. It's **14 MB**. It opens instantly. No account, no telemetry, no cloud, no upsell popup begging you to go Pro. Just the 25 things you actually do in Git every day, executed so well you'll wonder what the other guys were doing with all that RAM.
+gitmoire is the circle you draw around all of it. A native desktop Git client, Rust and libgit2 underneath, that opens instantly, weighs 14 MB, and asks for no account. It reads your repository like a book, then lets you summon agents into it, each bound to its own worktree, and watch them work.
 
-Free. MIT. Yours.
+No telemetry. No cloud. Nothing phones home, because there is no home to phone. MIT, and now open source.
 
-## Why gitmoire?
+## Summon your agents
 
-- **Tiny, because I respect your SSD.** 14 MB universal `.dmg`, ~28 MB installed. GitKraken needs ~1 GB. Do the math, I'll wait.
-- **Fast, because it's native.** Git runs on Rust + libgit2, not a pile of shell scripts. 100k commits scroll like 50.
-- **Focused, because I have taste.** If GitKraken ships 100 features, I ship the best 25. No plugin marketplace, no AI slop dashboard.
-- **Yours, because obviously.** Identity profiles live in your repo config, never your global gitconfig. Your tokens live in your OS keyring. Nothing phones home — there's literally nothing to phone home *to*.
+<p align="center">
+  <img src="docs/assets/agents.webp" alt="The Agents view: a Claude Code session running in its own tab beside the repository, worktree and working changes sidebar" width="920" />
+</p>
 
-## How it works
+The **Agents** view is a second home beside your repositories: a terminal deck built for coding agents.
 
-```mermaid
-flowchart LR
-    UI[React 18 + Tailwind<br/>graph, diffs, conflicts] --> IPC[Typed IPC bridge]
-    IPC --> Engine[Rust engine<br/>libgit2, no shell-outs]
-    Engine --> Repo[(Your repo<br/>on disk)]
-    Engine --> Creds[Keyring + SSH agent<br/>+ git credentials]
-    UI -.-> Demo[Demo mode<br/>synthetic 400-commit repo]
-```
+- **Any CLI you already trust.** Claude Code, Codex, Gemini, OpenCode, Cursor and Antigravity are detected on your machine, wearing their house colours. Add your own commands, give each a colour, an icon and an `Alt+Shift+1…9` summoning key.
+- **A worktree per agent.** Tick *Run in a new worktree* and the agent gets its own checkout on an `agent/<name>-xxxx` branch, so nothing it does touches the branch you're standing on.
+- **They report back.** Every session carries a live badge (*needs you*, *blocked*, *done*, *exited*), and up to two live agent tabs ride along in the graph toolbar so you can return without leaving your commits.
+- **The repository stays in reach.** The sidebar shows the selected repo's worktrees, history and working changes. Stage, commit, discard or split changes into atomic commits without leaving the deck.
+- **Split the circle.** `Ctrl+Shift+D` puts a fresh shell beside any agent. `Ctrl+T` opens a new tab page with agent, terminal and orchestrator cards. `Alt+A` gets you here from anywhere, even from inside a terminal.
+- **Familiars with faces.** Every agent wears a seeded wizard avatar (hat, staff, cape and all), built in Settings → AI. Prefer an emoji? Also fine.
 
-Three layers, zero magic: a React frontend you'd actually enjoy, one typed IPC boundary (`core/ipc.ts` — the *only* place that talks to native code), and a Rust engine doing real git. Open it in a browser and it runs on a demo repo without Rust at all. That's how confident I am in the UI.
+### Command a battleplan
 
-## What it does (the good stuff)
+<p align="center">
+  <img src="docs/assets/orchestrator.webp" alt="The Orchestrator dialog: pick an issue or describe a task, then choose a provider and model for the orchestrator, planner, worker, reviewer and fixer roles" width="920" />
+</p>
 
-**The graph.** Virtualized. Drag a branch onto another to merge or rebase — merges default to real no-ff merge commits. Ref chips fold politely. Paste a hash, it jumps. Picked the wrong branch? ⌘Z. You're welcome.
+Describe a task, or hand over a Linear or forge issue, and the **Orchestrator** questions you, then draws a battleplan. Approve it and gitmoire deploys one agent per step, each in its own worktree, side by side in a grid of up to four panes.
 
-**Conflicts you can read.** Both sides + line numbers. One checkbox takes a whole side, hover-plus takes one line, and the result pane is a live editor. Nothing touches your files until *you* hit Mark resolved.
+Five roles, each with its own CLI and model: **orchestrator**, **planner**, **worker**, **reviewer** and **fixer**. Send the refactor to a strong model and the typo fixes to a cheap one. Agents talk to each other through the `gitmoire agent` command (start, notify, inbox, wait, plan, status), so the ritual works the same in any terminal.
 
-**Worktrees.** Second checkout in a sibling folder for the hotfix (or your AI agent) while your real work sits untouched. Sidebar lists them, each gets its own tab.
+### Let an agent read the diff
 
-**Working copy.** Stage files, hunks, or single lines. Commit, amend, revert, reset, interactive rebase, cherry-pick one or fifty, stash (even partial), tags, submodules. Inline/split diffs with word highlights, minimap, image diffs, file history, blame, and a terminal per repo.
+Point an installed agent at your working changes, a branch range or a pull request. Findings arrive as inline draft comments with a severity, editable bodies and optional suggestions. Nothing leaves your machine until you press **Post review**.
 
-**Remotes + forge.** Fetch/pull/push over SSH or tokens, multiple accounts per host. PRs for GitHub, GitLab, Bitbucket: list, checkout, create, pick reviewers. Signing? Reads your git config and just works. Zero settings screens about it, as nature intended.
+## Read the stars
 
-**AI, if you want it (opt-in, obviously).** Commit messages, conflict explanations, staged reviews, PR descriptions — via *your* Claude Code / Codex / Gemini / OpenCode CLI, or an API key, or local Ollama. Requests go straight to your provider. Every run has a Stop button, because I don't trust robots either.
+<p align="center">
+  <img src="docs/assets/stats.webp" alt="The Stats page: commit totals, streaks, a year-long activity heatmap, weekday and time-of-day patterns, top repositories, top languages and agent usage" width="920" />
+</p>
 
-**Keyboard-first.** ⌘P palette for everything, single-key flow (`F` fetch, `P` push, `C` commit…), Esc closes exactly one thing. Mouse users tolerated.
+The **Stats** tab reads your history like an almanac.
 
-## What I left out (on purpose, don't @ me)
+- **Repo view.** Commit, contributor and line totals, a year-long heatmap, busiest weekdays and hours, and every author's lines added and removed.
+- **Global view.** You, across every recent repository: commits, longest and current streak, the shortest gap between two of your commits, top repositories and languages. Identity aliases fold your other emails in.
+- **Agent usage, measured.** Every orchestrated run is logged with its outcome and duration: runs per day, per agent, per repository and per run type. Find out which CLI earns its keep.
+- **Fast after the first pass.** Each repository gets its own SQLite index keyed on `HEAD`, built incrementally. A 4,400-commit clone indexes once in about 70 seconds and reopens in 18 ms.
+- **Take it with you.** Export any view as a PNG card in your theme (landscape, square or portrait), or as JSON or CSV.
 
-- **Telemetry / accounts / cloud.** Nothing to sign up for, nothing tracking you.
-- **Plugin marketplace.** Not yet. The palette, sidebar, and inspector are already list-driven, so… eventually. Maybe.
+<p align="center">
+  <img src="docs/assets/wrapped.webp" alt="Repo Wrapped: a shareable 'My year in commits' card with commits, longest streak, busiest day and hour, and top languages, with privacy toggles" width="920" />
+</p>
+
+**Repo Wrapped** turns a year into shareable recap cards: commits, longest streak, busiest day and hour, top languages, most-touched files, biggest commit and agent runs. Privacy toggles hide repo names, file paths and emails before anything is saved.
+
+## The rest of the grimoire
+
+<p align="center">
+  <img src="docs/assets/graph.webp" alt="The repository view: sidebar with branches, agents, worktrees and pull requests; the virtualized commit graph; and the working copy with conflicts and staging" width="920" />
+</p>
+
+**Command the graph.** Virtualized, so 100k commits scroll like 50. Drag a branch onto another to merge or rebase. Paste a hash and it jumps. Bisect, reflog restore, stashes and WIP live right on the graph, and `⌘Z` undoes the merge you regret.
+
+**See every change.** Stage files, hunks or single lines. Inline and split diffs with word highlights, a minimap, image diffs, blame and file history. Pick hunks old-or-new like a playlist.
+
+**Banish conflicts.** Both sides with line numbers and a live result editor. Ask the AI for a resolution per hunk, then accept, edit or discard it. Nothing touches your files until you mark it resolved.
+
+**AI does the grunt work (if you ask).** Commit messages, atomic-commit splits, PR descriptions and conflict explanations through *your* installed CLI, an API key, or local Ollama. Requests go straight to your provider, and every run has a Stop button.
+
+**Remotes and forges.** SSH or tokens, many accounts per host, tokens in your OS keyring. Pull requests and issues for GitHub, GitLab, Bitbucket Cloud and Server, and Azure DevOps. Signing reads your git config and just works.
+
+**Speak, and it obeys.** `⌘P` palette for everything, single keys for the daily flow (`F` fetch, `L` pull, `P` push, `C` commit), and your own custom commands in the palette. The `gitmo` CLI runs commit, yolo, discard and cleanup as headless wizards that work over SSH.
+
+**Dress it in shadow.** Sixteen themes (Grimoire, Synthwave, Dracula, Frankenstein, Phosphor, Magenta and more), with your own accent on top.
+
+## What's coming
+
+gitmoire is open source now, and the backlog is open with it. Next on the altar:
+
+- **AI rebase assist.** An agent proposes the interactive-rebase todo, and you get a revertible preview before anything moves.
+- **A worktree per pull request.** Check out any PR, fork PRs included, into its own worktree with an agent already inside, straight from the PR list or detail view.
+- **difftool and mergetool.** `gitmo difftool` and `gitmo mergetool`, so `git` itself can hand diffs and conflicts to gitmoire.
+- **A plugin host.** Extension points for palette commands, sidebar sections and inspector tabs, plus custom actions imported from a repository file behind a trust prompt.
+- **Multi-repo workspaces**, and commit-graph file support for instant cold opens on huge repositories.
+- **Hooks everywhere.** Push and fetch hooks running alongside the commit hooks that already do.
+- **Package rename.** `@darkmagicstudios/*` becomes `@gitmoire/*`.
+
+Want one sooner, or have a spell of your own? Open an [issue](https://github.com/dark-magic-studios/gitmoire/issues) or read [docs/Contributing.md](docs/Contributing.md). The full roadmap lives in [docs/Roadmap.md](docs/Roadmap.md).
+
+## What stays out of the circle
+
+- **Telemetry, accounts and cloud.** Nothing to sign up for, nothing tracking you.
+- **Enterprise admin tooling and CI dashboards.** Your forge already does those well.
 
 ## Install
 
-From the [releases page](https://github.com/dark-magic-studios/gitmoire-releases/releases), or copy-paste like an adult. Pinned to the current release — bump the version if a newer one is out.
+Grab the latest build from the [releases page](https://github.com/dark-magic-studios/gitmoire-releases/releases/latest): a universal `.dmg` for macOS, an `-setup.exe` for Windows, or an `.AppImage` for Linux. On macOS, Homebrew handles the Gatekeeper flag for you:
 
 ```bash
-# macOS with Homebrew (handles the Gatekeeper flag for you)
 brew install --cask dark-magic-studios/tap/gitmoire
-
-# macOS, direct download
-curl -L https://github.com/dark-magic-studios/gitmoire-releases/releases/download/v0.2.0/gitmoire_0.2.0_universal.dmg -o ~/Downloads/gitmoire.dmg && xattr -cr ~/Downloads/gitmoire.dmg && open ~/Downloads/gitmoire.dmg
-
-# Windows (PowerShell)
-curl -L https://github.com/dark-magic-studios/gitmoire-releases/releases/download/v0.2.0/gitmoire_0.2.0_x64-setup.exe -o "$env:TEMP\gitmoire-setup.exe"; Start-Process "$env:TEMP\gitmoire-setup.exe"
-
-# Linux (AppImage)
-curl -L https://github.com/dark-magic-studios/gitmoire-releases/releases/download/v0.2.0/gitmoire_0.2.0_amd64.AppImage -o ~/Downloads/gitmoire.AppImage && chmod +x ~/Downloads/gitmoire.AppImage && ~/Downloads/gitmoire.AppImage
-# Optional permanent install so the bare name works: move it to
-# ~/.local/share/appimages/gitmoire.AppImage and symlink it into ~/.local/bin.
-# Run with an explicit path (./ or absolute) otherwise — a bare filename with
-# no PATH entry is intercepted by mise's command-not-found handler on zsh
-# machines ("not a valid shim"). Never run `mise use gitmoire.AppImage`.
 ```
 
-Unsigned builds, so your OS asks once: macOS → System Settings → Privacy & Security → Open Anyway. Windows SmartScreen → More info → Run anyway. Linux needs WebKitGTK 4.1 + libssl (you almost certainly have them). After that the app updates itself with signature-verified releases. Full walkthrough: [getting started](https://gitmoire.app/docs/getting-started/).
+The builds are unsigned, so your OS asks once. On macOS, go to System Settings → Privacy & Security → Open Anyway. On Windows, click SmartScreen → More info → Run anyway. Linux needs WebKitGTK 4.1 and libssl, which you almost certainly have. After that, the app updates itself with signature-verified releases. Full walkthrough: [docs/Getting-Started.md](docs/Getting-Started.md).
 
 ## Build from source
 
@@ -99,37 +132,48 @@ You need Node 20+, pnpm 10+, stable Rust, and the [Tauri v2 prerequisites](https
 
 ```bash
 pnpm install
-pnpm tauri:dev      # full desktop app, hot reload both sides
+pnpm tauri:dev      # full desktop app, hot reload on both sides
 ```
 
-Just want to poke the UI? No Rust needed:
+Only want to poke at the UI? No Rust needed:
 
 ```bash
 pnpm dev            # http://localhost:1420 — runs on a synthetic demo repo
 ```
 
-Tests (I actually run these, unlike some people):
+Tests:
 
 ```bash
 pnpm typecheck
-pnpm test                                       # vitest unit tests
-pnpm test:e2e                                   # Playwright against demo mode
-cd src-tauri && cargo test         # Rust engine vs real temp repos
+pnpm test                     # vitest unit tests
+pnpm test:e2e                 # Playwright against demo mode
+cd src-tauri && cargo test    # Rust engine against real temp repos
 ```
 
-Quit the running app before `pnpm tauri:build` or the `.dmg` bundler gets cranky. Export your signing key if you want the updater artifacts, otherwise the `.app` still builds fine.
+Quit the running app before `pnpm tauri:build`, or the `.dmg` bundler gets cranky.
 
-## Repo layout
+## How it works
+
+```mermaid
+flowchart LR
+    UI[React + Tailwind<br/>graph, diffs, agents, stats] --> IPC[Typed IPC bridge]
+    IPC --> Engine[Rust engine<br/>libgit2, PTYs, SQLite stats index]
+    Engine --> Repo[(Your repo<br/>on disk)]
+    Engine --> Creds[Keyring + SSH agent<br/>+ git credentials]
+    Engine --> Agents[Your AI CLIs<br/>one worktree each]
+    UI -.-> Demo[Demo mode<br/>synthetic repo, no Rust]
+```
 
 | Path | Contents |
 | --- | --- |
-| `src` + `src-tauri` | Tauri v2 app — React frontend + Rust engine |
+| `src` + `src-tauri` | Tauri v2 app: React frontend + Rust engine |
 | `packages/core` | Pure domain: graph layout, word diff, conflicts, forge + AI adapters |
 | `packages/design-system` | Tokens, Tailwind preset, UI primitives |
+| `packages/dark-magic-avatars` | The wizard avatars, also published to npm |
 | `docs` | Architecture, development, distribution, roadmap |
 | `tests` | Unit + e2e |
 
-Details in [docs/Architecture.md](docs/Architecture.md). Bugs and ideas in [issues](https://github.com/dark-magic-studios/gitmoire/issues) — I read them all, I just don't always agree.
+Details in [docs/Architecture.md](docs/Architecture.md), conventions in [AGENTS.md](AGENTS.md), hard-won lessons in [DECISIONS.md](DECISIONS.md).
 
 ## Support
 
@@ -139,4 +183,4 @@ If gitmoire saves you a gigabyte and a headache, buy me a coffee.
 
 ## License
 
-MIT. Go build something.
+MIT. Go build something. Forked from an MIT-licensed project; see [LICENSE](LICENSE).
