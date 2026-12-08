@@ -7,6 +7,7 @@ import {
   defaultWizardAvatarFor,
   randomWizardAvatar,
   sanitizeWizardAvatar,
+  withWizardVariant,
 } from '@/features/agents/wizard/sanitize';
 import { normalizeHexDraft, shadeColor } from '@/features/agents/wizard/palette';
 import { BODY_ANCHORS, PARTS } from '@/features/agents/wizard/parts';
@@ -233,5 +234,49 @@ describe('live avatar lookup', () => {
     const picked = { ...state, builtinAgents: { claude: { color: '', icon: '', shortcut: '', avatar: fresh } } };
     expect(avatarForCommandId(picked, 'detected:claude', DEFAULT_WIZARD_AVATAR)).toBe(fresh);
     expect(avatarForCommandId(state, undefined, DEFAULT_WIZARD_AVATAR)).toBe(DEFAULT_WIZARD_AVATAR);
+  });
+});
+
+describe('8-bit wizards', () => {
+  const pixel = withWizardVariant(DEFAULT_WIZARD_AVATAR, '8bit');
+
+  it('renders every body with every part variant as 32x32 pixel art', () => {
+    for (const body of BODY_IDS) {
+      for (const key of Object.keys(PART_IDS) as (keyof typeof PART_IDS)[]) {
+        if (key === 'body') continue;
+        for (const id of PART_IDS[key]) {
+          const avatar = { ...pixel, body: { ...pixel.body, id: body }, [key]: { ...pixel[key], id } } as WizardAvatarData;
+          const svg = renderToStaticMarkup(createElement(WizardAvatar, { avatar }));
+          expect(svg).toContain('viewBox="0 0 32 32"');
+          expect(svg).toContain('shape-rendering="crispEdges"');
+          expect(svg).not.toMatch(/<(circle|ellipse)/);
+        }
+      }
+    }
+  });
+
+  it('keeps every pixel run on the 32x32 grid', () => {
+    for (const body of BODY_IDS) {
+      const svg = renderToStaticMarkup(
+        createElement(WizardAvatar, { avatar: { ...pixel, body: { ...pixel.body, id: body }, cape: { ...pixel.cape, id: 'long' } } }),
+      );
+      for (const [, x, y, w] of svg.matchAll(/M(\d+) (\d+)h(\d+)v1/g)) {
+        expect(Number(y)).toBeLessThan(32);
+        expect(Number(x) + Number(w)).toBeLessThanOrEqual(32);
+      }
+    }
+  });
+
+  it('lets the prop override the saved style', () => {
+    expect(renderToStaticMarkup(createElement(WizardAvatar, { avatar: pixel, variant: 'vector' }))).toContain('viewBox="0 0 64 64"');
+    expect(renderToStaticMarkup(createElement(WizardAvatar, { avatar: DEFAULT_WIZARD_AVATAR, variant: '8bit' }))).toContain(
+      'viewBox="0 0 32 32"',
+    );
+  });
+
+  it('saves only the 8-bit style and drops unknown ones', () => {
+    expect(sanitizeWizardAvatar(JSON.parse(JSON.stringify(pixel)))?.variant).toBe('8bit');
+    expect(sanitizeWizardAvatar({ ...DEFAULT_WIZARD_AVATAR, variant: 'oil-paint' })).not.toHaveProperty('variant');
+    expect(withWizardVariant(pixel, 'vector')).toEqual(DEFAULT_WIZARD_AVATAR);
   });
 });

@@ -2,9 +2,17 @@ import { useEffect, useState, type KeyboardEvent } from 'react';
 import { ChevronLeft, ChevronRight, RotateCcw, Shuffle } from 'lucide-react';
 import { Button, Input, cn } from '@darkmagicstudios/design-system';
 import { WIZARD_COLOR_CHOICES, WIZARD_FALLBACK_COLOR, normalizeHexDraft } from './palette';
-import { defaultWizardAvatarFor, randomWizardAvatar } from './sanitize';
+import { defaultWizardAvatarFor, randomWizardAvatar, withWizardVariant } from './sanitize';
 import { WizardAvatar } from './WizardAvatar';
-import { EDIT_ORDER, PART_IDS, PART_LABELS, type PartKey, type WizardAvatar as WizardAvatarData } from './types';
+import {
+  EDIT_ORDER,
+  PART_IDS,
+  PART_LABELS,
+  WIZARD_AVATAR_VARIANTS,
+  type PartKey,
+  type WizardAvatarVariant,
+  type WizardAvatar as WizardAvatarData,
+} from './types';
 
 export interface WizardBuilderProps {
   value: WizardAvatarData | undefined;
@@ -23,11 +31,12 @@ export function WizardBuilder({ value, seed, name, onChange }: WizardBuilderProp
         <div className="flex size-24 shrink-0 items-center justify-center self-center rounded-md border border-border-subtle bg-surface">
           <WizardAvatar avatar={value} size={84} title={`${name} wizard preview`} />
         </div>
+        <StyleToggle avatar={value} onChange={onChange} />
         <div className="flex gap-1.5 sm:flex-col">
-          <Button variant="secondary" size="sm" onClick={() => onChange(randomWizardAvatar())}>
+          <Button variant="secondary" size="sm" onClick={() => onChange(withWizardVariant(randomWizardAvatar(), value.variant ?? 'vector'))}>
             <Shuffle className="size-3.5" /> Randomize
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => onChange(defaultWizardAvatarFor(seed))}>
+          <Button variant="ghost" size="sm" onClick={() => onChange(withWizardVariant(defaultWizardAvatarFor(seed), value.variant ?? 'vector'))}>
             <RotateCcw className="size-3.5" /> Reset
           </Button>
         </div>
@@ -36,6 +45,46 @@ export function WizardBuilder({ value, seed, name, onChange }: WizardBuilderProp
         <PartTabs part={part} avatar={value} onSelect={setPart} />
         <PartEditor part={part} avatar={value} onChange={onChange} />
       </div>
+    </div>
+  );
+}
+
+const STYLE_LABELS: Record<WizardAvatarVariant, string> = { vector: 'Vector', '8bit': '8-bit' };
+
+function StyleToggle({ avatar, onChange }: { avatar: WizardAvatarData; onChange: (next: WizardAvatarData) => void }) {
+  const selected = avatar.variant ?? 'vector';
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const next = WIZARD_AVATAR_VARIANTS.find((id) => id !== selected) ?? 'vector';
+    onChange(withWizardVariant(avatar, next));
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-variant="${next}"]`)?.focus();
+  };
+  return (
+    <div role="radiogroup" aria-label="Wizard style" className="flex gap-1" onKeyDown={move}>
+      {WIZARD_AVATAR_VARIANTS.map((id) => {
+        const active = id === selected;
+        return (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            data-variant={id}
+            tabIndex={active ? 0 : -1}
+            onClick={() => onChange(withWizardVariant(avatar, id))}
+            className={cn(
+              'flex-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
+              active
+                ? 'border-primary/60 bg-primary/15 text-foreground'
+                : 'border-border-subtle bg-surface text-muted hover:text-foreground',
+            )}
+          >
+            {STYLE_LABELS[id]}
+          </button>
+        );
+      })}
     </div>
   );
 }

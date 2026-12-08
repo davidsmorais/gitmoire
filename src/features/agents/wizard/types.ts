@@ -9,6 +9,7 @@ export {
   PART_IDS,
   PART_LABELS,
   STAFF_IDS,
+  WIZARD_AVATAR_VARIANTS,
   type BodyAnchor,
   type BodyId,
   type CapeId,
@@ -21,4 +22,5 @@ export {
   type PartKey,
   type StaffId,
   type WizardAvatar,
+  type WizardAvatarVariant,
 } from '@dsmorais/dark-magic-avatars';

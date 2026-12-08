@@ -1,8 +1,16 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { WIZARD_COLOR_CHOICES, WIZARD_FALLBACK_COLOR, normalizeHexDraft } from './palette.js';
-import { randomWizardAvatar, seededWizardAvatar } from './avatar.js';
+import { randomWizardAvatar, seededWizardAvatar, withWizardVariant } from './avatar.js';
 import { WizardAvatar } from './WizardAvatar.js';
-import { EDIT_ORDER, PART_IDS, PART_LABELS, type PartKey, type WizardAvatar as WizardAvatarData } from './types.js';
+import {
+  EDIT_ORDER,
+  PART_IDS,
+  PART_LABELS,
+  WIZARD_AVATAR_VARIANTS,
+  type PartKey,
+  type WizardAvatarVariant,
+  type WizardAvatar as WizardAvatarData,
+} from './types.js';
 
 export interface WizardBuilderProps {
   value: WizardAvatarData;
@@ -17,6 +25,8 @@ export interface WizardBuilderProps {
   previewSize?: number;
   /** Accessible name for the preview. */
   name?: string;
+  /** Forces one art style for every drawing and hides the Style row. Leave unset to let users pick. */
+  variant?: WizardAvatarVariant;
   className?: string;
 }
 
@@ -32,6 +42,7 @@ export function WizardBuilder({
   colors = WIZARD_COLOR_CHOICES,
   previewSize = 112,
   name = 'Wizard',
+  variant,
   className,
 }: WizardBuilderProps) {
   return (
@@ -39,25 +50,82 @@ export function WizardBuilder({
       <div className="wa-header">
         {previewSize > 0 && (
           <div className="wa-preview">
-            <WizardAvatar avatar={value} size={previewSize} title={`${name} preview`} />
+            <WizardAvatar avatar={value} size={previewSize} title={`${name} preview`} variant={variant} />
           </div>
         )}
         <div className="wa-actions">
-          <button type="button" className="wa-button" onClick={() => onChange(randomWizardAvatar())}>
+          <button type="button" className="wa-button" onClick={() => onChange(keepVariant(randomWizardAvatar(), value))}>
             Randomize
           </button>
           <button
             type="button"
             className="wa-button wa-button-ghost"
-            onClick={() => onChange(seededWizardAvatar(seed, accent))}
+            onClick={() => onChange(keepVariant(seededWizardAvatar(seed, accent), value))}
           >
             Reset
           </button>
         </div>
       </div>
+      {!variant && <StylePicker avatar={value} onChange={onChange} />}
       {EDIT_ORDER.map((key) => (
-        <PartRow key={key} part={key} avatar={value} colors={colors} onChange={onChange} />
+        <PartRow key={key} part={key} avatar={value} colors={colors} variant={variant} onChange={onChange} />
       ))}
+    </div>
+  );
+}
+
+const STYLE_LABELS: Record<WizardAvatarVariant, string> = { vector: 'Vector', '8bit': '8-bit' };
+
+function keepVariant(next: WizardAvatarData, current: WizardAvatarData): WizardAvatarData {
+  return withWizardVariant(next, current.variant ?? 'vector');
+}
+
+function StylePicker({ avatar, onChange }: { avatar: WizardAvatarData; onChange: (next: WizardAvatarData) => void }) {
+  const labelId = useId();
+  const selected = avatar.variant ?? 'vector';
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const select = (index: number) => {
+    const next = WIZARD_AVATAR_VARIANTS[(index + WIZARD_AVATAR_VARIANTS.length) % WIZARD_AVATAR_VARIANTS.length];
+    onChange(withWizardVariant(avatar, next));
+    refs.current[WIZARD_AVATAR_VARIANTS.indexOf(next)]?.focus();
+  };
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    const current = WIZARD_AVATAR_VARIANTS.indexOf(selected);
+    const step: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+    if (event.key in step) select(current + step[event.key]);
+    else if (event.key === 'Home') select(0);
+    else if (event.key === 'End') select(WIZARD_AVATAR_VARIANTS.length - 1);
+    else return;
+    event.preventDefault();
+  };
+  return (
+    <div className="wa-part" data-part="style">
+      <span id={labelId} className="wa-part-label">
+        Style
+      </span>
+      <div role="radiogroup" aria-labelledby={labelId} className="wa-variants" onKeyDown={move}>
+        {WIZARD_AVATAR_VARIANTS.map((id, index) => {
+          const checked = id === selected;
+          return (
+            <button
+              key={id}
+              ref={(el) => {
+                refs.current[index] = el;
+              }}
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              aria-label={`Style: ${STYLE_LABELS[id]}`}
+              title={STYLE_LABELS[id]}
+              tabIndex={checked ? 0 : -1}
+              onClick={() => onChange(withWizardVariant(avatar, id))}
+              className="wa-variant"
+            >
+              <WizardAvatar avatar={avatar} size={32} title={STYLE_LABELS[id]} variant={id} />
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -70,11 +138,13 @@ function PartRow({
   part,
   avatar,
   colors,
+  variant,
   onChange,
 }: {
   part: PartKey;
   avatar: WizardAvatarData;
   colors: readonly string[];
+  variant?: WizardAvatarVariant;
   onChange: (next: WizardAvatarData) => void;
 }) {
   const labelId = useId();
@@ -91,6 +161,7 @@ function PartRow({
         options={options}
         selected={current.id}
         avatar={avatar}
+        variant={variant}
         onSelect={(id) => onChange(withPart(avatar, part, { id }))}
       />
       <ColorPicker
@@ -110,6 +181,7 @@ function VariantPicker({
   options,
   selected,
   avatar,
+  variant,
   onSelect,
 }: {
   labelId: string;
@@ -117,6 +189,7 @@ function VariantPicker({
   options: string[];
   selected: string;
   avatar: WizardAvatarData;
+  variant?: WizardAvatarVariant;
   onSelect: (id: string) => void;
 }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -154,7 +227,7 @@ function VariantPicker({
             onClick={() => onSelect(id)}
             className="wa-variant"
           >
-            <WizardAvatar avatar={withPart(avatar, part, { id })} size={32} title={id} />
+            <WizardAvatar avatar={withPart(avatar, part, { id })} size={32} title={id} variant={variant} />
           </button>
         );
       })}

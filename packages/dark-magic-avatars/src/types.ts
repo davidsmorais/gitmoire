@@ -12,6 +12,10 @@ export type MouthId = (typeof MOUTH_IDS)[number];
 export type StaffId = (typeof STAFF_IDS)[number];
 export type CapeId = (typeof CAPE_IDS)[number];
 
+/** Art styles: `vector` is the smooth 64×64 artwork, `8bit` the same wizard as 32×32 pixel art. */
+export const WIZARD_AVATAR_VARIANTS = ['vector', '8bit'] as const;
+export type WizardAvatarVariant = (typeof WIZARD_AVATAR_VARIANTS)[number];
+
 export type Part<Id extends string> = { id: Id | 'none'; color: string };
 
 export interface WizardAvatar {
@@ -22,6 +26,8 @@ export interface WizardAvatar {
   mouth: Part<MouthId>;
   staff: Part<StaffId>;
   cape: Part<CapeId>;
+  /** Saved art style. Omitted means `vector`. */
+  variant?: WizardAvatarVariant;
 }
 
 export type OptionalPartKey = 'hat' | 'eyes' | 'mouth' | 'staff' | 'cape';

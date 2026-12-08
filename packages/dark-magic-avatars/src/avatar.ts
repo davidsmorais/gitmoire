@@ -10,6 +10,7 @@ import {
   type OptionalPartKey,
   type Part,
   type WizardAvatar,
+  type WizardAvatarVariant,
 } from './types.js';
 
 export const DEFAULT_WIZARD_AVATAR: WizardAvatar = {
@@ -61,7 +62,14 @@ export function sanitizeWizardAvatar(value: unknown): WizardAvatar | undefined {
     mouth: sanitizePart('mouth', value.mouth),
     staff: sanitizePart('staff', value.staff),
     cape: sanitizePart('cape', value.cape),
+    ...(value.variant === '8bit' ? { variant: '8bit' as const } : {}),
   };
+}
+
+/** Returns a copy of `avatar` drawn in `variant`; `vector` drops the field to keep saved JSON unchanged. */
+export function withWizardVariant(avatar: WizardAvatar, variant: WizardAvatarVariant): WizardAvatar {
+  const { variant: _previous, ...rest } = avatar;
+  return variant === 'vector' ? rest : { ...rest, variant };
 }
 
 function pick<T>(items: readonly T[], rng: () => number): T {
