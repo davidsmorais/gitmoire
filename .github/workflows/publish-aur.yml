@@ -96,7 +96,8 @@ jobs:
             || { echo "::error::AUR host key fingerprint mismatch"; exit 1; }
           printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
           chmod 600 ~/.ssh/aur
-          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o IdentitiesOnly=yes"
+          # In a job container $HOME differs from root's passwd home, where ssh looks by default.
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
           git clone "ssh://aur@aur.archlinux.org/${AUR_PACKAGE}.git" aur
           cp packaging/arch/PKGBUILD packaging/arch/.SRCINFO packaging/arch/LICENSE aur/
           cd aur
