@@ -94,8 +94,11 @@ jobs:
           ssh-keyscan -t ed25519 aur.archlinux.org > ~/.ssh/known_hosts 2>/dev/null
           ssh-keygen -lf ~/.ssh/known_hosts | grep -q "$AUR_HOST_FINGERPRINT" \
             || { echo "::error::AUR host key fingerprint mismatch"; exit 1; }
-          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
+          # A key pasted or piped from Windows carries CRLF, which ssh rejects as "invalid format".
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/aur
           chmod 600 ~/.ssh/aur
+          ssh-keygen -y -P '' -f ~/.ssh/aur >/dev/null \
+            || { echo "::error::AUR_SSH_PRIVATE_KEY is not a usable private key without a passphrase"; exit 1; }
           # In a job container $HOME differs from root's passwd home, where ssh looks by default.
           export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
           git clone "ssh://aur@aur.archlinux.org/${AUR_PACKAGE}.git" aur
