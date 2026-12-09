@@ -98,8 +98,8 @@ pub mod test_api {
     };
     pub use crate::core::stats::{
         commit_totals as stats_commit_totals, history as stats_history, index as stats_index,
-        repo_stats as stats_repo, user_stats as stats_user, IndexOutcome, RepoCommitTotal,
-        RepoStats, StatsProgress, StatsQuery, UserStats,
+        repo_records as stats_records, repo_stats as stats_repo, user_stats as stats_user,
+        IndexOutcome, RepoCommitTotal, RepoRecords, RepoStats, StatsProgress, StatsQuery, UserStats,
     };
     pub use crate::core::types::HistorySearchQuery;
     pub use crate::core::types::RebaseTodoEntry;
@@ -376,6 +376,7 @@ pub fn run() {
             commands::stats_index,
             commands::stats_cancel,
             commands::stats_repo,
+            commands::stats_records,
             commands::stats_history,
             commands::stats_commit_totals,
             commands::stats_user,

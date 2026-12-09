@@ -10,6 +10,9 @@ import type {
   IndexOutcome,
   Makeup,
   Milestone,
+  BigCommit,
+  BigCommits,
+  RepoRecords,
   RepoStats,
   StatsQuery,
   UserStats,
@@ -94,6 +97,46 @@ export const demoIndex = (): IndexOutcome => ({
   elapsedMs: 0,
 });
 
+const DEMO_BIG: BigCommit[] = [
+  { oid: 'e'.repeat(40), summary: 'Import the first graph renderer', author: 'Ada Vale', email: 'ada@example.dev', lines: 8_420, files: 64, ts: DEMO_NOW - 200 * DAY },
+  { oid: '1'.repeat(40), summary: 'Rework the diff pipeline', author: 'Moss Reed', email: 'moss@example.dev', lines: 3_180, files: 112, ts: DEMO_NOW - 90 * DAY },
+  { oid: '2'.repeat(40), summary: 'Port settings to the new store', author: 'Ada Vale', email: 'ada@example.dev', lines: 1_940, files: 38, ts: DEMO_NOW - 41 * DAY },
+];
+
+const demoBigCommits = (): BigCommits => ({
+  byLines: DEMO_BIG,
+  byFiles: [...DEMO_BIG].sort((a, b) => b.files - a.files),
+});
+
+export const demoRepoRecords = (query: StatsQuery): RepoRecords => {
+  const days = demoDayCounts(query);
+  const total = days.reduce((sum, d) => sum + d.count, 0);
+  const busiest = days.reduce<DayCount | null>((best, d) => (best === null || d.count > best.count ? d : best), null);
+  const first = days.length > 0 ? Date.parse(`${days[0].day}T00:00:00Z`) / 1000 : DEMO_NOW - 400 * DAY;
+  return {
+    topByCommits: total > 0 ? { name: 'Ada Vale', email: 'ada@example.dev', commits: Math.round(total * 0.48), lines: 41_200 } : null,
+    topByLines: total > 0 ? { name: 'Moss Reed', email: 'moss@example.dev', commits: Math.round(total * 0.31), lines: 58_900 } : null,
+    contributors: total > 0 ? 6 : 0,
+    newcomers: total > 0 ? 2 : 0,
+    busFactor: total > 0 ? 2 : 0,
+    firstCommit: total > 0 ? { oid: 'a'.repeat(40), summary: 'Initial commit', author: 'Ada Vale', email: 'ada@example.dev', ts: first } : null,
+    biggestRelease: total > 0 ? { tag: 'v0.9.0', previousTag: 'v0.8.0', commits: 61, lines: 12_480, fromTs: DEMO_NOW - 120 * DAY, toTs: DEMO_NOW - 84 * DAY } : null,
+    biggestByLines: total > 0 ? DEMO_BIG[0] : null,
+    biggestByFiles: total > 0 ? demoBigCommits().byFiles[0] : null,
+    repoAgeDays: 400,
+    busiestDay: busiest,
+    longestStreak: total > 0 ? longestActiveStreak(days) : 0,
+    longestGapDays: total > 0 ? 19 : null,
+    busiestMonth: total > 0 ? { month: '2025-09', count: Math.round(total * 0.14) } : null,
+    mostTouchedFile: total > 0 ? { path: 'src/features/graph/CommitGraph.tsx', commits: 87 } : null,
+    nightShare: total > 0 ? 0.18 : 0,
+    weekendShare: total > 0 ? 0.12 : 0,
+    netLines: { added: total * 74, deleted: total * 41 },
+    medianCommitLines: total > 0 ? 23 : 0,
+    soloFiles: total > 0 ? 142 : 0,
+  };
+};
+
 export const demoRepoStats = (query: StatsQuery): RepoStats => {
   const days = demoDayCounts(query);
   const { weekdays, hours } = distribute(days);
@@ -112,6 +155,7 @@ export const demoRepoStats = (query: StatsQuery): RepoStats => {
     hotspots: HOTSPOTS,
     singleAuthorFiles: HOTSPOTS.filter((h) => h.authors === 1),
     makeup: MAKEUP,
+    biggestCommits: total > 0 ? demoBigCommits() : { byLines: [], byFiles: [] },
     biggestCommit: total > 0 ? { oid: 'e'.repeat(40), lines: 8420, ts: Date.parse(`${days[0].day}T00:00:00Z`) / 1000 } : null,
     topLanguages: total > 0 ? MAKEUP.languages : [],
   };

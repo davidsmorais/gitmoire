@@ -6,6 +6,26 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Improvements
+
+- **Wrapped and Replay per author.** In a single repository, pick one or more
+  authors; stats, cards and records follow them, and Replay dims everyone
+  else's commits on the graph.
+- **Names and avatars.** Cards and Replay show who they are about, with a
+  forge or Gravatar photo when one loads and a wizard avatar otherwise. A
+  "Hide name & avatar" switch keeps a private Wrapped private.
+- **Records during Replay.** Top maintainer, first commit, biggest release,
+  biggest commit and more fade in while the graph grows, timed to the commit
+  they belong to. Longer replays show more records.
+- **New Wrapped cards.** A team card with top maintainers by commits and lines,
+  bus factor and newcomers; biggest commits by lines and by files; net lines,
+  median commit size, solo files, busiest month and weekend and night share.
+
+### 🐛 Fixes
+
+- **Worktrees no longer count twice.** Global Wrapped and Replay leave worktrees
+  out of the repository list and count their main repository once.
+
 
 ## [1.0.1] — 2026-12-09
 

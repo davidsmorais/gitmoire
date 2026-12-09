@@ -6235,6 +6235,7 @@ impl StatsQueryHelper {
             since: Some(since),
             until: None,
             exclude_merges: false,
+            authors: None,
         }
     }
 }
@@ -6292,6 +6293,7 @@ fn stats_user_aggregates_across_repos_by_identity_and_aliases() {
             since: Some(i64::MAX - 1),
             until: None,
             exclude_merges: false,
+            authors: None,
         },
         0,
     )

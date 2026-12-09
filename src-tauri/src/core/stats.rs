@@ -70,6 +70,103 @@ pub struct StatsQuery {
     pub until: Option<i64>,
     #[serde(default)]
     pub exclude_merges: bool,
+    #[serde(default)]
+    pub authors: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BigCommit {
+    pub oid: String,
+    pub summary: String,
+    pub author: String,
+    pub email: String,
+    pub lines: u64,
+    pub files: u64,
+    pub ts: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct BigCommits {
+    pub by_lines: Vec<BigCommit>,
+    pub by_files: Vec<BigCommit>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordAuthor {
+    pub name: String,
+    pub email: String,
+    pub commits: u32,
+    pub lines: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordFirstCommit {
+    pub oid: String,
+    pub summary: String,
+    pub author: String,
+    pub email: String,
+    pub ts: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordRelease {
+    pub tag: String,
+    pub previous_tag: Option<String>,
+    pub commits: u32,
+    pub lines: u64,
+    pub from_ts: i64,
+    pub to_ts: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordMonth {
+    pub month: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordFile {
+    pub path: String,
+    pub commits: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct NetLines {
+    pub added: u64,
+    pub deleted: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoRecords {
+    pub top_by_commits: Option<RecordAuthor>,
+    pub top_by_lines: Option<RecordAuthor>,
+    pub contributors: u32,
+    pub newcomers: u32,
+    pub bus_factor: u32,
+    pub first_commit: Option<RecordFirstCommit>,
+    pub biggest_release: Option<RecordRelease>,
+    pub biggest_by_lines: Option<BigCommit>,
+    pub biggest_by_files: Option<BigCommit>,
+    pub repo_age_days: Option<i64>,
+    pub busiest_day: Option<DayCount>,
+    pub longest_streak: u32,
+    pub longest_gap_days: Option<i64>,
+    pub busiest_month: Option<RecordMonth>,
+    pub most_touched_file: Option<RecordFile>,
+    pub night_share: f64,
+    pub weekend_share: f64,
+    pub net_lines: NetLines,
+    pub median_commit_lines: u64,
+    pub solo_files: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -142,6 +239,7 @@ pub struct RepoStats {
     pub single_author_files: Vec<Hotspot>,
     pub makeup: Makeup,
     pub biggest_commit: Option<BiggestCommit>,
+    pub biggest_commits: BigCommits,
     pub top_languages: Vec<LanguageStat>,
 }
 
@@ -197,6 +295,7 @@ pub struct UserStats {
     pub first: Option<i64>,
     pub last: Option<i64>,
     pub biggest_commit: Option<BiggestCommit>,
+    pub biggest_commits: Option<BigCommits>,
     pub top_files: Vec<WrappedFile>,
 }
 
@@ -733,7 +832,79 @@ pub fn index(
     })
 }
 
-const FILTER: &str = "c.ts >= ?1 AND c.ts <= ?2 AND (?3 = 0 OR c.parents <= 1)";
+const FILTER: &str = "c.ts >= ?1 AND c.ts <= ?2 AND (?3 = 0 OR c.parents <= 1) AND (NOT EXISTS (SELECT 1 FROM temp.stats_authors) OR lower(c.email) IN (SELECT email FROM temp.stats_authors))";
+const BIG_COMMIT_LIMIT: i64 = 3;
+const NIGHT_HOURS: [usize; 7] = [22, 23, 0, 1, 2, 3, 4];
+
+fn apply_authors(conn: &Connection, authors: Option<&[String]>) -> AppResult<()> {
+    conn.execute_batch(
+        "CREATE TEMP TABLE IF NOT EXISTS stats_authors (email TEXT PRIMARY KEY);
+         DELETE FROM temp.stats_authors;",
+    )
+    .map_err(db_err)?;
+    let mut insert = conn
+        .prepare("INSERT OR IGNORE INTO temp.stats_authors (email) VALUES (?1)")
+        .map_err(db_err)?;
+    for email in authors.unwrap_or_default() {
+        let email = email.trim().to_lowercase();
+        if !email.is_empty() {
+            insert.execute([email]).map_err(db_err)?;
+        }
+    }
+    Ok(())
+}
+
+fn summary_for(repo: &Repository, oid: &str) -> String {
+    Oid::from_str(oid)
+        .ok()
+        .and_then(|id| repo.find_commit(id).ok())
+        .and_then(|commit| commit.summary().map(str::to_string))
+        .unwrap_or_default()
+}
+
+fn big_commits(
+    conn: &Connection,
+    repo: &Repository,
+    query: &StatsQuery,
+    by_files: bool,
+    limit: i64,
+) -> AppResult<Vec<BigCommit>> {
+    let (since, until, merges) = filter_args(query);
+    let order = if by_files {
+        "c.files DESC, c.adds + c.dels DESC"
+    } else {
+        "c.adds + c.dels DESC, c.files DESC"
+    };
+    let having = if by_files {
+        "c.files > 0"
+    } else {
+        "c.adds + c.dels > 0"
+    };
+    let mut statement = conn
+        .prepare(&format!(
+            "SELECT c.oid, c.name, c.email, c.adds + c.dels, c.files, c.ts FROM commits c
+             WHERE {FILTER} AND {having} ORDER BY {order}, c.ts, c.oid LIMIT ?4"
+        ))
+        .map_err(db_err)?;
+    let rows = statement
+        .query_map(params![since, until, merges, limit], |row| {
+            Ok(BigCommit {
+                oid: row.get(0)?,
+                summary: String::new(),
+                author: row.get(1)?,
+                email: row.get(2)?,
+                lines: row.get::<_, i64>(3)? as u64,
+                files: row.get::<_, i64>(4)? as u64,
+                ts: row.get(5)?,
+            })
+        })
+        .map_err(db_err)?;
+    let mut list = rows.collect::<Result<Vec<_>, _>>().map_err(db_err)?;
+    for commit in &mut list {
+        commit.summary = summary_for(repo, &commit.oid);
+    }
+    Ok(list)
+}
 
 fn filter_args(query: &StatsQuery) -> (i64, i64, i64) {
     (
@@ -922,6 +1093,7 @@ fn ref_counts(repo: &Repository) -> (u32, u32) {
 pub fn repo_stats(base: &Path, repo_path: &str, query: &StatsQuery) -> AppResult<RepoStats> {
     let repo = Repository::open(repo_path)?;
     let conn = open_db(base, repo_path)?;
+    apply_authors(&conn, query.authors.as_deref())?;
     let mut makeup: Makeup = meta_get(&conn, "makeup")?
         .and_then(|json| serde_json::from_str(&json).ok())
         .unwrap_or_default();
@@ -961,7 +1133,368 @@ pub fn repo_stats(base: &Path, repo_path: &str, query: &StatsQuery) -> AppResult
         single_author_files: hotspot_rows(&conn, query, true, SINGLE_AUTHOR_LIMIT)?,
         makeup,
         biggest_commit,
+        biggest_commits: BigCommits {
+            by_lines: big_commits(&conn, &repo, query, false, BIG_COMMIT_LIMIT)?,
+            by_files: big_commits(&conn, &repo, query, true, BIG_COMMIT_LIMIT)?,
+        },
         top_languages,
+    })
+}
+
+fn local_month_label(days: i64) -> String {
+    let (year, month, _) = civil_from_days(days);
+    format!("{year:04}-{month:02}")
+}
+
+fn release_candidates(repo: &Repository) -> Vec<(String, Oid, i64)> {
+    let mut tags: Vec<(String, Oid, i64)> = Vec::new();
+    let Ok(names) = repo.tag_names(None) else {
+        return tags;
+    };
+    for name in names.iter().flatten() {
+        let Ok(object) = repo.revparse_single(&format!("refs/tags/{name}")) else {
+            continue;
+        };
+        let Ok(commit) = object.peel_to_commit() else {
+            continue;
+        };
+        tags.push((name.to_string(), commit.id(), commit.time().seconds()));
+    }
+    tags.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.0.cmp(&b.0)));
+    tags
+}
+
+fn biggest_release(
+    conn: &Connection,
+    repo: &Repository,
+    query: &StatsQuery,
+) -> AppResult<Option<RecordRelease>> {
+    let tags = release_candidates(repo);
+    if tags.is_empty() {
+        return Ok(None);
+    }
+    let unbounded = StatsQuery {
+        since: None,
+        until: None,
+        exclude_merges: query.exclude_merges,
+        authors: query.authors.clone(),
+    };
+    let restricted = query.exclude_merges || query.authors.as_ref().is_some_and(|a| !a.is_empty());
+    let (since, until, merges) = filter_args(&unbounded);
+    let mut lines_by_oid: HashMap<String, u64> = HashMap::new();
+    {
+        let mut statement = conn
+            .prepare(&format!(
+                "SELECT c.oid, c.adds + c.dels FROM commits c WHERE {FILTER}"
+            ))
+            .map_err(db_err)?;
+        let rows = statement
+            .query_map(params![since, until, merges], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u64))
+            })
+            .map_err(db_err)?;
+        for row in rows {
+            let (oid, lines) = row.map_err(db_err)?;
+            lines_by_oid.insert(oid, lines);
+        }
+    }
+    let first_ts: i64 = conn
+        .query_row("SELECT COALESCE(MIN(ts), 0) FROM commits", [], |row| {
+            row.get(0)
+        })
+        .map_err(db_err)?;
+    let (range_since, range_until, _) = filter_args(query);
+    let mut best: Option<RecordRelease> = None;
+    for index in tags.len().saturating_sub(TAG_LIMIT)..tags.len() {
+        let (name, oid, ts) = &tags[index];
+        if *ts < range_since || *ts > range_until {
+            continue;
+        }
+        let previous = index.checked_sub(1).map(|i| &tags[i]);
+        let Ok(mut walk) = repo.revwalk() else {
+            continue;
+        };
+        if walk.push(*oid).is_err() {
+            continue;
+        }
+        if let Some((_, previous_oid, _)) = previous {
+            let _ = walk.hide(*previous_oid);
+        }
+        let mut commits = 0u32;
+        let mut lines = 0u64;
+        for id in walk.flatten() {
+            match lines_by_oid.get(&id.to_string()) {
+                Some(size) => {
+                    commits += 1;
+                    lines += size;
+                }
+                None if !restricted => commits += 1,
+                None => {}
+            }
+        }
+        let better = best.as_ref().map_or(true, |current| commits >= current.commits);
+        if commits > 0 && better {
+            best = Some(RecordRelease {
+                tag: name.clone(),
+                previous_tag: previous.map(|(previous_name, _, _)| previous_name.clone()),
+                commits,
+                lines,
+                from_ts: previous.map_or(first_ts, |(_, _, previous_ts)| *previous_ts),
+                to_ts: *ts,
+            });
+        }
+    }
+    Ok(best)
+}
+
+fn first_commit_in_range(
+    conn: &Connection,
+    repo: &Repository,
+    query: &StatsQuery,
+) -> AppResult<Option<RecordFirstCommit>> {
+    let (since, until, merges) = filter_args(query);
+    let found = conn
+        .query_row(
+            &format!(
+                "SELECT c.oid, c.name, c.email, c.ts FROM commits c WHERE {FILTER} ORDER BY c.ts, c.oid LIMIT 1"
+            ),
+            params![since, until, merges],
+            |row| {
+                Ok(RecordFirstCommit {
+                    oid: row.get(0)?,
+                    summary: String::new(),
+                    author: row.get(1)?,
+                    email: row.get(2)?,
+                    ts: row.get(3)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(db_err)?;
+    Ok(found.map(|mut commit| {
+        commit.summary = summary_for(repo, &commit.oid);
+        commit
+    }))
+}
+
+pub fn repo_records(base: &Path, repo_path: &str, query: &StatsQuery) -> AppResult<RepoRecords> {
+    let repo = Repository::open(repo_path)?;
+    let conn = open_db(base, repo_path)?;
+    apply_authors(&conn, query.authors.as_deref())?;
+    let (since, until, merges) = filter_args(query);
+
+    struct Row {
+        name: String,
+        email: String,
+        ts: i64,
+        tz: i64,
+        lines: u64,
+        adds: u64,
+        dels: u64,
+    }
+    let rows: Vec<Row> = {
+        let mut statement = conn
+            .prepare(&format!(
+                "SELECT c.name, c.email, c.ts, c.tz, c.adds, c.dels FROM commits c WHERE {FILTER} ORDER BY c.ts, c.oid"
+            ))
+            .map_err(db_err)?;
+        let mapped = statement
+            .query_map(params![since, until, merges], |row| {
+                let adds = row.get::<_, i64>(4)? as u64;
+                let dels = row.get::<_, i64>(5)? as u64;
+                Ok(Row {
+                    name: row.get(0)?,
+                    email: row.get(1)?,
+                    ts: row.get(2)?,
+                    tz: row.get(3)?,
+                    lines: adds + dels,
+                    adds,
+                    dels,
+                })
+            })
+            .map_err(db_err)?;
+        mapped.collect::<Result<Vec<_>, _>>().map_err(db_err)?
+    };
+
+    let mut authors: HashMap<String, RecordAuthor> = HashMap::new();
+    let mut days: BTreeMap<i64, u32> = BTreeMap::new();
+    let mut night = 0u32;
+    let mut weekend = 0u32;
+    let mut net = NetLines::default();
+    for row in &rows {
+        let entry = authors
+            .entry(row.email.clone())
+            .or_insert_with(|| RecordAuthor {
+                name: row.name.clone(),
+                email: row.email.clone(),
+                commits: 0,
+                lines: 0,
+            });
+        entry.name = row.name.clone();
+        entry.commits += 1;
+        entry.lines += row.lines;
+        let day = local_days(row.ts, row.tz);
+        *days.entry(day).or_insert(0) += 1;
+        if NIGHT_HOURS.contains(&local_hour(row.ts, row.tz)) {
+            night += 1;
+        }
+        if matches!(weekday(day), 0 | 6) {
+            weekend += 1;
+        }
+        net.added += row.adds;
+        net.deleted += row.dels;
+    }
+    let total = rows.len() as u32;
+    let share = |count: u32| {
+        if total == 0 {
+            0.0
+        } else {
+            f64::from(count) / f64::from(total)
+        }
+    };
+
+    let mut ranked: Vec<RecordAuthor> = authors.values().cloned().collect();
+    ranked.sort_by(|a, b| {
+        b.commits
+            .cmp(&a.commits)
+            .then_with(|| b.lines.cmp(&a.lines))
+            .then_with(|| a.email.cmp(&b.email))
+    });
+    let top_by_commits = ranked.first().cloned();
+    let top_by_lines = ranked
+        .iter()
+        .max_by(|a, b| {
+            a.lines
+                .cmp(&b.lines)
+                .then_with(|| a.commits.cmp(&b.commits))
+                .then_with(|| b.email.cmp(&a.email))
+        })
+        .cloned();
+
+    let mut cumulative = 0u32;
+    let mut bus_factor = 0u32;
+    for author in &ranked {
+        if total == 0 || cumulative * 2 >= total {
+            break;
+        }
+        cumulative += author.commits;
+        bus_factor += 1;
+    }
+
+    let mut first_ever: HashMap<String, i64> = HashMap::new();
+    {
+        let mut statement = conn
+            .prepare("SELECT lower(email), MIN(ts) FROM commits GROUP BY lower(email)")
+            .map_err(db_err)?;
+        let mapped = statement
+            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
+            .map_err(db_err)?;
+        for row in mapped {
+            let (email, ts) = row.map_err(db_err)?;
+            first_ever.insert(email, ts);
+        }
+    }
+    let newcomers = authors
+        .keys()
+        .filter(|email| {
+            first_ever
+                .get(&email.to_lowercase())
+                .is_some_and(|ts| *ts >= since && *ts <= until)
+        })
+        .count() as u32;
+
+    let age: (Option<i64>, Option<i64>) = conn
+        .query_row("SELECT MIN(ts), MAX(ts) FROM commits", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .map_err(db_err)?;
+    let repo_age_days = match age {
+        (Some(first), Some(last)) => Some((last - first) / 86_400),
+        _ => None,
+    };
+
+    let busiest_day = days
+        .iter()
+        .max_by(|a, b| a.1.cmp(b.1).then_with(|| b.0.cmp(a.0)))
+        .map(|(day, count)| DayCount {
+            day: day_label(*day),
+            count: *count,
+        });
+    let mut months: BTreeMap<String, u32> = BTreeMap::new();
+    for (day, count) in &days {
+        *months.entry(local_month_label(*day)).or_insert(0) += count;
+    }
+    let busiest_month = months
+        .iter()
+        .max_by(|a, b| a.1.cmp(b.1).then_with(|| b.0.cmp(a.0)))
+        .map(|(month, count)| RecordMonth {
+            month: month.clone(),
+            count: *count,
+        });
+    let unique_days: Vec<i64> = days.keys().copied().collect();
+    let (longest_streak, _) = streaks(&unique_days, 0);
+    let longest_gap_days = rows
+        .windows(2)
+        .map(|pair| pair[1].ts - pair[0].ts)
+        .max()
+        .map(|gap| gap / 86_400);
+
+    let mut sizes: Vec<u64> = rows.iter().map(|row| row.lines).collect();
+    sizes.sort_unstable();
+    let median_commit_lines = match sizes.len() {
+        0 => 0,
+        len if len % 2 == 1 => sizes[len / 2],
+        len => (sizes[len / 2 - 1] + sizes[len / 2]) / 2,
+    };
+
+    let most_touched_file = conn
+        .query_row(
+            &format!(
+                "SELECT f.path, COUNT(*) FROM commit_files f JOIN commits c ON c.oid = f.oid
+                 WHERE {FILTER} GROUP BY f.path ORDER BY COUNT(*) DESC, f.path LIMIT 1"
+            ),
+            params![since, until, merges],
+            |row| {
+                Ok(RecordFile {
+                    path: row.get(0)?,
+                    commits: row.get::<_, i64>(1)? as u32,
+                })
+            },
+        )
+        .optional()
+        .map_err(db_err)?;
+    let solo_files: i64 = conn
+        .query_row(
+            &format!(
+                "SELECT COUNT(*) FROM (SELECT f.path FROM commit_files f JOIN commits c ON c.oid = f.oid
+                 WHERE {FILTER} GROUP BY f.path HAVING COUNT(DISTINCT lower(c.email)) = 1)"
+            ),
+            params![since, until, merges],
+            |row| row.get(0),
+        )
+        .map_err(db_err)?;
+
+    Ok(RepoRecords {
+        top_by_commits,
+        top_by_lines,
+        contributors: authors.len() as u32,
+        newcomers,
+        bus_factor,
+        first_commit: first_commit_in_range(&conn, &repo, query)?,
+        biggest_release: biggest_release(&conn, &repo, query)?,
+        biggest_by_lines: big_commits(&conn, &repo, query, false, 1)?.into_iter().next(),
+        biggest_by_files: big_commits(&conn, &repo, query, true, 1)?.into_iter().next(),
+        repo_age_days,
+        busiest_day,
+        longest_streak,
+        longest_gap_days,
+        busiest_month,
+        most_touched_file,
+        night_share: share(night),
+        weekend_share: share(weekend),
+        net_lines: net,
+        median_commit_lines,
+        solo_files: solo_files as u32,
     })
 }
 
@@ -1139,6 +1672,7 @@ pub fn user_stats(
     let mut counted = 0u32;
     let mut biggest_commit: Option<BiggestCommit> = None;
     let mut top_files = Vec::new();
+    let mut candidates: Vec<(String, BigCommit)> = Vec::new();
     for repo_path in repo_paths {
         let Some(conn) = open_existing_db(base, repo_path)? else {
             missing.push(repo_path.clone());
@@ -1149,9 +1683,10 @@ pub fn user_stats(
             continue;
         }
         counted += 1;
+        apply_authors(&conn, None)?;
         let mut statement = conn
             .prepare(&format!(
-                "SELECT c.oid, c.email, c.ts, c.tz, c.adds + c.dels FROM commits c WHERE {FILTER} ORDER BY c.ts, c.oid"
+                "SELECT c.oid, c.email, c.ts, c.tz, c.adds + c.dels, c.name, c.files FROM commits c WHERE {FILTER} ORDER BY c.ts, c.oid"
             ))
             .map_err(db_err)?;
         let rows = statement
@@ -1162,13 +1697,27 @@ pub fn user_stats(
                     row.get::<_, i64>(2)?,
                     row.get::<_, i64>(3)?,
                     row.get::<_, i64>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, i64>(6)?,
                 ))
             })
             .map_err(db_err)?;
         let mut mine: HashSet<String> = HashSet::new();
         for row in rows {
-            let (oid, email, ts, tz, lines) = row.map_err(db_err)?;
+            let (oid, email, ts, tz, lines, name, files) = row.map_err(db_err)?;
             if wanted.contains(&email) {
+                candidates.push((
+                    repo_path.clone(),
+                    BigCommit {
+                        oid: oid.clone(),
+                        summary: String::new(),
+                        author: name,
+                        email: email.clone(),
+                        lines: lines as u64,
+                        files: files as u64,
+                        ts,
+                    },
+                ));
                 if biggest_commit
                     .as_ref()
                     .map_or(true, |biggest| lines as u64 > biggest.lines)
@@ -1256,6 +1805,50 @@ pub fn user_stats(
             .then_with(|| a.path.cmp(&b.path))
     });
     top_files.truncate(5);
+    let biggest_commits = if candidates.is_empty() {
+        None
+    } else {
+        let mut by_lines: Vec<&(String, BigCommit)> =
+            candidates.iter().filter(|(_, c)| c.lines > 0).collect();
+        by_lines.sort_by(|a, b| {
+            b.1.lines
+                .cmp(&a.1.lines)
+                .then_with(|| b.1.files.cmp(&a.1.files))
+                .then_with(|| a.1.ts.cmp(&b.1.ts))
+                .then_with(|| a.1.oid.cmp(&b.1.oid))
+        });
+        let mut by_files: Vec<&(String, BigCommit)> =
+            candidates.iter().filter(|(_, c)| c.files > 0).collect();
+        by_files.sort_by(|a, b| {
+            b.1.files
+                .cmp(&a.1.files)
+                .then_with(|| b.1.lines.cmp(&a.1.lines))
+                .then_with(|| a.1.ts.cmp(&b.1.ts))
+                .then_with(|| a.1.oid.cmp(&b.1.oid))
+        });
+        let mut repos: HashMap<String, Option<Repository>> = HashMap::new();
+        let mut resolve = |entries: Vec<&(String, BigCommit)>| -> Vec<BigCommit> {
+            entries
+                .into_iter()
+                .take(BIG_COMMIT_LIMIT as usize)
+                .map(|(path, commit)| {
+                    let repo = repos
+                        .entry(path.clone())
+                        .or_insert_with(|| Repository::open(path).ok());
+                    let mut commit = commit.clone();
+                    commit.summary = repo
+                        .as_ref()
+                        .map(|repo| summary_for(repo, &commit.oid))
+                        .unwrap_or_default();
+                    commit
+                })
+                .collect()
+        };
+        Some(BigCommits {
+            by_lines: resolve(by_lines),
+            by_files: resolve(by_files),
+        })
+    };
     Ok(UserStats {
         total_commits: stamps.len() as u32,
         repos_counted: counted,
@@ -1278,6 +1871,7 @@ pub fn user_stats(
         first: stamps.first().map(|s| s.0),
         last: stamps.last().map(|s| s.0),
         biggest_commit,
+        biggest_commits,
         top_files,
     })
 }
@@ -1318,5 +1912,199 @@ mod tests {
         assert_eq!(language_for("src/a.rs"), Some("Rust"));
         assert_eq!(language_for("Dockerfile"), Some("Dockerfile"));
         assert_eq!(language_for("a.unknownext"), None);
+    }
+
+    struct Fixture {
+        root: PathBuf,
+        repo: Repository,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            let root = std::env::temp_dir().join(format!(
+                "gitmoire-stats-unit-{}-{}",
+                std::process::id(),
+                SEQ.fetch_add(1, Ordering::Relaxed)
+            ));
+            std::fs::create_dir_all(root.join("repo")).unwrap();
+            let repo = Repository::init(root.join("repo")).unwrap();
+            Self { root, repo }
+        }
+
+        fn base(&self) -> PathBuf {
+            self.root.join("base")
+        }
+
+        fn path(&self) -> String {
+            self.root.join("repo").to_string_lossy().to_string()
+        }
+
+        fn commit(&self, email: &str, ts: i64, files: &[(&str, &str)]) -> Oid {
+            for (name, content) in files {
+                std::fs::write(self.root.join("repo").join(name), content).unwrap();
+            }
+            let mut index = self.repo.index().unwrap();
+            for (name, _) in files {
+                index.add_path(Path::new(name)).unwrap();
+            }
+            index.write().unwrap();
+            let tree = self.repo.find_tree(index.write_tree().unwrap()).unwrap();
+            let signature =
+                git2::Signature::new(email, email, &git2::Time::new(ts, 0)).unwrap();
+            let parent = self
+                .repo
+                .head()
+                .ok()
+                .and_then(|head| head.peel_to_commit().ok());
+            let parents: Vec<&git2::Commit> = parent.iter().collect();
+            self.repo
+                .commit(
+                    Some("HEAD"),
+                    &signature,
+                    &signature,
+                    &format!("commit at {ts}"),
+                    &tree,
+                    &parents,
+                )
+                .unwrap()
+        }
+
+        fn tag(&self, name: &str, oid: Oid) {
+            let object = self.repo.find_object(oid, None).unwrap();
+            self.repo.tag_lightweight(name, &object, false).unwrap();
+        }
+
+        fn index(&self) {
+            let cancel = AtomicBool::new(false);
+            index(&self.base(), &self.path(), &cancel, &|_| {}).unwrap();
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    const DAY_SECS: i64 = 86_400;
+
+    #[test]
+    fn author_filter_limits_every_aggregate() {
+        let fx = Fixture::new();
+        fx.commit("a@x.dev", DAY_SECS, &[("a.rs", "1\n2\n")]);
+        fx.commit("b@x.dev", 2 * DAY_SECS, &[("b.rs", "1\n")]);
+        fx.commit("A@x.dev", 3 * DAY_SECS, &[("a.rs", "1\n2\n3\n")]);
+        fx.index();
+        let all = repo_stats(&fx.base(), &fx.path(), &StatsQuery::default()).unwrap();
+        assert_eq!(all.activity.total, 3);
+        let query = StatsQuery {
+            authors: Some(vec!["A@X.dev".into()]),
+            ..Default::default()
+        };
+        let only = repo_stats(&fx.base(), &fx.path(), &query).unwrap();
+        assert_eq!(only.activity.total, 2);
+        assert_eq!(only.contributors.len(), 1);
+        assert!(only.hotspots.iter().all(|h| h.path == "a.rs"));
+        assert!(only
+            .biggest_commits
+            .by_lines
+            .iter()
+            .all(|c| c.email == "a@x.dev"));
+        let empty = StatsQuery {
+            authors: Some(Vec::new()),
+            ..Default::default()
+        };
+        let unfiltered = repo_stats(&fx.base(), &fx.path(), &empty).unwrap();
+        assert_eq!(unfiltered.activity.total, 3);
+        let hostile = StatsQuery {
+            authors: Some(vec!["x' OR '1'='1".into()]),
+            ..Default::default()
+        };
+        let none = repo_stats(&fx.base(), &fx.path(), &hostile).unwrap();
+        assert_eq!(none.activity.total, 0);
+    }
+
+    #[test]
+    fn biggest_commits_by_files_are_ordered_and_capped() {
+        let fx = Fixture::new();
+        fx.commit("a@x.dev", DAY_SECS, &[("a.rs", "1\n")]);
+        fx.commit(
+            "a@x.dev",
+            2 * DAY_SECS,
+            &[("b.rs", "1\n"), ("c.rs", "1\n"), ("d.rs", "1\n")],
+        );
+        fx.commit("a@x.dev", 3 * DAY_SECS, &[("e.rs", "1\n"), ("f.rs", "1\n")]);
+        fx.commit("a@x.dev", 4 * DAY_SECS, &[("g.rs", "1\n"), ("h.rs", "1\n")]);
+        fx.commit("a@x.dev", 5 * DAY_SECS, &[("i.rs", "1\n")]);
+        fx.index();
+        let stats = repo_stats(&fx.base(), &fx.path(), &StatsQuery::default()).unwrap();
+        let by_files = &stats.biggest_commits.by_files;
+        assert_eq!(by_files.len(), 3);
+        assert_eq!(
+            by_files.iter().map(|c| c.files).collect::<Vec<_>>(),
+            vec![3, 2, 2]
+        );
+        assert_eq!(by_files[0].summary, format!("commit at {}", 2 * DAY_SECS));
+        assert!(by_files[1].ts < by_files[2].ts);
+        assert_eq!(stats.biggest_commits.by_lines.len(), 3);
+    }
+
+    #[test]
+    fn biggest_release_counts_commits_between_tags() {
+        let fx = Fixture::new();
+        let first = fx.commit("a@x.dev", DAY_SECS, &[("a.rs", "1\n")]);
+        fx.tag("v1", first);
+        fx.commit("a@x.dev", 2 * DAY_SECS, &[("a.rs", "1\n2\n")]);
+        fx.commit("a@x.dev", 3 * DAY_SECS, &[("a.rs", "1\n2\n3\n")]);
+        let second = fx.commit("a@x.dev", 4 * DAY_SECS, &[("a.rs", "1\n2\n3\n4\n")]);
+        fx.tag("v2", second);
+        let third = fx.commit("a@x.dev", 5 * DAY_SECS, &[("a.rs", "1\n2\n3\n4\n5\n")]);
+        fx.tag("v3", third);
+        fx.index();
+        let records = repo_records(&fx.base(), &fx.path(), &StatsQuery::default()).unwrap();
+        let release = records.biggest_release.unwrap();
+        assert_eq!(release.tag, "v2");
+        assert_eq!(release.previous_tag.as_deref(), Some("v1"));
+        assert_eq!(release.commits, 3);
+        assert_eq!(release.lines, 3);
+        assert_eq!(release.from_ts, DAY_SECS);
+        assert_eq!(release.to_ts, 4 * DAY_SECS);
+        let ranged = StatsQuery {
+            since: Some(5 * DAY_SECS),
+            ..Default::default()
+        };
+        let late = repo_records(&fx.base(), &fx.path(), &ranged)
+            .unwrap()
+            .biggest_release
+            .unwrap();
+        assert_eq!(late.tag, "v3");
+        assert_eq!(late.commits, 1);
+    }
+
+    #[test]
+    fn bus_factor_counts_authors_covering_half_of_commits() {
+        let fx = Fixture::new();
+        for n in 0..6 {
+            fx.commit("a@x.dev", (n + 1) * DAY_SECS, &[("a.rs", &format!("{n}\n"))]);
+        }
+        fx.commit("b@x.dev", 7 * DAY_SECS, &[("b.rs", "1\n")]);
+        fx.commit("c@x.dev", 8 * DAY_SECS, &[("c.rs", "1\n")]);
+        fx.commit("d@x.dev", 9 * DAY_SECS, &[("d.rs", "1\n")]);
+        fx.index();
+        let records = repo_records(&fx.base(), &fx.path(), &StatsQuery::default()).unwrap();
+        assert_eq!(records.contributors, 4);
+        assert_eq!(records.newcomers, 4);
+        assert_eq!(records.bus_factor, 1);
+        assert_eq!(records.top_by_commits.unwrap().email, "a@x.dev");
+        assert_eq!(records.solo_files, 4);
+        let late = StatsQuery {
+            since: Some(7 * DAY_SECS),
+            ..Default::default()
+        };
+        let recent = repo_records(&fx.base(), &fx.path(), &late).unwrap();
+        assert_eq!(recent.contributors, 3);
+        assert_eq!(recent.newcomers, 3);
+        assert_eq!(recent.bus_factor, 2);
     }
 }

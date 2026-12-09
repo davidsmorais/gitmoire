@@ -2,6 +2,7 @@ export interface StatsQuery {
   since: number | null;
   until: number | null;
   excludeMerges: boolean;
+  authors?: string[] | null;
 }
 
 export interface StatsProgress {
@@ -77,6 +78,7 @@ export interface RepoStats {
   singleAuthorFiles: Hotspot[];
   makeup: Makeup;
   biggestCommit?: BiggestCommit | null;
+  biggestCommits?: BigCommits;
   topLanguages?: LanguageStat[];
 }
 
@@ -84,6 +86,83 @@ export interface BiggestCommit {
   oid: string;
   lines: number;
   ts: number;
+}
+
+export interface BigCommit {
+  oid: string;
+  summary: string;
+  author: string;
+  email: string;
+  lines: number;
+  files: number;
+  ts: number;
+}
+
+export interface BigCommits {
+  byLines: BigCommit[];
+  byFiles: BigCommit[];
+}
+
+export interface RecordAuthor {
+  name: string;
+  email: string;
+  commits: number;
+  lines: number;
+}
+
+export interface RecordFirstCommit {
+  oid: string;
+  summary: string;
+  author: string;
+  email: string;
+  ts: number;
+}
+
+export interface RecordRelease {
+  tag: string;
+  previousTag: string | null;
+  commits: number;
+  lines: number;
+  fromTs: number;
+  toTs: number;
+}
+
+export interface RecordMonth {
+  month: string;
+  count: number;
+}
+
+export interface RecordFile {
+  path: string;
+  commits: number;
+}
+
+export interface NetLines {
+  added: number;
+  deleted: number;
+}
+
+export interface RepoRecords {
+  topByCommits: RecordAuthor | null;
+  topByLines: RecordAuthor | null;
+  contributors: number;
+  newcomers: number;
+  busFactor: number;
+  firstCommit: RecordFirstCommit | null;
+  biggestRelease: RecordRelease | null;
+  biggestByLines: BigCommit | null;
+  biggestByFiles: BigCommit | null;
+  repoAgeDays: number | null;
+  busiestDay: DayCount | null;
+  longestStreak: number;
+  longestGapDays: number | null;
+  busiestMonth: RecordMonth | null;
+  mostTouchedFile: RecordFile | null;
+  nightShare: number;
+  weekendShare: number;
+  netLines: NetLines;
+  medianCommitLines: number;
+  soloFiles: number;
 }
 
 export interface WrappedFile {
@@ -139,6 +218,7 @@ export interface UserStats {
   first: number | null;
   last: number | null;
   biggestCommit?: BiggestCommit | null;
+  biggestCommits?: BigCommits | null;
   topFiles?: WrappedFile[];
 }
 

@@ -13,6 +13,8 @@ import { repoLabel } from './dates';
 import { useShareTheme } from './shareTheme';
 import { GlobalScopePicker } from './GlobalScopePicker';
 import { ShareModeToggle } from './ShareModeToggle';
+import { AuthorFilter } from './AuthorFilter';
+import { useWrappedExtras } from './useWrappedExtras';
 import type { StatsTab } from './store';
 
 const LAYOUT_CHOICES: {
@@ -39,7 +41,7 @@ interface ShareCardDialogProps {
   onClose: () => void;
 }
 
-export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, tab, onTabChange, hasRepo, pending, onClose }: ShareCardDialogProps) {
+export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped: baseWrapped, tab, onTabChange, hasRepo, pending, onClose }: ShareCardDialogProps) {
   const [layout, setLayout] = useState<StatsCardLayout>('landscape');
   const [busy, setBusy] = useState(false);
   const [privacy, setPrivacy] = useState(PRIVATE_WRAPPED);
@@ -50,6 +52,13 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, ta
   const theme = useShareTheme((state) => state.theme);
   const setTheme = useShareTheme((state) => state.setTheme);
   const touchStart = useRef<number | null>(null);
+  const baseRepoPath = baseWrapped?.repoPath ?? null;
+  const repoMode = tab !== 'global' && Boolean(baseRepoPath);
+  const extras = useWrappedExtras(open && Boolean(baseWrapped), baseRepoPath, repoMode, baseWrapped?.repo ?? null);
+  const wrapped = useMemo(
+    () => baseWrapped ? { ...baseWrapped, repo: repoMode ? extras.repo ?? baseWrapped.repo : baseWrapped.repo, records: extras.records, identity: extras.identity, avatars: extras.avatars } : undefined,
+    [baseWrapped, repoMode, extras.repo, extras.records, extras.identity, extras.avatars],
+  );
   const cards = useMemo(() => wrapped ? buildWrappedCards({ ...wrapped, privacy }).map((entry) => ({ ...entry, theme })) : [], [wrapped, privacy, theme]);
   const repoPath = wrapped?.repoPath ?? null;
   const current = Math.min(index, Math.max(0, cards.length - 1));
@@ -103,6 +112,7 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, ta
           <span className="text-xs font-medium uppercase tracking-wide text-muted">Range</span>
           <StatsRangeControl />
         </div>
+        {repoMode && baseRepoPath && baseWrapped?.repo && <AuthorFilter repoPath={baseRepoPath} contributors={baseWrapped.repo.contributors} disabled={busy} />}
         {wrapped && (
           <>
             <div className="flex flex-wrap gap-4 text-xs">
@@ -110,9 +120,10 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, ta
                 ['hideRepos', 'Hide repo names and logos'],
                 ['hideFiles', 'Hide file names'],
                 ['hideEmails', 'Hide author emails'],
+                ['hideIdentity', 'Hide name & avatar'],
               ] as const).map(([key, label]) => (
                 <label key={key} className="flex cursor-pointer items-center gap-2">
-                  <Switch checked={privacy[key]} disabled={busy} onCheckedChange={(checked) => setPrivacy((value) => ({ ...value, [key]: checked }))} />
+                  <Switch checked={Boolean(privacy[key])} disabled={busy} onCheckedChange={(checked) => setPrivacy((value) => ({ ...value, [key]: checked }))} />
                   {label}
                 </label>
               ))}
@@ -144,7 +155,7 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, ta
                 touchStart.current = null;
               }}
             >
-              {pending && !wrapped ? <Spinner size={20} /> : previewError ? <p role="alert" className="text-xs text-danger">{previewError}</p> : preview?.key === previewKey ? <img src={preview.url} alt={`Wrapped card ${current + 1}: ${card?.subtitle}`} className="max-h-80 max-w-full object-contain" /> : <Spinner size={20} />}
+              {(pending && !wrapped) || extras.loading ? <Spinner size={20} /> : previewError ? <p role="alert" className="text-xs text-danger">{previewError}</p> : preview?.key === previewKey ? <img src={preview.url} alt={`Wrapped card ${current + 1}: ${card?.subtitle}`} className="max-h-80 max-w-full object-contain" /> : <Spinner size={20} />}
             </div>
             <div className="flex items-center justify-between gap-2">
               <Button variant="outline" size="sm" disabled={busy || current === 0} onClick={() => setIndex(current - 1)}>← Previous</Button>

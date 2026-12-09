@@ -1,6 +1,7 @@
 import { revealedCount, type ReplayModel, type ReplayNode } from '@darkmagicstudios/core';
 import { GITMOIRE_PATH } from '@darkmagicstudios/design-system';
 import type { StatsCard } from '@/features/stats/exportFiles';
+import { findCaptionNode, type ScheduledCaption } from '@/features/replay/captions';
 import { drawSlide, SLIDE_SECONDS } from './drawSlide';
 
 export interface ReplayPalette {
@@ -21,6 +22,9 @@ export interface ReplayFrameInput {
   title: string;
   logo?: CanvasImageSource | null;
   slides?: StatsCard[];
+  captions?: ScheduledCaption[];
+  avatars?: Record<string, CanvasImageSource>;
+  focusAuthors?: string[];
   frame: number;
   fps: number;
   durationInFrames: number;
@@ -195,6 +199,100 @@ function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number
 
 const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
+const CAPTION_FADE_SECONDS = 0.4;
+
+const fitText = (ctx: CanvasRenderingContext2D, text: string, maxWidth: number) => {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(`${text.slice(0, mid)}…`).width <= maxWidth) lo = mid;
+    else hi = mid - 1;
+  }
+  return `${text.slice(0, lo).trimEnd()}…`;
+};
+
+function activeCaption(captions: ScheduledCaption[] | undefined, progress: number, fps: number, grow: number) {
+  if (!captions) return null;
+  const caption = captions.find((c) => progress >= c.start && progress <= c.end);
+  if (!caption) return null;
+  const fade = Math.min((CAPTION_FADE_SECONDS * fps) / Math.max(1, grow), (caption.end - caption.start) * 0.3);
+  const alpha = fade > 0 ? Math.min(clamp01((progress - caption.start) / fade), clamp01((caption.end - progress) / fade)) : 1;
+  return { caption, alpha, enter: fade > 0 ? clamp01((progress - caption.start) / fade) : 1 };
+}
+
+function drawCaption(ctx: CanvasRenderingContext2D, input: ReplayFrameInput, s: number, caption: ScheduledCaption, alpha: number, enter: number) {
+  const { palette, width: w, height: h } = input;
+  const padX = 90 * s;
+  const avatar = caption.email ? input.avatars?.[caption.email.toLowerCase()] : undefined;
+  const avatarSize = 72 * s;
+  const pad = 22 * s;
+  const maxBoxW = w - padX * 2;
+  const boxH = 128 * s;
+  const lift = (1 - easeOut(enter)) * 18 * s;
+  const boxY = h - 175 * s - boxH + lift;
+  const textX = padX + pad + 6 * s + (avatar ? avatarSize + 18 * s : 0);
+  const textMax = padX + maxBoxW - pad - textX;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+
+  ctx.font = `800 ${52 * s}px ${palette.fontSans}`;
+  const value = fitText(ctx, caption.value, Math.min(textMax, 760 * s));
+  const valueW = ctx.measureText(value).width;
+  ctx.font = `500 ${21 * s}px ${palette.fontSans}`;
+  const detail = caption.detail ? fitText(ctx, caption.detail, Math.min(textMax, 760 * s)) : null;
+  const detailW = detail ? ctx.measureText(detail).width : 0;
+  ctx.font = `700 ${16 * s}px ${palette.fontMono}`;
+  const eyebrow = fitText(ctx, caption.eyebrow, textMax);
+  const eyebrowW = ctx.measureText(eyebrow).width;
+  const boxW = Math.min(maxBoxW, textX - padX + Math.max(valueW, detailW, eyebrowW) + pad);
+
+  ctx.fillStyle = hsl(palette.background, 0.82);
+  ctx.strokeStyle = hsl(palette.accent, 0.5);
+  ctx.lineWidth = 1.5 * s;
+  ctx.beginPath();
+  ctx.roundRect(padX, boxY, boxW, boxH, 14 * s);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = hsl(palette.accent);
+  ctx.beginPath();
+  ctx.roundRect(padX, boxY + 14 * s, 5 * s, boxH - 28 * s, 3 * s);
+  ctx.fill();
+
+  if (avatar) {
+    const cx = padX + pad + 6 * s + avatarSize / 2;
+    const cy = boxY + boxH / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, avatarSize / 2, 0, TAU);
+    ctx.clip();
+    ctx.drawImage(avatar, cx - avatarSize / 2, cy - avatarSize / 2, avatarSize, avatarSize);
+    ctx.restore();
+    ctx.strokeStyle = hsl(palette.gold, 0.8);
+    ctx.lineWidth = 2 * s;
+    ctx.beginPath();
+    ctx.arc(cx, cy, avatarSize / 2, 0, TAU);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = hsl(palette.accent);
+  ctx.font = `700 ${16 * s}px ${palette.fontMono}`;
+  ctx.fillText(eyebrow, textX, boxY + 30 * s);
+  ctx.fillStyle = hsl(palette.foreground);
+  ctx.font = `800 ${52 * s}px ${palette.fontSans}`;
+  ctx.fillText(value, textX, boxY + (detail ? 82 : 92) * s);
+  if (detail) {
+    ctx.fillStyle = hsl(palette.muted);
+    ctx.font = `500 ${21 * s}px ${palette.fontSans}`;
+    ctx.fillText(detail, textX, boxY + 112 * s);
+  }
+  ctx.restore();
+}
+
 export function replayProgress(fps: number, durationInFrames: number, frame: number) {
   const { intro, grow } = replayTiming(fps, durationInFrames);
   return clamp01((frame - intro) / grow);
@@ -234,6 +332,7 @@ function drawGraphFrame(ctx: CanvasRenderingContext2D, input: ReplayFrameInput) 
   const progress = clamp01((frame - intro) / grow);
   const outro = clamp01((frame - intro - grow) / Math.max(1, durationInFrames - intro - grow));
   const nodes = model.nodes;
+  const focus = input.focusAuthors?.length ? new Set(input.focusAuthors.map((name) => name.trim().toLowerCase())) : null;
   const n = nodes.length;
 
   ctx.save();
@@ -339,6 +438,8 @@ function drawGraphFrame(ctx: CanvasRenderingContext2D, input: ReplayFrameInput) 
       drawHexagram(ctx, x, y, 8 * s + k * 30 * s, k * 1.5);
       ctx.restore();
     }
+    ctx.save();
+    if (focus && !focus.has(node.author.trim().toLowerCase())) ctx.globalAlpha = 0.22;
     ctx.fillStyle = hsl(color, 0.25);
     ctx.beginPath();
     ctx.arc(x, y, r * 2.2, 0, TAU);
@@ -350,6 +451,7 @@ function drawGraphFrame(ctx: CanvasRenderingContext2D, input: ReplayFrameInput) 
     ctx.arc(x, y, r, 0, TAU);
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
   }
 
   for (let i = 0; i < shown; i++) {
@@ -390,6 +492,29 @@ function drawGraphFrame(ctx: CanvasRenderingContext2D, input: ReplayFrameInput) 
     for (let k = 0; k < 6; k++) {
       const a = t * 1.5 + (k * TAU) / 6;
       drawRune(ctx, k + 101, x + Math.cos(a) * 28 * s, y + Math.sin(a) * 28 * s, 7 * s, a);
+    }
+  }
+
+  const live = activeCaption(input.captions, progress, fps, grow);
+  if (live) {
+    const idx = findCaptionNode(model, live.caption);
+    if (idx >= 0 && idx < shown) {
+      const x = xOf(idx);
+      const y = yOf(nodes[idx]);
+      const beat = (t * 1.4) % 1;
+      ctx.save();
+      ctx.globalAlpha = live.alpha;
+      ctx.strokeStyle = hsl(palette.gold, 1 - beat);
+      ctx.lineWidth = 3 * s;
+      ctx.beginPath();
+      ctx.arc(x, y, 14 * s + beat * 34 * s, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = hsl(palette.gold, 0.9);
+      ctx.lineWidth = 2.5 * s;
+      ctx.beginPath();
+      ctx.arc(x, y, 13 * s, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -454,6 +579,8 @@ function drawGraphFrame(ctx: CanvasRenderingContext2D, input: ReplayFrameInput) 
     ctx.fillText(`${merges} merges · ${tags} tags`, w - padX, base + 38 * s);
     ctx.textAlign = 'left';
   }
+
+  if (live) drawCaption(ctx, input, s, live.caption, live.alpha, live.enter);
 
   const barY = h - 44 * s;
   ctx.fillStyle = hsl(palette.muted, 0.2);

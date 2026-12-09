@@ -1520,6 +1520,15 @@ pub async fn stats_repo(
 }
 
 #[tauri::command]
+pub async fn stats_records(
+    app: AppHandle,
+    path: String,
+    query: crate::core::stats::StatsQuery,
+) -> AppResult<crate::core::stats::RepoRecords> {
+    blocking(move || crate::core::stats::repo_records(&projects_base(&app)?, &path, &query)).await
+}
+
+#[tauri::command]
 pub async fn stats_history(
     app: AppHandle,
     path: String,

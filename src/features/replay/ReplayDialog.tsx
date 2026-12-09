@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Pause, Play } from 'lucide-react';
 import { Player, type PlayerRef } from '@remotion/player';
-import { buildReplayModel, mergeReplays, type ReplayCommit, type ReplayQuery } from '@darkmagicstudios/core';
+import { buildReplayModel, mergeReplays, type Contributor, type ReplayCommit, type ReplayQuery } from '@darkmagicstudios/core';
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, Spinner } from '@darkmagicstudios/design-system';
 import { ipc, isTauri, saveFileDialog } from '@/core/ipc';
 import { blobToBase64, downloadBlob, safeFileName } from '@/features/stats/exportFiles';
@@ -21,6 +21,11 @@ import { GlobalScopePicker } from '@/features/stats/GlobalScopePicker';
 import { ShareModeToggle, type ShareMode } from '@/features/stats/ShareModeToggle';
 import { useGlobalCandidates } from '@/features/stats/useGlobalCandidates';
 import { repoLabel } from '@/features/stats/dates';
+import { AuthorFilter } from '@/features/stats/AuthorFilter';
+import { authorsQuery, selectAuthors, useAuthorFilter } from '@/features/stats/authorFilterStore';
+import { loadAvatarMap } from '@/features/stats/identityImages';
+import { buildStatsQuery } from '@/features/stats/store';
+import { buildReplayCaptions, scheduleCaptions, type ScheduledCaption } from './captions';
 
 const GLOBAL_REPO_CAP = 12;
 
@@ -124,6 +129,13 @@ export function ReplayDialog({ open, repoPath, title: repoTitle, initialMode = '
   const palette = useMemo(() => (open ? resolveReplayPalette(theme) : null), [open, theme]);
   const { width, height } = SIZES[size];
   const [withStats, setWithStats] = useState(true);
+  const [withRecords, setWithRecords] = useState(true);
+  const [contributors, setContributors] = useState<Contributor[]>([]);
+  const [captions, setCaptions] = useState<ScheduledCaption[]>([]);
+  const [avatars, setAvatars] = useState<Record<string, CanvasImageSource>>({});
+  const repoMode = Boolean(repoPath) && !global;
+  const authors = useAuthorFilter(selectAuthors(repoMode ? repoPath : null));
+  const authorsKey = authors.join(',');
   const [slideCards, setSlideCards] = useState<StatsCard[]>([]);
   const slides = withStats ? slideCards : [];
   const durationInFrames = seconds * FPS + slides.length * SLIDE_SECONDS * FPS;
@@ -175,16 +187,63 @@ export function ReplayDialog({ open, repoPath, title: repoTitle, initialMode = '
     let live = true;
     const paths = global ? globalKey.split('\n').filter(Boolean) : [];
     const rangeLabel = query.since || query.until ? 'Selected range' : 'All time';
-    loadReplaySlides({ mode: global ? 'global' : 'repo', repoPath, paths, since: query.since, until: query.until, rangeLabel })
+    loadReplaySlides({ mode: global ? 'global' : 'repo', repoPath, paths, since: query.since, until: query.until, rangeLabel, authors })
       .then((cards) => live && setSlideCards(cards))
       .catch(() => live && setSlideCards([]));
     return () => {
       live = false;
     };
-  }, [open, repoPath, global, globalKey, query]);
+  }, [open, repoPath, global, globalKey, query, authorsKey]);
+
+  useEffect(() => {
+    if (!open || !repoMode || !repoPath) {
+      setContributors([]);
+      return;
+    }
+    let live = true;
+    void ipc
+      .statsRepo(repoPath, buildStatsQuery('all', false, undefined, query.since !== undefined || query.until !== undefined ? { since: query.since ?? null, until: query.until ?? null } : null))
+      .then((stats) => live && setContributors(stats.contributors))
+      .catch(() => live && setContributors([]));
+    return () => {
+      live = false;
+    };
+  }, [open, repoMode, repoPath, query.since, query.until]);
 
   const model = useMemo(() => (commits ? buildReplayModel(commits) : null), [commits]);
-  const inputProps = useMemo(() => (model && palette ? { model, palette, title, logo, slides } : null), [model, palette, title, logo, slides]);
+  const shownCaptions = useMemo(() => (withRecords && repoMode ? captions : []), [withRecords, repoMode, captions]);
+
+  useEffect(() => {
+    setCaptions([]);
+    setAvatars({});
+    if (!open || !repoMode || !repoPath || !model) return;
+    let live = true;
+    const base = buildStatsQuery('all', false, undefined, query.since !== undefined || query.until !== undefined ? { since: query.since ?? null, until: query.until ?? null } : null);
+    ipc
+      .statsRecords(repoPath, { ...base, authors: authorsQuery(authors) })
+      .then(async (records) => {
+        const scheduled = scheduleCaptions(buildReplayCaptions(records, seconds, { hideFiles: false, hideEmails: true }), model);
+        const map = await loadAvatarMap(scheduled.flatMap((caption) => (caption.email ? [{ email: caption.email, oid: caption.oid ?? undefined }] : [])));
+        if (!live) return;
+        setCaptions(scheduled);
+        setAvatars(map);
+      })
+      .catch(() => live && setCaptions([]));
+    return () => {
+      live = false;
+    };
+  }, [open, repoMode, repoPath, model, seconds, query.since, query.until, authorsKey]);
+
+  const focusAuthors = useMemo(() => {
+    if (!repoMode || authors.length === 0) return [];
+    const wanted = new Set(authors.map((email) => email.toLowerCase()));
+    return [...new Set(contributors.filter((person) => wanted.has(person.email.toLowerCase())).map((person) => person.name))];
+  }, [repoMode, authorsKey, contributors]);
+
+  const inputProps = useMemo(
+    () => (model && palette ? { model, palette, title, logo, slides, captions: shownCaptions, avatars, focusAuthors } : null),
+    [model, palette, title, logo, slides, shownCaptions, avatars, focusAuthors],
+  );
 
   useEffect(() => {
     const ref = player.current;
@@ -270,6 +329,7 @@ export function ReplayDialog({ open, repoPath, title: repoTitle, initialMode = '
         <div className="flex flex-col gap-3">
           <ShareModeToggle value={scope} onChange={(mode) => { setScope(mode); if (mode === 'global' && mode !== scope && query.from) { setMode('all'); setQuery({}); } }} repoDisabled={!repoPath} disabled={busy} />
           {global && <GlobalScopePicker disabled={busy} />}
+          {repoMode && repoPath && <AuthorFilter repoPath={repoPath} contributors={contributors} disabled={busy} />}
           <div
             className="relative mx-auto w-full overflow-hidden rounded-md border border-border bg-background"
             style={{ aspectRatio: `${width} / ${height}`, maxHeight: '52vh', maxWidth: `calc(52vh * ${width / height})` }}
@@ -367,6 +427,12 @@ export function ReplayDialog({ open, repoPath, title: repoTitle, initialMode = '
             <Switch checked={withStats} disabled={busy} onCheckedChange={setWithStats} />
             End with {global ? 'global' : 'repo'} stats cards{slideCards.length ? ` (${slideCards.length})` : ''}
           </label>
+          {repoMode && (
+            <label className="flex cursor-pointer items-center gap-2 text-xs">
+              <Switch checked={withRecords} disabled={busy} onCheckedChange={setWithRecords} />
+              Show records during replay{captions.length ? ` (${captions.length})` : ''}
+            </label>
+          )}
           <ShareThemePicker value={theme} onChange={setTheme} disabled={busy} />
           {repoPath && !global && (
             <div className="flex items-center gap-2 text-xs text-muted">

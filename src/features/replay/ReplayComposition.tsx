@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { ReplayModel } from '@darkmagicstudios/core';
 import type { StatsCard } from '@/features/stats/exportFiles';
+import type { ScheduledCaption } from '@/features/replay/captions';
 import { drawReplayFrame, type ReplayPalette } from './draw';
 
 export interface ReplayProps extends Record<string, unknown> {
@@ -10,17 +11,20 @@ export interface ReplayProps extends Record<string, unknown> {
   title: string;
   logo?: HTMLImageElement | null;
   slides?: StatsCard[];
+  captions?: ScheduledCaption[];
+  avatars?: Record<string, CanvasImageSource>;
+  focusAuthors?: string[];
 }
 
-export const ReplayComposition = ({ model, palette, title, logo, slides }: ReplayProps) => {
+export const ReplayComposition = ({ model, palette, title, logo, slides, captions, avatars, focusAuthors }: ReplayProps) => {
   const frame = useCurrentFrame();
   const { width, height, fps, durationInFrames } = useVideoConfig();
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext('2d');
-    if (ctx) drawReplayFrame(ctx, { model, palette, title, logo, slides, frame, fps, durationInFrames, width, height });
-  }, [model, palette, title, logo, slides, frame, fps, durationInFrames, width, height]);
+    if (ctx) drawReplayFrame(ctx, { model, palette, title, logo, slides, captions, avatars, focusAuthors, frame, fps, durationInFrames, width, height });
+  }, [model, palette, title, logo, slides, captions, avatars, focusAuthors, frame, fps, durationInFrames, width, height]);
 
   return (
     <AbsoluteFill>

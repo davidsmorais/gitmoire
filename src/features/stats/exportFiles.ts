@@ -13,6 +13,14 @@ export interface StatsCardRow {
   value: number;
   text: string;
   logoUrl?: string | null;
+  email?: string | null;
+  avatar?: CanvasImageSource | null;
+}
+
+export interface StatsCardIdentity {
+  name: string;
+  email: string | null;
+  avatar: CanvasImageSource | null;
 }
 
 export interface StatsCard {
@@ -24,9 +32,11 @@ export interface StatsCard {
   logoUrl?: string | null;
   logos?: string[];
   theme?: ShareTheme;
+  identity?: StatsCardIdentity | null;
 }
 
 export const STATS_CARD_LIMIT = 5;
+export const STATS_TILE_LIMIT = 4;
 
 const CARD_LAYOUTS: Record<
   StatsCardLayout,
@@ -186,6 +196,53 @@ const drawLogoBadge = (
   context.restore();
 };
 
+const sourceSize = (source: CanvasImageSource): { width: number; height: number } => {
+  const dims = source as { naturalWidth?: number; naturalHeight?: number; width?: number | SVGAnimatedLength; height?: number | SVGAnimatedLength };
+  const width = dims.naturalWidth || (typeof dims.width === 'number' ? dims.width : 0) || 1;
+  const height = dims.naturalHeight || (typeof dims.height === 'number' ? dims.height : 0) || 1;
+  return { width, height };
+};
+
+export const drawAvatarCircle = (
+  context: CanvasRenderingContext2D,
+  avatar: CanvasImageSource | null | undefined,
+  initial: string,
+  x: number,
+  y: number,
+  size: number,
+  fill: string,
+  stroke: string,
+  textColor: string,
+  fontFamily: string,
+): void => {
+  context.save();
+  context.beginPath();
+  context.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+  context.closePath();
+  context.fillStyle = fill;
+  context.fill();
+  if (avatar) {
+    context.clip();
+    const { width, height } = sourceSize(avatar);
+    const scale = Math.max(size / width, size / height);
+    context.drawImage(avatar, x + (size - width * scale) / 2, y + (size - height * scale) / 2, width * scale, height * scale);
+  } else {
+    context.fillStyle = textColor;
+    context.font = `700 ${size * 0.45}px ${fontFamily}`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(initial.slice(0, 1).toUpperCase(), x + size / 2, y + size / 2 + 1);
+  }
+  context.restore();
+  context.save();
+  context.beginPath();
+  context.arc(x + size / 2, y + size / 2, size / 2 - 0.5, 0, Math.PI * 2);
+  context.strokeStyle = stroke;
+  context.lineWidth = 1;
+  context.stroke();
+  context.restore();
+};
+
 const drawMark = (context: CanvasRenderingContext2D, x: number, y: number, size: number, color: string): void => {
   const path = new Path2D(GITMOIRE_PATH);
   context.save();
@@ -237,11 +294,32 @@ export const renderStatsCard = (
       context.textBaseline = 'alphabetic';
       context.fillStyle = foreground;
       context.font = `700 ${layout.titleFont}px ${mono}`;
-      context.fillText(fitText(context, card.title, layout.width - layout.pad * 2 - 160), layout.pad, layout.pad + 28);
+      const logoReserve = (card.logoUrl ? layout.markSize * 2 + 20 : 0) + Math.min((card.logos ?? []).length, 3) * (layout.markSize * 1.5 + 10);
+      const identity = card.identity ?? null;
+      const chipSize = layout.markSize * 1.1;
+      let chipLeft = layout.width - layout.pad - logoReserve;
+      let titleMax = layout.width - layout.pad * 2 - 160;
+      if (identity) {
+        context.font = `600 ${layout.subFont}px ${mono}`;
+        const nameText = fitText(context, identity.name, layout.width * 0.22);
+        const chipWidth = chipSize + 12 + context.measureText(nameText).width;
+        chipLeft = layout.width - layout.pad - logoReserve - chipWidth;
+        const chipTop = layout.pad + 12 - chipSize / 2;
+        drawAvatarCircle(context, identity.avatar, identity.name, chipLeft, chipTop, chipSize, surface, border, foreground, mono);
+        context.fillStyle = foreground;
+        context.textAlign = 'left';
+        context.textBaseline = 'middle';
+        context.fillText(nameText, chipLeft + chipSize + 12, chipTop + chipSize / 2 + 1);
+        context.textBaseline = 'alphabetic';
+        titleMax = Math.min(titleMax, chipLeft - 24 - layout.pad);
+      }
+      context.fillStyle = foreground;
+      context.font = `700 ${layout.titleFont}px ${mono}`;
+      context.fillText(fitText(context, card.title, titleMax), layout.pad, layout.pad + 28);
       context.fillStyle = muted;
       context.font = `400 ${layout.subFont}px ${mono}`;
       context.fillText(
-        fitText(context, card.subtitle, layout.width - layout.pad * 2 - 160),
+        fitText(context, card.subtitle, titleMax),
         layout.pad,
         layout.pad + 28 + layout.subFont + 12,
       );
@@ -250,7 +328,8 @@ export const renderStatsCard = (
       const stripSize = layout.markSize * 1.5;
       strip.forEach((image, i) => drawLogoBadge(context, image, layout.width - layout.pad - (i + 1) * stripSize - i * 10, layout.pad - 4, stripSize, surface, border));
       const rowLogos = await Promise.all((card.section?.rows ?? []).slice(0, STATS_CARD_LIMIT).map((row) => (row.logoUrl ? loadImage(row.logoUrl) : Promise.resolve(null))));
-      const tiles = card.tiles.slice(0, STATS_CARD_LIMIT);
+      const rowAvatars = (card.section?.rows ?? []).slice(0, STATS_CARD_LIMIT).map((row) => row.avatar ?? null);
+      const tiles = card.tiles.slice(0, STATS_TILE_LIMIT);
       const gap = 20;
       const columns = Math.max(1, layoutId === 'landscape' ? tiles.length : Math.min(tiles.length, 2));
       const tileRows = Math.ceil(tiles.length / columns);
@@ -286,8 +365,11 @@ export const renderStatsCard = (
           context.fillStyle = foreground;
           context.font = `400 ${layout.rowFont}px ${mono}`;
           const rowLogo = rowLogos[index];
-          const labelX = rowLogo ? layout.pad + layout.rowFont + 18 : layout.pad;
-          if (rowLogo) drawLogoBadge(context, rowLogo, layout.pad, y + layout.rowHeight / 2 - (layout.rowFont + 8) / 2, layout.rowFont + 8, surface, border);
+          const rowAvatar = rowAvatars[index];
+          const badge = layout.rowFont + 8;
+          const labelX = rowLogo || rowAvatar ? layout.pad + layout.rowFont + 18 : layout.pad;
+          if (rowAvatar) drawAvatarCircle(context, rowAvatar, row.label, layout.pad, y + layout.rowHeight / 2 - badge / 2, badge, surface, border, foreground, mono);
+          else if (rowLogo) drawLogoBadge(context, rowLogo, layout.pad, y + layout.rowHeight / 2 - (layout.rowFont + 8) / 2, layout.rowFont + 8, surface, border);
           context.fillText(fitText(context, row.label, layout.width * 0.28 - 20 - (labelX - layout.pad)), labelX, y + layout.rowHeight / 2 + 5);
           context.fillStyle = surface;
           context.fillRect(rowBarX, y + layout.rowHeight / 2 - 5, rowBarWidth, 10);

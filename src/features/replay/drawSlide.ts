@@ -1,5 +1,5 @@
 import { GITMOIRE_PATH } from '@darkmagicstudios/design-system';
-import type { StatsCard } from '@/features/stats/exportFiles';
+import { drawAvatarCircle, type StatsCard } from '@/features/stats/exportFiles';
 import type { ReplayPalette } from './draw';
 
 export const SLIDE_SECONDS = 3;
@@ -55,9 +55,26 @@ export function drawSlide(ctx: CanvasRenderingContext2D, input: SlideInput) {
   ctx.fillStyle = hslOf(palette.accent);
   ctx.fill(new Path2D(GITMOIRE_PATH), 'evenodd');
   ctx.restore();
+  const identity = card.identity ?? null;
+  let headerMax = w - padX * 2 - markSize - 12 * s;
+  if (identity) {
+    const chip = 40 * s;
+    ctx.font = `600 ${20 * s}px ${palette.fontSans}`;
+    const nameText = fit(ctx, identity.name, w * 0.26);
+    const chipLeft = w - padX - chip - 12 * s - ctx.measureText(nameText).width;
+    const chipTop = 90 * s - chip / 2 - 6 * s;
+    drawAvatarCircle(ctx, identity.avatar, identity.name, chipLeft, chipTop, chip, hslOf(palette.muted, 0.18), hslOf(palette.accent, 0.5), hslOf(palette.foreground), palette.fontSans);
+    ctx.fillStyle = hslOf(palette.foreground);
+    ctx.font = `600 ${20 * s}px ${palette.fontSans}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(nameText, chipLeft + chip + 12 * s, chipTop + chip / 2 + 1);
+    ctx.textBaseline = 'alphabetic';
+    headerMax = Math.min(headerMax, chipLeft - 20 * s - padX - markSize - 12 * s);
+  }
   ctx.fillStyle = hslOf(palette.gold, 0.9);
   ctx.font = `700 ${18 * s}px ${palette.fontMono}`;
-  ctx.fillText(fit(ctx, `GITMOIRE · ${card.subtitle.toUpperCase()}`, w - padX * 2 - markSize - 12 * s), padX + markSize + 12 * s, 90 * s);
+  ctx.fillText(fit(ctx, `GITMOIRE · ${card.subtitle.toUpperCase()}`, headerMax), padX + markSize + 12 * s, 90 * s);
   ctx.fillStyle = hslOf(palette.foreground);
   ctx.font = `700 ${50 * s}px ${palette.fontSans}`;
   ctx.fillText(fit(ctx, card.title, w - padX * 2), padX, 160 * s);
@@ -98,9 +115,12 @@ export function drawSlide(ctx: CanvasRenderingContext2D, input: SlideInput) {
     rows.forEach((row, i) => {
       const y = rowsTop + i * rowH;
       const grow = easeOut(clamp01((localFrame - (0.3 + i * 0.12) * fps) / (0.6 * fps)));
+      const badge = Math.min(30 * s, rowH - 8 * s);
+      const labelX = row.avatar ? padX + badge + 12 * s : padX;
+      if (row.avatar) drawAvatarCircle(ctx, row.avatar, row.label, padX, y + rowH / 2 - badge / 2, badge, hslOf(palette.muted, 0.18), hslOf(palette.accent, 0.5), hslOf(palette.foreground), palette.fontSans);
       ctx.fillStyle = hslOf(palette.foreground);
       ctx.font = `500 ${20 * s}px ${palette.fontSans}`;
-      ctx.fillText(fit(ctx, row.label, w * 0.3 - 20 * s), padX, y + rowH / 2 + 6 * s);
+      ctx.fillText(fit(ctx, row.label, w * 0.3 - 20 * s - (labelX - padX)), labelX, y + rowH / 2 + 6 * s);
       ctx.fillStyle = hslOf(palette.muted, 0.18);
       ctx.fillRect(barX, y + rowH / 2 - 6 * s, barW, 12 * s);
       const bar = ctx.createLinearGradient(barX, 0, barX + barW, 0);

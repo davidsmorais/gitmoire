@@ -53,6 +53,7 @@ import type {
   RepoStats,
   ReplayCommit,
   ReplayQuery,
+  RepoRecords,
   StatsQuery,
   UserStats,
 } from '@darkmagicstudios/core';
@@ -1395,6 +1396,13 @@ Subject: [PATCH] demo
       return (await import('./demoStats')).demoRepoStats(query);
     }
     return invoke('stats_repo', { path, query });
+  },
+  async statsRecords(path: string, query: StatsQuery): Promise<RepoRecords> {
+    if (!isTauri()) {
+      await delay(150);
+      return (await import('./demoStats')).demoRepoRecords(query);
+    }
+    return invoke('stats_records', { path, query });
   },
   async statsHistory(path: string): Promise<Milestone[]> {
     if (!isTauri()) {
