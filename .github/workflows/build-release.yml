@@ -223,8 +223,8 @@ jobs:
           cp "$img" "$work/app.AppImage"
           chmod +x "$work/app.AppImage"
           (cd "$work" && ./app.AppImage --appimage-extract >/dev/null)
-          if find "$work/squashfs-root" -name 'libwayland-*' | grep -q .; then
-            find "$work/squashfs-root" -name 'libwayland-*'
+          if find "$work/squashfs-root" -name 'libwayland-*.so*' | grep -q .; then
+            find "$work/squashfs-root" -name 'libwayland-*.so*'
             echo "::error::AppImage bundles libwayland (crashes on Arch with EGL_BAD_PARAMETER, see DECISIONS.md G47)"
             exit 1
           fi
