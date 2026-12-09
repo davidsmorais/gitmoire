@@ -4,7 +4,7 @@ pkgver=1.0.2
 pkgrel=2
 pkgdesc='Gitmoire desktop Git client (official Linux binary)'
 arch=('x86_64')
-url='https://gitmoire.dev'
+url='https://github.com/davidsmorais/gitmoire'
 license=('MIT')
 depends=('webkit2gtk-4.1' 'gtk3' 'libayatana-appindicator' 'libglvnd' 'libxkbcommon' 'mesa' 'openssl' 'git')
 provides=("gitmoire=$pkgver")
