@@ -56,4 +56,4 @@ binary to the allowlist in `src-tauri/src/ai_cli.rs`.
 
 ## Release
 
-Tag `v*` and push, then run `pnpm run deploy` in the public `gitmoire-releases` repo: its `build-release.yml` checks this repo out, builds macOS (universal), Windows and Linux bundles and attaches them to a draft release there, with notes from the changelog section. This repo has no GitHub Actions.
+Tag `v*` and push. This repo's `build-release.yml` checks the ref out, builds macOS (universal), Windows and Linux bundles, signs the updater artifacts and creates a draft GitHub release here with notes from the changelog section. When the run is green, publish the draft: `gh release edit vX.Y.Z --draft=false`. See [Distribution](Distribution.md) and [RELEASING](../RELEASING.md) for the full flow.
