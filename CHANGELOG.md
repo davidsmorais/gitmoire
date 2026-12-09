@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [1.0.0] — 2026-12-09
+
 1.0 opens the source under MIT and brings agent review into the app.
 
 ### 🚀 Major Features
@@ -73,7 +76,6 @@ All notable changes to gitmoire are documented here. The format follows
   API key migration retries until it succeeds.
 - A crash in the app's top-level providers now shows the error screen instead
   of a blank window.
-
 ## [0.17.1] — 2026-12-03
 
 ### ✨ Enhancements
