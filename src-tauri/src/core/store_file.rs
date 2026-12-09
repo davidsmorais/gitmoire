@@ -1,11 +1,15 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let tmp = sibling(path, "tmp");
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = sibling(path, &format!("{}.{seq}.tmp", std::process::id()));
     {
         let mut file = std::fs::File::create(&tmp)?;
         file.write_all(bytes)?;
@@ -42,6 +46,28 @@ fn sibling(path: &Path, suffix: &str) -> PathBuf {
 mod tests {
     use super::*;
 
+    #[test]
+    fn concurrent_writes_always_leave_one_complete_payload() {
+        let dir = temp_dir("concurrent");
+        let file = dir.join("state.json");
+        let payloads: Vec<String> = (0..8)
+            .map(|i| format!("[{}]", i.to_string().repeat(200_000)))
+            .collect();
+        std::thread::scope(|scope| {
+            for payload in &payloads {
+                let file = &file;
+                scope.spawn(move || {
+                    for _ in 0..5 {
+                        write_atomic(file, payload.as_bytes()).unwrap();
+                    }
+                });
+            }
+        });
+        let written = std::fs::read_to_string(&file).unwrap();
+        assert!(payloads.contains(&written));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     fn temp_dir(tag: &str) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("gitmoire-store-file-{tag}-{}", std::process::id()));
@@ -56,7 +82,11 @@ mod tests {
         write_atomic(&file, b"[1]").unwrap();
         write_atomic(&file, b"[2]").unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "[2]");
-        assert!(!dir.join("state.json.tmp").exists());
+        let names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(names, vec![std::ffi::OsString::from("state.json")]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
