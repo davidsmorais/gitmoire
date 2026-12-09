@@ -38,6 +38,16 @@ All notable changes to gitmoire are documented here. The format follows
   available inside dialogs.
 - The repository picker announces its active result and keeps keyboard-selected
   rows visible, including after filtering or reaching an empty result list.
+- Recent repositories, accounts and projects are saved atomically; an
+  unreadable file is kept as a `.bak` copy instead of being silently reset.
+- A poisoned internal lock or a missing tray icon no longer crashes the app.
+- Terminal output keeps multibyte characters intact when they arrive split
+  across reads.
+- Failures to watch a repository, save an AI key to the system keychain, or
+  start the agent message bus are reported instead of passing silently; the
+  API key migration retries until it succeeds.
+- A crash in the app's top-level providers now shows the error screen instead
+  of a blank window.
 
 ## [0.17.1] — 2026-12-03
 
