@@ -30,7 +30,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI5QTVBOEJEODEwQThDMUQKUldRZGpBcUJ2YWlsdWFhYkdOZE5OZ0M4VTdqdXBEczRZKzRWZ0JRc21ZNmJuZU54cUIzRm1UdXEK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYxRDg1MkY0NTAwOTE1OTIKUldTU0ZRbFE5RkxZOFF2KzZCVEZNcHZZM1R4cGErMk82cjR5RDBwRm9pWUYyYkpLNHpuUlowTXgK",
       "endpoints": [
         "https://github.com/davidsmorais/gitmoire/releases/latest/download/latest.json"
       ]
