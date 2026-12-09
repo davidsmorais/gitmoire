@@ -1077,7 +1077,7 @@ pub fn history(base: &Path, repo_path: &str) -> AppResult<Vec<Milestone>> {
             });
         }
     }
-    tags.sort_by(|a, b| b.ts.cmp(&a.ts));
+    tags.sort_by_key(|a| std::cmp::Reverse(a.ts));
     tags.truncate(TAG_LIMIT);
     milestones.extend(tags);
     milestones.push(Milestone {

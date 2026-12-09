@@ -24,6 +24,7 @@ pub mod review_store;
 pub mod sign;
 pub mod stage;
 pub mod stats;
+pub mod store_file;
 pub mod types;
 pub mod working_stat;
 pub mod worktree;

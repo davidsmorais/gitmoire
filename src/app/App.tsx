@@ -479,6 +479,7 @@ export function App() {
   }, []);
 
   return (
+    <ErrorBoundary>
     <MotionConfig reducedMotion={reduceMotion ? 'always' : 'never'}>
       <TooltipProvider>
       <MemoryRouter initialEntries={['/']}>
@@ -516,5 +517,6 @@ export function App() {
       />
       </TooltipProvider>
     </MotionConfig>
+    </ErrorBoundary>
   );
 }

@@ -19,7 +19,10 @@ fn ensure_excluded(common_dir: &Path) -> AppResult<()> {
     if existing.lines().any(|line| line.trim() == EXCLUDE_LINE) {
         return Ok(());
     }
-    let mut file = fs::OpenOptions::new().create(true).append(true).open(&exclude)?;
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&exclude)?;
     if !existing.is_empty() && !existing.ends_with('\n') {
         file.write_all(b"\n")?;
     }

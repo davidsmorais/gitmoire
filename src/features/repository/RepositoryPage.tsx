@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { useRepo } from './store';
+import { failToast } from '@/shared/copy';
 import { activateRepoJumpSlot, cycleRepoTab, requestCloseRepo } from './repoActions';
 import { useGraph } from '@/features/graph/store';
 import { sidebarVisible, useUi } from '@/features/ui/store';
@@ -212,7 +213,9 @@ export function RepositoryPage() {
         refreshing = false;
       }
     };
-    void ipc.watchRepo(repoPath);
+    void ipc.watchRepo(repoPath).catch((error) => {
+      if (stillCurrent()) failToast('Watching for changes', error);
+    });
     void listen('repo-changed', () => {
       void handleChange().catch(() => undefined);
     }).then((fn) => {

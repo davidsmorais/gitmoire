@@ -156,8 +156,11 @@ pub fn run() {
             let show = MenuItem::with_id(app, "show", "Show gitmoire", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit gitmoire", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
-            let _tray = TrayIconBuilder::new()
-                .icon(app.default_window_icon().cloned().unwrap())
+            let mut tray = TrayIconBuilder::new();
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray = tray.icon(icon);
+            }
+            let _tray = tray
                 .menu(&menu)
                 .tooltip("gitmoire")
                 .on_menu_event(|app, event| match event.id.as_ref() {

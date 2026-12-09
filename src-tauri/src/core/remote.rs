@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, OnceLock, RwLock};
+use std::sync::{Mutex, OnceLock, PoisonError, RwLock};
 
 use git2::{
     build::CheckoutBuilder, AutotagOption, Cred, CredentialType, FetchOptions, PushOptions,
@@ -811,7 +811,7 @@ pub fn push(
             if let Some(reason) = status {
                 rejected
                     .lock()
-                    .unwrap()
+                    .unwrap_or_else(PoisonError::into_inner)
                     .push((refname.to_string(), reason.to_string()));
             }
             Ok(())
@@ -819,7 +819,7 @@ pub fn push(
     };
     let specs: Vec<&str> = refspecs.iter().map(String::as_str).collect();
     push_with_hooks(&repo, &mut remote, &specs, configure)?;
-    let rejected = std::mem::take(&mut *rejected.lock().unwrap());
+    let rejected = std::mem::take(&mut *rejected.lock().unwrap_or_else(PoisonError::into_inner));
     if !rejected.is_empty() {
         return Err(rejection_error(remote_name, &rejected));
     }
@@ -834,6 +834,7 @@ pub fn push(
     })
 }
 
+#[cfg(test)]
 pub(crate) fn rejection_message(remote_name: &str, rejected: &[(String, String)]) -> String {
     rejection_error(remote_name, rejected).to_string()
 }
@@ -1078,7 +1079,7 @@ pub fn delete_branch(path: &str, remote_name: &str, branch_name: &str) -> AppRes
             if let Some(reason) = status {
                 rejected
                     .lock()
-                    .unwrap()
+                    .unwrap_or_else(PoisonError::into_inner)
                     .push((refname.to_string(), reason.to_string()));
             }
             Ok(())
@@ -1086,7 +1087,7 @@ pub fn delete_branch(path: &str, remote_name: &str, branch_name: &str) -> AppRes
     };
     let spec = format!(":refs/heads/{short}");
     push_with_hooks(&repo, &mut remote, &[spec.as_str()], configure)?;
-    let rejected = std::mem::take(&mut *rejected.lock().unwrap());
+    let rejected = std::mem::take(&mut *rejected.lock().unwrap_or_else(PoisonError::into_inner));
     if !rejected.is_empty() {
         return Err(rejection_error(remote_name, &rejected));
     }

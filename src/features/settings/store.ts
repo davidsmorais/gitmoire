@@ -43,6 +43,7 @@ import {
   sanitizeRepositoryGroups,
 } from '@/features/repository/repoGroups';
 import { sanitizeSummonShortcut } from '@/shared/summonShortcut';
+import { failToast } from '@/shared/copy';
 import { sanitizeWizardAvatar } from '@/features/agents/wizard/sanitize';
 import type { WizardAvatar } from '@/features/agents/wizard/types';
 import { demoBuiltinAgentAvatars } from '@/features/agents/wizard/demoAvatars';
@@ -1637,7 +1638,7 @@ export const useSettings = create<SettingsState>()(
         const ai = { ...s.ai, ...config };
         const { provider, profile } = splitProvider(ai);
         if (config.apiKey !== undefined && config.apiKey !== s.ai.apiKey) {
-          void ipc.aiKeySet(provider, config.apiKey);
+          void ipc.aiKeySet(provider, config.apiKey).catch((error) => failToast('Saving API key', error));
         }
         const connectionChanged = AI_CONNECTION_KEYS.some((key) => ai[key] !== s.ai[key]);
         set({
@@ -1867,12 +1868,13 @@ export const useSettings = create<SettingsState>()(
           if (state.ai.apiKey && !plaintext.some(([provider]) => provider === state.ai.provider)) {
             plaintext.push([state.ai.provider, state.ai.apiKey]);
           }
-          for (const [provider, key] of plaintext) void ipc.aiKeySet(provider, key);
+          void Promise.all(plaintext.map(([provider, key]) => ipc.aiKeySet(provider, key)))
+            .then(() => useSettings.setState({ aiKeysMigrated: true }))
+            .catch((error) => failToast('Moving API keys to the system keychain', error));
         }
         const active = state.ai.provider;
         queueMicrotask(() => {
-          if (migrate) useSettings.setState({ aiKeysMigrated: true });
-          if (!useSettings.getState().ai.apiKey) void loadAiKey(active);
+          if (!useSettings.getState().ai.apiKey) void loadAiKey(active).catch(() => undefined);
         });
       },
     },

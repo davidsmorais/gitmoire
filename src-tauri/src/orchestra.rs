@@ -1,10 +1,9 @@
-
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -149,7 +148,10 @@ pub fn validate_plan(plan: &Plan) -> Result<(), String> {
                 return Err(format!("task '{}' depends on itself", task.id));
             }
             if !seen.contains(dep.as_str()) {
-                return Err(format!("task '{}' depends on unknown task '{dep}'", task.id));
+                return Err(format!(
+                    "task '{}' depends on unknown task '{dep}'",
+                    task.id
+                ));
             }
         }
     }
@@ -204,6 +206,7 @@ impl Bus {
         file.write_all(line.as_bytes()).map_err(|e| e.to_string())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn send(
         &self,
         run: &str,
@@ -293,7 +296,6 @@ fn addressed_to(message: &Message, name: &str, run: &str) -> bool {
         && (message.to == name || message.to == "all")
         && !matches!(message.kind.as_str(), "start" | "plan" | "plan-decision")
 }
-
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Identity {
@@ -635,12 +637,7 @@ pub fn run_cli(args: &[String]) -> i32 {
     })
 }
 
-pub fn execute(
-    bus: &Bus,
-    me: &Identity,
-    command: AgentCommand,
-    sleep: &mut dyn FnMut(u64),
-) -> i32 {
+pub fn execute(bus: &Bus, me: &Identity, command: AgentCommand, sleep: &mut dyn FnMut(u64)) -> i32 {
     let from = if me.name.is_empty() {
         "cli"
     } else {
@@ -757,19 +754,17 @@ pub fn execute(
                     }
                 } else {
                     let log = bus.read_run(&me.run);
-                    if let Some(blocker) = log.iter().rev().find(|m| {
-                        targets.contains(&m.from) && m.kind == "blocked"
-                    }) {
+                    if let Some(blocker) = log
+                        .iter()
+                        .rev()
+                        .find(|m| targets.contains(&m.from) && m.kind == "blocked")
+                    {
                         print_messages(std::slice::from_ref(blocker), json);
                         return 4;
                     }
                     let finished: Vec<&Message> = targets
                         .iter()
-                        .filter_map(|t| {
-                            log.iter()
-                                .rev()
-                                .find(|m| &m.from == t && m.kind == "done")
-                        })
+                        .filter_map(|t| log.iter().rev().find(|m| &m.from == t && m.kind == "done"))
                         .collect();
                     if finished.len() == targets.len() {
                         let owned: Vec<Message> = finished.into_iter().cloned().collect();
@@ -825,8 +820,8 @@ pub fn execute(
                         && m.data.get("planId").and_then(Value::as_str) == Some(sent.id.as_str())
                 });
                 if let Some(decision) = decision {
-                    let approved = decision.data.get("approved").and_then(Value::as_bool)
-                        == Some(true);
+                    let approved =
+                        decision.data.get("approved").and_then(Value::as_bool) == Some(true);
                     println!("{}", describe(&decision));
                     return if approved { 0 } else { 1 };
                 }
@@ -852,7 +847,6 @@ pub fn execute(
     }
 }
 
-
 #[derive(Default)]
 struct Delivery {
     ready: bool,
@@ -865,7 +859,15 @@ pub struct OrchestraState {
 }
 
 pub fn spawn_tail(app: AppHandle, state: std::sync::Arc<OrchestraState>) {
-    let Ok(bus) = Bus::default() else { return };
+    let bus = match Bus::default() {
+        Ok(bus) => bus,
+        Err(error) => {
+            eprintln!(
+                "[orchestra] message bus unavailable, agent messages will not arrive: {error}"
+            );
+            return;
+        }
+    };
     std::thread::spawn(move || {
         let mut offset = bus.read_offset(APP_CURSOR_FILE);
         loop {
@@ -877,7 +879,10 @@ pub fn spawn_tail(app: AppHandle, state: std::sync::Arc<OrchestraState>) {
             }
             let cutoff = now_ms().saturating_sub(REPLAY_WINDOW_MS);
             for message in messages.into_iter().filter(|m| m.ts >= cutoff) {
-                let mut delivery = state.delivery.lock().expect("orchestra delivery");
+                let mut delivery = state
+                    .delivery
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
                 if delivery.ready {
                     let _ = app.emit(EVENT, &message);
                 } else {
@@ -891,7 +896,10 @@ pub fn spawn_tail(app: AppHandle, state: std::sync::Arc<OrchestraState>) {
 
 #[tauri::command]
 pub fn orchestra_drain(state: tauri::State<'_, std::sync::Arc<OrchestraState>>) -> Vec<Message> {
-    let mut delivery = state.delivery.lock().expect("orchestra delivery");
+    let mut delivery = state
+        .delivery
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     delivery.ready = true;
     std::mem::take(&mut delivery.buffer)
 }
@@ -989,7 +997,9 @@ pub fn orchestra_opencode_plugin_status() -> OpencodePluginStatus {
             .all(|(path, body)| fs::read_to_string(path).is_ok_and(|found| found == *body));
     OpencodePluginStatus {
         installed,
-        path: dir.map(|d| d.to_string_lossy().into_owned()).unwrap_or_default(),
+        path: dir
+            .map(|d| d.to_string_lossy().into_owned())
+            .unwrap_or_default(),
     }
 }
 
@@ -1049,8 +1059,8 @@ fn merge_cursor_hooks(existing: Option<&str>, command: &str) -> Result<String, S
 
 #[tauri::command]
 pub fn orchestra_install_cursor_hooks() -> AppResult<()> {
-    let path = cursor_hooks_path()
-        .ok_or_else(|| AppError::other("could not find your home directory"))?;
+    let path =
+        cursor_hooks_path().ok_or_else(|| AppError::other("could not find your home directory"))?;
     let exe = std::env::current_exe()?;
     let command = cursor_hook_command(&exe.to_string_lossy());
     let existing = fs::read_to_string(&path).ok();
@@ -1136,7 +1146,13 @@ mod tests {
     #[test]
     fn parses_start() {
         let cmd = parse_command(&args(&[
-            "start", "--prompt", "do it", "--name", "api-1", "--worktree", "feat/x",
+            "start",
+            "--prompt",
+            "do it",
+            "--name",
+            "api-1",
+            "--worktree",
+            "feat/x",
         ]))
         .unwrap();
         match cmd {
@@ -1157,7 +1173,13 @@ mod tests {
     #[test]
     fn start_accepts_role_and_model() {
         let cmd = parse_command(&args(&[
-            "start", "--prompt", "review", "--role", "reviewer", "--model", "claude-opus-5-5",
+            "start",
+            "--prompt",
+            "review",
+            "--role",
+            "reviewer",
+            "--model",
+            "claude-opus-5-5",
         ]))
         .unwrap();
         match cmd {
@@ -1184,7 +1206,13 @@ mod tests {
     #[test]
     fn notify_joins_text_and_checks_status() {
         let cmd = parse_command(&args(&[
-            "notify", "--to", "orchestrator", "--status", "done", "all", "green",
+            "notify",
+            "--to",
+            "orchestrator",
+            "--status",
+            "done",
+            "all",
+            "green",
         ]))
         .unwrap();
         assert_eq!(
@@ -1198,7 +1226,13 @@ mod tests {
             }
         );
         let hooked = parse_command(&args(&[
-            "notify", "--to", "user", "--status", "waiting", "--hook", "{\"x\":1}",
+            "notify",
+            "--to",
+            "user",
+            "--status",
+            "waiting",
+            "--hook",
+            "{\"x\":1}",
         ]))
         .unwrap();
         assert_eq!(
@@ -1254,9 +1288,11 @@ mod tests {
 
     #[test]
     fn skill_has_frontmatter() {
-        assert!(SKILL_BODY.starts_with("---
+        assert!(SKILL_BODY.starts_with(
+            "---
 name: gitmoire-orchestration
-"));
+"
+        ));
     }
 
     #[test]
@@ -1293,7 +1329,10 @@ name: gitmoire-orchestration
             .unwrap();
         let (first, offset) = bus.read_from(0);
         assert_eq!(first.len(), 1);
-        let mut file = OpenOptions::new().append(true).open(bus.log_path()).unwrap();
+        let mut file = OpenOptions::new()
+            .append(true)
+            .open(bus.log_path())
+            .unwrap();
         file.write_all(b"{\"id\":\"x\"").unwrap();
         let (second, same) = bus.read_from(offset);
         assert!(second.is_empty());
@@ -1310,7 +1349,15 @@ name: gitmoire-orchestration
             .unwrap();
         let mut nap = |_| {};
         assert_eq!(
-            execute(&bus, &me("boss", "r"), AgentCommand::Inbox { peek: false, json: true }, &mut nap),
+            execute(
+                &bus,
+                &me("boss", "r"),
+                AgentCommand::Inbox {
+                    peek: false,
+                    json: true
+                },
+                &mut nap
+            ),
             0
         );
         let offset = bus.read_offset(&Bus::inbox_cursor_name("r", "boss"));
@@ -1321,8 +1368,10 @@ name: gitmoire-orchestration
     #[test]
     fn wait_returns_when_targets_done_and_flags_blocked() {
         let bus = temp_bus("wait");
-        bus.send("r", "a", "boss", "done", "", false, Value::Null).unwrap();
-        bus.send("r", "b", "boss", "done", "", false, Value::Null).unwrap();
+        bus.send("r", "a", "boss", "done", "", false, Value::Null)
+            .unwrap();
+        bus.send("r", "b", "boss", "done", "", false, Value::Null)
+            .unwrap();
         let mut nap = |_| {};
         let cmd = AgentCommand::Wait {
             from: vec!["a".into(), "b".into()],
@@ -1336,7 +1385,10 @@ name: gitmoire-orchestration
             timeout: Some(1),
             json: true,
         };
-        assert_eq!(execute(&bus, &me("boss", "r"), pending.clone(), &mut nap), 124);
+        assert_eq!(
+            execute(&bus, &me("boss", "r"), pending.clone(), &mut nap),
+            124
+        );
         bus.send("r", "c", "boss", "blocked", "stuck", false, Value::Null)
             .unwrap();
         assert_eq!(execute(&bus, &me("boss", "r"), pending, &mut nap), 4);

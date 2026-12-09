@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 #[cfg(not(target_os = "windows"))]
 use std::sync::OnceLock;
@@ -207,6 +207,7 @@ pub(crate) fn utf8_locale(current: Option<&str>) -> String {
     format!("{language}.UTF-8{modifier}")
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn create(
     app: &AppHandle,
     state: &Arc<TerminalSessions>,
@@ -258,26 +259,38 @@ pub fn create(
         .take_writer()
         .map_err(|e| AppError::other(format!("failed to take pty writer: {e}")))?;
 
-    state.sessions.lock().unwrap().insert(
-        id,
-        PtySession {
-            writer,
-            master: pair.master,
-            killer,
-        },
-    );
+    state
+        .sessions
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(
+            id,
+            PtySession {
+                writer,
+                master: pair.master,
+                killer,
+            },
+        );
 
     let app_handle = app.clone();
     std::thread::spawn(move || {
         let mut buf = [0u8; 8192];
+        let mut pending: Vec<u8> = Vec::new();
         loop {
             match reader.read(&mut buf) {
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
-                    let data = String::from_utf8_lossy(&buf[..n]).to_string();
-                    let _ = app_handle.emit(&format!("term-data-{id}"), TermData { data });
+                    pending.extend_from_slice(&buf[..n]);
+                    let data = take_utf8_prefix(&mut pending);
+                    if !data.is_empty() {
+                        let _ = app_handle.emit(&format!("term-data-{id}"), TermData { data });
+                    }
                 }
             }
+        }
+        if !pending.is_empty() {
+            let data = String::from_utf8_lossy(&pending).into_owned();
+            let _ = app_handle.emit(&format!("term-data-{id}"), TermData { data });
         }
     });
 
@@ -285,15 +298,34 @@ pub fn create(
     let exit_sessions = Arc::clone(state);
     std::thread::spawn(move || {
         let _ = child.wait();
-        exit_sessions.sessions.lock().unwrap().remove(&id);
+        exit_sessions
+            .sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
         let _ = exit_app.emit(&format!("term-exit-{id}"), ());
     });
 
     Ok(id)
 }
 
+fn take_utf8_prefix(pending: &mut Vec<u8>) -> String {
+    let complete = match std::str::from_utf8(pending) {
+        Ok(_) => pending.len(),
+        Err(error) if error.error_len().is_none() => error.valid_up_to(),
+        Err(_) => pending.len(),
+    };
+    let rest = pending.split_off(complete);
+    let text = String::from_utf8_lossy(pending).into_owned();
+    *pending = rest;
+    text
+}
+
 pub fn write(state: &TerminalSessions, id: u32, data: &str) -> AppResult<()> {
-    let mut sessions = state.sessions.lock().unwrap();
+    let mut sessions = state
+        .sessions
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     let session = sessions
         .get_mut(&id)
         .ok_or_else(|| AppError::other("terminal session not found"))?;
@@ -306,7 +338,10 @@ pub fn write(state: &TerminalSessions, id: u32, data: &str) -> AppResult<()> {
 }
 
 pub fn resize(state: &TerminalSessions, id: u32, cols: u16, rows: u16) -> AppResult<()> {
-    let sessions = state.sessions.lock().unwrap();
+    let sessions = state
+        .sessions
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     let session = sessions
         .get(&id)
         .ok_or_else(|| AppError::other("terminal session not found"))?;
@@ -323,10 +358,38 @@ pub fn resize(state: &TerminalSessions, id: u32, cols: u16, rows: u16) -> AppRes
 }
 
 pub fn kill(state: &TerminalSessions, id: u32) -> AppResult<()> {
-    if let Some(mut session) = state.sessions.lock().unwrap().remove(&id) {
+    if let Some(mut session) = state
+        .sessions
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id)
+    {
         session.killer.kill().ok();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod utf8_chunk_tests {
+    use super::take_utf8_prefix;
+
+    #[test]
+    fn holds_back_a_split_multibyte_char_until_its_tail_arrives() {
+        let bytes = "a─b".as_bytes();
+        let mut pending = bytes[..2].to_vec();
+        assert_eq!(take_utf8_prefix(&mut pending), "a");
+        assert_eq!(pending, bytes[1..2]);
+        pending.extend_from_slice(&bytes[2..]);
+        assert_eq!(take_utf8_prefix(&mut pending), "─b");
+        assert!(pending.is_empty());
+    }
+
+    #[test]
+    fn replaces_invalid_bytes_instead_of_stalling() {
+        let mut pending = vec![b'a', 0xff, b'b'];
+        assert_eq!(take_utf8_prefix(&mut pending), "a\u{fffd}b");
+        assert!(pending.is_empty());
+    }
 }
 
 #[cfg(test)]

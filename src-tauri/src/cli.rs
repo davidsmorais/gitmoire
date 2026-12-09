@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -531,11 +531,14 @@ pub fn resolve_path(path: &str, cwd: Option<&str>) -> String {
 }
 
 pub fn queue(request: CliRequest) {
-    *PENDING.lock().expect("cli pending") = Some(request);
+    *PENDING.lock().unwrap_or_else(PoisonError::into_inner) = Some(request);
 }
 
 pub fn take_pending() -> Option<CliRequest> {
-    PENDING.lock().expect("cli pending").take()
+    PENDING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
 }
 
 pub fn request(app: &AppHandle, request: CliRequest) {

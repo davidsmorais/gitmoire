@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use git2::Repository;
@@ -35,7 +35,7 @@ impl<T> WatcherSlot<T> {
     }
 
     pub fn install(&self, ticket: u64, value: T) -> bool {
-        let mut current = self.current.lock().unwrap();
+        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
         if self.epoch.load(Ordering::SeqCst) != ticket {
             return false;
         }
@@ -44,7 +44,7 @@ impl<T> WatcherSlot<T> {
     }
 
     pub fn clear(&self) {
-        let mut current = self.current.lock().unwrap();
+        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
         self.epoch.fetch_add(1, Ordering::SeqCst);
         *current = None;
     }

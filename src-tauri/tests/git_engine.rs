@@ -5394,7 +5394,7 @@ fn patch_round_trip_applies_a_formatted_commit() {
     repo.write("b.txt", "bee\n");
     let second = commit_all(&repo, "second");
 
-    let patch = core::patch_format(repo.path(), &[second.clone()]).unwrap();
+    let patch = core::patch_format(repo.path(), std::slice::from_ref(&second)).unwrap();
     assert!(patch.contains("Subject: [PATCH] second"));
 
     core::reset(repo.path(), &first, "hard").unwrap();

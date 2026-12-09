@@ -3,7 +3,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -439,7 +439,11 @@ pub fn parse_models(agent_id: &str, text: &str) -> Vec<CliModel> {
             let label = label.trim();
             models.push(CliModel {
                 id: id.to_string(),
-                label: if label.is_empty() { id.to_string() } else { label.to_string() },
+                label: if label.is_empty() {
+                    id.to_string()
+                } else {
+                    label.to_string()
+                },
             });
         }
     };
@@ -534,7 +538,9 @@ fn list_models_once(agent_id: &str, program: &str) -> AppResult<Vec<CliModel>> {
         return Ok(Vec::new());
     };
     if !is_supported(program) {
-        return Err(AppError::other(format!("{program} is not a supported AI CLI")));
+        return Err(AppError::other(format!(
+            "{program} is not a supported AI CLI"
+        )));
     }
     let owned: Vec<String> = args.iter().map(|a| (*a).to_string()).collect();
     let (path, launch_args) = launch_command(program, &owned);
@@ -749,7 +755,7 @@ pub fn start_review(
         let status: i32;
         loop {
             let exit = {
-                let mut guard = child_slot.lock().expect("review child slot");
+                let mut guard = child_slot.lock().unwrap_or_else(PoisonError::into_inner);
                 match guard.as_mut() {
                     Some(child) => match child.try_wait() {
                         Ok(Some(exit)) => Some(exit.code().unwrap_or(-1)),
@@ -863,8 +869,14 @@ mod tests {
         assert_eq!(
             models,
             vec![
-                CliModel { id: "gemini-3.8-flash-high".into(), label: "Gemini 3.8 Flash (High)".into() },
-                CliModel { id: "claude-opus-4-6-thinking".into(), label: "Claude Opus 4.6 (Thinking)".into() },
+                CliModel {
+                    id: "gemini-3.8-flash-high".into(),
+                    label: "Gemini 3.8 Flash (High)".into()
+                },
+                CliModel {
+                    id: "claude-opus-4-6-thinking".into(),
+                    label: "Claude Opus 4.6 (Thinking)".into()
+                },
             ]
         );
     }
@@ -873,13 +885,19 @@ mod tests {
     fn parses_cursor_models_and_ignores_prose() {
         let text = "\u{1b}[1mAvailable models\u{1b}[0m\n\nauto - Auto\ngpt-5 - GPT-5 (current)\n\nTip: use --model <id>\n";
         let models = parse_models("cursor", text);
-        assert_eq!(models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["auto", "gpt-5"]);
+        assert_eq!(
+            models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            vec!["auto", "gpt-5"]
+        );
         assert_eq!(models[1].label, "GPT-5 (current)");
     }
 
     #[test]
     fn strips_zero_width_characters_from_cursor_labels() {
-        let models = parse_models("cursor", "grok-4.7-low-fast - Grok 4.7  Low Fast\u{200b}\u{200b}\n");
+        let models = parse_models(
+            "cursor",
+            "grok-4.7-low-fast - Grok 4.7  Low Fast\u{200b}\u{200b}\n",
+        );
         assert_eq!(models[0].label, "Grok 4.7  Low Fast");
     }
 
@@ -899,7 +917,10 @@ mod tests {
     fn parses_codex_cache_and_skips_hidden() {
         let json = r#"{"models":[{"slug":"gpt-5-codex","display_name":"GPT-5 Codex","visibility":"list"},{"slug":"internal","visibility":"hide"},{"slug":"gpt-5"}]}"#;
         let models = parse_codex_cache(json);
-        assert_eq!(models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["gpt-5-codex", "gpt-5"]);
+        assert_eq!(
+            models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            vec!["gpt-5-codex", "gpt-5"]
+        );
     }
 
     #[test]

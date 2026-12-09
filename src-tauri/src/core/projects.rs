@@ -14,10 +14,6 @@ fn store_path(base: &Path) -> PathBuf {
     base.join("projects.json")
 }
 
-fn backup_path(base: &Path) -> PathBuf {
-    base.join("projects.json.bak")
-}
-
 fn load(base: &Path) -> AppResult<ProjectsState> {
     let path = store_path(base);
     if !path.exists() {
@@ -26,18 +22,17 @@ fn load(base: &Path) -> AppResult<ProjectsState> {
     let raw = std::fs::read_to_string(path)?;
     match serde_json::from_str(&raw) {
         Ok(state) => Ok(state),
-        Err(_) => {
-            let _ = std::fs::copy(store_path(base), backup_path(base));
+        Err(error) => {
+            super::store_file::preserve_corrupt(&store_path(base), &error);
             Ok(ProjectsState::default())
         }
     }
 }
 
 fn save(base: &Path, state: &ProjectsState) -> AppResult<()> {
-    std::fs::create_dir_all(base)?;
     let json =
         serde_json::to_string_pretty(state).map_err(|error| AppError::other(error.to_string()))?;
-    std::fs::write(store_path(base), json)?;
+    super::store_file::write_atomic(&store_path(base), json.as_bytes())?;
     Ok(())
 }
 

@@ -37,7 +37,8 @@ fn normalize_path(path: &str) -> String {
 
 fn write_list(app: &tauri::AppHandle, list: &[RecentRepository]) -> AppResult<()> {
     let path = store_path(app)?;
-    std::fs::write(path, serde_json::to_string_pretty(list).unwrap_or_default())?;
+    let json = serde_json::to_string_pretty(list).map_err(|e| AppError::other(e.to_string()))?;
+    crate::core::store_file::write_atomic(&path, json.as_bytes())?;
     Ok(())
 }
 
@@ -46,8 +47,14 @@ pub fn recent_list(app: &tauri::AppHandle) -> AppResult<Vec<RecentRepository>> {
     if !path.exists() {
         return Ok(Vec::new());
     }
-    let raw = std::fs::read_to_string(path)?;
-    Ok(serde_json::from_str(&raw).unwrap_or_default())
+    let raw = std::fs::read_to_string(&path)?;
+    match serde_json::from_str(&raw) {
+        Ok(list) => Ok(list),
+        Err(error) => {
+            crate::core::store_file::preserve_corrupt(&path, &error);
+            Ok(Vec::new())
+        }
+    }
 }
 
 pub fn recent_add(app: &tauri::AppHandle, repo_path: &str) -> AppResult<Vec<RecentRepository>> {

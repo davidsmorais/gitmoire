@@ -118,23 +118,22 @@ pub fn list() -> Vec<AccountInfo> {
     let Some(path) = meta_path() else {
         return Vec::new();
     };
-    let mut accounts: Vec<AccountInfo> = std::fs::read_to_string(path)
-        .ok()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default();
+    let mut accounts: Vec<AccountInfo> = match std::fs::read_to_string(&path) {
+        Ok(raw) => serde_json::from_str(&raw).unwrap_or_else(|error| {
+            super::store_file::preserve_corrupt(&path, &error);
+            Vec::new()
+        }),
+        Err(_) => Vec::new(),
+    };
     ensure_defaults(&mut accounts);
     accounts
 }
 
 fn save_list(accounts: &[AccountInfo]) -> AppResult<()> {
     let path = meta_path().ok_or_else(|| AppError::other("config dir not initialized"))?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(
-        path,
-        serde_json::to_string_pretty(accounts).unwrap_or_default(),
-    )?;
+    let json =
+        serde_json::to_string_pretty(accounts).map_err(|e| AppError::other(e.to_string()))?;
+    super::store_file::write_atomic(&path, json.as_bytes())?;
     Ok(())
 }
 

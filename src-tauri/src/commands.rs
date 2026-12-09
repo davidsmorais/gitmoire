@@ -1068,6 +1068,7 @@ pub async fn bisect_reset(path: String) -> AppResult<BisectState> {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn term_create(
     app: AppHandle,
     state: State<'_, TerminalState>,

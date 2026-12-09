@@ -1,7 +1,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use git2::{Oid, Repository, Sort};
 
@@ -71,7 +71,7 @@ fn registry_key(repo: &Repository) -> String {
 fn hidden_refs(repo: &Repository) -> Vec<String> {
     hidden_registry()
         .lock()
-        .unwrap()
+        .unwrap_or_else(PoisonError::into_inner)
         .get(&registry_key(repo))
         .cloned()
         .unwrap_or_default()
@@ -82,7 +82,9 @@ pub fn set_hidden_refs(path: &str, refs: Vec<String>) -> AppResult<()> {
     let mut cleaned: Vec<String> = refs.into_iter().filter(|r| !r.trim().is_empty()).collect();
     cleaned.sort();
     cleaned.dedup();
-    let mut guard = hidden_registry().lock().unwrap();
+    let mut guard = hidden_registry()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     if cleaned.is_empty() {
         guard.remove(&registry_key(&repo));
     } else {
@@ -166,7 +168,7 @@ fn history_order(
 ) -> AppResult<Arc<HistoryOrder>> {
     let key = (path.to_string(), kind);
     {
-        let mut guard = caches().lock().unwrap();
+        let mut guard = caches().lock().unwrap_or_else(PoisonError::into_inner);
         guard.tick += 1;
         let tick = guard.tick;
         if let Some(entry) = guard.orders.get_mut(&key) {
@@ -177,7 +179,7 @@ fn history_order(
         }
     }
     let order = Arc::new(build_order(repo, &key.1)?);
-    let mut guard = caches().lock().unwrap();
+    let mut guard = caches().lock().unwrap_or_else(PoisonError::into_inner);
     guard.tick += 1;
     let tick = guard.tick;
     guard
@@ -338,7 +340,7 @@ fn decorations_for(
     fingerprint: u64,
 ) -> Arc<HashMap<Oid, Vec<RefInfo>>> {
     {
-        let mut guard = caches().lock().unwrap();
+        let mut guard = caches().lock().unwrap_or_else(PoisonError::into_inner);
         guard.tick += 1;
         let tick = guard.tick;
         if let Some(entry) = guard.decorations.get_mut(path) {
@@ -349,7 +351,7 @@ fn decorations_for(
         }
     }
     let map = Arc::new(ref_decorations(repo));
-    let mut guard = caches().lock().unwrap();
+    let mut guard = caches().lock().unwrap_or_else(PoisonError::into_inner);
     guard.tick += 1;
     let tick = guard.tick;
     guard
@@ -705,7 +707,7 @@ fn file_progress(
 ) -> FileProgress {
     let key = (path.to_string(), file.to_string());
     let mut progress = {
-        let mut guard = caches().lock().unwrap();
+        let mut guard = caches().lock().unwrap_or_else(PoisonError::into_inner);
         guard.tick += 1;
         let tick = guard.tick;
         match guard.files.get_mut(&key) {
@@ -759,7 +761,7 @@ fn file_progress(
     progress.walked = index;
     progress.done = index >= order.oids.len();
 
-    let mut guard = caches().lock().unwrap();
+    let mut guard = caches().lock().unwrap_or_else(PoisonError::into_inner);
     guard.tick += 1;
     progress.used = guard.tick;
     guard
