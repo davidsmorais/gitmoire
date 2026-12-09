@@ -23,7 +23,7 @@ pnpm release:publish
 - `pnpm install` already run (the `before:init` hook runs `pnpm typecheck`).
 - `gh` authenticated (`gh auth login`) for the local upload/publish scripts.
 - GitHub secret `TAURI_SIGNING_PRIVATE_KEY` is configured on
-  `dark-magic-studios/gitmoire-releases` (the key has an empty password). The private key itself is `~/.tauri/gitmoire.key` on the owner's
+  `davidsmorais/gitmoire` (the key has an empty password). The private key itself is `~/.tauri/gitmoire.key` on the owner's
   machine — back it up; if lost, existing installs can never update again.
 
 ## The normal release
@@ -59,34 +59,34 @@ release-it deliberately does **not** create a GitHub release
 (`github.release: false`) — doing both raced the workflow and produced
 duplicate drafts for one tag.
 
-### 3. Build in the public releases repo
+### 3. Build in this repository
 
-This repo has no GitHub Actions. Builds run on free hosted runners in
-`dark-magic-studios/gitmoire-releases`; from a checkout of that repo:
+Builds run on free hosted runners in this repository's `build-release` workflow
+(`.github/workflows/build-release.yml`), from anywhere `gh` is authenticated:
 
 ```sh
 pnpm run deploy            # builds master at the version in package.json
 pnpm run deploy v0.9.2     # or a specific tag
 ```
 
-(`pnpm deploy` without `run` is a pnpm built-in.) The `build-release` workflow
-checks this repo out with a read-only deploy key and:
+(`pnpm deploy` without `run` is a pnpm built-in.) Pushing a `v*` tag also
+triggers a build of that tag directly. The workflow:
 
 - extracts the new section via `scripts/release-notes.mjs` and creates (or
-  reuses) a **draft** release named `gitmoire vX.Y.Z` in the releases repo;
+  reuses) a **draft** release named `gitmoire vX.Y.Z` in this repository;
 - builds macOS (universal), Ubuntu, and Windows, attaching every bundle plus
   `latest.json` and the `.sig` files;
 - patches linuxdeploy on Linux (`NO_STRIP=1`, `APPIMAGE_EXTRACT_AND_RUN=1`);
 - verifies macOS ad-hoc signatures and the AppImage's libwayland-free contents.
 
-Secrets and the security rules live in that repo's README.
+Signing secrets live in this repository's Actions settings.
 
 ### 4. Publish
 
 Once the run is green, mark the release non-draft:
 
 ```sh
-gh release edit vX.Y.Z --draft=false --repo dark-magic-studios/gitmoire-releases
+gh release edit vX.Y.Z --draft=false
 ```
 
 Or publish from the GitHub UI. Only after this does the updater endpoint
@@ -169,7 +169,7 @@ For when you build on your own machine instead of (or in addition to) CI:
 - Updates are pull-based from GitHub releases, verified against the project's
   own minisign key embedded at
   `tauri.conf.json → plugins.updater.pubkey`. Endpoint:
-  `https://github.com/dark-magic-studios/gitmoire-releases/releases/latest/download/latest.json`.
+  `https://github.com/davidsmorais/gitmoire/releases/latest/download/latest.json`.
 - Builds are **ad-hoc signed, not notarized**: `bundle.macOS.signingIdentity:
   "-"` in `src-tauri/tauri.conf.json`, no `APPLE_*` credentials needed. Consent
   (TCC folders, Keychain ACLs) persists per installed version and may re-ask
@@ -196,10 +196,11 @@ For when you build on your own machine instead of (or in addition to) CI:
 | `tauri build` exits 1 with bundles present | updater signing key not exported; export `TAURI_SIGNING_PRIVATE_KEY` / empty password, or ignore if the bundle you need exists |
 | Homebrew users on the old version | cask bump only affects fresh installs; existing installs self-update, so tap `version`/`sha256` lag is expected until bumped |
 
-## Public releases repo
+## Release history and the old feed
 
-Source is private. The `build-release` workflow in the public
-`dark-magic-studios/gitmoire-releases` repo checks this repo out (read-only deploy key
-or fine-grained PAT) and publishes installers and `latest.json` there. All secrets live in
-that repo; this repo needs only the deploy key added under *Settings → Deploy keys*
-(see the releases README). The landing page and the Tauri updater both read from it.
+gitmoire's source was private until 1.0.0: releases up to v0.18.0 were built by
+the `build-release` workflow in the public `dark-magic-studios/gitmoire-releases`
+repo, which remains published so installs on those versions keep finding the
+v0.18.0 bridge release (it repoints their updater here). From 1.0.0 on,
+installers and `latest.json` are published in this repository; the landing page
+(`site/`) and the updater read from here.

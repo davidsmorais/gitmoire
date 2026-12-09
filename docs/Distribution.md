@@ -13,13 +13,14 @@ cannot be automated by contributors.
    [release-it](https://github.com/release-it/release-it) bumps `package.json`, syncs
    `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, promotes the changelog,
    commits, tags `vX.Y.Z` and pushes. It does **not** touch GitHub releases.
-3. Run `pnpm run deploy` in the public `gitmoire-releases` repo. Its
-   `build-release.yml` is the single owner of the GitHub release: it checks this repo
-   out with a read-only deploy key, builds macOS (universal), Windows, and Linux bundles,
-   and creates the **draft** release there (body from the new changelog section, via
-   `scripts/release-notes.mjs`) with `latest.json`.
+3. Run `pnpm run deploy` (from this repo, anywhere `gh` is authenticated). This
+   repo's `build-release.yml` is the single owner of the GitHub release: it checks the
+   ref out, builds macOS (universal), Windows, and Linux bundles, and creates the
+   **draft** release here (body from the new changelog section, via
+   `scripts/release-notes.mjs`) with `latest.json`. Pushing the `vX.Y.Z` tag also
+   triggers a build of that tag directly.
 4. When the run is green, publish the draft:
-   `gh release edit vX.Y.Z --draft=false --repo dark-magic-studios/gitmoire-releases` (or in the UI).
+   `gh release edit vX.Y.Z --draft=false` (or in the UI).
 
 **Local build + upload (single machine, e.g. your own macOS build):**
 
@@ -120,7 +121,7 @@ Already wired in the codebase:
 - Frontend: silent check 5s after startup (`features/updater/check.ts`) →
   "Update available" toast with **Update now** (download, verify, relaunch);
   manual **Check for updates** in the Settings rail footer.
-- `gitmoire-releases/.github/workflows/build-release.yml` passes
+- `.github/workflows/build-release.yml` (this repo) passes
   `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)` to the build and generates `latest.json`
   from the signed artifacts.
 

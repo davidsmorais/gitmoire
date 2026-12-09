@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated for v0.17.1. Shipped work lives in [CHANGELOG.md](../CHANGELOG.md); ideas and requests are welcome in [issues](https://github.com/dark-magic-studios/gitmoire/issues).
+Updated for v1.0.0. Shipped work lives in [CHANGELOG.md](../CHANGELOG.md); ideas and requests are welcome in [issues](https://github.com/davidsmorais/gitmoire/issues).
 
 ## Next
 

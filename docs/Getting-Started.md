@@ -1,7 +1,7 @@
 # Getting Started
 
 Download the latest release for your platform from the
-[releases page](https://github.com/dark-magic-studios/gitmoire-releases/releases).
+[releases page](https://github.com/davidsmorais/gitmoire/releases).
 
 gitmoire is free, open-source software and is **not signed with a paid
 certificate**, so your OS asks for a few extra confirmations on first launch.

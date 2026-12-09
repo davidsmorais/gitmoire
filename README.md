@@ -109,7 +109,7 @@ gitmoire is open source now, and the backlog is open with it. Next on the altar:
 - **Hooks everywhere.** Push and fetch hooks running alongside the commit hooks that already do.
 - **Package rename.** `@darkmagicstudios/*` becomes `@gitmoire/*`.
 
-Want one sooner, or have a spell of your own? Open an [issue](https://github.com/dark-magic-studios/gitmoire/issues) or read [docs/Contributing.md](docs/Contributing.md). The full roadmap lives in [docs/Roadmap.md](docs/Roadmap.md).
+Want one sooner, or have a spell of your own? Open an [issue](https://github.com/davidsmorais/gitmoire/issues) or read [docs/Contributing.md](docs/Contributing.md). The full roadmap lives in [docs/Roadmap.md](docs/Roadmap.md).
 
 ## What stays out of the circle
 
@@ -118,7 +118,7 @@ Want one sooner, or have a spell of your own? Open an [issue](https://github.com
 
 ## Install
 
-Grab the latest build from the [releases page](https://github.com/dark-magic-studios/gitmoire-releases/releases/latest): a universal `.dmg` for macOS, an `-setup.exe` for Windows, or an `.AppImage` for Linux. On macOS, Homebrew handles the Gatekeeper flag for you:
+Grab the latest build from the [releases page](https://github.com/davidsmorais/gitmoire/releases/latest): a universal `.dmg` for macOS, an `-setup.exe` for Windows, or an `.AppImage` for Linux. On macOS, Homebrew handles the Gatekeeper flag for you:
 
 ```bash
 brew install --cask dark-magic-studios/tap/gitmoire
