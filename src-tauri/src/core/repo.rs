@@ -126,6 +126,21 @@ fn status_kind(status: git2::Status, staged: bool) -> Option<String> {
 
 pub fn status(path: &str) -> AppResult<StatusSummary> {
     let repo = open(path)?;
+    status_in(&repo)
+}
+
+pub(super) fn status_in(repo: &Repository) -> AppResult<StatusSummary> {
+    let files = status_files(repo)?;
+    let (branch, ahead, behind) = upstream_divergence(repo);
+    Ok(StatusSummary {
+        files,
+        branch,
+        ahead,
+        behind,
+    })
+}
+
+pub(super) fn status_files(repo: &Repository) -> AppResult<Vec<FileStatus>> {
     let mut opts = StatusOptions::new();
     opts.include_untracked(true)
         .recurse_untracked_dirs(true)
@@ -155,13 +170,7 @@ pub fn status(path: &str) -> AppResult<StatusSummary> {
         });
     }
 
-    let (branch, ahead, behind) = upstream_divergence(&repo);
-    Ok(StatusSummary {
-        files,
-        branch,
-        ahead,
-        behind,
-    })
+    Ok(files)
 }
 
 pub fn upstream_divergence(repo: &Repository) -> (Option<String>, usize, usize) {

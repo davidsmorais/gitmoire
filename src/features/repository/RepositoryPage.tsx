@@ -199,8 +199,7 @@ export function RepositoryPage() {
             if (!stillCurrent()) return;
             await useGraph.getState().reload(repoPath);
           } else {
-            await useRepo.getState().refreshStatus();
-            await useRepo.getState().refreshLfs();
+            await useRepo.getState().refreshStatus({ includeLfs: true });
           }
           if (!stillCurrent()) return;
           await import('@/features/bisect/store').then(({ useBisect }) => {

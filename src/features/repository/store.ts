@@ -39,7 +39,7 @@ interface RepoState {
   open: (path: string) => Promise<RepositoryInfo>;
   close: () => void;
   refresh: () => Promise<void>;
-  refreshStatus: () => Promise<void>;
+  refreshStatus: (options?: { includeLfs?: boolean }) => Promise<void>;
   refreshLfs: () => Promise<void>;
   applyBranchDetails: (path: string, details: BranchDetail[]) => void;
   lfsBannerDismissed: boolean;
@@ -196,15 +196,6 @@ export const useRepo = create<RepoState>((set, get) => ({
       useUi.getState().addRepoTab(repo.path);
       useUi.getState().markWorktreeTab(repo.path, repo.isWorktree, repo.mainPath ?? null);
     });
-    if (cached !== null) {
-      void get().refresh();
-    } else {
-      try {
-        await get().refresh();
-      } finally {
-        if (seq === openSeq) set({ refreshing: false });
-      }
-    }
     void get().loadRecents();
     return repo;
   },
@@ -235,11 +226,10 @@ export const useRepo = create<RepoState>((set, get) => ({
     const seq = ++fullSeq;
     const statusEpoch = ++statusSeq;
     const lfsEpoch = ++lfsSeq;
-    const [info, status, lfs, branches, tags, stashes, remotes, submodules, conflicts, worktrees] =
+    const [info, { status, lfs }, branches, tags, stashes, remotes, submodules, conflicts, worktrees] =
       await Promise.all([
         ipc.repoInfo(path),
-        ipc.status(path),
-        ipc.lfsStatus(path).catch(() => null),
+        ipc.workingStatus(path),
         ipc.branches(path),
         ipc.tags(path),
         ipc.stashes(path),
@@ -296,24 +286,38 @@ export const useRepo = create<RepoState>((set, get) => ({
     }
   },
 
-  refreshStatus: async () => {
+  refreshStatus: async ({ includeLfs = false } = {}) => {
     const { repo } = get();
     if (!repo) return;
     const path = repo.path;
     const statusEpoch = ++statusSeq;
+    const lfsEpoch = includeLfs ? ++lfsSeq : null;
     const prevStatus = get().status;
     const prevPaths = prevStatus === null ? null : new Set(prevStatus.files.map((file) => file.path));
-    const [status, conflicts] = await Promise.all([ipc.status(path), ipc.conflicts(path)]);
-    if (get().repo?.path !== path || statusEpoch !== statusSeq) return;
+    const [{ status, lfs }, conflicts] = await Promise.all([
+      includeLfs ? ipc.workingStatus(path) : ipc.status(path).then((status) => ({ status, lfs: null })),
+      ipc.conflicts(path),
+    ]);
+    if (get().repo?.path !== path) return;
+    const lfsPatch = lfsEpoch === lfsSeq ? { lfs } : {};
+    if (statusEpoch !== statusSeq) {
+      if (lfsEpoch === lfsSeq) {
+        set(lfsPatch);
+        const snapshot = snapshots.get(path);
+        if (snapshot) snapshots.set(path, { ...snapshot, ...lfsPatch });
+      }
+      return;
+    }
     set((state) => ({
       status,
       conflicts,
+      ...lfsPatch,
       statusVersion: state.statusVersion + 1,
       explorerVersion: state.explorerVersion + (worktreeMembershipChanged(prevPaths, status) ? 1 : 0),
     }));
     const snapshot = snapshots.get(path);
-    if (snapshot) snapshots.set(path, { ...snapshot, status, conflicts });
-    if (touchesGitattributes(status)) await get().refreshLfs();
+    if (snapshot) snapshots.set(path, { ...snapshot, status, conflicts, ...lfsPatch });
+    if (!includeLfs && touchesGitattributes(status)) await get().refreshLfs();
   },
 
   refreshLfs: async () => {

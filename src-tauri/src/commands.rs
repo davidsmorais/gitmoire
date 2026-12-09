@@ -62,6 +62,11 @@ pub async fn repo_status(path: String) -> AppResult<StatusSummary> {
 }
 
 #[tauri::command]
+pub async fn repo_working_status(path: String) -> AppResult<lfs::WorkingStatus> {
+    blocking(move || lfs::working_status(&path)).await
+}
+
+#[tauri::command]
 pub async fn repo_working_stat(path: String) -> AppResult<working_stat::WorkingStat> {
     blocking(move || working_stat::working_stat(&path)).await
 }

@@ -4,6 +4,14 @@
 
 ## Design Principles
 
+- **One full refresh per repository open.** Cached opens show the snapshot
+  immediately and refresh in the background; cold opens await the same refresh
+  before clearing the loading state.
+- **Status and LFS share the working-copy scan when requested together.**
+  `repo_working_status` derives LFS paths from the same status file list used by
+  the working-copy panel. A failed LFS probe returns a null snapshot without
+  discarding the Git status.
+
 - **25 features done well** — minimal, GitKraken-inspired but not clone. Never copy assets/layouts.
 - **Repo-local identity only** — never touch global gitconfig (G6). Profiles stored per-repo.
 - **No OAuth device-flow** — deliberate removal (G18): GitHub-only, fork-breaking, expires in 2h for GitLab/Bitbucket, Atlassian has no device grant.

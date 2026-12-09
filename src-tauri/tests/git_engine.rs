@@ -6430,6 +6430,27 @@ fn lfs_snapshot_detects_declared_filters_and_changed_paths() {
 }
 
 #[test]
+fn working_status_reports_changed_files_and_lfs_from_one_snapshot() {
+    let repo = TempRepo::new();
+    repo.write("readme.txt", "hello\n");
+    let plain = core::working_status(repo.path()).unwrap();
+    assert_eq!(plain.status.files[0].path, "readme.txt");
+    assert!(!plain.lfs.unwrap().detected);
+
+    repo.write(".gitattributes", LFS_ATTRIBUTES);
+    repo.write("staged.bin", "binary-ish\n");
+    repo.write("unstaged.bin", "not staged\n");
+    stage_raw(&repo, &[".gitattributes", "staged.bin"]);
+    let working = core::working_status(repo.path()).unwrap();
+    assert_eq!(working.status.files.len(), 4);
+    let lfs = working.lfs.unwrap();
+    assert!(lfs.detected);
+    assert_eq!(lfs.paths.len(), 2);
+    assert!(lfs.paths.iter().any(|path| path == "staged.bin"));
+    assert!(lfs.paths.iter().any(|path| path == "unstaged.bin"));
+}
+
+#[test]
 fn lfs_commit_of_raw_blobs_needs_confirmation() {
     let repo = TempRepo::new();
     repo.write(".gitattributes", LFS_ATTRIBUTES);

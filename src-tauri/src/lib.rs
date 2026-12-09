@@ -61,7 +61,7 @@ pub mod test_api {
     };
     pub use crate::core::lfs::{
         smudge_after_checkout as lfs_smudge, snapshot as lfs_snapshot,
-        unconfirmed as lfs_unconfirmed, LfsSnapshot,
+        unconfirmed as lfs_unconfirmed, working_status, LfsSnapshot, WorkingStatus,
     };
     pub use crate::core::misc::{
         stash_create, stash_files, stash_list, stash_pop, stash_rename, stash_restore_files,
@@ -195,6 +195,7 @@ pub fn run() {
             commands::repo_ref_fingerprint,
             commands::repo_init,
             commands::repo_status,
+            commands::repo_working_status,
             commands::repo_working_stat,
             commands::state_cleanup,
             commands::repo_clone,

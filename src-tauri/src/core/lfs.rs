@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::error::{AppError, AppResult};
 
 use super::patch::{run_git, run_git_within};
+use super::types::{FileStatus, StatusSummary};
 
 const POINTER_VERSION: &str = "version https://git-lfs.github.com/spec/v1";
 const POINTER_MAX_BYTES: usize = 1024;
@@ -29,6 +30,12 @@ pub struct LfsSnapshot {
     pub available: bool,
     pub version: Option<String>,
     pub paths: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct WorkingStatus {
+    pub status: StatusSummary,
+    pub lfs: Option<LfsSnapshot>,
 }
 
 fn workdir_of(repo: &Repository) -> AppResult<String> {
@@ -199,7 +206,18 @@ pub(crate) fn pointer_cli_workdir(repo: &Repository) -> Option<String> {
 
 pub fn snapshot(path: &str) -> AppResult<LfsSnapshot> {
     let repo = super::repo::open(path)?;
-    if !detected(&repo) {
+    snapshot_for(&repo, None)
+}
+
+pub fn working_status(path: &str) -> AppResult<WorkingStatus> {
+    let repo = super::repo::open(path)?;
+    let status = super::repo::status_in(&repo)?;
+    let lfs = snapshot_for(&repo, Some(&status.files)).ok();
+    Ok(WorkingStatus { status, lfs })
+}
+
+fn snapshot_for(repo: &Repository, files: Option<&[FileStatus]>) -> AppResult<LfsSnapshot> {
+    if !detected(repo) {
         return Ok(LfsSnapshot {
             detected: false,
             available: false,
@@ -207,14 +225,21 @@ pub fn snapshot(path: &str) -> AppResult<LfsSnapshot> {
             paths: Vec::new(),
         });
     }
-    let workdir = workdir_of(&repo)?;
+    let workdir = workdir_of(repo)?;
     let version = cached_version(&workdir);
-    let paths = super::repo::status(path)?
-        .files
-        .into_iter()
+    let scanned;
+    let files = match files {
+        Some(files) => files,
+        None => {
+            scanned = super::repo::status_files(repo)?;
+            &scanned
+        }
+    };
+    let paths = files
+        .iter()
         .filter(|file| file.staged.is_some() || file.unstaged.is_some())
-        .filter(|file| is_tracked(&repo, &file.path))
-        .map(|file| file.path)
+        .filter(|file| is_tracked(repo, &file.path))
+        .map(|file| file.path.clone())
         .collect();
     Ok(LfsSnapshot {
         detected: true,

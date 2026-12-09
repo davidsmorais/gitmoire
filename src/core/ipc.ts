@@ -223,6 +223,10 @@ export const ipc = {
     if (!isTauri()) return demo.demoStatus;
     return invoke('repo_status', { path });
   },
+  async workingStatus(path: string): Promise<{ status: StatusSummary; lfs: LfsSnapshot | null }> {
+    if (!isTauri()) return { status: demo.demoStatus, lfs: demo.demoLfs };
+    return invoke('repo_working_status', { path });
+  },
   async workingStat(path: string): Promise<WorkingStat> {
     if (!isTauri()) return demo.demoWorkingStat(path);
     return invoke('repo_working_stat', { path });
