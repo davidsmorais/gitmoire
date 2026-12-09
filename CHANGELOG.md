@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [1.0.1] — 2026-12-09
+
 gitmoire is open source, and now points you to the repository.
 
 ### ✨ Improvements
@@ -15,8 +18,6 @@ gitmoire is open source, and now points you to the repository.
 - **README and website link the repository.** New GitHub and Issues badges and
   a "Source and issues" section in the README; the website gets a "Source on
   GitHub" button and GitHub and Issues links in its footer.
-
-
 ## [1.0.0] — 2026-12-09
 
 1.0 opens the source under MIT and brings agent review into the app.
