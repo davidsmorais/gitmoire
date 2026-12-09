@@ -79,8 +79,10 @@ jobs:
         run: |
           set -euo pipefail
           su builder -s /bin/bash -c 'makepkg --nodeps --noconfirm --force && makepkg --printsrcinfo > .SRCINFO'
-          tar --zstd -tf ./*.pkg.tar.zst | grep -q 'usr/bin/gitmoire$'
-          tar --zstd -tf ./*.pkg.tar.zst | grep -q "usr/share/licenses/${AUR_PACKAGE}/LICENSE$"
+          # Not `tar | grep -q`: grep exits early and pipefail turns tar's SIGPIPE into a failure.
+          files="$(tar --zstd -tf ./*.pkg.tar.zst)"
+          grep -q 'usr/bin/gitmoire$' <<<"$files"
+          grep -q "usr/share/licenses/${AUR_PACKAGE}/LICENSE$" <<<"$files"
           cat PKGBUILD .SRCINFO
 
       - name: Push to AUR
