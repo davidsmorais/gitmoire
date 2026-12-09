@@ -1,0 +1,64 @@
+{
+  "groups": [
+    {
+      "title": "Next",
+      "items": [
+        {
+          "done": false,
+          "text": "AI rebase assist: a `suggestRebase` capability that proposes the interactive-rebase todo, validated, with a revertible preview",
+          "shipped": false
+        },
+        {
+          "done": false,
+          "text": "Worktree per pull request: fetch any PR ref (fork PRs included) into a new worktree, with \"+ AI CLI\" from the PR list and detail view",
+          "shipped": true
+        },
+        {
+          "done": false,
+          "text": "`gitmo difftool` / `gitmo mergetool`: let git hand external diffs and merges to gitmoire",
+          "shipped": false
+        }
+      ]
+    },
+    {
+      "title": "Power",
+      "items": [
+        {
+          "done": false,
+          "text": "Plugin host (palette commands, sidebar sections, inspector tabs)"
+        },
+        {
+          "done": false,
+          "text": "Custom actions imported from a repository file, behind a trust prompt"
+        },
+        {
+          "done": false,
+          "text": "Multi-repo workspaces"
+        },
+        {
+          "done": false,
+          "text": "Performance: commit-graph file support for instant cold opens"
+        },
+        {
+          "done": false,
+          "text": "Push and fetch hook execution"
+        },
+        {
+          "done": false,
+          "text": "Stash and WIP nodes get their own graph lane treatment"
+        }
+      ]
+    },
+    {
+      "title": "Housekeeping",
+      "items": [
+        {
+          "done": false,
+          "text": "Rename `@darkmagicstudios/` packages to `@gitmoire/`, migrating config and keyring keys with backwards compatibility",
+          "shipped": false
+        }
+      ]
+    }
+  ],
+  "nonGoals": "telemetry, accounts or a cloud service; enterprise admin tooling; built-in CI dashboards."
+}

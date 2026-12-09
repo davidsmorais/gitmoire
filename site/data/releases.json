@@ -1,0 +1,1328 @@
+[
+  {
+    "version": "1.0.0",
+    "date": "2026-12-09",
+    "summary": "1.0 opens the source under MIT and brings agent review into the app.",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "The source is open",
+        "text": "gitmoire 1.0 goes public under MIT, with a rewritten README, contribution docs and a pull request template for people outside the project."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Agent review over any diff",
+        "text": "Review working changes, a branch range, or a pull request with an installed CLI agent (Claude Code, Codex, Gemini, OpenCode, Cursor, Antigravity)."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Post a review as one batch",
+        "text": "Drafts stay local until you press Post review."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Repo Wrapped, Global Wrapped and replay in your own theme",
+        "text": "The share dialog and the replay both take a theme, so a card or a video keeps those colours instead of the app's, and a repository logo sits as a badge on the card or a…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "8-bit wizards for agent avatars",
+        "text": "The avatar builder gains a Vector or 8-bit style switch, so the same palettes, hats and faces can be drawn as pixels."
+      },
+      {
+        "kind": "Fixes",
+        "title": "Replay holds up on awkward histories",
+        "text": "Reversed or unknown ranges are refused instead of drawn, a range whose start is not an ancestor of its end is rejected, HEAD, branches and tags resolve in demo mode, mer…"
+      }
+    ],
+    "counts": {
+      "features": 4,
+      "enhancements": 1,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "0.17.1",
+    "date": "2026-12-03",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Enhancements",
+        "title": "Worktrees are renamed inline",
+        "text": "Hovering a linked worktree row reveals an edit button next to its name; renaming moves the folder on disk and updates agent recents so sessions keep pointing at the work…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "New tabs and recent agent launchers in the agents view",
+        "text": "Hovering a tab reveals a `+` that inserts a new tab page directly to its right on the same repository, and the sidebar footer lists the three agent types used most recen…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Replay your repository's history",
+        "text": "Stats gains a Replay button (also “Replay history” in the command palette) that animates the commit graph from the first commit, or a chosen date or commit range, to HEA…"
+      },
+      {
+        "kind": "Fixes",
+        "title": "Keyboard shortcuts reach gitmoire while a terminal has focus",
+        "text": "Agent tab switching (`Alt+1–9`, `Alt+←/→`, `Ctrl+Tab`), new agent and terminal tabs, pane split/close and the panel toggles are no longer swallowed by xterm."
+      },
+      {
+        "kind": "Fixes",
+        "title": "Checkout errors offer a way into the worktree holding the branch",
+        "text": "When a branch is already checked out in another worktree, the failure toast now carries an “Open worktree in gitmoire” action that opens that worktree in its own tab."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 3,
+      "fixes": 2
+    }
+  },
+  {
+    "version": "0.17.0",
+    "date": "2026-11-21",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Enhancements",
+        "title": "Agents view shortcuts and a new tab page",
+        "text": "`Ctrl+T` opens a browser-style new tab page with agent, terminal and orchestrator launch cards, `Ctrl+\\`` opens a terminal tab, and `Alt+T` / `Alt+O` open the add-agent…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Sidebar and worktree management get multi-select",
+        "text": "Branch rows support hover checkboxes, `⌘/Ctrl`-click and `Shift` ranges with a bulk delete bar, branch folders offer select-in-folder and delete-folder actions, and work…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "The repo sidebar gets a right-edge inspector rail",
+        "text": "The graph view now mirrors the agents view with a slim collapse rail for the right sidebar, and its tooltip carries the `mod+shift+b` shortcut."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Destructive confirmations can be dismissed",
+        "text": "Branch delete, hard reset, force push, worktree removal, stash drop and discard-all-unstaged dialogs now offer “Do not show again”, with switches in Settings → Git → War…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Repo Wrapped recap cards",
+        "text": "Stats gains a private Wrapped view with shareable recap cards covering commits, longest streak, busiest day and hour, top languages, most-touched files, biggest commit a…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Continue a cherry-pick from the command palette",
+        "text": "When a cherry-pick pauses on conflicts, the palette now offers Continue alongside Abort, so a queued sequence can be resumed without hunting for the conflict view."
+      },
+      {
+        "kind": "Fixes",
+        "title": "Sidebar sections read the same across views",
+        "text": "Repo and agents sidebars now share section and empty-state components, with consistent header vocabulary, count chips and hover-revealed actions; repository row actions…"
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 6,
+      "fixes": 6
+    }
+  },
+  {
+    "version": "0.16.0",
+    "date": "2026-11-19",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Enhancements",
+        "title": "Git LFS files are staged and checked out correctly",
+        "text": "With git-lfs installed, staging an LFS-tracked file now stores a real LFS pointer and switching branches or pulling restores the actual content instead of pointer text."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "The Omarchy wallpaper mirror now picks two theme wallpapers",
+        "text": "The dock terminal follows your live Omarchy desktop background and the agent terminal gets the next wallpaper from the same theme folder, so each surface gets its own ar…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Home shows your repos at a glance",
+        "text": "The welcome screen gains a stats strip with your most opened repo, most terminal sessions, most commits and most recent activity, each linking straight into Stats."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Stats cards are ready to share",
+        "text": "Export any Stats view as a styled PNG in landscape, square or portrait, or as JSON and CSV, saved through the native file dialog with your repo logo ghosted behind the c…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Agent tabs follow you into the graph",
+        "text": "The toolbar shows up to two live agent tabs for the current repo with status badges and an overflow menu, so you can jump back without leaving the commit view."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Repo tabs wear their logos",
+        "text": "Tabs show each repo logo before the label, and right-clicking a tab offers Set and Remove logo."
+      },
+      {
+        "kind": "Fixes",
+        "title": "App shortcuts work while a terminal is focused",
+        "text": "The terminal used to swallow every Alt+letter combination on the chance the app wanted it."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 6,
+      "fixes": 4
+    }
+  },
+  {
+    "version": "0.15.3",
+    "date": "2026-11-19",
+    "summary": "",
+    "highlights": [],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 0
+    }
+  },
+  {
+    "version": "0.15.2",
+    "date": "2026-11-18",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Fixes",
+        "title": "Alt+A opens the Agents view from inside a terminal",
+        "text": "The terminal was swallowing Alt+A and typing it into the shell, so the shortcut only worked outside the terminal."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "0.15.1",
+    "date": "2026-11-18",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Enhancements",
+        "title": "Terminals can follow your Omarchy wallpaper",
+        "text": "With the Omarchy theme, the terminal and agent-terminal backgrounds can now mirror the wallpaper you have set in Omarchy, so the app stays in step with your desktop when…"
+      },
+      {
+        "kind": "Fixes",
+        "title": "Mirrored wallpapers no longer bloat your saved settings",
+        "text": "When the Omarchy wallpaper mirror is on, the terminal wallpaper image is no longer written into the persisted settings, so it is not stored twice and does not go stale."
+      },
+      {
+        "kind": "Fixes",
+        "title": "Linux AppImage launches on newer Ubuntu runners",
+        "text": "The bundled Wayland libraries are now removed wherever the build places them, not only in the paths it used to check."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 1,
+      "fixes": 2
+    }
+  },
+  {
+    "version": "0.15.0",
+    "date": "2026-11-18",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "A Stats page that reads your repository like a book",
+        "text": "A new Stats tab beside Home and Agents opens two views."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Global view counts you across every recent repository",
+        "text": "Commits and how many repositories they came from, longest and current streak, the shortest gap between two of your commits, top repositories and top languages by changed…"
+      },
+      {
+        "kind": "Major Features",
+        "title": "Agent usage, finally measured",
+        "text": "Every run the orchestrator starts is logged with its outcome and duration."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Export the numbers",
+        "text": "The Stats header exports the current view as a 1200×630 PNG card painted in your active theme, as JSON or as CSV."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Count what matters, not what is vendored",
+        "text": "Churn and line counts honour `.mailmap` and linguist's vendored and generated markers, and skip lockfiles and binary assets, so a bundled dependency or a `pnpm-lock.yaml…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Resize the branch/tag and author columns in the graph",
+        "text": "Drag either header edge to widen or narrow it, double-click the edge to reset, and both widths survive a restart."
+      },
+      {
+        "kind": "Fixes",
+        "title": "Double-click the top bar to maximize the window",
+        "text": "Double-click the empty space again to restore the previous window size."
+      }
+    ],
+    "counts": {
+      "features": 3,
+      "enhancements": 3,
+      "fixes": 3
+    }
+  },
+  {
+    "version": "0.14.2",
+    "date": "2026-11-13",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Enhancements",
+        "title": "Previous agent sessions link back to their CLI conversation",
+        "text": "gitmoire reads the Claude Code, OpenCode, Codex, Cursor and Antigravity session stores and matches each Previous entry by saved id, then by title and close time."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "A battleplan step picks its own agent and model",
+        "text": "Every step in the battleplan dialog now carries a provider and a model of its own, chosen from the models the CLI actually lists, so one plan can send refactors to a str…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "The orchestrator and the fixer are roles you configure",
+        "text": "Two roles now sit beside the planner, worker and reviewer: the orchestrator runs the session and can hand the plan to a planner, and the fixer joins the worker's worktre…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Send an issue straight to the orchestrator",
+        "text": "Pick a Linear or repository issue in the Orchestrator dialog and its text is delivered alongside your own instructions, with the branch suggestion following the issue an…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Claude, Codex, Cursor and Antigravity say when they need you",
+        "text": "Each launch now carries a notification hook — `--settings` for Claude and Antigravity, `-c notify` for Codex, a merged stop hook for Cursor — so those sessions light up…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Settings splits into Global and Repository scopes",
+        "text": "The dialog is wider, with a scope switch and a repository picker, so Hooks and Issues sit next to the repository they affect while appearance, accounts and AI stay globa…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "The Agents sidebar hides and restores sections like the repository one",
+        "text": "The View menu toggles Repositories, Agents, Git and Previous, and Reset to defaults brings every section back."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 11,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "0.14.1",
+    "date": "2026-11-13",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Enhancements",
+        "title": "The Agents Git section is the home for your tree",
+        "text": "Working changes now live inside Git instead of a separate stack, worktree rows carry the repository logo and each worktree's own hue, and every open repository lists its…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Open repositories follow your tab groups from Home",
+        "text": "Repositories you have open in the Agents sidebar are grouped and coloured the same way as on the welcome screen, with collapsible group headers, so a busy multi-repo set…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "An agent tab pulls focus to its repository",
+        "text": "Switching to another session tab now selects that session's repository for working changes and launch context, so the sidebar always matches the agent you are talking to."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 3,
+      "fixes": 0
+    }
+  },
+  {
+    "version": "0.14.0",
+    "date": "2026-11-12",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "The Agents view can run the repository without leaving it",
+        "text": "Choose a repository or worktree in the sidebar and its working changes are right there, with staging, commit prefixes, discard, commit and AI atomic commits."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Agents report back when a turn ends",
+        "text": "An installed OpenCode TUI plugin feeds waiting, done and blocked states to the orchestra bus, and every agent session carries a run identity, so tabs and sidebar rows sh…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "A plain shell is one click away",
+        "text": "New terminal opens an ordinary shell tab from the Agents header, the + menu, the sidebar and the empty state, beside your agent sessions."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Write a reworded commit message with AI",
+        "text": "Edit commit message now has a sparkle button that drafts a message from the selected commit's own diff, not your working copy, using your commit style and prefix rules."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Extensionless scripts get syntax highlighting",
+        "text": "Files like `bin/deploy` or `run` now pick their language from the `#!` line (Python, bash/sh/zsh, Node, Bun, Deno, Ruby, Perl, PHP, `env`-wrapped or not) in the diff, bl…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Copy `path:line` from the diff",
+        "text": "The right-click menu in the diff and the file history now has Copy path:line, giving `src/app.ts:42` for the line under the cursor — the old line number for removed line…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "A calmer diff",
+        "text": "Added and removed lines use a softer background tint and word-level highlights are lighter, in every theme."
+      }
+    ],
+    "counts": {
+      "features": 2,
+      "enhancements": 12,
+      "fixes": 7
+    }
+  },
+  {
+    "version": "0.13.3",
+    "date": "2026-11-12",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Enhancements",
+        "title": "Agents start on the branch you pick",
+        "text": "Add agent now has a Branch menu, so a session can open on any local or remote branch instead of whatever the folder had checked out — the checkout is an undoable step li…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Working changes open an editor beside your agents",
+        "text": "Click a changed text file in the agents sidebar and it opens in a resizable pane next to the terminal, with syntax highlighting, the Markdown preview toggle, save, and a…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "The command palette works on the agents screen",
+        "text": "Cmd/Ctrl+P and Alt+P open the palette against the repository selected in the sidebar, so quick commits, branches, stashes and worktree commands apply to that repository…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Every repository row has a graph button",
+        "text": "The graph action no longer waits for a hover: each repository and worktree in the agents sidebar keeps a visible glyph that opens its commit graph, while the terminal bu…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "The repository sidebar lists only its own agents",
+        "text": "The Agents section on the graph screen showed every session in the app; it now keeps just the ones running in the current repository and its worktrees, titled by the ses…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Alt+A toggles both ways",
+        "text": "The Agents shortcut used to be a one-way trip; press it again on the agents screen and gitmoire returns you to the repository graph."
+      },
+      {
+        "kind": "Fixes",
+        "title": "The agents graph keeps up with your commits",
+        "text": "The Graph section in the agents sidebar fetched once when the repository loaded, so a quick commit left it stale; it now refreshes along with repository status."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 6,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "0.13.2",
+    "date": "2026-11-11",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Enhancements",
+        "title": "The agents sidebar is yours to arrange",
+        "text": "Repositories, Installed, Agents, Previous, Git and Working changes now stack in one column with draggable dividers between them: heights persist, a double-click resets t…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Working changes without leaving the agents view",
+        "text": "A new section lists every changed file for the selected repository with its status letter, a staged dot and +/- counts, and shows `bin` for binaries."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Rows open a graph or a terminal",
+        "text": "Hover a repository, worktree or session row for graph and terminal buttons, or use the command palette's new Worktree actions group, which lists every live worktree by n…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Agents get their own worktree",
+        "text": "Add agent and Orchestrator carry a \"Run in a new worktree\" checkbox with a generated branch name — `agent/<name>-xxxx` or `orchestrator/<task>-xxxx` — validated as you t…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Orchestrator workers run side by side",
+        "text": "A run's workers open as split panes in a grid of up to four, each with its own status header and spawn spec."
+      },
+      {
+        "kind": "Fixes",
+        "title": "Cmd/Ctrl+B works in the agents view again",
+        "text": "The agents-scoped toggle shared a command id with the repository one, so the keymap listed two entries under a single name; it now has its own `agents.toggleSidebar` id."
+      },
+      {
+        "kind": "Fixes",
+        "title": "Windows worktrees get sane names",
+        "text": "Agent worktree paths were named from the raw path string, so backslashes leaked into the branch name; paths are now split on the platform separator."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 5,
+      "fixes": 4
+    }
+  },
+  {
+    "version": "0.13.1",
+    "date": "2026-11-10",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Enhancements",
+        "title": "Paste images straight into a terminal",
+        "text": "Screenshot on the clipboard?"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Split agent terminals",
+        "text": "Ctrl+Shift+D (or the pane's right-click menu) splits the active agent tab into two panes with a fresh shell beside the agent; Ctrl+Shift+W closes the focused pane."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Rename and archive sessions",
+        "text": "Rename an agent from its tab, sidebar row or previous session, and the tab stops following the agent's own terminal title until you rename it again."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Previous sessions get their own section",
+        "text": "The agents sidebar now lists closed sessions with their repository badge, so a session from yesterday is one click from resuming, renaming or archiving."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Sessions follow the repository you pick",
+        "text": "The agents sidebar shows only sessions for the selected repository and its count follows."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Agents wear their repository's colours",
+        "text": "Each agent tab and sidebar row shows the repository logo and an accent-coloured repository name, so a stack of terminals stays readable at a glance."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Changes at a glance in the sidebar",
+        "text": "A new Changes section lists every working-tree file; click one to open its diff without leaving the sidebar."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 9,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "0.13.0",
+    "date": "2026-11-07",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "Agent orchestration",
+        "text": "New Orchestrator button on the Agents tab: describe a task (or a Linear issue), and an orchestrator agent questions you and draws a battleplan."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Agents live on their own tab",
+        "text": "Open Agents from Home with the same tab strip as repositories, or press Alt+A from anywhere."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Compare any branch without checking it out",
+        "text": "Right-click a branch and choose Compare with current to see what it changed since it split, plus the commits ahead and behind, with a diff for each file."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Copy commits as patches, apply patches with a preview",
+        "text": "Copy one or several commits as a patch from the commit menu."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Agents get wizard avatars",
+        "text": "New agents default to a seeded wizard avatar derived from their identity and color; picking an emoji opts out."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Autosquash fixup! and squash! commits",
+        "text": "The rebase dialog and the graph now recognise fixup!/squash!"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Connect Azure DevOps",
+        "text": "Settings → Authentication adds Azure DevOps next to GitHub, GitLab and Bitbucket."
+      }
+    ],
+    "counts": {
+      "features": 4,
+      "enhancements": 19,
+      "fixes": 4
+    }
+  },
+  {
+    "version": "0.12.3",
+    "date": "2026-10-24",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Enhancements",
+        "title": "Quick commits save the full prefixed message",
+        "text": "Saving a quick commit now stores the summary with the active commit prefixes applied, so reusing it restores exactly what would have been committed."
+      },
+      {
+        "kind": "Fixes",
+        "title": "Folder stage checkbox receives clicks after the hover reveal",
+        "text": "The decorative folder icon faded out on hover but kept swallowing pointer hits over the gutter checkbox, so staging an unchecked folder never fired once the fade settled."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 1,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "0.12.2",
+    "date": "2026-10-22",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "The app tells you what just landed",
+        "text": "Every update opens a What's new dialog with the current version's release notes highlighted up top and earlier releases below, so the changelog comes to you."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Quick commits fill in the blanks",
+        "text": "Summaries and bodies accept `{{field}}` placeholders — applying one opens a fill-inputs dialog with live preview, `{{branch}}`, `{{author}}` and `{{date}}` prefilled, yo…"
+      },
+      {
+        "kind": "Major Features",
+        "title": "Agents get wizard avatars",
+        "text": "Every agent can wear a hand-drawn SVG wizard — body, hat, eyes, mouth, staff and cape, each with six variants plus none — built in Settings → AI with live preview, keybo…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "The home page keeps window controls in the corner",
+        "text": "Settings and the minimize/maximize/close buttons sit fixed in the top-right corner of the window (traffic lights stay top-left on macOS) above a full-width drag strip, s…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Drag repositories straight into groups",
+        "text": "Project and recent rows are draggable, group cards highlight on hover, and dropping assigns the repo with a toast."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Every repo row shares one full context menu",
+        "text": "Recents, projects, and group entries all get Open, Reveal, Copy path, Set/Change/Clear logo, group assignment, jump shortcut, and Remove from group/recents where applica…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Project logos go beyond image files",
+        "text": "The picker adds a Gitmoire icon tab and an icon-library tab, each with preset and custom colours saved as sharp SVG logos, alongside the existing From file and From repo…"
+      }
+    ],
+    "counts": {
+      "features": 3,
+      "enhancements": 8,
+      "fixes": 3
+    }
+  },
+  {
+    "version": "0.11.0",
+    "date": "2026-10-19",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "Quick commits turn repeat messages into one keystroke",
+        "text": "Save any summary plus description from the commit box as a reusable quick commit, then hit `Alt+P` to open a searchable palette that stages everything and commits immedi…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Commit message presets share one Settings home",
+        "text": "Prefix lists and message style move out of Git and AI into a new Incantations section alongside the quick-commits manager, and the old Incantations shortcut reference be…"
+      }
+    ],
+    "counts": {
+      "features": 1,
+      "enhancements": 1,
+      "fixes": 0
+    }
+  },
+  {
+    "version": "0.10.1",
+    "date": "2026-10-18",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "Forge and Linear issues share one Settings home",
+        "text": "Settings renames Linear to Issues and puts forge issue visibility next to the Linear API key and project mapping."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Reset mode picker answers to single keys",
+        "text": "With the reset dialog open, `H` picks hard, `M` picks mixed, `S` picks soft, and `Esc` closes it — `R` arms the reset from the graph as before."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Custom agents and custom commands split summon paths",
+        "text": "Custom agents open the agents pane on `Alt+Shift+1…9`; custom commands launch in a new terminal tab and stay in the palette."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Rebases and merges resume when conflicts are gone",
+        "text": "The conflict resolver continues an in-progress rebase or merge once the index is clean, using engine merge continuation and sequencer follow-through in the UI."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Stage whole folders from the working copy tree",
+        "text": "The folder row gains a hover gutter checkbox that stages or unstages every file under that folder instead of a trailing one-off control."
+      }
+    ],
+    "counts": {
+      "features": 1,
+      "enhancements": 4,
+      "fixes": 0
+    }
+  },
+  {
+    "version": "0.10.0",
+    "date": "2026-10-15",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "Linear issues live in the sidebar",
+        "text": "Connect a Linear workspace with an API key in Settings and the sidebar gains an Issues section listing your assigned issues with search."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Repository groups tame the tab strip",
+        "text": "Repositories can be organized into named groups with per-group jump shortcuts managed from Settings, plus group menus on the tab strip and a groups panel for switching b…"
+      },
+      {
+        "kind": "Major Features",
+        "title": "The diff viewer grows a viewport",
+        "text": "Diffs gain an ignore-whitespace (`-w`) toggle, dedicated change navigation with horizontal scroll handling, and text selection support — alongside a unified change-jump…"
+      },
+      {
+        "kind": "Major Features",
+        "title": "Markdown files preview in the editor",
+        "text": "Opening a Markdown file in a center tab gains an Eye/Code toggle that renders the formatted preview with links that open externally."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Bisect and reflog move to the toolbar",
+        "text": "Starting a bisect from the toolbar uses the graph's selected commit as the known-good endpoint, and the reflog browser is one click away — no palette detour — while bran…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Rewording a pushed commit asks before force-pushing",
+        "text": "The edit message dialog confirms the force push when the rewrite would move a commit already on the remote, and empty commits are refused with a plain explanation instea…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Push failures name their refs",
+        "text": "Rejected refs arrive with per-ref reasons surfaced in the UI, so a refused push reads as a decision instead of a mystery."
+      }
+    ],
+    "counts": {
+      "features": 4,
+      "enhancements": 7,
+      "fixes": 3
+    }
+  },
+  {
+    "version": "0.9.2",
+    "date": "2026-10-12",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "Agents grow into a real workflow",
+        "text": "Cursor Agent joins the detected CLIs (`cursor-agent -p`) beside Claude Code, Codex, Gemini, OpenCode and Antigravity."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Delete local, remote, or both copies of a branch — and sweep\n  stale ones in bulk",
+        "text": "Right-clicking a branch now offers exactly what to remove, including the server-side copy via a push delete with its own confirmation, and remote branches in the sidebar…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Terminal splits are navigable and closable",
+        "text": "`Ctrl+[` and `Ctrl+]` cycle focus across terminal panes, each split gains its own close button, and the agent and terminal panes share one xterm mount path so renderers…"
+      },
+      {
+        "kind": "Fixes",
+        "title": "Shortcuts stop fighting over tabs",
+        "text": "`Ctrl+Shift+W` now closes the active terminal pane (previously `Ctrl+W`, which clashed with closing agent tabs), and the repo previous/next tab entries drop their `Ctrl+…"
+      }
+    ],
+    "counts": {
+      "features": 1,
+      "enhancements": 2,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "0.9.1",
+    "date": "2026-10-12",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Fixes",
+        "title": "The Linux AppImage no longer crashes on launch on Arch and other\n  rolling distros",
+        "text": "The release build bundled Ubuntu's `libwayland-*`, which clashed with the host Mesa and made the WebKit process abort with `Could not create default EGL display: EGL_BAD…"
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "0.9.0",
+    "date": "2026-10-12",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "Find the breaking commit with bisect on the graph",
+        "text": "Start bisect from a commit's right-click menu or the palette, then mark each checked-out commit Good, Bad or Skip from the sticky banner."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Recover anything lost with the reflog time-machine",
+        "text": "The palette's reflog browser lists HEAD and branch entries paged with an unreachable-only filter for commits no branch reaches."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Let AI draft the conflict merge you still control",
+        "text": "The conflict resolver gains per-hunk Suggest next to Explain plus Suggest all with a progress count and Stop."
+      },
+      {
+        "kind": "Major Features",
+        "title": "The app updates itself",
+        "text": "gitmoire checks the signed updater feed from the public releases repo on startup and on a schedule, and offers a Software update section in Settings with Check now, an a…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Six new Dark Magic themes",
+        "text": "Grimoire and Moonmilk for light surfaces, Kraken, Phosphor, Magenta and Synthwave for dark ones — each with tuned lane palettes, all previewed beside the UI swatches and…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Choose what the sidebar shows",
+        "text": "Settings → Appearance lists every sidebar section — branches, agents, worktrees, pull requests, issues, remotes, tags, stashes and submodules — with toggles to hide what…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Clone from your own GitHub list",
+        "text": "The clone dialog gains a panel that lists your repositories from the connected GitHub account with search-as-you-type filtering and one-click URL select."
+      }
+    ],
+    "counts": {
+      "features": 4,
+      "enhancements": 3,
+      "fixes": 2
+    }
+  },
+  {
+    "version": "0.8.0",
+    "date": "2026-10-06",
+    "summary": "The release that leaves the window. `gitmo` becomes a terminal-first command line that commits, amends, discards and cleans up branches without ever opening a window, pull requests grow a read-only detail view with two new forge adapters behind it, worktrees learn to prune themselves, and the whole app starts talking like Dark Magic Studios.",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "The command line gets the full ritual",
+        "text": "`gitmo` is no longer just a launcher — it runs four headless wizards that never boot a window, so they work over SSH and on a machine with no display."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Pull requests open in place",
+        "text": "Clicking a pull request now opens a read-only detail dialog — title, author, branches, state and draft flag, description, the commits on the branch, the check/CI rollup…"
+      },
+      {
+        "kind": "Major Features",
+        "title": "A read-only issue browser",
+        "text": "GitHub, GitLab and Bitbucket Cloud repos get an Issues section in the sidebar (collapsed by default, filtered by the same search box) with a detail dialog for the descri…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Stashes and the WIP row are first-class on the graph",
+        "text": "The working-copy row now splits staged, modified and untracked counts, stashes everything in one click, opens the staging view, focuses the commit box on `Enter`, and pr…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Git hooks are visible, and committing can run them",
+        "text": "Settings gains a Hooks section that lists the repository's hooks (honouring `core.hooksPath`), toggles them without deleting anything, and shows their contents."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Bring your own commands to the palette",
+        "text": "Register named commands globally or per repository and run them in a terminal tab or in the background with captured output, optionally behind a confirmation."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "The commit prefix picker searches as you type",
+        "text": "Focusing a prefix in the commit box now opens a searchable list — type to filter its values, type one that does not exist yet to add it to the list, and press `Esc` to s…"
+      }
+    ],
+    "counts": {
+      "features": 3,
+      "enhancements": 11,
+      "fixes": 5
+    }
+  },
+  {
+    "version": "0.7.0",
+    "date": "2026-10-02",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Enhancements",
+        "title": "Agents run beside your commits",
+        "text": "The sidebar gains an Agents section: add one and it opens an interactive terminal split next to the commit graph (graph 30, agent 70), pre-filled with the AI CLIs found…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "→ walks the changes",
+        "text": "With a diff open, `→` jumps to the next change, the same jump as `N`, including from the file list."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Step through repositories",
+        "text": "`mod+Shift+[` and `mod+Shift+]` move to the previous and next open repository, next to `mod+1…9`."
+      },
+      {
+        "kind": "Fixes",
+        "title": "Force push asks first",
+        "text": "The Push menu and `Shift+P` now confirm and name the remote branch that will be replaced before pushing."
+      },
+      {
+        "kind": "Fixes",
+        "title": "Alt+Arrow reaches the shell",
+        "text": "The embedded terminal sends the Alt arrow sequence itself, so coding agents' \"Alt+Up to answer\" shortcuts work."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 3,
+      "fixes": 2
+    }
+  },
+  {
+    "version": "0.6.0",
+    "date": "2026-09-27",
+    "summary": "The worktrees-get-serious release. Worktrees now have a manager of their own, a setup script so a fresh checkout is never a half-installed one, and a hue of their own so you can tell six of them apart at a glance. Plus the graph wears whatever colors you point it at, and amend hands you the message you already wrote.",
+    "highlights": [
+      {
+        "kind": "Enhancements",
+        "title": "A manager for your worktrees",
+        "text": "`mod+Shift+W` (or the palette's \"Manage worktrees…\", or the new button in the sidebar's worktrees header) opens a keyboard-driven list of every linked worktree: ↑ ↓ to m…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "New worktrees install themselves",
+        "text": "Settings gains a Worktrees section with an install script that runs in every new worktree the moment it is created — `pnpm install`, a `.env` copy, a toolchain fetch, wh…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Worktree settings finally have a home",
+        "text": "The default worktrees location moves out of the sidebar of your mind and into Settings → Worktrees, with a browse button, a reset to \"beside the repository\", a live list…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Every worktree gets its own color",
+        "text": "A worktree tab and its sidebar row now wear the main repo's logo hue-rotated by a stable hash of its path, so eight checkouts of the same project read as eight distinct…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Git graph colors are yours to pick",
+        "text": "Appearance gains six lane palettes — Gitmoire, Dark Magic, Neon, Pastel, Mono and Project — each tuned separately for dark and light themes, previewed next to the UI swa…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "The rune loader is now the app's only busy state",
+        "text": "Toolbar fetches, AI commit messages, AI review, AI conflict resolution, PR descriptions and \"Stop explaining\" all cycle the same rune strip instead of a generic spinner…"
+      },
+      {
+        "kind": "Bug Fixes",
+        "title": "Amend starts from the message you already wrote",
+        "text": "Flipping the Amend checkbox — or hitting \"Amend last commit…\" or the keyboard shortcut — now loads HEAD's summary and body into the commit box, and the toggle no longer…"
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 6,
+      "fixes": 2
+    }
+  },
+  {
+    "version": "0.5.3",
+    "date": "2026-09-25",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Enhancements",
+        "title": "Stage or discard a whole folder from the working copy",
+        "text": "Folder rows in the staged and unstaged trees now expose a checkbox to stage or unstage every file underneath plus a discard button, reusing the existing bulk paths — so…"
+      },
+      {
+        "kind": "Bug Fixes",
+        "title": "Dialog scrim now follows the theme",
+        "text": "The modal overlay moves from a hardcoded black fill to a theme-driven `--overlay` token registered in the design system, so light and custom themes dim correctly instead…"
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 1,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "0.5.2",
+    "date": "2026-09-25",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Bug Fixes",
+        "title": "Push now names the refs the remote rejected",
+        "text": "When a push fails, the dialog lists every ref the server refused with its reason instead of toasting success and silently dropping the rejected refs."
+      },
+      {
+        "kind": "Bug Fixes",
+        "title": "Side-by-side selections no longer snap across blank lines",
+        "text": "Dragging a selection across the empty side of a split diff pair stayed anchored to the top of the gap instead of following the cursor; the empty half now holds an invisi…"
+      },
+      {
+        "kind": "Bug Fixes",
+        "title": "The terminal now picks up your login environment",
+        "text": "The embedded shell probes the login shell once for its environment on start, so Homebrew tools, fnm/nvm/volta shims and CJK input resolve the same way they do in a norma…"
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 3
+    }
+  },
+  {
+    "version": "0.5.1",
+    "date": "2026-09-25",
+    "summary": "The let-the-machine-book-it release. AI now reads your working copy and books every change into its own commit, the Git verbs you reach for a hundred times a day finally have keys, and the AppImage stops leaking its own launch environment into everything it spawns.",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "Shipped AI atomic commits",
+        "text": "One button — or `mod+Shift+A` — hands your uncommitted changes to the AI, which splits them into logical commits: each hunk and whole file becomes a selectable unit, the…"
+      },
+      {
+        "kind": "Major Features",
+        "title": "Bound the rest of the Git verbs to keys",
+        "text": "Force push (`Shift+P`) and push-with-tags (`Shift+T` / `Ctrl+T`) join fetch, pull and push in the registry, and `Ctrl+C` now aborts an in-progress merge, rebase or amend…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Tuned the AI style for atomic commits",
+        "text": "The atomic planner ships a default instruction set (one logical change per commit, conventional format, tests kept with the change they cover) and accepts a custom overr…"
+      },
+      {
+        "kind": "Bug Fixes",
+        "title": "Sanitized the AppImage environment for every child process",
+        "text": "linuxdeploy's launch hooks exported `PYTHONHOME`, `GTK_THEME`, `GDK_BACKEND`, the launcher vars and the mount's own `PATH`/`LD_LIBRARY_PATH`/`XDG_DATA_DIRS` entries, and…"
+      },
+      {
+        "kind": "Bug Fixes",
+        "title": "Handed prefix-picker focus back to the summary",
+        "text": "Radix returned focus to the chip trigger on menu close, yanking it off the message right after the last pick; focus now lands on the summary explicitly once the menu unm…"
+      },
+      {
+        "kind": "Bug Fixes",
+        "title": "Stopped long repository names from breaking the toolbar",
+        "text": "The switcher is now `min-w-0` with truncating name and branch lines, so a deep path or a worktree suffix no longer pushes the controls out of the bar."
+      },
+      {
+        "kind": "Bug Fixes",
+        "title": "Fixed the quit button border",
+        "text": "It renders as a ghost button with the danger tint instead of a mismatched outline."
+      }
+    ],
+    "counts": {
+      "features": 2,
+      "enhancements": 1,
+      "fixes": 4
+    }
+  },
+  {
+    "version": "0.5.0",
+    "date": "2026-09-24",
+    "summary": "The keyboard-first release. Commit prefixes turn conventions into keyboard dropdowns, every binding lives in one registry with an on-screen reference, and repo-hopping is all shortcuts — while the glass menus that ate every click finally let go.",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "Launched keyboard-selectable commit prefix lists",
+        "text": "Define up to three global prefix lists and pick from them with keyboard dropdowns in the commit box — focusing the box opens the first list, choosing a value advances to…"
+      },
+      {
+        "kind": "Major Features",
+        "title": "Shaped prefix lists with templates",
+        "text": "Each list can carry a template like `<type>(<scope>):`, `[<scope>]<type>:` or `<type>-` instead of the default space-and-colon join — tokens are the list names, empty gr…"
+      },
+      {
+        "kind": "Major Features",
+        "title": "Built the central keymap registry with on-screen reference",
+        "text": "Every binding is declared once in `shared/keymap.ts` and bound by id, so a key cannot exist without showing up in Settings > Shortcuts and the `?` overlay."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Turned repo-hopping into shortcuts",
+        "text": "Ctrl+W closes the active repo, Ctrl+O opens a searchable recent/discovered dialog with browse and clone actions, H goes home with Esc reopening the last repo, Ctrl+1–9 j…"
+      },
+      {
+        "kind": "Major Features",
+        "title": "Remapped the palette to mod+P",
+        "text": "Ctrl+K is now the full shortcuts reference; the palette lives on Ctrl+P across registry, hints and docs."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Quit gitmoire from anywhere",
+        "text": "Quit button plus palette entry and the app.quit binding, all routed through the quitApp transport with the shortcut shown on every surface."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Colored the repo logo by sync status",
+        "text": "The switcher logo now reads yellow for uncommitted changes, red for an in-progress rebase or merge, blue for a diverged branch, purple when clean and pushed — precedence…"
+      }
+    ],
+    "counts": {
+      "features": 7,
+      "enhancements": 5,
+      "fixes": 3
+    }
+  },
+  {
+    "version": "0.4.0",
+    "date": "2026-09-23",
+    "summary": "The glass-and-shortcuts release. gitmoire now wears your repo's logo as a cinematic backdrop behind the graph, every surface went translucent glass, files open straight from the command palette with real icons, and the keyboard-first flow picked up four new single-key superpowers.",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "Shipped the logo backdrop + glassy surfaces",
+        "text": "Your repo's logo now looms behind the commit graph with a radial fade for readability, while the toolbar, tabs, sidebar, inspector, status bar and diff surfaces all went…"
+      },
+      {
+        "kind": "Major Features",
+        "title": "Unleashed file icons + open-from-palette",
+        "text": "Every file row now wears its own explorer icon, and ⌘K → Open file… jumps you to any file with Ctrl + ⇧ + P."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Launched project logo controls in Settings",
+        "text": "Set, change or remove the active repo's logo without leaving Settings — with a live preview of the current logo per repository."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Supercharged the keyboard flow",
+        "text": "Four new single-key shortcuts: toggle amend (E), create branch (B), new worktree (W), create tag (T) — all wired into the palette with visible key hints, plus a proper c…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Dramatically hardened logo matching on Windows",
+        "text": "Logo lookup now normalizes UNC prefixes, slashes, trailing separators and case, so a logo set from one path spelling survives every other spelling Windows throws at it."
+      },
+      {
+        "kind": "Bug Fixes",
+        "title": "Obliterated the Windows Reveal-in-Explorer dead end",
+        "text": "Forward slashes are converted before hitting Explorer's `/select`, so Reveal now lands on your file instead of silently opening Explorer's default folder."
+      },
+      {
+        "kind": "Bug Fixes",
+        "title": "Eliminated the Windows terminal MODULE_NOT_FOUND trap",
+        "text": "The embedded terminal now prefers pwsh, falls back to powershell, and passes `-ExecutionPolicy Bypass -NoLogo` so your profile loads and fnm/nvm/volta shims activate — `…"
+      }
+    ],
+    "counts": {
+      "features": 3,
+      "enhancements": 2,
+      "fixes": 3
+    }
+  },
+  {
+    "version": "0.3.4",
+    "date": "2026-09-21",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Bug Fixes",
+        "title": "Linux AppImage: WebKit GPU/EGL rendering is disabled inside the AppImage",
+        "text": "The AppImage now starts with software rendering to avoid the EGL error some systems hit on launch."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "0.3.3",
+    "date": "2026-09-21",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "Edit a commit message in place",
+        "text": "Select a commit you have not pushed yet and double-click its message in the inspector, or use the pencil button or the graph's right-click menu."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Add a remote from the sidebar",
+        "text": "The Remotes header has a \"+\" and the empty state an \"Add remote\" button."
+      },
+      {
+        "kind": "Bug Fixes",
+        "title": "macOS stops asking for Desktop, Documents or Downloads access over and over",
+        "text": "The app bundle shipped without a code signature, so macOS could not hold on to your answer."
+      }
+    ],
+    "counts": {
+      "features": 1,
+      "enhancements": 1,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "0.3.1",
+    "date": "2026-09-21",
+    "summary": "The Linux-graphics patch. 0.3.0's AppImage rendered everywhere except where it mattered — Arch machines with no system EGL stack died on launch with `EGL_BAD_PARAMETER`. This release bundles what the bundle was missing, and the release pipeline that ships it now points at the right directories.",
+    "highlights": [
+      {
+        "kind": "Bug Fixes",
+        "title": "Obliterated the Arch Linux launch crash",
+        "text": "We now ship the missing EGL, OpenGL and graphics libraries plus the runtime dependencies inside the AppImage build, so CI-built artifacts render on systems that don't ca…"
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "0.3.0",
+    "date": "2026-09-21",
+    "summary": "The make-it-yours release. Home is now a real project launcher that finds every repo on your machine, each repo can wear its own logo on its tab, your app accent follows that logo, files open in proper center tabs with an editor that tracks your unsaved work, and the whole product finally spells its name right.",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "Project launcher home",
+        "text": "We shipped the end of the lonely recents list: register one or more project directories and gitmoire recursively scans each for `.git` repositories — safety-bounded with…"
+      },
+      {
+        "kind": "Major Features",
+        "title": "Per-repo project logos",
+        "text": "Every repository can now wear its own logo on its tab."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Logo accent lock",
+        "text": "We unleashed the app's chameleon mode: the active repo's logo lends its dominant color to the app-wide accent, locked on by default with a per-repo escape hatch."
+      },
+      {
+        "kind": "Major Features",
+        "title": "Center-tabbed file editor with draft tracking",
+        "text": "Files now open in real center tabs with dirty-state awareness — your unsaved edits are tracked per file, so navigating away never silently eats your work."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Rebrand polished to gleaming perfection: gitmoire",
+        "text": "Every user-facing surface now spells it lowercase, and the CLI answers to `gitmoire` with `gitmo` kept as a short alias, so existing muscle memory keeps working."
+      },
+      {
+        "kind": "Bug Fixes",
+        "title": "Exorcised the AppImage environment leak",
+        "text": "Children spawned inside the AppImage — the terminal PTY, git, ssh, editors, AI CLIs — used to inherit the runtime's `APPIMAGE`/`APPDIR`/`OWD` variables and mount-prefixe…"
+      }
+    ],
+    "counts": {
+      "features": 4,
+      "enhancements": 1,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "0.2.0",
+    "date": "2026-09-18",
+    "summary": "The keyboard-first release. The ten git operations you reach for all day now answer to single keys, the diff lets you pick hunks like a playlist, the terminal finally right-clicks like a civilized app, and the whole product is gitmoire now — new name, new wordmark, same 14 MB attitude.",
+    "highlights": [
+      {
+        "kind": "Major Features",
+        "title": "Single-key git flow",
+        "text": "We shipped the fastest way to drive gitmoire: `F` fetches all remotes, `L` pulls, `P` pushes, `A` stages all, `C` focuses the commit box (`Ctrl`/`Cmd` + `Enter` commits,…"
+      },
+      {
+        "kind": "Major Features",
+        "title": "The fast keys keep their guards",
+        "text": "Discard and hard reset always confirm first, reset refuses to arm on a dirty tree, `Y` is blocked with a warning when it would rewrite commits already pushed upstream, a…"
+      },
+      {
+        "kind": "Major Features",
+        "title": "Live hunk pick mode in the diff",
+        "text": "The center diff for a single unstaged file now offers Old/New per hunk, so you keep exactly the hunks you want."
+      },
+      {
+        "kind": "Major Features",
+        "title": "File explorer in the inspector",
+        "text": "We launched a working-tree file listing backed by the new `repo_worktree_files` command, skipping `.git` and ignored paths, with a collapsed-by-default tree and a demo-m…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Terminal right-click menu",
+        "text": "Right-clicking the integrated terminal was swallowed by the global context-menu guard."
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Design system overhauled",
+        "text": "New `Icon` export and `Wordmark` primitive, mono prop on inputs, `head`/`dashed` badge tones, sized spinner, and the font stack upgraded to Inter Variable — showcased in…"
+      },
+      {
+        "kind": "Enhancements",
+        "title": "Rebrand unleashed: gitmoire",
+        "text": "Every user-facing surface now says gitmoire, and the CLI is `gitmoire` with `gitmo` kept as a short alias, so existing muscle memory keeps working."
+      }
+    ],
+    "counts": {
+      "features": 4,
+      "enhancements": 3,
+      "fixes": 1
+    }
+  }
+]
