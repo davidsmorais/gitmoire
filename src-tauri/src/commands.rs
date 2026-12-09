@@ -1432,6 +1432,10 @@ pub struct StatsState {
     cancels: std::sync::Mutex<
         std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
     >,
+    /// One indexer per repo at a time: concurrent writers contend for SQLite's lock.
+    running: std::sync::Mutex<
+        std::collections::HashMap<String, std::sync::Arc<std::sync::Mutex<()>>>,
+    >,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -1449,15 +1453,28 @@ pub async fn stats_index(
     path: String,
 ) -> AppResult<crate::core::stats::IndexOutcome> {
     let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    state
+    // A newer request supersedes an in-flight one for the same repo.
+    if let Some(previous) = state
         .cancels
         .lock()
         .map_err(|e| AppError::other(e.to_string()))?
-        .insert(path.clone(), flag.clone());
+        .insert(path.clone(), flag.clone())
+    {
+        previous.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    let gate = state
+        .running
+        .lock()
+        .map_err(|e| AppError::other(e.to_string()))?
+        .entry(path.clone())
+        .or_default()
+        .clone();
     let base = projects_base(&app)?;
     let emitter = app.clone();
     let key = path.clone();
+    let own_flag = flag.clone();
     let result = blocking(move || {
+        let _guard = gate.lock().map_err(|e| AppError::other(e.to_string()))?;
         crate::core::stats::index(&base, &path, &flag, &|progress| {
             let _ = emitter.emit(
                 "stats-progress",
@@ -1470,7 +1487,12 @@ pub async fn stats_index(
     })
     .await;
     if let Ok(mut cancels) = state.cancels.lock() {
-        cancels.remove(&key);
+        if cancels
+            .get(&key)
+            .is_some_and(|current| std::sync::Arc::ptr_eq(current, &own_flag))
+        {
+            cancels.remove(&key);
+        }
     }
     result
 }

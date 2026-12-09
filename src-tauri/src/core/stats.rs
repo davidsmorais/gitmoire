@@ -280,6 +280,10 @@ fn open_db(base: &Path, repo_path: &str) -> AppResult<Connection> {
         std::fs::create_dir_all(parent)?;
     }
     let conn = Connection::open(path).map_err(db_err)?;
+    // Large repos hold the write lock for a while; wait instead of failing with
+    // "database is locked" (rusqlite's default is only 5s).
+    conn.busy_timeout(std::time::Duration::from_secs(60))
+        .map_err(db_err)?;
     conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")
         .map_err(db_err)?;
     init_schema(&conn)?;
@@ -675,25 +679,33 @@ pub fn index(
     let mut excluder = Excluder::new(&repo, head);
     let mut done: u64 = 0;
     for chunk in pending.chunks(BATCH_SIZE) {
-        let tx = conn.transaction().map_err(db_err)?;
+        // Diff commits first (slow) and only hold the SQLite write lock for the inserts.
+        let mut rows = Vec::with_capacity(chunk.len());
+        let mut cancelled = false;
         for oid in chunk {
             if cancel.load(Ordering::Relaxed) {
-                tx.commit().map_err(db_err)?;
-                return Ok(IndexOutcome {
-                    tip: stored_tip,
-                    indexed: done,
-                    total_commits: count_commits(&conn)?,
-                    rebuilt,
-                    cancelled: true,
-                    up_to_date: false,
-                    elapsed_ms: elapsed(started),
-                });
+                cancelled = true;
+                break;
             }
-            let row = read_commit(&repo, mailmap.as_ref(), *oid, &mut excluder)?;
-            insert_commit(&tx, &row)?;
+            rows.push(read_commit(&repo, mailmap.as_ref(), *oid, &mut excluder)?);
+        }
+        let tx = conn.transaction().map_err(db_err)?;
+        for row in &rows {
+            insert_commit(&tx, row)?;
             done += 1;
         }
         tx.commit().map_err(db_err)?;
+        if cancelled {
+            return Ok(IndexOutcome {
+                tip: stored_tip,
+                indexed: done,
+                total_commits: count_commits(&conn)?,
+                rebuilt,
+                cancelled: true,
+                up_to_date: false,
+                elapsed_ms: elapsed(started),
+            });
+        }
         progress(StatsProgress {
             phase: "indexing".into(),
             done,
