@@ -131,5 +131,7 @@ describe('demoReplay', () => {
     expect(demoReplay({ from: start, to: 'v0.4.0' })).toHaveLength(3);
     expect(() => demoReplay({ from: 'main', to: 'v0.4.0' })).toThrow('not an ancestor');
     expect(() => demoReplay({ from: 'nope-not-a-ref' })).toThrow('not found');
+    expect(demoReplay({ from: 'v0.3.0', to: 'develop' }).length).toBeGreaterThan(0);
+    expect(demoReplay({ to: 'HEAD' })).toHaveLength(demoReplay({}).length);
   });
 });

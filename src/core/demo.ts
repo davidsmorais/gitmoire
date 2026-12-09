@@ -278,7 +278,11 @@ export function demoReplay(query: ReplayQuery): ReplayCommit[] {
   const find = (rev: string | undefined) => {
     const q = rev?.trim().toLowerCase();
     if (!q) return -1;
-    const index = commits.findIndex((c) => c.oid.startsWith(q) || c.refs.some((r) => r.shorthand.toLowerCase() === q));
+    const refOid =
+      q === 'head'
+        ? demoRepo.headOid
+        : (demoBranches.find((b) => b.name.toLowerCase() === q)?.targetOid ?? demoTags.find((t) => t.name.toLowerCase() === q)?.targetOid);
+    const index = commits.findIndex((c) => (refOid ? c.oid === refOid : c.oid.startsWith(q) || c.refs.some((r) => r.shorthand.toLowerCase() === q)));
     if (index < 0) throw new Error(`revision '${rev?.trim()}' not found`);
     return index;
   };
