@@ -4,8 +4,8 @@ This recipe repackages the official x86_64 Linux `.deb` as a native pacman
 package. It uses system GTK and WebKit libraries and installs the upstream
 desktop entry and icons, plus a `gitmo` symlink. It does not compile the app.
 The pinned version is 1.0.2; its SHA-256 comes from GitHub's release asset metadata.
-The app is closed source, so the package ships a custom `LICENSE` (in this
-directory) that is installed under `/usr/share/licenses/gitmoire-bin/`.
+The app is MIT licensed; the `LICENSE` in this directory (a copy of the
+repository's) is installed under `/usr/share/licenses/gitmoire-bin/`.
 
 ## Build and install
 
