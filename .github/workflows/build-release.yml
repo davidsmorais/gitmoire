@@ -17,10 +17,6 @@ on:
       version:
         description: Release version, e.g. 1.0.0 (must equal the version in the source at that ref)
         required: true
-      verbose_logs:
-        description: Stream raw build output to the Actions log
-        type: boolean
-        default: false
   push:
     tags: ['v*']
 
@@ -89,7 +85,6 @@ jobs:
           - os: ubuntu-latest
             args: ''
     env:
-      VERBOSE_LOGS: ${{ inputs.verbose_logs && 'true' || 'false' }}
       VERSION: ${{ needs.meta.outputs.version }}
       NODE_NO_WARNINGS: '1'
       CI: 'true'
@@ -145,13 +140,13 @@ jobs:
 
       - name: Install dependencies
         shell: bash
-        run: bash scripts/ci-quiet.sh pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Generate icons
         shell: bash
         run: |
-          bash scripts/ci-quiet.sh pnpm icons
-          bash scripts/ci-quiet.sh pnpm exec tauri icon src-tauri/icons/icon.png
+          pnpm icons
+          pnpm exec tauri icon src-tauri/icons/icon.png
 
       # Optional. Without these secrets the build keeps the ad-hoc signature from
       # tauri.conf.json (signingIdentity "-") and is not notarized.
@@ -189,6 +184,13 @@ jobs:
             echo "Developer ID signing enabled; notarization secrets not set, skipping notarization."
           fi
 
+      - name: Require updater signing key
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::TAURI_SIGNING_PRIVATE_KEY secret is not set (updater artifacts cannot be signed)"; exit 1; }
+
       - name: Build
         shell: bash
         env:
@@ -200,7 +202,7 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
           CARGO_TERM_QUIET: 'true'
           CARGO_TERM_COLOR: never
-        run: bash scripts/ci-quiet.sh pnpm tauri build ${{ matrix.args }} ${TAURI_EXTRA_ARGS:-}
+        run: pnpm tauri build ${{ matrix.args }} ${TAURI_EXTRA_ARGS:-}
 
       - name: Verify no sourcemaps ship
         shell: bash
@@ -222,7 +224,8 @@ jobs:
           chmod +x "$work/app.AppImage"
           (cd "$work" && ./app.AppImage --appimage-extract >/dev/null)
           if find "$work/squashfs-root" -name 'libwayland-*' | grep -q .; then
-            echo "::error::AppImage bundles libwayland (crashes on Arch with EGL_BAD_PARAMETER)"
+            find "$work/squashfs-root" -name 'libwayland-*'
+            echo "::error::AppImage bundles libwayland (crashes on Arch with EGL_BAD_PARAMETER, see DECISIONS.md G47)"
             exit 1
           fi
 
