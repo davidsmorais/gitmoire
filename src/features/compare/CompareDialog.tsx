@@ -120,7 +120,7 @@ export function CompareDialog() {
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
-      <DialogContent className="flex h-[80vh] max-w-6xl flex-col gap-3">
+      <DialogContent className="flex h-[80%] max-w-6xl flex-col gap-3">
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2">
             <span className="max-w-64 truncate font-mono">{headLabel}</span>

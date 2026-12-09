@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { matches } from '@/shared/useShortcuts';
+import { isShortcutOverlayTarget, matches } from '@/shared/useShortcuts';
 import { matchesSummonShortcut } from '@/shared/summonShortcut';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
@@ -59,6 +59,7 @@ export function summonBuiltIn(agentId: string, program: string, label: string): 
 export function useAgentSummonShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229 || isShortcutOverlayTarget(event.target)) return;
       const ui = useUi.getState();
       if (ui.paletteOpen || ui.dialog || ui.conflictFile) return;
       const settings = useSettings.getState();

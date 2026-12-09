@@ -27,6 +27,18 @@ All notable changes to gitmoire are documented here. The format follows
   Reviews with no pull request stay local, and every run lands in the agent run
   log.
 
+### Fixes
+
+- Dialogs and the command palette stay inside small windows, including when
+  browser zoom and app zoom are combined; long contents scroll to their actions.
+- Destructive confirmations initially focus Cancel, preventing an accidental
+  Enter press from accepting the destructive action.
+- Repository and custom summon shortcuts no longer trigger behind dialogs or
+  menus, and composing text does not activate shortcuts. App zoom remains
+  available inside dialogs.
+- The repository picker announces its active result and keeps keyboard-selected
+  rows visible, including after filtering or reaching an empty result list.
+
 ## [0.17.1] — 2026-12-03
 
 ### ✨ Enhancements

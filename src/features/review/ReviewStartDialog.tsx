@@ -183,7 +183,7 @@ export function ReviewStartDialog() {
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && closeStart()}>
-      <DialogContent className="max-h-[85vh] max-w-xl overflow-y-auto">
+      <DialogContent className="max-h-[85%] max-w-xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <SearchCheck className="size-4 text-primary" />
@@ -347,5 +347,4 @@ export function ReviewStartDialog() {
     </Dialog>
   );
 }
-
 

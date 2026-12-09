@@ -101,6 +101,7 @@ function PathBlock({ path }: { path: string }) {
 export function ConfirmHost() {
   const { request, settle } = useConfirmStore();
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const [hide, setHide] = useState(false);
   const doNotShowAgain = request?.doNotShowAgain ?? null;
   useEffect(() => {
@@ -122,7 +123,7 @@ export function ConfirmHost() {
         className="max-w-sm"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          confirmRef.current?.focus();
+          (request?.destructive ? cancelRef : confirmRef).current?.focus();
         }}
       >
         <DialogHeader>
@@ -140,7 +141,7 @@ export function ConfirmHost() {
           </label>
         )}
         <DialogFooter className="flex-wrap">
-          <Button variant="ghost" onClick={() => dismiss('cancel')}>
+          <Button ref={cancelRef} variant="ghost" onClick={() => dismiss('cancel')}>
             {request?.cancelLabel ?? 'Cancel'}
           </Button>
           {request?.alternateLabel && (

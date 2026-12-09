@@ -610,9 +610,9 @@ export function CommandPalette({
       onOpenChange={handleOpenChange}
       label="Command palette"
       shouldFilter={mode === 'commands'}
-      className="fixed left-1/2 top-24 z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-lg border border-primary/25 bg-surface-overlay/70 shadow-soft animate-slide-up"
+      className="fixed left-1/2 top-[min(6rem,10%)] z-50 flex max-h-[80%] w-[calc(100%_-_2rem)] max-w-lg -translate-x-1/2 flex-col overflow-hidden rounded-lg border border-primary/25 bg-surface-overlay/70 shadow-soft animate-slide-up"
     >
-      <div aria-hidden="true" className="h-0.5 bg-gradient-to-r from-primary/70 via-primary/25 to-transparent" />
+      <div aria-hidden="true" className="h-0.5 shrink-0 bg-gradient-to-r from-primary/70 via-primary/25 to-transparent" />
       <Command.Input
         value={search}
         onValueChange={handleSearchChange}
@@ -661,9 +661,9 @@ export function CommandPalette({
             setMode('commands');
           }
         }}
-        className="h-11 w-full border-b border-border-subtle bg-transparent px-4 text-sm text-foreground outline-none placeholder:text-faint"
+        className="h-11 w-full shrink-0 border-b border-border-subtle bg-transparent px-4 text-sm text-foreground outline-none placeholder:text-faint"
       />
-      <Command.List className="max-h-80 overflow-y-auto p-1.5 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-faint">
+      <Command.List className="min-h-0 max-h-80 overflow-y-auto p-1.5 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-faint">
         {mode !== 'quickCommits' && !(mode !== 'commands' && (filesLoading || filesError)) && (
           <Command.Empty className="py-8 text-center text-sm text-faint">No results.</Command.Empty>
         )}

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { isShortcutOverlayTarget } from '@/shared/useShortcuts';
 import { matchesSummonShortcut } from '@/shared/summonShortcut';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
@@ -8,6 +9,7 @@ import { runCustomAction } from './run';
 export function useActionSummonShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229 || isShortcutOverlayTarget(event.target)) return;
       const ui = useUi.getState();
       if (ui.paletteOpen || ui.dialog || ui.conflictFile) return;
       const repo = useRepo.getState().repo;

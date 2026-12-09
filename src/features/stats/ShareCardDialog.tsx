@@ -74,7 +74,7 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, on
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[90%] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{wrapped ? 'Repo Wrapped' : 'Share stats card'}</DialogTitle>
           <DialogDescription>

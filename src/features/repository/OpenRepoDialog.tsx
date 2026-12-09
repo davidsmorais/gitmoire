@@ -1,5 +1,5 @@
 import { EMPTY, BUSY } from '@/shared/copy';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { FolderGit2, FolderOpen, GitBranchPlus } from 'lucide-react';
@@ -36,6 +36,8 @@ export function OpenRepoDialog() {
   const loadingProjects = useProjects((s) => s.loading);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const listId = useId();
+  const listRef = useRef<HTMLDivElement>(null);
 
   const isOpen = dialog === 'openRepo';
 
@@ -77,6 +79,15 @@ export function OpenRepoDialog() {
     setActiveIndex(0);
   }, [query]);
 
+  useEffect(() => {
+    setActiveIndex((index) => Math.min(index, Math.max(0, filtered.length - 1)));
+  }, [filtered.length]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [isOpen, activeIndex, filtered]);
+
   const openRepo = async (path: string) => {
     if (useRepo.getState().opening !== null) return;
     try {
@@ -94,13 +105,15 @@ export function OpenRepoDialog() {
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActiveIndex((i) => Math.min(filtered.length - 1, i + 1));
+      setActiveIndex((i) => Math.min(Math.max(0, filtered.length - 1), i + 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActiveIndex((i) => Math.max(0, i - 1));
     } else if (e.key === 'Enter') {
+      e.preventDefault();
       const target = filtered[activeIndex];
       if (target) void openRepo(target.path);
     }
@@ -120,8 +133,13 @@ export function OpenRepoDialog() {
             onKeyDown={onKeyDown}
             placeholder="Search repositories, ↑↓ to choose, ⏎ to open"
             aria-label="Search repositories"
+            role="combobox"
+            aria-expanded={isOpen}
+            aria-autocomplete="list"
+            aria-controls={listId}
+            aria-activedescendant={filtered[activeIndex] ? `${listId}-${activeIndex}` : undefined}
           />
-          <div className="max-h-72 overflow-y-auto" role="listbox" aria-label="Repositories">
+          <div ref={listRef} id={listId} className="max-h-72 overflow-y-auto" role="listbox" aria-label="Repositories">
             {loadingProjects && entries.length === 0 ? (
               <p className="flex items-center justify-center gap-2 px-3 py-8 text-sm text-faint">
                 <Spinner className="size-3.5 text-primary" /> {BUSY.repositories}
@@ -139,6 +157,7 @@ export function OpenRepoDialog() {
                 return (
                   <div
                     key={entry.path}
+                    id={`${listId}-${index}`}
                     role="option"
                     aria-selected={active}
                     className={cn(

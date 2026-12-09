@@ -2752,9 +2752,9 @@ export function SettingsDialog() {
         closeDialog();
       }}
     >
-      <DialogContent className="max-w-6xl overflow-hidden p-0">
+      <DialogContent className="h-[min(860px,90%)] max-w-6xl overflow-hidden p-0">
         <DialogTitle className="sr-only">Settings</DialogTitle>
-        <div className="flex h-[min(860px,90vh)] max-h-[90vh]">
+        <div className="flex h-full">
           <nav className="flex w-52 shrink-0 flex-col border-r border-border-subtle bg-surface">
             <p className="px-4 pb-2 pt-4 text-xs font-semibold uppercase tracking-wide text-faint">
               Settings

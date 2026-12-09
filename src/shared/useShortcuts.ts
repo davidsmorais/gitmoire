@@ -6,10 +6,12 @@ export interface Shortcut {
   id: KeyId;
   handler: (event: KeyboardEvent) => void;
   allowInInput?: boolean;
+  allowInDialog?: boolean;
   skipInInput?: boolean;
 }
 
 export function matches(event: KeyboardEvent, combo: string): boolean {
+  if (event.isComposing || event.keyCode === 229) return false;
   const parts = combo.toLowerCase().split('+');
   const key = parts[parts.length - 1] || '+';
   const needCtrl = parts.includes('ctrl') || parts.includes('control');
@@ -67,11 +69,21 @@ function inEditable(event: KeyboardEvent): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
 }
 
+export function isShortcutOverlayTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el?.closest?.('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]');
+}
+
+export function shortcutAllowed(event: KeyboardEvent, shortcut: Shortcut): boolean {
+  return !isShortcutOverlayTarget(event.target) || shortcut.allowInDialog === true;
+}
+
 export function useShortcuts(shortcuts: Shortcut[]): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented && event.key === 'Escape') return;
       for (const shortcut of shortcuts) {
+        if (!shortcutAllowed(event, shortcut)) continue;
         for (const combo of binding(shortcut.id).keys) {
           if (!matches(event, combo)) continue;
           const hasModifier =

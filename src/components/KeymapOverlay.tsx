@@ -20,6 +20,7 @@ export function KeymapOverlay() {
     () => [
       {
         id: 'app.keymap',
+        allowInDialog: open,
         handler: (event: KeyboardEvent) => {
           const ui = useUi.getState();
           if (ui.dialog || ui.paletteOpen) return;
@@ -28,7 +29,7 @@ export function KeymapOverlay() {
         },
       },
     ],
-    [],
+    [open],
   );
   useShortcuts(shortcuts);
 

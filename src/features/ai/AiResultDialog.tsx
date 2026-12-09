@@ -28,7 +28,7 @@ export function AiResultDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="flex max-h-[85vh] w-[min(56rem,90vw)] max-w-none flex-col"
+        className="flex max-h-[85%] w-[min(56rem,90%)] max-w-none flex-col"
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">

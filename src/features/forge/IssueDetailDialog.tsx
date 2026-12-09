@@ -74,7 +74,7 @@ export function IssueDetailDialog() {
   const title = issue.title.trim() || `#${issue.number}`;
   return (
     <Dialog open={open} onOpenChange={(next) => !next && closeIssue()}>
-      <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col">
+      <DialogContent className="flex max-h-[85%] max-w-2xl flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-start gap-2">
             {issue.state === 'closed' ? (

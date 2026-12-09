@@ -264,7 +264,7 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && closeDialog()}>
-      <DialogContent className="flex max-h-[85vh] max-w-3xl flex-col">
+      <DialogContent className="flex max-h-[85%] max-w-3xl flex-col">
         <DialogHeader>
           <DialogTitle>Reflog time-machine</DialogTitle>
           <DialogDescription>

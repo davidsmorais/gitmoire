@@ -1,11 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { matches } from '@/shared/useShortcuts';
+import { matches, shortcutAllowed, type Shortcut } from '@/shared/useShortcuts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { COEXISTING_SCOPES, KEYMAP, bindingScopes, formatCombo } from '@/shared/keymap';
 
 const key = (k: string, mods: Partial<KeyboardEvent> = {}) =>
   ({ key: k, code: '', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods }) as KeyboardEvent;
+
+describe('shortcut input ownership', () => {
+  const shortcut: Shortcut = { id: 'repo.close', handler: () => undefined };
+  const target = (role: string | null) => ({
+    closest: (selector: string) => role && selector.includes(`[role="${role}"]`) ? {} : null,
+  }) as unknown as EventTarget;
+
+  it('does not match composition keystrokes, including WebKit composition-end events', () => {
+    expect(matches(key('w', { ctrlKey: true, isComposing: true }), 'mod+w')).toBe(false);
+    expect(matches(key('Enter', { keyCode: 229 }), 'enter')).toBe(false);
+    expect(matches(key('w', { ctrlKey: true }), 'mod+w')).toBe(true);
+  });
+
+  it('keeps repository shortcuts out of dialog controls and portalled menus', () => {
+    for (const role of ['dialog', 'alertdialog', 'menu', 'listbox']) {
+      expect(shortcutAllowed(key('w', { target: target(role) }), shortcut)).toBe(false);
+    }
+    expect(shortcutAllowed(key('w', { target: target(null) }), shortcut)).toBe(true);
+    expect(shortcutAllowed(key('w', { target: null }), shortcut)).toBe(true);
+  });
+
+  it('only allows shortcuts explicitly opted into dialogs, not every input shortcut', () => {
+    const event = key('+', { target: target('dialog') });
+    expect(shortcutAllowed(event, { ...shortcut, allowInInput: true })).toBe(false);
+    expect(shortcutAllowed(event, { ...shortcut, allowInDialog: true })).toBe(true);
+  });
+});
 
 describe('matches: shifted symbols', () => {
   it('binds ? even though typing it needs Shift', () => {

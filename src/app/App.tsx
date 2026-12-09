@@ -86,9 +86,9 @@ function Shell() {
 
   const appShortcuts = useMemo<Shortcut[]>(
     () => [
-      { id: 'app.zoomIn', handler: () => useSettings.getState().zoomIn(), allowInInput: true },
-      { id: 'app.zoomOut', handler: () => useSettings.getState().zoomOut(), allowInInput: true },
-      { id: 'app.zoomReset', handler: () => useSettings.getState().zoomReset(), allowInInput: true },
+      { id: 'app.zoomIn', handler: () => useSettings.getState().zoomIn(), allowInInput: true, allowInDialog: true },
+      { id: 'app.zoomOut', handler: () => useSettings.getState().zoomOut(), allowInInput: true, allowInDialog: true },
+      { id: 'app.zoomReset', handler: () => useSettings.getState().zoomReset(), allowInInput: true, allowInDialog: true },
       { id: 'app.quit', handler: () => void quitApp() },
       {
         id: 'agent.togglePane',
