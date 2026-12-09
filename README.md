@@ -14,6 +14,8 @@
   <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-374151.svg" />
   <img alt="Size" src="https://img.shields.io/badge/size-14_MB-8C15F9.svg" />
   <a href="https://gitmoire.app/"><img alt="Website" src="https://img.shields.io/badge/website-gitmoire.app-8C15F9.svg" /></a>
+  <a href="https://github.com/davidsmorais/gitmoire"><img alt="GitHub" src="https://img.shields.io/badge/github-davidsmorais%2Fgitmoire-374151.svg" /></a>
+  <a href="https://github.com/davidsmorais/gitmoire/issues"><img alt="Issues" src="https://img.shields.io/badge/issues-report%20a%20bug-8C15F9.svg" /></a>
 </p>
 
 ---
@@ -180,6 +182,10 @@ Details in [docs/Architecture.md](docs/Architecture.md), conventions in [AGENTS.
 If gitmoire saves you a gigabyte and a headache, buy me a coffee.
 
 <a href="https://www.buymeacoffee.com/davidmorais"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=davidmorais&button_colour=40DCA5&font_colour=ffffff&font_family=Lato&outline_colour=000000&coffee_colour=FFDD00" alt="Buy me a coffee" /></a>
+
+## Source and issues
+
+The code lives at [github.com/davidsmorais/gitmoire](https://github.com/davidsmorais/gitmoire). Found a bug or want a spell added? Open an [issue](https://github.com/davidsmorais/gitmoire/issues).
 
 ## License
 

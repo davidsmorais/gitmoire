@@ -6,6 +6,16 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+gitmoire is open source, and now points you to the repository.
+
+### ✨ Improvements
+
+- **Source and issues, one click away.** Settings → Updates gains a "Source and
+  issues" card with buttons for the GitHub repository and its issues page.
+- **README and website link the repository.** New GitHub and Issues badges and
+  a "Source and issues" section in the README; the website gets a "Source on
+  GitHub" button and GitHub and Issues links in its footer.
+
 
 ## [1.0.0] — 2026-12-09
 

@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { Button, Spinner, Switch } from '@darkmagicstudios/design-system';
 import { appVersion, isTauri, openExternal } from '@/core/ipc';
 import { Field, SettingCard, SettingRow } from '@/features/settings/SettingCard';
-import { RELEASES_PAGE_URL } from './releases';
+import { ISSUES_PAGE_URL, RELEASES_PAGE_URL, SOURCE_REPO_URL } from './releases';
 import { openWhatsNew } from './WhatsNewDialog';
 import { useUpdater } from './store';
 import { checkForUpdates, refreshAutoUpdaterInterval } from './check';
@@ -131,6 +131,20 @@ export function UpdatesSettings() {
           <Button variant="secondary" size="sm" onClick={() => void openExternal(RELEASES_PAGE_URL)}>
             Open releases
           </Button>
+        }
+      />
+      <SettingCard
+        title="Source and issues"
+        description="gitmoire is open source. Browse the code, or report a bug and request a feature on GitHub."
+        action={
+          <div className="flex flex-wrap gap-1.5">
+            <Button variant="secondary" size="sm" onClick={() => void openExternal(SOURCE_REPO_URL)}>
+              GitHub
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => void openExternal(ISSUES_PAGE_URL)}>
+              Issues
+            </Button>
+          </div>
         }
       />
     </div>

@@ -3,6 +3,8 @@ export const RELEASES_REPO = 'gitmoire-releases';
 export const UPDATER_FEED_URL = `https://github.com/${RELEASES_OWNER}/${RELEASES_REPO}/releases/latest/download/latest.json`;
 export const RELEASES_API_LATEST_URL = `https://api.github.com/repos/${RELEASES_OWNER}/${RELEASES_REPO}/releases/latest`;
 export const RELEASES_PAGE_URL = `https://github.com/${RELEASES_OWNER}/${RELEASES_REPO}/releases`;
+export const SOURCE_REPO_URL = 'https://github.com/davidsmorais/gitmoire';
+export const ISSUES_PAGE_URL = `${SOURCE_REPO_URL}/issues`;
 
 export interface LatestReleaseInfo {
   version: string;
