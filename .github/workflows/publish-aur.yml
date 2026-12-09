@@ -70,13 +70,15 @@ jobs:
           # The deb checksum is the second (last) entry in sha256sums.
           sed -i "s/^\([[:space:]]*\)'[0-9a-f]\{64\}')\$/\1'${sum}')/" PKGBUILD
           grep -q "$sum" PKGBUILD || { echo "::error::failed to write checksum"; exit 1; }
-          chown -R nobody .
+          # Arch ships `nobody` as an expired account, so `su nobody` fails.
+          useradd --create-home builder
+          chown -R builder .
 
       - name: Build test and generate .SRCINFO
         working-directory: packaging/arch
         run: |
           set -euo pipefail
-          su nobody -s /bin/bash -c 'makepkg --nodeps --noconfirm --force && makepkg --printsrcinfo > .SRCINFO'
+          su builder -s /bin/bash -c 'makepkg --nodeps --noconfirm --force && makepkg --printsrcinfo > .SRCINFO'
           tar --zstd -tf ./*.pkg.tar.zst | grep -q 'usr/bin/gitmoire$'
           tar --zstd -tf ./*.pkg.tar.zst | grep -q "usr/share/licenses/${AUR_PACKAGE}/LICENSE$"
           cat PKGBUILD .SRCINFO
