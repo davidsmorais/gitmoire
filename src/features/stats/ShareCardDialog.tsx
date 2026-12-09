@@ -6,6 +6,14 @@ import { exportCardPng, exportPng, type ExportTarget } from './exportActions';
 import { renderStatsCard, type StatsCardLayout } from './exportFiles';
 import { buildWrappedCards, PRIVATE_WRAPPED, wrappedFileBase, type WrappedInput } from './wrapped';
 import { Switch } from '@darkmagicstudios/design-system';
+import { LogoPickerDialog } from '@/features/home/LogoPickerDialog';
+import { ShareThemePicker } from './ShareThemePicker';
+import { StatsRangeControl } from './StatsRangeControl';
+import { repoLabel } from './dates';
+import { useShareTheme } from './shareTheme';
+import { GlobalScopePicker } from './GlobalScopePicker';
+import { ShareModeToggle } from './ShareModeToggle';
+import type { StatsTab } from './store';
 
 const LAYOUT_CHOICES: {
   id: StatsCardLayout;
@@ -24,21 +32,29 @@ interface ShareCardDialogProps {
   rangeLabel: string;
   logoUrl?: string | null;
   wrapped?: Omit<WrappedInput, 'privacy'>;
+  tab?: StatsTab;
+  onTabChange?: (tab: StatsTab) => void;
+  hasRepo?: boolean;
+  pending?: boolean;
   onClose: () => void;
 }
 
-export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, onClose }: ShareCardDialogProps) {
+export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, tab, onTabChange, hasRepo, pending, onClose }: ShareCardDialogProps) {
   const [layout, setLayout] = useState<StatsCardLayout>('landscape');
   const [busy, setBusy] = useState(false);
   const [privacy, setPrivacy] = useState(PRIVATE_WRAPPED);
   const [index, setIndex] = useState(0);
   const [preview, setPreview] = useState<{ key: string; url: string } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [logoPickerOpen, setLogoPickerOpen] = useState(false);
+  const theme = useShareTheme((state) => state.theme);
+  const setTheme = useShareTheme((state) => state.setTheme);
   const touchStart = useRef<number | null>(null);
-  const cards = useMemo(() => wrapped ? buildWrappedCards({ ...wrapped, privacy }) : [], [wrapped, privacy]);
+  const cards = useMemo(() => wrapped ? buildWrappedCards({ ...wrapped, privacy }).map((entry) => ({ ...entry, theme })) : [], [wrapped, privacy, theme]);
+  const repoPath = wrapped?.repoPath ?? null;
   const current = Math.min(index, Math.max(0, cards.length - 1));
   const card = cards[current];
-  const previewKey = JSON.stringify([card, layout]);
+  const previewKey = JSON.stringify([card, layout, theme]);
 
   useEffect(() => {
     if (!open || !card) return;
@@ -63,7 +79,7 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, on
     try {
       const saved = card && wrapped
         ? await exportCardPng(card, wrappedFileBase(wrapped.repoPath, privacy), layout)
-        : await exportPng(target, { layout, rangeLabel, logoUrl });
+        : await exportPng(target, { layout, rangeLabel, logoUrl, theme });
       if (saved) { toast.success('Wrapped, sealed, ready to share.'); onClose(); }
     } catch (reason) {
       toast.error(`Could not seal the share card — ${(reason as { message?: string }).message ?? reason}`);
@@ -76,11 +92,17 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, on
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent className="max-h-[90%] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{wrapped ? 'Repo Wrapped' : 'Share stats card'}</DialogTitle>
+          <DialogTitle>{wrapped ? (tab === 'global' ? 'Global Wrapped' : 'Repo Wrapped') : 'Share stats card'}</DialogTitle>
           <DialogDescription>
             {wrapped ? `${rangeLabel}. Your work, a few cards, a little dark magic. Swipe or use the arrow buttons, then save a card as PNG.` : 'Pick a layout and save your stats as a PNG.'}
           </DialogDescription>
         </DialogHeader>
+        {tab && onTabChange && <ShareModeToggle value={tab} onChange={onTabChange} repoDisabled={!hasRepo} disabled={busy} />}
+        {tab === 'global' && <GlobalScopePicker disabled={busy} />}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium uppercase tracking-wide text-muted">Range</span>
+          <StatsRangeControl />
+        </div>
         {wrapped && (
           <>
             <div className="flex flex-wrap gap-4 text-xs">
@@ -95,6 +117,13 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, on
                 </label>
               ))}
             </div>
+            {repoPath && (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                {logoUrl && <img src={logoUrl} alt="" className="size-6 rounded-sm object-contain" />}
+                <Button variant="secondary" size="sm" disabled={busy} onClick={() => setLogoPickerOpen(true)}>{logoUrl ? 'Change logo' : 'Pick a logo'}</Button>
+                {privacy.hideRepos && <span>Logos stay hidden while “Hide repo names and logos” is on.</span>}
+              </div>
+            )}
             <p className="text-xs text-muted">Privacy applies to the preview, PNG, logo and filename. Raw JSON and CSV stay unchanged. Author emails are never added as a card field.</p>
             <div
               className="flex min-h-48 items-center justify-center border border-border bg-background p-2"
@@ -115,7 +144,7 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, on
                 touchStart.current = null;
               }}
             >
-              {previewError ? <p role="alert" className="text-xs text-danger">{previewError}</p> : preview?.key === previewKey ? <img src={preview.url} alt={`Wrapped card ${current + 1}: ${card?.subtitle}`} className="max-h-80 max-w-full object-contain" /> : <Spinner size={20} />}
+              {pending && !wrapped ? <Spinner size={20} /> : previewError ? <p role="alert" className="text-xs text-danger">{previewError}</p> : preview?.key === previewKey ? <img src={preview.url} alt={`Wrapped card ${current + 1}: ${card?.subtitle}`} className="max-h-80 max-w-full object-contain" /> : <Spinner size={20} />}
             </div>
             <div className="flex items-center justify-between gap-2">
               <Button variant="outline" size="sm" disabled={busy || current === 0} onClick={() => setIndex(current - 1)}>← Previous</Button>
@@ -124,6 +153,7 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, on
             </div>
           </>
         )}
+        <ShareThemePicker value={theme} onChange={setTheme} disabled={busy} />
         <div className="grid grid-cols-3 gap-2">
           {LAYOUT_CHOICES.map((choice) => {
             const active = layout === choice.id;
@@ -160,12 +190,13 @@ export function ShareCardDialog({ open, target, rangeLabel, logoUrl, wrapped, on
           <Button variant="ghost" size="sm" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button size="sm" onClick={() => void run()} disabled={busy || !target}>
+          <Button size="sm" onClick={() => void run()} disabled={busy || !target || pending}>
             {busy ? <Spinner size={14} /> : <Share2 className="size-3.5" />}
             {busy ? 'Sealing…' : wrapped ? 'Save this card' : 'Save share card'}
           </Button>
         </DialogFooter>
       </DialogContent>
+      {repoPath && <LogoPickerDialog repo={logoPickerOpen ? { path: repoPath, name: repoLabel(repoPath) } : null} onClose={() => setLogoPickerOpen(false)} />}
     </Dialog>
   );
 }

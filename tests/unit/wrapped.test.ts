@@ -44,8 +44,20 @@ describe('Repo Wrapped', () => {
     expect(cards[0].subtitle).toContain('Personal Wrapped');
     expect(cards[0].tiles[1].value).toBe(`${demoUserStats(query).longestStreak} days`);
     expect(cards[1].section?.rows.length).toBeGreaterThan(0);
-    expect(cards[2].tiles[0].value).toBe('4');
-    expect(cards[2].section?.title).toContain('not attribution');
+    expect(cards[1].subtitle).toBe('Where the work happened');
+    expect(cards[1].section?.rows.length).toBeGreaterThan(0);
+    expect(cards.at(-1)?.tiles[0].value).toBe('4');
+    expect(cards.at(-1)?.section?.title).toContain('not attribution');
+  });
+
+  it('shows repository logos on global cards only when repo names are visible', () => {
+    const user = demoUserStats(query);
+    const logos = { [user.topRepos[0].repo]: 'data:repo-logo' };
+    const visible = buildWrappedCards({ ...input, repoPath: null, repo: null, user, logos, privacy: { hideRepos: false, hideFiles: true, hideEmails: true } });
+    expect(visible[1].section?.rows[0].logoUrl).toBe('data:repo-logo');
+    expect(visible[0].logos).toEqual(['data:repo-logo']);
+    const hidden = buildWrappedCards({ ...input, repoPath: null, repo: null, user, logos });
+    expect(JSON.stringify(hidden)).not.toContain('data:repo-logo');
   });
 
   it('scopes agent runs to the selected repository and does not call them manual commits', () => {

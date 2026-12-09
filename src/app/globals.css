@@ -265,3 +265,16 @@ body {
 .reduce-motion .graph-backdrop-logo {
   transform: none !important;
 }
+
+input[type='date'] {
+  accent-color: hsl(var(--primary));
+}
+
+input[type='date']::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+input[type='date']::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}

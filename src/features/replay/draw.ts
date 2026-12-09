@@ -1,4 +1,7 @@
 import { revealedCount, type ReplayModel, type ReplayNode } from '@darkmagicstudios/core';
+import { GITMOIRE_PATH } from '@darkmagicstudios/design-system';
+import type { StatsCard } from '@/features/stats/exportFiles';
+import { drawSlide, SLIDE_SECONDS } from './drawSlide';
 
 export interface ReplayPalette {
   background: string;
@@ -16,6 +19,8 @@ export interface ReplayFrameInput {
   model: ReplayModel;
   palette: ReplayPalette;
   title: string;
+  logo?: CanvasImageSource | null;
+  slides?: StatsCard[];
   frame: number;
   fps: number;
   durationInFrames: number;
@@ -196,6 +201,32 @@ export function replayProgress(fps: number, durationInFrames: number, frame: num
 }
 
 export function drawReplayFrame(ctx: CanvasRenderingContext2D, input: ReplayFrameInput) {
+  const slides = input.slides ?? [];
+  const slideFrames = Math.round(SLIDE_SECONDS * input.fps);
+  const graphFrames = input.durationInFrames - slides.length * slideFrames;
+  if (slides.length === 0 || graphFrames < 1) {
+    drawGraphFrame(ctx, input);
+    return;
+  }
+  if (input.frame < graphFrames) {
+    drawGraphFrame(ctx, { ...input, durationInFrames: graphFrames });
+    return;
+  }
+  const offset = input.frame - graphFrames;
+  const index = Math.min(slides.length - 1, Math.floor(offset / slideFrames));
+  drawSlide(ctx, {
+    palette: input.palette,
+    card: slides[index],
+    index,
+    total: slides.length,
+    localFrame: offset - index * slideFrames,
+    fps: input.fps,
+    width: input.width,
+    height: input.height,
+  });
+}
+
+function drawGraphFrame(ctx: CanvasRenderingContext2D, input: ReplayFrameInput) {
   const { model, palette, frame, fps, durationInFrames, width: w, height: h } = input;
   const s = Math.min(w, h) / 1080;
   const t = frame / fps;
@@ -214,6 +245,13 @@ export function drawReplayFrame(ctx: CanvasRenderingContext2D, input: ReplayFram
   vignette.addColorStop(1, hsl(palette.background, 0.9));
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, w, h);
+  if (input.logo) {
+    const size = Math.min(w, h) * 0.7;
+    ctx.save();
+    ctx.globalAlpha = 0.08;
+    ctx.drawImage(input.logo, (w - size) / 2, (h - size) / 2, size, size);
+    ctx.restore();
+  }
   drawMoire(ctx, input, s, t);
   drawSigil(ctx, input, s, t, clamp01(frame / Math.max(1, intro)), outro);
   drawDrift(ctx, input, s, t);
@@ -356,12 +394,34 @@ export function drawReplayFrame(ctx: CanvasRenderingContext2D, input: ReplayFram
   }
 
   ctx.textBaseline = 'alphabetic';
+  let textX = padX;
+  if (input.logo) {
+    const badge = 96 * s;
+    const natural = input.logo as { width?: number; height?: number };
+    const ratio = natural.width && natural.height ? natural.width / natural.height : 1;
+    const drawW = ratio >= 1 ? badge * 0.8 : badge * 0.8 * ratio;
+    const drawH = ratio >= 1 ? (badge * 0.8) / ratio : badge * 0.8;
+    ctx.fillStyle = hsl(palette.muted, 0.12);
+    ctx.fillRect(padX, 40 * s, badge, badge);
+    ctx.strokeStyle = hsl(palette.muted, 0.35);
+    ctx.lineWidth = 1.5 * s;
+    ctx.strokeRect(padX, 40 * s, badge, badge);
+    ctx.drawImage(input.logo, padX + (badge - drawW) / 2, 40 * s + (badge - drawH) / 2, drawW, drawH);
+    textX = padX + badge + 24 * s;
+  }
+  const markSize = 30 * s;
+  ctx.save();
+  ctx.translate(textX, 76 * s - markSize + 4 * s);
+  ctx.scale(markSize / 512, markSize / 512);
+  ctx.fillStyle = hsl(palette.accent);
+  ctx.fill(new Path2D(GITMOIRE_PATH), 'evenodd');
+  ctx.restore();
   ctx.fillStyle = hsl(palette.gold, 0.9);
   ctx.font = `700 ${18 * s}px ${palette.fontMono}`;
-  ctx.fillText('GITMOIRE · REPLAY', padX, 76 * s);
+  ctx.fillText('GITMOIRE · REPLAY', textX + markSize + 12 * s, 76 * s);
   ctx.fillStyle = hsl(palette.foreground);
   ctx.font = `700 ${46 * s}px ${palette.fontSans}`;
-  ctx.fillText(truncate(input.title, 36), padX, 130 * s);
+  ctx.fillText(truncate(input.title, input.logo ? 28 : 36), textX, 130 * s);
   if (n > 0) {
     ctx.textAlign = 'right';
     ctx.fillStyle = hsl(palette.muted);

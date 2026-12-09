@@ -2,13 +2,27 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Pause, Play } from 'lucide-react';
 import { Player, type PlayerRef } from '@remotion/player';
-import { buildReplayModel, type ReplayCommit, type ReplayQuery } from '@darkmagicstudios/core';
+import { buildReplayModel, mergeReplays, type ReplayCommit, type ReplayQuery } from '@darkmagicstudios/core';
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, Spinner } from '@darkmagicstudios/design-system';
 import { ipc, isTauri, saveFileDialog } from '@/core/ipc';
 import { blobToBase64, downloadBlob, safeFileName } from '@/features/stats/exportFiles';
 import { ReplayComposition } from './ReplayComposition';
 import { canExportMp4, renderReplayGif, renderReplayMp4, type ReplayFormat } from './exportReplay';
 import { resolveReplayPalette } from './palette';
+import { SLIDE_SECONDS } from './drawSlide';
+import { loadReplaySlides } from './slides';
+import type { StatsCard } from '@/features/stats/exportFiles';
+import { Switch } from '@darkmagicstudios/design-system';
+import { LogoPickerDialog } from '@/features/home/LogoPickerDialog';
+import { logoFromMap, useProjects } from '@/features/home/projectsStore';
+import { ShareThemePicker } from '@/features/stats/ShareThemePicker';
+import { useShareTheme } from '@/features/stats/shareTheme';
+import { GlobalScopePicker } from '@/features/stats/GlobalScopePicker';
+import { ShareModeToggle, type ShareMode } from '@/features/stats/ShareModeToggle';
+import { useGlobalCandidates } from '@/features/stats/useGlobalCandidates';
+import { repoLabel } from '@/features/stats/dates';
+
+const GLOBAL_REPO_CAP = 12;
 
 const FPS = 30;
 const LENGTHS = [10, 20, 30, 60] as const;
@@ -20,13 +34,23 @@ const SIZES = {
   portrait: { width: 1080, height: 1920, label: '1080×1920' },
 } as const;
 type SizeKey = keyof typeof SIZES;
-type RangeMode = 'all' | 'dates' | 'commits';
+type RangeMode = 'all' | 'ytd' | 'dates' | 'commits';
 
 const toEpoch = (date: string, endOfDay: boolean) => {
   if (!date) return undefined;
   const ms = Date.parse(`${date}T${endOfDay ? '23:59:59' : '00:00:00'}Z`);
   return Number.isNaN(ms) ? undefined : Math.floor(ms / 1000);
 };
+
+const startOfYear = () => Math.floor(Date.UTC(new Date().getUTCFullYear(), 0, 1) / 1000);
+
+const loadLogo = (url: string): Promise<HTMLImageElement | null> =>
+  new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = url;
+  });
 
 const formatTime = (frame: number) => {
   const seconds = Math.floor(frame / FPS);
@@ -69,8 +93,13 @@ function Segmented<T extends string | number>({
   );
 }
 
-export function ReplayDialog({ open, repoPath, title, onClose }: { open: boolean; repoPath: string | null; title: string; onClose: () => void }) {
+export function ReplayDialog({ open, repoPath, title: repoTitle, initialMode = 'repo', onClose }: { open: boolean; repoPath: string | null; title: string; initialMode?: ShareMode; onClose: () => void }) {
   const player = useRef<PlayerRef>(null);
+  const [scope, setScope] = useState<ShareMode>(repoPath ? initialMode : 'global');
+  const { active: globalPaths } = useGlobalCandidates();
+  const globalKey = globalPaths.slice(0, GLOBAL_REPO_CAP).join('\n');
+  const global = scope === 'global';
+  const title = global ? `${Math.min(globalPaths.length, GLOBAL_REPO_CAP)} repositories` : repoTitle;
   const abort = useRef<AbortController | null>(null);
   const [mode, setMode] = useState<RangeMode>('all');
   const [since, setSince] = useState('');
@@ -87,28 +116,41 @@ export function ReplayDialog({ open, repoPath, title, onClose }: { open: boolean
   const [frame, setFrame] = useState(0);
   const [mp4Ready, setMp4Ready] = useState(false);
   const [exporting, setExporting] = useState<{ format: ReplayFormat; progress: number } | null>(null);
-  const palette = useMemo(() => (open ? resolveReplayPalette() : null), [open]);
+  const theme = useShareTheme((state) => state.theme);
+  const setTheme = useShareTheme((state) => state.setTheme);
+  const logoUrl = useProjects((state) => (repoPath && !global ? logoFromMap(state.logos, repoPath) : undefined));
+  const [logo, setLogo] = useState<HTMLImageElement | null>(null);
+  const [logoPickerOpen, setLogoPickerOpen] = useState(false);
+  const palette = useMemo(() => (open ? resolveReplayPalette(theme) : null), [open, theme]);
   const { width, height } = SIZES[size];
-  const durationInFrames = seconds * FPS;
+  const [withStats, setWithStats] = useState(true);
+  const [slideCards, setSlideCards] = useState<StatsCard[]>([]);
+  const slides = withStats ? slideCards : [];
+  const durationInFrames = seconds * FPS + slides.length * SLIDE_SECONDS * FPS;
 
   useEffect(() => {
     if (!open) return;
-    if (!repoPath) {
+    const paths = global ? globalKey.split('\n').filter(Boolean) : repoPath ? [repoPath] : [];
+    if (paths.length === 0) {
       setCommits(null);
-      setError('Open a repository to replay its history.');
+      setError(global ? 'Pick at least one repository to replay.' : 'Open a repository to replay its history.');
       return;
     }
     let live = true;
     setCommits(null);
     setError(null);
-    ipc
-      .historyReplay(repoPath, query)
-      .then((result) => live && setCommits(result))
+    const request = global ? { ...query, from: undefined, to: undefined } : query;
+    Promise.all(paths.map((path) => ipc.historyReplay(path, request)))
+      .then((results) => live && setCommits(global ? mergeReplays(results.map((list, i) => ({ label: repoLabel(paths[i]), commits: list }))) : results[0]))
       .catch((err) => live && setError(err instanceof Error ? err.message : String(err?.message ?? err)));
     return () => {
       live = false;
     };
-  }, [open, repoPath, query]);
+  }, [open, repoPath, query, global, globalKey]);
+
+  useEffect(() => {
+    if (open) setScope(repoPath ? initialMode : 'global');
+  }, [open]);
 
   useEffect(() => {
     let live = true;
@@ -118,8 +160,31 @@ export function ReplayDialog({ open, repoPath, title, onClose }: { open: boolean
     };
   }, [width, height]);
 
+  useEffect(() => {
+    let live = true;
+    setLogo(null);
+    if (open && logoUrl) void loadLogo(logoUrl).then((image) => live && setLogo(image));
+    return () => {
+      live = false;
+    };
+  }, [open, logoUrl]);
+
+  useEffect(() => {
+    setSlideCards([]);
+    if (!open) return;
+    let live = true;
+    const paths = global ? globalKey.split('\n').filter(Boolean) : [];
+    const rangeLabel = query.since || query.until ? 'Selected range' : 'All time';
+    loadReplaySlides({ mode: global ? 'global' : 'repo', repoPath, paths, since: query.since, until: query.until, rangeLabel })
+      .then((cards) => live && setSlideCards(cards))
+      .catch(() => live && setSlideCards([]));
+    return () => {
+      live = false;
+    };
+  }, [open, repoPath, global, globalKey, query]);
+
   const model = useMemo(() => (commits ? buildReplayModel(commits) : null), [commits]);
-  const inputProps = useMemo(() => (model && palette ? { model, palette, title } : null), [model, palette, title]);
+  const inputProps = useMemo(() => (model && palette ? { model, palette, title, logo, slides } : null), [model, palette, title, logo, slides]);
 
   useEffect(() => {
     const ref = player.current;
@@ -146,6 +211,7 @@ export function ReplayDialog({ open, repoPath, title, onClose }: { open: boolean
   const applyRange = (next: RangeMode) => {
     setMode(next);
     if (next === 'all') setQuery({});
+    if (next === 'ytd') setQuery({ since: startOfYear() });
     if (next === 'dates') setQuery({ since: toEpoch(since, false), until: toEpoch(until, true) });
     if (next === 'commits') setQuery({ from: from.trim() || undefined, to: to.trim() || undefined });
   };
@@ -202,6 +268,8 @@ export function ReplayDialog({ open, repoPath, title, onClose }: { open: boolean
           <DialogDescription>Watch the commit graph conjure itself, then export it as a GIF or MP4.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
+          <ShareModeToggle value={scope} onChange={(mode) => { setScope(mode); if (mode === 'global' && mode !== scope && query.from) { setMode('all'); setQuery({}); } }} repoDisabled={!repoPath} disabled={busy} />
+          {global && <GlobalScopePicker disabled={busy} />}
           <div
             className="relative mx-auto w-full overflow-hidden rounded-md border border-border bg-background"
             style={{ aspectRatio: `${width} / ${height}`, maxHeight: '52vh', maxWidth: `calc(52vh * ${width / height})` }}
@@ -269,8 +337,8 @@ export function ReplayDialog({ open, repoPath, title, onClose }: { open: boolean
               <Segmented<RangeMode>
                 label="Range"
                 value={mode}
-                options={['all', 'dates', 'commits']}
-                render={(m) => (m === 'all' ? 'All history' : m === 'dates' ? 'Dates' : 'Commits')}
+                options={global ? (['all', 'ytd', 'dates'] as RangeMode[]) : (['all', 'ytd', 'dates', 'commits'] as RangeMode[])}
+                render={(m) => (m === 'all' ? 'All history' : m === 'ytd' ? 'Year to date' : m === 'dates' ? 'Dates' : 'Commits')}
                 onChange={applyRange}
                 disabled={busy}
               />
@@ -295,6 +363,18 @@ export function ReplayDialog({ open, repoPath, title, onClose }: { open: boolean
               <Segmented label="Size" value={size} options={Object.keys(SIZES) as SizeKey[]} render={(k) => SIZES[k].label} onChange={setSize} disabled={busy} />
             </div>
           </div>
+          <label className="flex cursor-pointer items-center gap-2 text-xs">
+            <Switch checked={withStats} disabled={busy} onCheckedChange={setWithStats} />
+            End with {global ? 'global' : 'repo'} stats cards{slideCards.length ? ` (${slideCards.length})` : ''}
+          </label>
+          <ShareThemePicker value={theme} onChange={setTheme} disabled={busy} />
+          {repoPath && !global && (
+            <div className="flex items-center gap-2 text-xs text-muted">
+              {logoUrl && <img src={logoUrl} alt="" className="size-6 rounded-sm object-contain" />}
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => setLogoPickerOpen(true)}>{logoUrl ? 'Change logo' : 'Pick a logo'}</Button>
+              <span>The repository logo watermarks the replay.</span>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
             {exporting ? (
               <>
@@ -313,6 +393,7 @@ export function ReplayDialog({ open, repoPath, title, onClose }: { open: boolean
           </div>
         </div>
       </DialogContent>
+      {repoPath && <LogoPickerDialog repo={logoPickerOpen ? { path: repoPath, name: repoTitle } : null} onClose={() => setLogoPickerOpen(false)} />}
     </Dialog>
   );
 }

@@ -13,23 +13,28 @@ export const longestActiveStreak = (days: DayCount[]): number => {
   return longest;
 };
 
-export type StatsRangePreset = 'all' | '30d' | '90d' | '1y';
+export type StatsRangePreset = 'all' | 'ytd' | '30d' | '90d' | '1y';
 
 export const STATS_RANGE_PRESETS: { id: StatsRangePreset; label: string }[] = [
   { id: 'all', label: 'All time' },
+  { id: 'ytd', label: 'Year to date' },
   { id: '30d', label: 'Last 30 days' },
   { id: '90d', label: 'Last 90 days' },
   { id: '1y', label: 'Last year' },
 ];
 
-const RANGE_DAYS: Record<Exclude<StatsRangePreset, 'all'>, number> = {
+const RANGE_DAYS: Record<Exclude<StatsRangePreset, 'all' | 'ytd'>, number> = {
   '30d': 30,
   '90d': 90,
   '1y': 365,
 };
 
 export const rangeSince = (preset: StatsRangePreset, nowSecs: number): number | null =>
-  preset === 'all' ? null : nowSecs - RANGE_DAYS[preset] * 86_400;
+  preset === 'all'
+    ? null
+    : preset === 'ytd'
+      ? Date.UTC(new Date(nowSecs * 1000).getUTCFullYear(), 0, 1) / 1000
+      : nowSecs - RANGE_DAYS[preset] * 86_400;
 
 const csvCell = (value: string | number | null): string => {
   const text = value === null ? '' : String(value);

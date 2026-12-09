@@ -22,6 +22,9 @@ test('replay plays, scrubs, changes range and exports a GIF at the chosen size',
   await page.getByRole('button', { name: 'Replay', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByTestId('replay-canvas')).toBeVisible({ timeout: 15_000 });
+  await expect(dialog.getByRole('switch', { name: /End with .* stats cards/ })).toBeChecked();
+  await expect(dialog.getByTestId('replay-time')).toHaveText(/^0:00 \/ 0:(20|23|26|29)$/);
+  await dialog.getByRole('switch', { name: /End with .* stats cards/ }).click();
   await expect(dialog.getByTestId('replay-time')).toHaveText('0:00 / 0:20');
 
   await dialog.getByRole('button', { name: 'Play replay' }).click();
@@ -39,6 +42,7 @@ test('replay plays, scrubs, changes range and exports a GIF at the chosen size',
   await dialog.getByRole('group', { name: 'Speed' }).getByRole('button', { name: '4×' }).click();
   await expect(dialog.getByRole('group', { name: 'Speed' }).getByRole('button', { name: '4×' })).toHaveAttribute('aria-pressed', 'true');
 
+  await dialog.getByRole('group', { name: 'Scope' }).getByRole('button', { name: 'This repo' }).click();
   await dialog.getByRole('group', { name: 'Range' }).getByRole('button', { name: 'Commits' }).click();
   await dialog.getByRole('textbox', { name: 'To commit' }).fill('v0.4.0');
   await dialog.getByRole('button', { name: 'Apply' }).click();

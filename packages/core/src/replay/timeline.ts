@@ -157,3 +157,28 @@ export function revealedCount(model: ReplayModel, progress: number): number {
   }
   return lo;
 }
+
+export interface ReplaySource {
+  label: string;
+  commits: readonly ReplayCommit[];
+}
+
+export function mergeReplays(sources: readonly ReplaySource[]): ReplayCommit[] {
+  const heads = sources.map(() => 0);
+  const merged: ReplayCommit[] = [];
+  for (;;) {
+    let pick = -1;
+    for (let i = 0; i < sources.length; i++) {
+      const head = sources[i].commits[heads[i]];
+      if (head && (pick === -1 || head.time < sources[pick].commits[heads[pick]].time)) pick = i;
+    }
+    if (pick === -1) return merged;
+    const commit = sources[pick].commits[heads[pick]++];
+    merged.push({
+      ...commit,
+      oid: `${commit.oid}@${pick}`,
+      parents: commit.parents.map((parent) => `${parent}@${pick}`),
+      summary: `${sources[pick].label} · ${commit.summary}`,
+    });
+  }
+}

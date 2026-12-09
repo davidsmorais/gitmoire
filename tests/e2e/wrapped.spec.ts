@@ -21,9 +21,9 @@ test('personal Wrapped previews cards and exports private PNGs in X and square s
   await expect(dialog.getByRole('img', { name: /^Wrapped card/ })).toBeVisible();
   await page.screenshot({ path: 'test-results/wrapped-dark.png' });
   await dialog.getByRole('button', { name: 'Next →' }).click();
-  await expect(dialog.getByText('Card 2 of 3')).toBeVisible();
+  await expect(dialog.getByText('Card 2 of 4')).toBeVisible();
   await dialog.getByRole('region', { name: 'Wrapped cards' }).press('ArrowRight');
-  await expect(dialog.getByText('Card 3 of 3')).toBeVisible();
+  await expect(dialog.getByText('Card 3 of 4')).toBeVisible();
   const downloaded = page.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Save this card' }).click();
   const download = await downloaded;

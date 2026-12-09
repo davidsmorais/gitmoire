@@ -21,6 +21,7 @@ describe('stats formatting', () => {
 
   it('turns presets into since timestamps', () => {
     expect(rangeSince('all', 1_000_000)).toBeNull();
+    expect(rangeSince('ytd', Date.UTC(2026, 5, 15) / 1000)).toBe(Date.UTC(2026, 0, 1) / 1000);
     expect(rangeSince('30d', 10_000_000)).toBe(10_000_000 - 30 * 86_400);
   });
 

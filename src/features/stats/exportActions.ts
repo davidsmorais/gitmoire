@@ -21,6 +21,7 @@ import {
   type StatsCard,
 } from './exportFiles';
 import { repoLabel } from './dates';
+import type { ShareTheme } from './shareTheme';
 
 export interface ExportTarget {
   fileBase: string;
@@ -112,12 +113,14 @@ export interface ShareCardOptions {
   layout: 'landscape' | 'square' | 'portrait';
   rangeLabel: string;
   logoUrl?: string | null;
+  theme?: ShareTheme;
 }
 
 export const exportPng = async (target: ExportTarget, options: ShareCardOptions): Promise<boolean> => {
   const card = target.card();
   card.rangeLabel = options.rangeLabel;
   card.logoUrl = options.logoUrl ?? null;
+  card.theme = options.theme;
   return exportCardPng(card, target.fileBase, options.layout);
 };
 

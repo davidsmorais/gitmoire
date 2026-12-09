@@ -19,6 +19,7 @@ import { IndexProgress } from './IndexProgress';
 import { RepoStatsView } from './RepoStatsView';
 import { SectionCard } from './SectionCard';
 import { ShareCardDialog } from './ShareCardDialog';
+import { useGlobalScope } from './globalScope';
 import { StatsRangeControl } from './StatsRangeControl';
 import { UserStatsView } from './UserStatsView';
 import {
@@ -54,6 +55,12 @@ export function StatsPage() {
   const setExcludeMerges = useStats((s) => s.setExcludeMerges);
   const cancelIndexing = useStats((s) => s.cancelIndexing);
   const repoPath = useRepo((s) => s.repo?.path ?? null);
+  const scope = useGlobalScope((s) => s.selected);
+  const projectLogos = useProjects((s) => s.logos);
+  const repoLogos = useMemo(
+    () => Object.fromEntries((user?.topRepos ?? []).flatMap((entry) => { const logo = logoFromMap(projectLogos, entry.repo); return logo ? [[entry.repo, logo]] : []; })),
+    [user, projectLogos],
+  );
   const repoLogo = useProjects((s) => (repoPath ? logoFromMap(s.logos, repoPath) : undefined));
   const [shareOpen, setShareOpen] = useState(false);
   const replayOpen = useReplay((s) => s.open);
@@ -82,7 +89,7 @@ export function StatsPage() {
     const state = useStats.getState();
     if (tab === 'repo' && repoPath) { void state.loadRepo(repoPath); void state.loadAgents(); }
     if (tab === 'global') void state.loadGlobal(repoPath);
-  }, [tab, preset, excludeMerges, dateRange, repoPath]);
+  }, [tab, preset, excludeMerges, dateRange, repoPath, scope]);
 
   const target: ExportTarget | null = useMemo(() => {
     if (tab === 'repo') return repo && repoPath ? repoExportTarget(repoPath, repo, history) : null;
@@ -113,7 +120,7 @@ export function StatsPage() {
             Exclude merge commits
           </label>
           <span className="ml-auto" />
-          <Button size="sm" variant="secondary" disabled={!repoPath} onClick={() => setReplayOpen(true)}>Replay</Button>
+          <Button size="sm" variant="secondary" disabled={tab === 'repo' && !repoPath} onClick={() => setReplayOpen(true)}>Replay</Button>
           <Button size="sm" disabled={!wrappedReady} onClick={() => setShareOpen(true)}>Repo Wrapped</Button>
           <ExportMenu
             disabled={!wrappedReady}
@@ -160,12 +167,16 @@ export function StatsPage() {
         target={target}
         rangeLabel={rangeLabel}
         logoUrl={shareLogo}
-        wrapped={agents ? { repoPath: tab === 'repo' ? repoPath : null, repo: tab === 'repo' ? repo : null, user: tab === 'global' ? user : null, agents, rangeLabel, logoUrl: shareLogo } : undefined}
+        tab={tab}
+        onTabChange={setTab}
+        hasRepo={Boolean(repoPath)}
+        pending={!(agents && (tab === 'repo' ? repo : user))}
+        wrapped={agents && (tab === 'repo' ? repo : user) ? { repoPath: tab === 'repo' ? repoPath : null, repo: tab === 'repo' ? repo : null, user: tab === 'global' ? user : null, agents, rangeLabel, logoUrl: shareLogo, logos: repoLogos } : undefined}
         onClose={() => setShareOpen(false)}
       />
       {replayOpen && (
         <Suspense fallback={null}>
-          <ReplayDialog open={replayOpen} repoPath={repoPath} title={repoPath ? repoLabel(repoPath) : 'gitmoire'} onClose={() => setReplayOpen(false)} />
+          <ReplayDialog open={replayOpen} repoPath={repoPath} initialMode={tab} title={repoPath ? repoLabel(repoPath) : 'gitmoire'} onClose={() => setReplayOpen(false)} />
         </Suspense>
       )}
       <CommandPalette onRefresh={noRefresh} targetPath={repoPath} />

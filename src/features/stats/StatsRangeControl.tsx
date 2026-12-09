@@ -15,6 +15,13 @@ export function StatsRangeControl() {
     if (dateRange?.since != null) setFrom(new Date(dateRange.since * 1000).toISOString().slice(0, 10));
     if (dateRange?.until != null) setTo(new Date(dateRange.until * 1000).toISOString().slice(0, 10));
   }, [dateRange]);
+  useEffect(() => {
+    if (!dateRange) { setSelection(preset); return; }
+    const since = dateRange.since != null ? new Date(dateRange.since * 1000).toISOString().slice(0, 10) : '';
+    const until = dateRange.until != null ? new Date(dateRange.until * 1000).toISOString().slice(0, 10) : '';
+    const wholeYear = /^(\d{4})-01-01$/.exec(since);
+    setSelection(wholeYear && until === `${wholeYear[1]}-12-31` ? `year:${wholeYear[1]}` : 'custom');
+  }, [preset, dateRange]);
   const query = dateRangeQuery(from, to);
   const custom = selection === 'custom';
   return (

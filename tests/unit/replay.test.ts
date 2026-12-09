@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildReplayModel, revealedCount, sampleReplay, type ReplayCommit } from '@darkmagicstudios/core';
+import { buildReplayModel, mergeReplays, revealedCount, sampleReplay, type ReplayCommit } from '@darkmagicstudios/core';
 
 const commit = (oid: string, parents: string[], time: number, refs: ReplayCommit['refs'] = []): ReplayCommit => ({
   oid,
@@ -133,5 +133,19 @@ describe('demoReplay', () => {
     expect(() => demoReplay({ from: 'nope-not-a-ref' })).toThrow('not found');
     expect(demoReplay({ from: 'v0.3.0', to: 'develop' }).length).toBeGreaterThan(0);
     expect(demoReplay({ to: 'HEAD' })).toHaveLength(demoReplay({}).length);
+  });
+});
+
+describe('mergeReplays', () => {
+  it('interleaves repositories by time, keeps per-repo order and namespaces oids', () => {
+    const a = [commit('a1', [], 100), commit('a2', ['a1'], 300)];
+    const b = [commit('b1', [], 200)];
+    const merged = mergeReplays([{ label: 'alpha', commits: a }, { label: 'beta', commits: b }]);
+    expect(merged.map((c) => c.oid)).toEqual(['a1@0', 'b1@1', 'a2@0']);
+    expect(merged[2].parents).toEqual(['a1@0']);
+    expect(merged[1].summary).toBe('beta · commit b1');
+    const model = buildReplayModel(merged);
+    expect(model.nodes).toHaveLength(3);
+    expect(model.nodes[0].shortOid).toBe('a1@0');
   });
 });

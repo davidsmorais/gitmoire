@@ -11,6 +11,7 @@ import {
 } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
 import { useSettings } from '@/features/settings/store';
+import { scopedPaths, useGlobalScope } from './globalScope';
 
 export type StatsTab = 'global' | 'repo';
 
@@ -125,7 +126,10 @@ export const useStats = create<StatsState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       const recents = await ipc.recentRepositories();
-      const paths = [...new Set([...(currentRepoPath ? [currentRepoPath] : []), ...recents.map((r) => r.path)])];
+      const paths = scopedPaths(
+        [...new Set([...(currentRepoPath ? [currentRepoPath] : []), ...recents.map((r) => r.path)])],
+        useGlobalScope.getState().selected,
+      );
       const [globalEmail, repoEmail] = await Promise.all([
         ipc.configGet(null, 'user.email'),
         currentRepoPath ? ipc.configGet(currentRepoPath, 'user.email') : Promise.resolve(null),

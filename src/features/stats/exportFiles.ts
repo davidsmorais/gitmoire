@@ -1,4 +1,5 @@
 import { GITMOIRE_PATH } from '@darkmagicstudios/design-system';
+import { readThemeTokens, themeAccents, type ShareTheme } from './shareTheme';
 
 export type StatsCardLayout = 'landscape' | 'square' | 'portrait';
 
@@ -11,6 +12,7 @@ export interface StatsCardRow {
   label: string;
   value: number;
   text: string;
+  logoUrl?: string | null;
 }
 
 export interface StatsCard {
@@ -20,6 +22,8 @@ export interface StatsCard {
   tiles: StatsCardTile[];
   section: { title: string; rows: StatsCardRow[] } | null;
   logoUrl?: string | null;
+  logos?: string[];
+  theme?: ShareTheme;
 }
 
 export const STATS_CARD_LIMIT = 5;
@@ -129,11 +133,6 @@ export const blobToBase64 = (blob: Blob): Promise<string> =>
     reader.readAsDataURL(blob);
   });
 
-const token = (name: string, fallback: string): string => {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return raw ? `hsl(${raw})` : fallback;
-};
-
 const fitText = (context: CanvasRenderingContext2D, text: string, maxWidth: number): string => {
   if (context.measureText(text).width <= maxWidth) return text;
   let trimmed = text;
@@ -163,6 +162,30 @@ const drawGhostLogo = (context: CanvasRenderingContext2D, logo: HTMLImageElement
   context.restore();
 };
 
+const drawLogoBadge = (
+  context: CanvasRenderingContext2D,
+  logo: HTMLImageElement,
+  x: number,
+  y: number,
+  size: number,
+  fill: string,
+  stroke: string,
+): void => {
+  const inset = size * 0.1;
+  context.save();
+  context.fillStyle = fill;
+  context.fillRect(x, y, size, size);
+  context.strokeStyle = stroke;
+  context.lineWidth = 1;
+  context.strokeRect(x, y, size, size);
+  const inner = size - inset * 2;
+  const scale = Math.min(inner / (logo.naturalWidth || inner), inner / (logo.naturalHeight || inner));
+  const width = (logo.naturalWidth || inner) * scale;
+  const height = (logo.naturalHeight || inner) * scale;
+  context.drawImage(logo, x + (size - width) / 2, y + (size - height) / 2, width, height);
+  context.restore();
+};
+
 const drawMark = (context: CanvasRenderingContext2D, x: number, y: number, size: number, color: string): void => {
   const path = new Path2D(GITMOIRE_PATH);
   context.save();
@@ -187,21 +210,28 @@ export const renderStatsCard = (
       reject(new Error('Canvas is not available'));
       return;
     }
-    const background = token('--background', 'black');
-    const surface = token('--surface-raised', 'dimgray');
-    const border = token('--border', 'gray');
-    const foreground = token('--foreground', 'white');
-    const muted = token('--muted-foreground', 'silver');
-    const primary = token('--primary', 'blueviolet');
-    const mono =
-      getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || 'monospace';
+    const themedAccent = themeAccents(card.theme)?.accent;
+    const { background, surface, border, foreground, muted, primary: appPrimary, mono } = readThemeTokens(card.theme, (style) => {
+      const color = (name: string, fallback: string) => {
+        const raw = style.getPropertyValue(name).trim();
+        return raw ? `hsl(${raw})` : fallback;
+      };
+      return {
+        background: color('--background', 'black'),
+        surface: color('--surface-raised', 'dimgray'),
+        border: color('--border', 'gray'),
+        foreground: color('--foreground', 'white'),
+        muted: color('--muted-foreground', 'silver'),
+        primary: color('--primary', 'blueviolet'),
+        mono: style.getPropertyValue('--font-mono').trim() || 'monospace',
+      };
+    });
+    const primary = themedAccent ? `hsl(${themedAccent})` : appPrimary;
     const prepare = (async () => {
       context.fillStyle = background;
       context.fillRect(0, 0, layout.width, layout.height);
-      if (card.logoUrl) {
-        const logo = await loadImage(card.logoUrl);
-        if (logo) drawGhostLogo(context, logo, layoutId);
-      }
+      const logo = card.logoUrl ? await loadImage(card.logoUrl) : null;
+      if (logo) drawGhostLogo(context, logo, layoutId);
       context.fillStyle = primary;
       context.fillRect(0, 0, 8, layout.height);
       context.textBaseline = 'alphabetic';
@@ -215,6 +245,11 @@ export const renderStatsCard = (
         layout.pad,
         layout.pad + 28 + layout.subFont + 12,
       );
+      if (logo) drawLogoBadge(context, logo, layout.width - layout.pad - layout.markSize * 2, layout.pad - 6, layout.markSize * 2, surface, border);
+      const strip = (await Promise.all((card.logos ?? []).slice(0, 3).map(loadImage))).filter((image): image is HTMLImageElement => image !== null);
+      const stripSize = layout.markSize * 1.5;
+      strip.forEach((image, i) => drawLogoBadge(context, image, layout.width - layout.pad - (i + 1) * stripSize - i * 10, layout.pad - 4, stripSize, surface, border));
+      const rowLogos = await Promise.all((card.section?.rows ?? []).slice(0, STATS_CARD_LIMIT).map((row) => (row.logoUrl ? loadImage(row.logoUrl) : Promise.resolve(null))));
       const tiles = card.tiles.slice(0, STATS_CARD_LIMIT);
       const gap = 20;
       const columns = Math.max(1, layoutId === 'landscape' ? tiles.length : Math.min(tiles.length, 2));
@@ -250,7 +285,10 @@ export const renderStatsCard = (
           const y = rowTop + index * layout.rowHeight;
           context.fillStyle = foreground;
           context.font = `400 ${layout.rowFont}px ${mono}`;
-          context.fillText(fitText(context, row.label, layout.width * 0.28 - 20), layout.pad, y + layout.rowHeight / 2 + 5);
+          const rowLogo = rowLogos[index];
+          const labelX = rowLogo ? layout.pad + layout.rowFont + 18 : layout.pad;
+          if (rowLogo) drawLogoBadge(context, rowLogo, layout.pad, y + layout.rowHeight / 2 - (layout.rowFont + 8) / 2, layout.rowFont + 8, surface, border);
+          context.fillText(fitText(context, row.label, layout.width * 0.28 - 20 - (labelX - layout.pad)), labelX, y + layout.rowHeight / 2 + 5);
           context.fillStyle = surface;
           context.fillRect(rowBarX, y + layout.rowHeight / 2 - 5, rowBarWidth, 10);
           context.fillStyle = primary;
