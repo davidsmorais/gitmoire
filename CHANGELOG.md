@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [1.0.2] — 2026-12-09
+
 ### ✨ Improvements
 
 - **Wrapped and Replay per author.** In a single repository, pick one or more
@@ -25,8 +28,6 @@ All notable changes to gitmoire are documented here. The format follows
 
 - **Worktrees no longer count twice.** Global Wrapped and Replay leave worktrees
   out of the repository list and count their main repository once.
-
-
 ## [1.0.1] — 2026-12-09
 
 gitmoire is open source, and now points you to the repository.
