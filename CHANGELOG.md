@@ -6,14 +6,13 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
-### Performance
+1.0 opens the source under MIT and brings agent review into the app.
 
-- Opening a repository no longer runs the full refresh twice.
-- Repository refreshes and file watcher updates share one working-copy status
-  scan with Git LFS instead of rescanning LFS repositories.
+### 🚀 Major Features
 
-### Enhancements
-
+- **The source is open.** gitmoire 1.0 goes public under MIT, with a rewritten
+  README, contribution docs and a pull request template for people outside the
+  project.
 - **Agent review over any diff.** Review working changes, a branch range, or a
   pull request with an installed CLI agent (Claude Code, Codex, Gemini,
   OpenCode, Cursor, Antigravity). Findings arrive as inline draft comments with
@@ -26,9 +25,35 @@ All notable changes to gitmoire are documented here. The format follows
   diff fall back into the summary, and a moved head is flagged before posting.
   Reviews with no pull request stay local, and every run lands in the agent run
   log.
+- **Repo Wrapped, Global Wrapped and replay in your own theme.** The share
+  dialog and the replay both take a theme, so a card or a video keeps those
+  colours instead of the app's, and a repository logo sits as a badge on the
+  card or a watermark on the replay. A Year to date preset joins the ranges, and
+  a This repo or Global switch chooses which repositories count, by group or by
+  hand. A Global replay merges the selected repositories into one history and
+  closes on the stats cards, and Global Wrapped gains a repositories card with a
+  logo per repository.
 
-### Fixes
+### ✨ Enhancements
 
+- **8-bit wizards for agent avatars.** The avatar builder gains a Vector or
+  8-bit style switch, so the same palettes, hats and faces can be drawn as
+  pixels.
+
+### ⚡ Performance
+
+- Opening a repository no longer runs the full refresh twice.
+- Repository refreshes and file watcher updates share one working-copy status
+  scan with Git LFS instead of rescanning LFS repositories.
+- Indexing stats for a large repository no longer stops with a database lock.
+
+### 🐛 Fixes
+
+- **Replay holds up on awkward histories.** Reversed or unknown ranges are
+  refused instead of drawn, a range whose start is not an ancestor of its end is
+  rejected, HEAD, branches and tags resolve in demo mode, merges and side
+  branches survive sampling, a GIF export keeps the duration that was picked,
+  and Replay stays hidden when no repository is open.
 - Dialogs and the command palette stay inside small windows, including when
   browser zoom and app zoom are combined; long contents scroll to their actions.
 - Destructive confirmations initially focus Cancel, preventing an accidental
