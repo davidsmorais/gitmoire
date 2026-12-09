@@ -41,7 +41,9 @@
     "release:build": "pnpm tauri:build",
     "release:upload": "node scripts/release-upload-assets.mjs",
     "release:local": "pnpm release:build && pnpm release:upload",
-    "release:publish": "node scripts/release-publish.mjs"
+    "release:publish": "node scripts/release-publish.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "sync": "node scripts/sync.mjs"
   },
   "dependencies": {
     "@darkmagicstudios/core": "workspace:*",

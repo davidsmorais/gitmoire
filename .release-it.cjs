@@ -9,8 +9,8 @@ module.exports = {
     pushArgs: ['--follow-tags'],
     addUntrackedFiles: false,
   },
-  // This repo has no CI. Installers are built and the GitHub release is created
-  // by dark-magic-studios/gitmoire-releases (build-release.yml, `pnpm run deploy`).
+  // Installers are built and the GitHub release is created by this repo's
+  // build-release.yml workflow (`pnpm run deploy`).
   github: {
     release: false,
   },
