@@ -67,6 +67,33 @@ test('alt+o opens the orchestrator from the repo view', async ({ page }) => {
   await page.keyboard.press('Escape');
 });
 
+test('graph dock terminal shows in agents and closes from there', async ({ page }) => {
+  await openDemoRepo(page);
+  await page.getByRole('button', { name: 'Toggle terminal' }).click();
+  await expect(page.locator('.terminal-pane-host .xterm')).toBeVisible({ timeout: 10_000 });
+
+  await page.getByRole('tab', { name: /Agents/ }).click();
+  await expectAgentsView(page);
+  await expect(page.getByRole('button', { name: 'Collapse repo terminals' })).toBeVisible({
+    timeout: 10_000,
+  });
+
+  await page.getByRole('button', { name: 'Terminal 1', exact: true }).click();
+  const dockHost = page.locator('[data-dock-terminal-host]');
+  await expect(dockHost.locator('.xterm')).toBeVisible({ timeout: 10_000 });
+  await dockHost.locator('.xterm-helper-textarea').focus();
+  await page.keyboard.type('hello');
+  await expect
+    .poll(async () => (await dockHost.textContent()) ?? '')
+    .toContain('hello');
+
+  const chip = page.locator('span', { has: page.getByRole('button', { name: 'Terminal 1', exact: true }) });
+  await chip.hover();
+  await page.getByRole('button', { name: 'Close Terminal 1' }).click();
+  await expect(page.getByRole('button', { name: 'Collapse repo terminals' })).toHaveCount(0);
+  await expect(dockHost).toHaveCount(0);
+});
+
 test('right sidebar rail collapses and expands the inspector', async ({ page }) => {
   await openDemoRepo(page);
   const hide = page.getByRole('button', { name: 'Hide right sidebar' });

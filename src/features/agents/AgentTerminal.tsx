@@ -33,7 +33,15 @@ import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { terminalThemeFromTokens } from '@/features/terminal/theme';
 import { TerminalWallpaperLayer } from '@/features/terminal/TerminalWallpaperLayer';
-import { createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal } from '@/features/terminal/xterm';
+import { attachSessionToHost, createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal } from '@/features/terminal/xterm';
+import {
+  killTerminalPane,
+  paneKeyFor as dockPaneKeyFor,
+  sessions as dockSessions,
+} from '@/features/terminal/sessions';
+import { spawnDockShell } from '@/features/terminal/spawn';
+import { useTerminalDock } from '@/features/terminal/store';
+import { DockTerminalsGroup } from './DockTerminalsGroup';
 import { flushTerminalInput, sendTerminalInput } from '@/features/terminal/inputBuffer';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
 import { formatCombo } from '@/shared/keymap';
@@ -279,6 +287,45 @@ function spawnShellPane(session: AgentSession, repoPath: string): void {
   })();
 }
 
+function DockTerminalPane({ repoPath, paneId }: { repoPath: string; paneId: string }) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const terminalFont = useSettings((s) => s.terminalFont);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const key = dockPaneKeyFor(repoPath, paneId);
+    let session = dockSessions.get(key);
+    if (session?.exited) {
+      killTerminalPane(repoPath, paneId);
+      session = undefined;
+    }
+    const fresh = !session;
+    if (!session) {
+      session = createXtermSession('dock');
+      session.repoPath = repoPath;
+      dockSessions.set(key, session);
+    }
+    session.terminal.options.fontFamily = terminalFont || "'JetBrains Mono', monospace";
+    const detach = attachSessionToHost(session, host);
+    if (fresh) spawnDockShell(session, repoPath, paneId);
+    const attached = session;
+    requestAnimationFrame(() => {
+      if (!attached.killed) attached.terminal.focus();
+    });
+    return () => detach();
+  }, [repoPath, paneId, terminalFont]);
+
+  return (
+    <div
+      ref={hostRef}
+      data-dock-terminal-host
+      className="terminal-host terminal-pane-host relative z-10 h-full min-h-0 min-w-0 flex-1"
+      onContextMenu={(e) => e.preventDefault()}
+    />
+  );
+}
+
 export function AgentTerminal() {
   const location = useLocation();
   const tabs = useAgents((s) => s.tabs);
@@ -302,6 +349,37 @@ export function AgentTerminal() {
   const hostRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
+  const dockPanes = useTerminalDock((s) => (launchPath ? s.panesByRepo[launchPath] : undefined));
+  const [dockSelection, setDockSelection] = useState<{ repoPath: string; paneId: string } | null>(
+    null,
+  );
+  const showDockPaneId =
+    dockSelection &&
+    launchPath &&
+    dockSelection.repoPath === launchPath &&
+    dockPanes?.includes(dockSelection.paneId)
+      ? dockSelection.paneId
+      : null;
+  const prevActiveIdRef = useRef(activeId);
+  useEffect(() => {
+    if (prevActiveIdRef.current !== activeId) {
+      prevActiveIdRef.current = activeId;
+      setDockSelection(null);
+    }
+  }, [activeId]);
+  useEffect(() => {
+    if (!showDockPaneId || !launchPath) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'w' || !event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest?.('[data-dock-terminal-host]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      useTerminalDock.getState().closePane(launchPath, showDockPaneId);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [launchPath, showDockPaneId]);
   const prevStatusRef = useRef<Record<string, AgentTab['status']>>({});
   const runStatuses = useOrchestra((s) => s.statuses);
   const focusedPaneRef = useRef<string | null>(null);
@@ -424,15 +502,24 @@ export function AgentTerminal() {
     if (target) focusSession(target);
 
     return () => cleanups.forEach((fn) => fn());
-  }, [activeTabId, panesKey]);
+  }, [activeTabId, panesKey, showDockPaneId]);
 
   const splitActive = () => {
+    if (showDockPaneId && launchPath) {
+      const paneId = useTerminalDock.getState().addPane(launchPath);
+      setDockSelection({ repoPath: launchPath, paneId });
+      return;
+    }
     if (!active) return;
     const paneId = splitAgent(active.id);
     if (paneId) pendingFocusRef.current = paneId;
   };
 
   const closeFocusedPane = () => {
+    if (showDockPaneId && launchPath) {
+      useTerminalDock.getState().closePane(launchPath, showDockPaneId);
+      return;
+    }
     if (!active) return;
     const paneId = focusedPaneRef.current;
     if (!paneId) return;
@@ -441,8 +528,17 @@ export function AgentTerminal() {
     closeAgentPane(active.id, paneId);
   };
 
-  const actionsRef = useRef({ splitActive, closeFocusedPane });
-  actionsRef.current = { splitActive, closeFocusedPane };
+  const cycleDockPane = (direction: 1 | -1) => {
+    if (!showDockPaneId || !launchPath) return;
+    const panes = useTerminalDock.getState().panesByRepo[launchPath] ?? [];
+    if (panes.length <= 1) return;
+    const next = panes[(panes.indexOf(showDockPaneId) + direction + panes.length) % panes.length];
+    useTerminalDock.getState().setActivePane(launchPath, next);
+    setDockSelection({ repoPath: launchPath, paneId: next });
+  };
+
+  const actionsRef = useRef({ splitActive, closeFocusedPane, cycleDockPane });
+  actionsRef.current = { splitActive, closeFocusedPane, cycleDockPane };
 
   const shortcuts = useMemo<Shortcut[]>(
     () => [
@@ -455,6 +551,16 @@ export function AgentTerminal() {
         id: 'terminal.closePane',
         allowInInput: true,
         handler: () => actionsRef.current.closeFocusedPane(),
+      },
+      {
+        id: 'terminal.prevPane',
+        allowInInput: true,
+        handler: () => actionsRef.current.cycleDockPane(-1),
+      },
+      {
+        id: 'terminal.nextPane',
+        allowInInput: true,
+        handler: () => actionsRef.current.cycleDockPane(1),
       },
     ],
     [],
@@ -661,7 +767,10 @@ export function AgentTerminal() {
                 ) : (
                   <button
                     className="min-w-0 flex-1 text-left"
-                    onClick={() => activateAgentTab(tab.id)}
+                    onClick={() => {
+                      setDockSelection(null);
+                      activateAgentTab(tab.id);
+                    }}
                     title={`${title} — ${tab.program}`}
                   >
                     <span className="block truncate">{title}</span>
@@ -703,6 +812,19 @@ export function AgentTerminal() {
             <span className="truncate px-2 text-xs text-muted">Agents</span>
           )}
         </div>
+        <DockTerminalsGroup
+          repoPath={launchPath}
+          selectedPaneId={showDockPaneId}
+          onSelect={(paneId) => {
+            if (!launchPath) return;
+            useTerminalDock.getState().setActivePane(launchPath, paneId);
+            setDockSelection({ repoPath: launchPath, paneId });
+          }}
+          onClose={(paneId) => {
+            if (!launchPath) return;
+            useTerminalDock.getState().closePane(launchPath, paneId);
+          }}
+        />
         <Hint
           label={
             <span className="flex items-center gap-1">
@@ -785,7 +907,12 @@ export function AgentTerminal() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {active ? (
+      {showDockPaneId && launchPath ? (
+        <div className="relative min-h-0 flex-1">
+          <TerminalWallpaperLayer variant="dock" />
+          <DockTerminalPane repoPath={launchPath} paneId={showDockPaneId} />
+        </div>
+      ) : active ? (
         isNewTabPage(active) ? (
           <NewTabPage tab={active} />
         ) : (
