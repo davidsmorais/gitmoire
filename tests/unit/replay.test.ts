@@ -13,6 +13,12 @@ const commit = (oid: string, parents: string[], time: number, refs: ReplayCommit
 const linear = (count: number): ReplayCommit[] =>
   Array.from({ length: count }, (_, i) => commit(`c${i}`, i === 0 ? [] : [`c${i - 1}`], i * 60));
 
+const sourced = (oid: string, parents: string[], time: number, sourceIndex: number, sourceLabel: string): ReplayCommit => ({
+  ...commit(oid, parents, time),
+  sourceIndex,
+  sourceLabel,
+});
+
 describe('sampleReplay', () => {
   it('keeps short histories untouched', () => {
     const commits = linear(10);
@@ -147,5 +153,29 @@ describe('mergeReplays', () => {
     const model = buildReplayModel(merged);
     expect(model.nodes).toHaveLength(3);
     expect(model.nodes[0].shortOid).toBe('a1@0');
+    expect(merged.map((c) => c.sourceIndex)).toEqual([0, 1, 0]);
+    expect(merged.map((c) => c.sourceLabel)).toEqual(['alpha', 'beta', 'alpha']);
+  });
+
+  it('groups lanes and colors by source repository', () => {
+    const a = [sourced('a1', [], 100, 0, 'alpha'), sourced('a2', ['a1'], 300, 0, 'alpha'), sourced('a3', ['a1'], 320, 0, 'alpha')];
+    const b = [sourced('b1', [], 200, 1, 'beta'), sourced('b2', ['b1'], 250, 1, 'beta')];
+    const model = buildReplayModel(mergeReplays([{ label: 'alpha', commits: a }, { label: 'beta', commits: b }]));
+    expect(model.bands).toEqual([
+      { index: 0, label: 'alpha', laneStart: 0, laneCount: 2, firstIndex: 0, count: 3 },
+      { index: 1, label: 'beta', laneStart: 2, laneCount: 1, firstIndex: 1, count: 2 },
+    ]);
+    expect(model.maxLane).toBe(2);
+    const lanesA = new Set(model.nodes.filter((n) => n.source === 0).map((n) => n.lane));
+    const lanesB = new Set(model.nodes.filter((n) => n.source === 1).map((n) => n.lane));
+    for (const lane of lanesA) expect(lanesB.has(lane)).toBe(false);
+    expect(model.nodes.filter((n) => n.source === 0).every((n) => n.color === 0)).toBe(true);
+    expect(model.nodes.filter((n) => n.source === 1).every((n) => n.color === 1)).toBe(true);
+    const beta = model.nodes.find((n) => n.source === 1 && n.parents.length > 0);
+    expect(beta?.edges[0].lane).toBeGreaterThanOrEqual(model.bands[1].laneStart);
+  });
+
+  it('keeps single-repository replays ungrouped', () => {
+    expect(buildReplayModel(linear(5)).bands).toEqual([]);
   });
 });

@@ -14,17 +14,18 @@ export interface ReplayProps extends Record<string, unknown> {
   captions?: ScheduledCaption[];
   avatars?: Record<string, CanvasImageSource>;
   focusAuthors?: string[];
+  sourceLogos?: Record<number, CanvasImageSource>;
 }
 
-export const ReplayComposition = ({ model, palette, title, logo, slides, captions, avatars, focusAuthors }: ReplayProps) => {
+export const ReplayComposition = ({ model, palette, title, logo, slides, captions, avatars, focusAuthors, sourceLogos }: ReplayProps) => {
   const frame = useCurrentFrame();
   const { width, height, fps, durationInFrames } = useVideoConfig();
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext('2d');
-    if (ctx) drawReplayFrame(ctx, { model, palette, title, logo, slides, captions, avatars, focusAuthors, frame, fps, durationInFrames, width, height });
-  }, [model, palette, title, logo, slides, captions, avatars, focusAuthors, frame, fps, durationInFrames, width, height]);
+    if (ctx) drawReplayFrame(ctx, { model, palette, title, logo, slides, captions, avatars, focusAuthors, sourceLogos, frame, fps, durationInFrames, width, height });
+  }, [model, palette, title, logo, slides, captions, avatars, focusAuthors, sourceLogos, frame, fps, durationInFrames, width, height]);
 
   return (
     <AbsoluteFill>

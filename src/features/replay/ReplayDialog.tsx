@@ -25,6 +25,7 @@ import { authorsQuery, selectAuthors, useAuthorFilter } from '@/features/stats/a
 import { loadAvatarMap } from '@/features/stats/identityImages';
 import { buildStatsQuery } from '@/features/stats/store';
 import { buildReplayCaptions, scheduleCaptions, type ScheduledCaption } from './captions';
+import { replayRangeLabel, replayStartOfYear, type ReplayRangeMode } from './rangeLabel';
 
 const GLOBAL_REPO_CAP = 12;
 
@@ -38,15 +39,13 @@ const SIZES = {
   portrait: { width: 1080, height: 1920, label: '1080×1920' },
 } as const;
 type SizeKey = keyof typeof SIZES;
-type RangeMode = 'all' | 'ytd' | 'dates' | 'commits';
+type RangeMode = ReplayRangeMode;
 
 const toEpoch = (date: string, endOfDay: boolean) => {
   if (!date) return undefined;
   const ms = Date.parse(`${date}T${endOfDay ? '23:59:59' : '00:00:00'}Z`);
   return Number.isNaN(ms) ? undefined : Math.floor(ms / 1000);
 };
-
-const startOfYear = () => Math.floor(Date.UTC(new Date().getUTCFullYear(), 0, 1) / 1000);
 
 const loadLogo = (url: string): Promise<HTMLImageElement | null> =>
   new Promise((resolve) => {
@@ -132,6 +131,8 @@ export function ReplayDialog({ open, repoPath, title: repoTitle, initialMode = '
   const [contributors, setContributors] = useState<Contributor[]>([]);
   const [captions, setCaptions] = useState<ScheduledCaption[]>([]);
   const [avatars, setAvatars] = useState<Record<string, CanvasImageSource>>({});
+  const [sourceLogos, setSourceLogos] = useState<Record<number, CanvasImageSource>>({});
+  const logosMap = useProjects((state) => state.logos);
   const repoMode = Boolean(repoPath) && !global;
   const authors = useAuthorFilter(selectAuthors(repoMode ? repoPath : null));
   const authorsKey = authors.join(',');
@@ -181,18 +182,43 @@ export function ReplayDialog({ open, repoPath, title: repoTitle, initialMode = '
   }, [open, logoUrl]);
 
   useEffect(() => {
+    if (!open || !global) {
+      setSourceLogos({});
+      return;
+    }
+    let live = true;
+    const paths = globalKey.split('\n').filter(Boolean);
+    void Promise.all(
+      paths.map(async (path, index) => {
+        const url = logoFromMap(logosMap, path);
+        const image = url ? await loadLogo(url) : null;
+        return image ? ([index, image] as const) : null;
+      }),
+    ).then((entries) => {
+      if (!live) return;
+      const map: Record<number, CanvasImageSource> = {};
+      for (const entry of entries) if (entry) map[entry[0]] = entry[1];
+      setSourceLogos(map);
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, global, globalKey, logosMap]);
+
+  const rangeLabel = useMemo(() => replayRangeLabel(mode, query), [mode, query]);
+
+  useEffect(() => {
     setSlideCards([]);
     if (!open) return;
     let live = true;
     const paths = global ? globalKey.split('\n').filter(Boolean) : [];
-    const rangeLabel = query.since || query.until ? 'Selected range' : 'All time';
     loadReplaySlides({ mode: global ? 'global' : 'repo', repoPath, paths, since: query.since, until: query.until, rangeLabel, authors })
       .then((cards) => live && setSlideCards(cards))
       .catch(() => live && setSlideCards([]));
     return () => {
       live = false;
     };
-  }, [open, repoPath, global, globalKey, query, authorsKey]);
+  }, [open, repoPath, global, globalKey, query, rangeLabel, authorsKey]);
 
   useEffect(() => {
     if (!open || !repoMode || !repoPath) {
@@ -240,8 +266,8 @@ export function ReplayDialog({ open, repoPath, title: repoTitle, initialMode = '
   }, [repoMode, authorsKey, contributors]);
 
   const inputProps = useMemo(
-    () => (model && palette ? { model, palette, title, logo, slides, captions: shownCaptions, avatars, focusAuthors } : null),
-    [model, palette, title, logo, slides, shownCaptions, avatars, focusAuthors],
+    () => (model && palette ? { model, palette, title, logo, slides, captions: shownCaptions, avatars, focusAuthors, sourceLogos } : null),
+    [model, palette, title, logo, slides, shownCaptions, avatars, focusAuthors, sourceLogos],
   );
 
   useEffect(() => {
@@ -269,7 +295,7 @@ export function ReplayDialog({ open, repoPath, title: repoTitle, initialMode = '
   const applyRange = (next: RangeMode) => {
     setMode(next);
     if (next === 'all') setQuery({});
-    if (next === 'ytd') setQuery({ since: startOfYear() });
+    if (next === 'ytd') setQuery({ since: replayStartOfYear() });
     if (next === 'dates') setQuery({ since: toEpoch(since, false), until: toEpoch(until, true) });
     if (next === 'commits') setQuery({ from: from.trim() || undefined, to: to.trim() || undefined });
   };
@@ -399,6 +425,7 @@ export function ReplayDialog({ open, repoPath, title: repoTitle, initialMode = '
                 onChange={applyRange}
                 disabled={busy}
               />
+              <p className="font-mono text-xs text-muted" data-testid="replay-range-label">{rangeLabel}</p>
               {mode === 'dates' && (
                 <div className="flex items-center gap-2">
                   <Input type="date" aria-label="Since" value={since} onChange={(e) => setSince(e.target.value)} />

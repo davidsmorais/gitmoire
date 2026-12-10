@@ -8,6 +8,8 @@ export interface ReplayCommit {
   time: number;
   parents: string[];
   refs: RefInfo[];
+  sourceIndex?: number;
+  sourceLabel?: string;
 }
 
 export interface ReplayQuery {
@@ -33,6 +35,16 @@ export interface ReplayNode {
   isMerge: boolean;
   isFork: boolean;
   at: number;
+  source?: number;
+}
+
+export interface ReplaySourceBand {
+  index: number;
+  label: string;
+  laneStart: number;
+  laneCount: number;
+  firstIndex: number;
+  count: number;
 }
 
 export interface ReplayModel {
@@ -40,6 +52,7 @@ export interface ReplayModel {
   maxLane: number;
   total: number;
   sampled: boolean;
+  bands: ReplaySourceBand[];
 }
 
 export const REPLAY_MAX_NODES = 600;
@@ -102,17 +115,18 @@ export function sampleReplay(commits: readonly ReplayCommit[], maxNodes = REPLAY
     });
 }
 
+interface ReplayPlacement {
+  lane: number;
+  mergeLanes: number[];
+  color: number;
+}
+
 export function buildReplayModel(commits: readonly ReplayCommit[], maxNodes = REPLAY_MAX_NODES): ReplayModel {
   const sampled = sampleReplay(commits, maxNodes);
   const merges = new Set(commits.filter((c) => c.parents.length > 1).map((c) => c.oid));
   const indexOf = new Map(sampled.map((c, i) => [c.oid, i]));
-  const graphInput = sampled
-    .map((c) => ({ oid: c.oid, parents: c.parents.filter((p) => indexOf.has(p)) }))
-    .reverse();
-  const { rows, maxLane } = layoutGraph(graphInput);
-  const placement = new Map(rows.map((row) => [row.node.oid, row.node]));
   const children = new Map<string, number>();
-  for (const c of graphInput) for (const p of c.parents) children.set(p, (children.get(p) ?? 0) + 1);
+  for (const c of sampled) for (const p of c.parents) children.set(p, (children.get(p) ?? 0) + 1);
 
   const weights = sampled.map((c, i) => {
     if (i === 0) return 0;
@@ -120,12 +134,74 @@ export function buildReplayModel(commits: readonly ReplayCommit[], maxNodes = RE
     return 1 + Math.min(Math.log1p(gapHours) / 6, 1);
   });
   const totalWeight = weights.reduce((sum, w) => sum + w, 0) || 1;
+  const at: number[] = [];
   let acc = 0;
+  for (const weight of weights) {
+    acc += weight;
+    at.push(sampled.length > 1 ? acc / totalWeight : 1);
+  }
+
+  const groups = new Map<number, number[]>();
+  sampled.forEach((c, i) => {
+    const source = c.sourceIndex ?? 0;
+    const indices = groups.get(source);
+    if (indices) indices.push(i);
+    else groups.set(source, [i]);
+  });
+  const grouped = groups.size > 1;
+  const placement = new Map<number, ReplayPlacement>();
+  const bands: ReplaySourceBand[] = [];
+  let maxLane = 0;
+
+  const place = (indices: number[], laneStart: number) => {
+    const local = new Set(indices);
+    const graphInput = indices
+      .slice()
+      .reverse()
+      .map((i) => {
+        const c = sampled[i];
+        const parents = c.parents
+          .map((p) => indexOf.get(p))
+          .filter((p): p is number => p !== undefined && local.has(p))
+          .map((p) => sampled[p].oid);
+        return { oid: c.oid, parents };
+      });
+    const { rows, maxLane: groupMaxLane } = layoutGraph(graphInput);
+    for (const row of rows) {
+      const i = indexOf.get(row.node.oid);
+      if (i === undefined) continue;
+      placement.set(i, {
+        lane: laneStart + row.node.lane,
+        mergeLanes: row.node.merges.map((m) => laneStart + m.lane),
+        color: row.node.color,
+      });
+    }
+    maxLane = Math.max(maxLane, laneStart + groupMaxLane);
+    return groupMaxLane + 1;
+  };
+
+  if (grouped) {
+    for (const [index, indices] of [...groups].sort((a, b) => a[0] - b[0])) {
+      const laneStart = bands.reduce((sum, band) => sum + band.laneCount, 0);
+      const laneCount = place(indices, laneStart);
+      bands.push({
+        index,
+        label: sampled[indices[0]].sourceLabel ?? String(index),
+        laneStart,
+        laneCount,
+        firstIndex: indices[0],
+        count: indices.length,
+      });
+    }
+  } else {
+    place(sampled.map((_, i) => i), 0);
+  }
 
   const nodes = sampled.map((c, index) => {
-    acc += weights[index];
-    const node = placement.get(c.oid);
+    const placed = placement.get(index);
     const parents = c.parents.map((p) => indexOf.get(p)).filter((p): p is number => p !== undefined);
+    const lane = placed?.lane ?? 0;
+    const color = grouped ? (c.sourceIndex ?? 0) : (placed?.color ?? 0);
     return {
       oid: c.oid,
       shortOid: c.oid.slice(0, 7),
@@ -133,17 +209,18 @@ export function buildReplayModel(commits: readonly ReplayCommit[], maxNodes = RE
       author: c.author,
       time: c.time,
       index,
-      lane: node?.lane ?? 0,
-      color: node?.color ?? 0,
+      lane,
+      color,
       parents,
-      edges: [{ lane: node?.lane ?? 0, color: node?.color ?? 0 }, ...(node?.merges ?? [])],
+      edges: [{ lane, color }, ...(placed?.mergeLanes ?? []).map((l) => ({ lane: l, color }))],
       refs: c.refs,
       isMerge: merges.has(c.oid),
       isFork: (children.get(c.oid) ?? 0) > 1,
-      at: sampled.length > 1 ? acc / totalWeight : 1,
+      at: at[index],
+      source: c.sourceIndex,
     };
   });
-  return { nodes, maxLane, total: commits.length, sampled: sampled.length < commits.length };
+  return { nodes, maxLane, total: commits.length, sampled: sampled.length < commits.length, bands };
 }
 
 export function revealedCount(model: ReplayModel, progress: number): number {
@@ -179,6 +256,8 @@ export function mergeReplays(sources: readonly ReplaySource[]): ReplayCommit[] {
       oid: `${commit.oid}@${pick}`,
       parents: commit.parents.map((parent) => `${parent}@${pick}`),
       summary: `${sources[pick].label} · ${commit.summary}`,
+      sourceIndex: pick,
+      sourceLabel: sources[pick].label,
     });
   }
 }

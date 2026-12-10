@@ -24,6 +24,10 @@ test('replay plays, scrubs, changes range and exports a GIF at the chosen size',
   await expect(dialog.getByTestId('replay-canvas')).toBeVisible({ timeout: 15_000 });
   await expect(dialog.getByRole('switch', { name: /End with .* stats cards/ })).toBeChecked();
   await expect(dialog.getByTestId('replay-time')).toHaveText(/^0:00 \/ 0:(20|23|26|29)$/);
+  await expect(dialog.getByTestId('replay-range-label')).toHaveText('All time');
+  await dialog.getByRole('group', { name: 'Range' }).getByRole('button', { name: 'Year to date' }).click();
+  await expect(dialog.getByTestId('replay-range-label')).toHaveText(/^\d{1,2} \w+ \d{4} – \d{1,2} \w+ \d{4}$/);
+  await dialog.getByRole('group', { name: 'Range' }).getByRole('button', { name: 'All history' }).click();
   await dialog.getByRole('switch', { name: /End with .* stats cards/ }).click();
   await expect(dialog.getByTestId('replay-time')).toHaveText('0:00 / 0:20');
 
@@ -46,6 +50,7 @@ test('replay plays, scrubs, changes range and exports a GIF at the chosen size',
   await dialog.getByRole('group', { name: 'Range' }).getByRole('button', { name: 'Commits' }).click();
   await dialog.getByRole('textbox', { name: 'To commit' }).fill('v0.4.0');
   await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect(dialog.getByTestId('replay-range-label')).toHaveText('start → v0.4.0');
   await expect(dialog.getByTestId('replay-canvas')).toBeVisible({ timeout: 15_000 });
 
   await dialog.getByRole('group', { name: 'Length' }).getByRole('button', { name: '10s' }).click();

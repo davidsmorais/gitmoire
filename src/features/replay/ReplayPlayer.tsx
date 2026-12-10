@@ -31,6 +31,7 @@ export interface ReplayPlayerProps {
   captions?: ScheduledCaption[];
   avatars?: Record<string, CanvasImageSource>;
   focusAuthors?: string[];
+  sourceLogos?: Record<number, CanvasImageSource>;
   width: number;
   height: number;
   durationInFrames: number;
@@ -60,6 +61,7 @@ export const ReplayPlayer = forwardRef<ReplayPlayerRef, ReplayPlayerProps>(funct
     captions,
     avatars,
     focusAuthors,
+    sourceLogos,
     width,
     height,
     durationInFrames,
@@ -212,13 +214,14 @@ export const ReplayPlayer = forwardRef<ReplayPlayerRef, ReplayPlayerProps>(funct
       captions,
       avatars,
       focusAuthors,
+      sourceLogos,
       frame,
       fps: safeFps,
       durationInFrames: duration,
       width: safeWidth,
       height: safeHeight,
     });
-  }, [model, palette, title, logo, slides, captions, avatars, focusAuthors, frame, safeFps, duration, safeWidth, safeHeight]);
+  }, [model, palette, title, logo, slides, captions, avatars, focusAuthors, sourceLogos, frame, safeFps, duration, safeWidth, safeHeight]);
 
   useEffect(() => {
     const current = listeners;

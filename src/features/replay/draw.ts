@@ -25,6 +25,7 @@ export interface ReplayFrameInput {
   captions?: ScheduledCaption[];
   avatars?: Record<string, CanvasImageSource>;
   focusAuthors?: string[];
+  sourceLogos?: Record<number, CanvasImageSource>;
   frame: number;
   fps: number;
   durationInFrames: number;
@@ -298,6 +299,65 @@ export function replayProgress(fps: number, durationInFrames: number, frame: num
   return clamp01((frame - intro) / grow);
 }
 
+function drawSourceBands(
+  ctx: CanvasRenderingContext2D,
+  input: ReplayFrameInput,
+  s: number,
+  top: number,
+  laneGap: number,
+  x0: number,
+  shown: number,
+  nodeFrame: (node: ReplayNode) => number,
+  current: ReplayNode | null,
+) {
+  const { bands, nodes } = input.model;
+  if (bands.length < 2) return;
+  for (const band of bands) {
+    if (band.firstIndex >= shown) continue;
+    const first = nodes[band.firstIndex];
+    if (!first) continue;
+    const alpha = clamp01((input.frame - nodeFrame(first)) / (0.5 * input.fps)) * (current?.source === band.index ? 1 : 0.7);
+    if (alpha <= 0) continue;
+    const color = hsl(input.palette.lanes[band.index % input.palette.lanes.length]);
+    const yTop = top + band.laneStart * laneGap;
+    const yBottom = top + (band.laneStart + band.laneCount - 1) * laneGap;
+    const y = (yTop + yBottom) / 2;
+    const tile = Math.min(56 * s, Math.max(16 * s, band.laneCount * laneGap * 0.9));
+    const bx = x0 - tile - 12 * s;
+    const by = y - tile / 2;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2 * s;
+    ctx.beginPath();
+    ctx.moveTo(x0 - 4 * s, yTop);
+    ctx.lineTo(x0 - 4 * s, yBottom);
+    ctx.stroke();
+    ctx.fillStyle = hsl(input.palette.background, 0.9);
+    ctx.lineWidth = 1.5 * s;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, tile, tile, Math.min(8 * s, tile / 2));
+    ctx.fill();
+    ctx.stroke();
+    const logo = input.sourceLogos?.[band.index];
+    if (logo) {
+      const natural = logo as { width?: number; height?: number };
+      const ratio = natural.width && natural.height ? natural.width / natural.height : 1;
+      const room = tile - 10 * s;
+      const drawW = ratio >= 1 ? room : room * ratio;
+      const drawH = ratio >= 1 ? room / ratio : room;
+      ctx.drawImage(logo, bx + (tile - drawW) / 2, by + (tile - drawH) / 2, drawW, drawH);
+    } else {
+      ctx.fillStyle = color;
+      ctx.font = `700 ${Math.max(11 * s, tile * 0.5)}px ${input.palette.fontMono}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(band.label.slice(0, 1).toUpperCase(), bx + tile / 2, by + tile / 2 + s);
+    }
+    ctx.restore();
+  }
+}
+
 export function drawReplayFrame(ctx: CanvasRenderingContext2D, input: ReplayFrameInput) {
   const slides = input.slides ?? [];
   const slideFrames = Math.round(SLIDE_SECONDS * input.fps);
@@ -472,6 +532,7 @@ function drawGraphFrame(ctx: CanvasRenderingContext2D, input: ReplayFrameInput) 
   }
 
   const current = shown > 0 ? nodes[shown - 1] : null;
+  drawSourceBands(ctx, input, s, top, laneGap, x0, shown, nodeFrame, current);
   if (current) {
     const x = xOf(shown - 1);
     const y = yOf(current);

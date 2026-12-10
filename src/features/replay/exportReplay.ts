@@ -41,7 +41,7 @@ export async function canExportMp4(width: number, height: number): Promise<boole
 }
 
 export async function renderReplayMp4(options: ReplayRenderOptions): Promise<Blob> {
-  const { width, height, fps, durationInFrames, signal, onProgress, model, palette, title, logo, slides, captions, avatars, focusAuthors } = options;
+  const { width, height, fps, durationInFrames, signal, onProgress, model, palette, title, logo, slides, captions, avatars, focusAuthors, sourceLogos } = options;
   const { canvas, ctx } = frameCanvas(width, height);
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
   const source = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH });
@@ -50,7 +50,7 @@ export async function renderReplayMp4(options: ReplayRenderOptions): Promise<Blo
   try {
     for (let frame = 0; frame < durationInFrames; frame++) {
       abortIfNeeded(signal);
-      drawReplayFrame(ctx, { model, palette, title, logo, slides, captions, avatars, focusAuthors, frame, fps, durationInFrames, width, height });
+      drawReplayFrame(ctx, { model, palette, title, logo, slides, captions, avatars, focusAuthors, sourceLogos, frame, fps, durationInFrames, width, height });
       await source.add(frame / fps, 1 / fps);
       onProgress?.((frame + 1) / durationInFrames);
       if (frame % 10 === 0) await yieldToUi();
@@ -69,7 +69,7 @@ export const gifDelay = (frame: number): number =>
   Math.round(((frame + 1) * 100) / GIF_FPS) * 10 - Math.round((frame * 100) / GIF_FPS) * 10;
 
 export async function renderReplayGif(options: ReplayRenderOptions): Promise<Blob> {
-  const { width, height, fps, durationInFrames, signal, onProgress, model, palette, title, logo, slides, captions, avatars, focusAuthors } = options;
+  const { width, height, fps, durationInFrames, signal, onProgress, model, palette, title, logo, slides, captions, avatars, focusAuthors, sourceLogos } = options;
   const { ctx } = frameCanvas(width, height);
   const gif = GIFEncoder();
   const step = fps / GIF_FPS;
@@ -77,7 +77,7 @@ export async function renderReplayGif(options: ReplayRenderOptions): Promise<Blo
   for (let k = 0; k < count; k++) {
     abortIfNeeded(signal);
     const frame = Math.min(durationInFrames - 1, Math.round(k * step));
-    drawReplayFrame(ctx, { model, palette, title, logo, slides, captions, avatars, focusAuthors, frame, fps, durationInFrames, width, height });
+    drawReplayFrame(ctx, { model, palette, title, logo, slides, captions, avatars, focusAuthors, sourceLogos, frame, fps, durationInFrames, width, height });
     const { data } = ctx.getImageData(0, 0, width, height);
     const colors = quantize(data, 256);
     gif.writeFrame(applyPalette(data, colors), width, height, { palette: colors, delay: gifDelay(k), repeat: 0 });
