@@ -53,8 +53,12 @@ const appImageDir = path.join(
   'appimage',
 );
 
+// A local build without a signing key may still use the unsigned AppImage. In CI,
+// or with a key set, a failure is real and must fail the build.
 if (
   isLinux &&
+  !env.CI &&
+  !env.TAURI_SIGNING_PRIVATE_KEY &&
   result.status !== 0 &&
   fs.existsSync(appImageDir) &&
   fs.readdirSync(appImageDir).some((name) => name.endsWith('.AppImage'))
