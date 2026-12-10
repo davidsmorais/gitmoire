@@ -1,5 +1,27 @@
 [
   {
+    "version": "1.0.4",
+    "date": "2026-12-10",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Improvements",
+        "title": "Graph terminals follow you into Agents",
+        "text": "Terminals opened in the graph view dock now appear as a collapsible \"Terminals\" group on the right of the Agents tab bar for the selected repository."
+      },
+      {
+        "kind": "Improvements",
+        "title": "Global replay shows each repo, with real dates",
+        "text": "Global replay groups history per repository instead of one blended stream, and the range picker labels show the actual dates for the range you picked."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 0
+    }
+  },
+  {
     "version": "1.0.3",
     "date": "2026-12-10",
     "summary": "",
