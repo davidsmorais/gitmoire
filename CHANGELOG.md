@@ -9,6 +9,7 @@ All notable changes to gitmoire are documented here. The format follows
 ### ✨ Improvements
 
 - **Graph terminals follow you into Agents.** Terminals opened in the graph view dock now appear as a collapsible "Terminals" group on the right of the Agents tab bar for the selected repository. Picking one shows that exact live terminal in Agents, and closing it there closes the dock pane too.
+- **Global replay shows each repo, with real dates.** Global replay groups history per repository instead of one blended stream, and the range picker labels show the actual dates for the range you picked.
 
 ## [1.0.3] — 2026-12-10
 
@@ -23,6 +24,7 @@ All notable changes to gitmoire are documented here. The format follows
   without creating an audio context, so a missing GStreamer audio sink cannot
   take down Replay or Wrapped; Wrapped card rendering remains canvas-based and
   works in Linux WebKitGTK.
+
 ## [1.0.2] — 2026-12-09
 
 ### ✨ Improvements
