@@ -1,6 +1,6 @@
 [package]
 name = "gitmoire"
-version = "1.0.2"
+version = "1.0.3"
 description = "gitmoire — a modern, fast, beautiful Git client"
 authors = ["gitmoire Contributors"]
 license = "MIT"

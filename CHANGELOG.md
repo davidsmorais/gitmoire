@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [1.0.3] — 2026-12-10
+
 ### ✨ Improvements
 
 - **The changelog is a hierarchy now.** What's new and the website's release log group versions by major, then minor, then patch, so each patch sits under the minor it belongs to. The newest patch carries a LATEST badge and is brought into view when the dialog opens.
@@ -17,8 +20,6 @@ All notable changes to gitmoire are documented here. The format follows
   without creating an audio context, so a missing GStreamer audio sink cannot
   take down Replay or Wrapped; Wrapped card rendering remains canvas-based and
   works in Linux WebKitGTK.
-
-
 ## [1.0.2] — 2026-12-09
 
 ### ✨ Improvements
