@@ -6,6 +6,13 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🐛 Fixes
+
+- **Replay no longer breaks Stats on Linux.** Silent replay renders on canvas
+  without creating an audio context, so a missing GStreamer audio sink cannot
+  take down Replay or Wrapped; Wrapped card rendering remains canvas-based and
+  works in Linux WebKitGTK.
+
 
 ## [1.0.2] — 2026-12-09
 

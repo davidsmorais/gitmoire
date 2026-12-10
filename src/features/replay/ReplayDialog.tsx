@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Pause, Play } from 'lucide-react';
-import { Player, type PlayerRef } from '@remotion/player';
+import { ReplayPlayer, type ReplayPlayerRef } from './ReplayPlayer';
 import { buildReplayModel, mergeReplays, type Contributor, type ReplayCommit, type ReplayQuery } from '@darkmagicstudios/core';
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, Spinner } from '@darkmagicstudios/design-system';
 import { ipc, isTauri, saveFileDialog } from '@/core/ipc';
 import { blobToBase64, downloadBlob, safeFileName } from '@/features/stats/exportFiles';
-import { ReplayComposition } from './ReplayComposition';
 import { canExportMp4, renderReplayGif, renderReplayMp4, type ReplayFormat } from './exportReplay';
 import { resolveReplayPalette } from './palette';
 import { SLIDE_SECONDS } from './drawSlide';
@@ -99,7 +98,7 @@ function Segmented<T extends string | number>({
 }
 
 export function ReplayDialog({ open, repoPath, title: repoTitle, initialMode = 'repo', onClose }: { open: boolean; repoPath: string | null; title: string; initialMode?: ShareMode; onClose: () => void }) {
-  const player = useRef<PlayerRef>(null);
+  const player = useRef<ReplayPlayerRef>(null);
   const [scope, setScope] = useState<ShareMode>(repoPath ? initialMode : 'global');
   const { active: globalPaths } = useGlobalCandidates();
   const globalKey = globalPaths.slice(0, GLOBAL_REPO_CAP).join('\n');
@@ -336,17 +335,15 @@ export function ReplayDialog({ open, repoPath, title: repoTitle, initialMode = '
           >
             {inputProps ? (
               model && model.nodes.length > 0 ? (
-                <Player
+                <ReplayPlayer
                   ref={player}
-                  component={ReplayComposition}
-                  inputProps={inputProps}
+                  {...inputProps}
                   durationInFrames={durationInFrames}
-                  compositionWidth={width}
-                  compositionHeight={height}
+                  width={width}
+                  height={height}
                   fps={FPS}
                   playbackRate={speed}
                   style={{ width: '100%', height: '100%' }}
-                  acknowledgeRemotionLicense
                   clickToPlay
                   initialFrame={Math.min(frame, durationInFrames - 1)}
                 />

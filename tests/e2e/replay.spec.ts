@@ -80,3 +80,23 @@ test('replay plays, scrubs, changes range and exports a GIF at the chosen size',
   expect([track?.displayWidth, track?.displayHeight]).toEqual([1280, 720]);
   expect(await input.computeDuration()).toBeCloseTo(10, 0);
 });
+
+test('silent replay does not create an AudioContext', async ({ page }) => {
+  await page.evaluate(() => {
+    const state = window as Window & { __audioContextCreates?: number };
+    state.__audioContextCreates = 0;
+    window.AudioContext = class {
+      constructor() {
+        state.__audioContextCreates = (state.__audioContextCreates ?? 0) + 1;
+      }
+    } as unknown as typeof AudioContext;
+  });
+  await page.getByRole('button', { name: 'Replay', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('replay-canvas')).toBeVisible({ timeout: 15_000 });
+  await dialog.getByRole('button', { name: 'Play replay' }).click();
+  await expect(dialog.getByRole('button', { name: 'Pause replay' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Pause replay' }).click();
+  await dialog.getByRole('slider', { name: 'Scrub replay' }).fill('30');
+  expect(await page.evaluate(() => (window as Window & { __audioContextCreates?: number }).__audioContextCreates ?? 0)).toBe(0);
+});
