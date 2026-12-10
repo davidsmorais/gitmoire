@@ -5,22 +5,8 @@ export type TerminalSession = XtermSession;
 
 export const sessions = new Map<string, TerminalSession>();
 
-export const terminalPanes = new Map<string, string[]>();
-
 export function paneKeyFor(repoPath: string, paneId: string): string {
   return `${repoPath}::${paneId}`;
-}
-
-export function panesForRepo(repoPath: string): string[] {
-  const panes = terminalPanes.get(repoPath);
-  if (panes && panes.length > 0) return panes;
-  const initial = ['main'];
-  terminalPanes.set(repoPath, initial);
-  return initial;
-}
-
-export function setPanesForRepo(repoPath: string, panes: string[]): void {
-  terminalPanes.set(repoPath, panes);
 }
 
 export function killTerminalSession(path: string): void {
