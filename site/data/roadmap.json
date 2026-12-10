@@ -1,8 +1,23 @@
 {
   "groups": [
     {
+      "title": "Now — shipping",
+      "items": [
+        {
+          "done": false,
+          "text": "Stream AI responses: stream chunks to the webview for commit message, explain and PR description; providers parse SSE/NDJSON, `AiResultDialog` renders incrementally",
+          "shipped": true
+        }
+      ]
+    },
+    {
       "title": "Next",
       "items": [
+        {
+          "done": false,
+          "text": "Time machine: scrub every HEAD state from the reflog plus discarded hunks/files, preview and restore in one click",
+          "shipped": true
+        },
         {
           "done": false,
           "text": "AI rebase assist: a `suggestRebase` capability that proposes the interactive-rebase todo, validated, with a revertible preview",
@@ -25,10 +40,6 @@
       "items": [
         {
           "done": false,
-          "text": "Plugin host (palette commands, sidebar sections, inspector tabs)"
-        },
-        {
-          "done": false,
           "text": "Custom actions imported from a repository file, behind a trust prompt"
         },
         {
@@ -46,6 +57,18 @@
         {
           "done": false,
           "text": "Stash and WIP nodes get their own graph lane treatment"
+        },
+        {
+          "done": false,
+          "text": "Task integrations: ClickUp, Todoist, Jira, Plane and tasks.md behind a shared `TaskProvider` adapter"
+        },
+        {
+          "done": false,
+          "text": "Signed-commit verification badge in graph and inspector"
+        },
+        {
+          "done": false,
+          "text": "Make discard undoable: snapshot discarded content so `⌘Z` restores it"
         }
       ]
     },
@@ -56,6 +79,11 @@
           "done": false,
           "text": "Rename `@darkmagicstudios/` packages to `@gitmoire/`, migrating config and keyring keys with backwards compatibility",
           "shipped": false
+        },
+        {
+          "done": false,
+          "text": "Repo hygiene: restore CI workflow, fix doc drift, remove stray files, split giant files",
+          "shipped": true
         }
       ]
     }

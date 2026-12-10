@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.0.2",
+    "date": "2026-12-09",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Improvements",
+        "title": "Wrapped and Replay per author",
+        "text": "In a single repository, pick one or more authors; stats, cards and records follow them, and Replay dims everyone else's commits on the graph."
+      },
+      {
+        "kind": "Improvements",
+        "title": "Names and avatars",
+        "text": "Cards and Replay show who they are about, with a forge or Gravatar photo when one loads and a wizard avatar otherwise."
+      },
+      {
+        "kind": "Improvements",
+        "title": "Records during Replay",
+        "text": "Top maintainer, first commit, biggest release, biggest commit and more fade in while the graph grows, timed to the commit they belong to."
+      },
+      {
+        "kind": "Improvements",
+        "title": "New Wrapped cards",
+        "text": "A team card with top maintainers by commits and lines, bus factor and newcomers; biggest commits by lines and by files; net lines, median commit size, solo files, busies…"
+      },
+      {
+        "kind": "Fixes",
+        "title": "Worktrees no longer count twice",
+        "text": "Global Wrapped and Replay leave worktrees out of the repository list and count their main repository once."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "1.0.1",
+    "date": "2026-12-09",
+    "summary": "gitmoire is open source, and now points you to the repository.",
+    "highlights": [
+      {
+        "kind": "Improvements",
+        "title": "Source and issues, one click away",
+        "text": "Settings → Updates gains a \"Source and issues\" card with buttons for the GitHub repository and its issues page."
+      },
+      {
+        "kind": "Improvements",
+        "title": "README and website link the repository",
+        "text": "New GitHub and Issues badges and a \"Source and issues\" section in the README; the website gets a \"Source on GitHub\" button and GitHub and Issues links in its footer."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 0
+    }
+  },
+  {
     "version": "1.0.0",
     "date": "2026-12-09",
     "summary": "1.0 opens the source under MIT and brings agent review into the app.",

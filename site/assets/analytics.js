@@ -63,7 +63,7 @@
   const isGithubRepoLink = (href) => {
     try {
       const u = new URL(href, location.href);
-      return u.hostname === 'github.com' && /^\/dark-magic-studios\/gitmoire(-releases)?(\/|$)/i.test(u.pathname);
+      return u.hostname === 'github.com' && /^\/davidsmorais\/gitmoire(\/|$)/i.test(u.pathname);
     } catch {
       return false;
     }
