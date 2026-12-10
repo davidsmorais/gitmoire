@@ -1,14 +1,14 @@
 {
   "name": "gitmoire",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "latestRelease": {
-    "version": "1.0.2",
-    "date": "2026-12-09"
+    "version": "1.0.3",
+    "date": "2026-12-10"
   },
   "tagline": "Git, with a little dark magic.",
   "license": "MIT",
   "releasesRepo": "https://github.com/davidsmorais/gitmoire",
-  "commits": 546,
-  "releaseCount": 38,
-  "syncedAt": "2026-12-10T02:42:19.334Z"
+  "commits": 551,
+  "releaseCount": 39,
+  "syncedAt": "2026-12-10T12:08:34.456Z"
 }

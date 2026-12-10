@@ -516,7 +516,7 @@
   <section class="act sec close" id="install" data-act aria-labelledby="inst">
     <div class="wrap">
       <h2 id="inst" class="h">Summon your repos.</h2>
-      <p class="sub">Paste one line, or grab the file from the <a id="rel-link" href="https://github.com/davidsmorais/gitmoire/releases/tag/v1.0.2">v1.0.2 release</a>.</p>
+      <p class="sub">Paste one line, or grab the file from the <a id="rel-link" href="https://github.com/davidsmorais/gitmoire/releases/tag/v1.0.3">v1.0.3 release</a>.</p>
 
       <div class="os" role="tablist" aria-label="Operating system">
         <button role="tab" aria-selected="false" data-os="mac">macOS</button>
@@ -527,40 +527,40 @@
       <div class="install" data-panel="mac" hidden>
         <p>One line, always the latest release:</p>
 <pre>curl -fsSL https://gitmoire.dev/install.sh | sh</pre>
-        <p>Or by hand: <a href="https://github.com/davidsmorais/gitmoire/releases/download/v1.0.2/gitmoire_1.0.2_universal.dmg">Download gitmoire_1.0.2_universal.dmg</a></p>
-<pre>curl -fL -o ~/Downloads/gitmoire_1.0.2_universal.dmg https://github.com/davidsmorais/gitmoire/releases/download/v1.0.2/gitmoire_1.0.2_universal.dmg
-xattr -cr ~/Downloads/gitmoire_1.0.2_universal.dmg &amp;&amp; open ~/Downloads/gitmoire_1.0.2_universal.dmg</pre>
+        <p>Or by hand: <a href="https://github.com/davidsmorais/gitmoire/releases/download/v1.0.3/gitmoire_1.0.3_universal.dmg">Download gitmoire_1.0.3_universal.dmg</a></p>
+<pre>curl -fL -o ~/Downloads/gitmoire_1.0.3_universal.dmg https://github.com/davidsmorais/gitmoire/releases/download/v1.0.3/gitmoire_1.0.3_universal.dmg
+xattr -cr ~/Downloads/gitmoire_1.0.3_universal.dmg &amp;&amp; open ~/Downloads/gitmoire_1.0.3_universal.dmg</pre>
         <p>Drag it into Applications before launching. Gatekeeper blocks the first open because the build isn't notarized: System Settings, Privacy &amp; Security, Open Anyway.</p>
       </div>
       <div class="install" data-panel="win" hidden>
         <p>One line in PowerShell, always the latest release:</p>
 <pre>irm https://gitmoire.dev/install.ps1 | iex</pre>
-        <p>Or by hand: <a href="https://github.com/davidsmorais/gitmoire/releases/download/v1.0.2/gitmoire_1.0.2_x64-setup.exe">Download gitmoire_1.0.2_x64-setup.exe</a> · <a href="https://github.com/davidsmorais/gitmoire/releases/download/v1.0.2/gitmoire_1.0.2_x64_en-US.msi">Download gitmoire_1.0.2_x64_en-US.msi</a></p>
+        <p>Or by hand: <a href="https://github.com/davidsmorais/gitmoire/releases/download/v1.0.3/gitmoire_1.0.3_x64-setup.exe">Download gitmoire_1.0.3_x64-setup.exe</a> · <a href="https://github.com/davidsmorais/gitmoire/releases/download/v1.0.3/gitmoire_1.0.3_x64_en-US.msi">Download gitmoire_1.0.3_x64_en-US.msi</a></p>
 <pre><span class="dim"># PowerShell, setup exe</span>
-curl.exe -fL -o "$env:TEMP\gitmoire_1.0.2_x64-setup.exe" "https://github.com/davidsmorais/gitmoire/releases/download/v1.0.2/gitmoire_1.0.2_x64-setup.exe"
-Start-Process "$env:TEMP\gitmoire_1.0.2_x64-setup.exe"
+curl.exe -fL -o "$env:TEMP\gitmoire_1.0.3_x64-setup.exe" "https://github.com/davidsmorais/gitmoire/releases/download/v1.0.3/gitmoire_1.0.3_x64-setup.exe"
+Start-Process "$env:TEMP\gitmoire_1.0.3_x64-setup.exe"
 
 <span class="dim"># or the MSI</span>
-curl.exe -fL -o "$env:TEMP\gitmoire_1.0.2_x64_en-US.msi" "https://github.com/davidsmorais/gitmoire/releases/download/v1.0.2/gitmoire_1.0.2_x64_en-US.msi"
-Start-Process msiexec.exe -ArgumentList '/i', "$env:TEMP\gitmoire_1.0.2_x64_en-US.msi"</pre>
+curl.exe -fL -o "$env:TEMP\gitmoire_1.0.3_x64_en-US.msi" "https://github.com/davidsmorais/gitmoire/releases/download/v1.0.3/gitmoire_1.0.3_x64_en-US.msi"
+Start-Process msiexec.exe -ArgumentList '/i', "$env:TEMP\gitmoire_1.0.3_x64_en-US.msi"</pre>
         <p>SmartScreen says "Windows protected your PC" because the build isn't signed. Choose More info, then Run anyway.</p>
       </div>
       <div class="install" data-panel="linux" hidden>
         <p>One line, always the latest release. It picks the right package: a pacman package on Arch and Omarchy, .deb on Debian and Ubuntu, .rpm on Fedora and RHEL, the AppImage anywhere else.</p>
 <pre>curl -fsSL https://gitmoire.dev/install.sh | sh</pre>
-        <p>Or by hand: <a href="https://github.com/davidsmorais/gitmoire/releases/download/v1.0.2/gitmoire_1.0.2_amd64.AppImage">Download gitmoire_1.0.2_amd64.AppImage</a> · <a href="https://github.com/davidsmorais/gitmoire/releases/download/v1.0.2/gitmoire_1.0.2_amd64.deb">Download gitmoire_1.0.2_amd64.deb</a> · <a href="https://github.com/davidsmorais/gitmoire/releases/download/v1.0.2/gitmoire-1.0.2-1.x86_64.rpm">Download gitmoire-1.0.2-1.x86_64.rpm</a></p>
+        <p>Or by hand: <a href="https://github.com/davidsmorais/gitmoire/releases/download/v1.0.3/gitmoire_1.0.3_amd64.AppImage">Download gitmoire_1.0.3_amd64.AppImage</a> · <a href="https://github.com/davidsmorais/gitmoire/releases/download/v1.0.3/gitmoire_1.0.3_amd64.deb">Download gitmoire_1.0.3_amd64.deb</a> · <a href="https://github.com/davidsmorais/gitmoire/releases/download/v1.0.3/gitmoire-1.0.3-1.x86_64.rpm">Download gitmoire-1.0.3-1.x86_64.rpm</a></p>
 <pre><span class="dim"># AppImage</span>
-curl -fL -o gitmoire_1.0.2_amd64.AppImage https://github.com/davidsmorais/gitmoire/releases/download/v1.0.2/gitmoire_1.0.2_amd64.AppImage
-chmod +x gitmoire_1.0.2_amd64.AppImage
-./gitmoire_1.0.2_amd64.AppImage
+curl -fL -o gitmoire_1.0.3_amd64.AppImage https://github.com/davidsmorais/gitmoire/releases/download/v1.0.3/gitmoire_1.0.3_amd64.AppImage
+chmod +x gitmoire_1.0.3_amd64.AppImage
+./gitmoire_1.0.3_amd64.AppImage
 
 <span class="dim"># Debian and Ubuntu</span>
-curl -fL -o gitmoire_1.0.2_amd64.deb https://github.com/davidsmorais/gitmoire/releases/download/v1.0.2/gitmoire_1.0.2_amd64.deb
-sudo apt install ./gitmoire_1.0.2_amd64.deb
+curl -fL -o gitmoire_1.0.3_amd64.deb https://github.com/davidsmorais/gitmoire/releases/download/v1.0.3/gitmoire_1.0.3_amd64.deb
+sudo apt install ./gitmoire_1.0.3_amd64.deb
 
 <span class="dim"># Fedora and RHEL</span>
-curl -fL -o gitmoire-1.0.2-1.x86_64.rpm https://github.com/davidsmorais/gitmoire/releases/download/v1.0.2/gitmoire-1.0.2-1.x86_64.rpm
-sudo dnf install ./gitmoire-1.0.2-1.x86_64.rpm</pre>
+curl -fL -o gitmoire-1.0.3-1.x86_64.rpm https://github.com/davidsmorais/gitmoire/releases/download/v1.0.3/gitmoire-1.0.3-1.x86_64.rpm
+sudo dnf install ./gitmoire-1.0.3-1.x86_64.rpm</pre>
         <p>The AppImage needs WebKitGTK 4.1 and libssl, which you almost certainly have. Once it's installed, <code>gitmoire</code> opens the current directory and <code>gitmo</code> is the short alias.</p>
       </div>
       <p class="meta">After the first install, gitmoire updates itself, and every update is verified before it installs.</p>

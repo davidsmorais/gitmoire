@@ -12,6 +12,9 @@
   if (reduce) root.classList.add('rm');
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  // The install panels ship pinned to the release current at build time; the
+  // live release swaps them for whatever is newest without a stale hardcode.
+  const STATIC_VERSION = ($('#rel-link')?.textContent || '').match(/v(\d+\.\d+\.\d+)/)?.[1] || '';
   const clamp = (n, a = 0, b = 1) => Math.min(b, Math.max(a, n));
   const ease = (t) => 1 - Math.pow(1 - t, 3);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -159,10 +162,10 @@
     if (exe && app) $('#sizes-line').innerHTML = `The ${esc(rel.tag_name)} downloads run from ${mb(exe.size)}&nbsp;MB on Windows to ${mb(app.size)}&nbsp;MB for the Linux AppImage.`;
     $('#size-cap').innerHTML = `${esc(rel.tag_name)} release assets, from the published byte counts. Bars are to scale against ~1&nbsp;GB, and yes, they are still that small.`;
     const rl = $('#rel-link'); rl.href = rel.html_url; rl.textContent = `${rel.tag_name} release`;
-    if (ver !== '0.14.2') {
-      $$('.install pre').forEach((p) => { p.innerHTML = p.innerHTML.split('0.14.2').join(ver); });
+    if (ver !== STATIC_VERSION && STATIC_VERSION) {
+      $$('.install pre').forEach((p) => { p.innerHTML = p.innerHTML.split(STATIC_VERSION).join(ver); });
       $$('.install a[href*="/download/"]').forEach((a) => {
-        const name = a.getAttribute('href').split('/').pop().split('0.14.2').join(ver);
+        const name = a.getAttribute('href').split('/').pop().split(STATIC_VERSION).join(ver);
         const asset = rel.assets.find((x) => x.name === name);
         if (!asset) return;
         a.href = asset.browser_download_url; a.textContent = `Download ${name}`;
