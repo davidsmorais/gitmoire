@@ -61,10 +61,18 @@ jobs:
           # Inputs are untrusted strings; allow-list them before they go anywhere.
           [[ "$ref" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::invalid ref"; exit 1; }
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]] || { echo "::error::invalid version"; exit 1; }
+          # GitHub rejects a tag name as target_commitish. Resolve a commit SHA:
+          # a pushed tag dereferences to its commit, a dispatch ref to its branch.
+          target=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/v${version}^{}" | head -n1 | cut -f1)
+          if [ -z "$target" ]; then
+            target=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" "refs/heads/$ref" | head -n1 | cut -f1)
+          fi
+          [[ "$target" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::could not resolve release target"; exit 1; }
           {
             echo "ref=$ref"
             echo "version=$version"
             echo "tag=v$version"
+            echo "target=$target"
           } >> "$GITHUB_OUTPUT"
 
   build:
@@ -290,6 +298,7 @@ jobs:
     env:
       TAG: ${{ needs.meta.outputs.tag }}
       REF: ${{ needs.meta.outputs.ref }}
+      TARGET: ${{ needs.meta.outputs.target }}
       VERSION: ${{ needs.meta.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -327,5 +336,5 @@ jobs:
               --draft \
               --title "gitmoire $TAG" \
               --notes-file notes/release-notes.md \
-              --target "$REF"
+              --target "$TARGET"
           fi
