@@ -224,6 +224,12 @@ figcaption.meta { margin-top: 8px; }
 .hl b { color: hsl(var(--fg)); }
 .hl .t { color: hsl(var(--muted)); }
 .rel-body .links a { margin-right: 20px; }
+.rel-major { margin-bottom: 10px; }
+.rel-major > .rel-tier { margin: 0; padding: 12px 8px 4px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: hsl(var(--primary-text)); }
+.rel-tier span { margin-left: 1ch; font-size: 10px; font-weight: 400; letter-spacing: .12em; color: hsl(var(--faint)); }
+.rel-minor { margin-left: 2ch; padding-left: 2ch; border-left: 1px solid hsl(var(--border)); }
+.rel-minor > .rel-tier { margin: 0; padding: 8px 0 2px; font-size: 12px; font-weight: 600; color: hsl(var(--fg)); }
+.patch-tag { margin-left: 1ch; font-size: 10px; text-transform: uppercase; color: hsl(var(--faint)); }
 @media (max-width: 720px) {
   .rel summary { grid-template-columns: 1fr auto; }
   .rel .s { grid-column: 1 / -1; grid-row: 2; white-space: normal; }

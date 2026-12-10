@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Badge,
   Button,
@@ -15,7 +15,12 @@ import { PartyPopper } from 'lucide-react';
 import { appVersion, isTauri, openExternal } from '@/core/ipc';
 import { renderMarkdown } from '@/features/editor/markdown';
 import changelogRaw from '../../../CHANGELOG.md?raw';
-import { findChangelogEntry, parseChangelog, type ChangelogEntry } from './changelog';
+import {
+  findChangelogEntry,
+  groupChangelog,
+  parseChangelog,
+  type ChangelogEntry,
+} from './changelog';
 import { useUpdater } from './store';
 
 export function openWhatsNew(): void {
@@ -30,19 +35,27 @@ const openChangelogLink = (event: React.MouseEvent) => {
   if (/^(https?:\/\/|mailto:)/i.test(href)) void openExternal(href);
 };
 
-function EntryCard({ entry, highlight }: { entry: ChangelogEntry; highlight: boolean }) {
+function EntryCard({
+  entry,
+  badge,
+}: {
+  entry: ChangelogEntry;
+  badge?: 'latest' | 'current';
+}) {
   const bodyHtml = useMemo(() => renderMarkdown(entry.body), [entry.body]);
 
   return (
     <section
       className={cn(
         'flex flex-col gap-1.5 rounded-md border px-3 py-2.5',
-        highlight ? 'border-primary/40 bg-primary/5' : 'border-border-subtle',
+        badge ? 'border-primary/40 bg-primary/5' : 'border-border-subtle',
       )}
     >
       <header className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-xs font-semibold text-foreground">v{entry.version}</span>
-        {highlight && <Badge tone="primary">This version</Badge>}
+        <span className="text-[10px] uppercase tracking-wide text-faint">patch</span>
+        {badge === 'latest' && <Badge tone="primary">LATEST</Badge>}
+        {badge === 'current' && <Badge tone="primary">This version</Badge>}
         {entry.date && <span className="text-[11px] text-faint">{entry.date}</span>}
       </header>
       <div
@@ -85,8 +98,18 @@ export function WhatsNewDialog() {
   }, [open ]);
 
   const entries = useMemo(() => parseChangelog(changelogRaw), []);
+  const groups = useMemo(() => groupChangelog(entries), [entries]);
   const current = findChangelogEntry(entries, version);
-  const past = current ? entries.filter((entry) => entry !== current) : entries;
+  const latest = entries[0] ?? null;
+  const latestRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => {
+      latestRef.current?.scrollIntoView({ block: 'center' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, groups]);
 
   const close = () => {
     if (version) markSeen(version);
@@ -107,14 +130,36 @@ export function WhatsNewDialog() {
           </DialogDescription>
         </DialogHeader>
         <div className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto pr-0.5">
-          {current && <EntryCard entry={current} highlight />}
-          {past.length > 0 && current && (
-            <p className="pt-1 text-[11px] font-medium uppercase tracking-wide text-faint">
-              Earlier releases
-            </p>
-          )}
-          {past.map((entry) => (
-            <EntryCard key={entry.version} entry={entry} highlight={false} />
+          {groups.map((group) => (
+            <section key={group.major} className="flex flex-col gap-1.5">
+              <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-foreground">
+                <span className="font-mono">v{group.major}.x</span>
+                <span className="text-[10px] font-normal text-faint">MAJOR</span>
+              </h3>
+              <div className="ml-2 flex flex-col gap-2 border-l border-border-subtle pl-3">
+                {group.minors.map((minor) => (
+                  <div key={minor.minor} className="flex flex-col gap-1.5">
+                    <h4 className="flex items-center gap-2 text-[11px] font-semibold text-muted">
+                      <span className="font-mono">v{minor.minor}</span>
+                      <span className="text-[10px] font-normal uppercase tracking-wide text-faint">
+                        minor
+                      </span>
+                    </h4>
+                    <div className="ml-2 flex flex-col gap-1.5 border-l border-dashed border-border-subtle pl-3">
+                      {minor.entries.map((entry) => {
+                        const badge =
+                          entry === latest ? 'latest' : entry === current ? 'current' : undefined;
+                        return (
+                          <div key={entry.version} ref={badge === 'latest' ? latestRef : undefined}>
+                            <EntryCard entry={entry} badge={badge} />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
           ))}
           {entries.length === 0 && (
             <p className="text-xs text-faint">No release notes found yet.</p>

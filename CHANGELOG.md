@@ -6,6 +6,11 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Improvements
+
+- **The changelog is a hierarchy now.** What's new and the website's release log group versions by major, then minor, then patch, so each patch sits under the minor it belongs to. The newest patch carries a LATEST badge and is brought into view when the dialog opens.
+- **Markdown renders in the changelog.** Bold, italics and links show as formatted text on the website instead of raw characters.
+
 ### 🐛 Fixes
 
 - **Replay no longer breaks Stats on Linux.** Silent replay renders on canvas
@@ -35,6 +40,7 @@ All notable changes to gitmoire are documented here. The format follows
 
 - **Worktrees no longer count twice.** Global Wrapped and Replay leave worktrees
   out of the repository list and count their main repository once.
+
 ## [1.0.1] — 2026-12-09
 
 gitmoire is open source, and now points you to the repository.
@@ -115,6 +121,7 @@ gitmoire is open source, and now points you to the repository.
   API key migration retries until it succeeds.
 - A crash in the app's top-level providers now shows the error screen instead
   of a blank window.
+
 ## [0.17.1] — 2026-12-03
 
 ### ✨ Enhancements

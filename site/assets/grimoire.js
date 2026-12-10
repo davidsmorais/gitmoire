@@ -15,7 +15,13 @@
   const clamp = (n, a = 0, b = 1) => Math.min(b, Math.max(a, n));
   const ease = (t) => 1 - Math.pow(1 - t, 3);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const md = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+  const md = (s) => {
+    let h = esc(s);
+    h = h.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    h = h.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    h = h.replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<i>$2</i>');
+    return h.replace(/`([^`]+)`/g, '<code>$1</code>');
+  };
   const get = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -206,18 +212,52 @@
       el.innerHTML = publishedTags.has(`v${v}`) ? `<a href="${RELEASES_URL}/tag/v${esc(v)}">Downloads for v${esc(v)}</a>` : '<span class="dim">Not published for download yet.</span>';
     });
   }
+  function groupReleases(rels) {
+    const majors = new Map();
+    for (const rel of rels) {
+      const parts = /^(\d+)\.(\d+)\.(\d+)/.exec(String(rel.version).replace(/^v/i, ''));
+      const major = parts ? parts[1] : 'other';
+      const minor = parts ? `${parts[1]}.${parts[2]}` : 'other';
+      if (!majors.has(major)) majors.set(major, new Map());
+      const minors = majors.get(major);
+      minors.set(minor, [...(minors.get(minor) || []), rel]);
+    }
+    const cmp = (a, b) => {
+      if (a === 'other') return b === 'other' ? 0 : 1;
+      if (b === 'other') return -1;
+      const x = a.split('.').map(Number), y = b.split('.').map(Number);
+      for (let i = 0; i < Math.max(x.length, y.length); i++) {
+        const d = (y[i] || 0) - (x[i] || 0);
+        if (d) return d;
+      }
+      return 0;
+    };
+    return [...majors.entries()].sort(([a], [b]) => cmp(a, b)).map(([major, minors]) => ({
+      major,
+      minors: [...minors.entries()].sort(([a], [b]) => cmp(a, b)).map(([minor, releases]) => ({ minor, releases })),
+    }));
+  }
   get('/data/releases.json').then((rels) => {
-    $('#release-list').innerHTML = rels.map((r, i) => {
-      const hl = r.highlights.map((h) => `<li><b>${md(h.title)}.</b> <span class="t">${md(h.text)}</span></li>`).join('');
-      const first = r.summary ? r.summary.split(/(?<=[.!?])\s/)[0] : (r.highlights[0] ? r.highlights[0].title : 'Maintenance release');
-      const rest = r.summary && r.summary.length > first.length + 2 ? r.summary.slice(first.length).trim() : '';
-      return `<details class="rel"${i === 0 ? ' open' : ''}>
-        <summary><span class="v">v${esc(r.version)}</span><span class="d">${esc(r.date || '')}</span>
-          <span class="s">${md(first)}${i === 0 ? '<span class="tag latest">latest</span>' : ''}</span><span class="chev" aria-hidden="true"></span></summary>
-        <div class="rel-body">${rest ? `<p class="lead">${md(rest)}</p>` : ''}${hl ? `<ul class="hl">${hl}</ul>` : ''}
-          <p class="links dl-slot" data-v="${esc(r.version)}"><span class="dim">Checking for a published build…</span></p></div>
-      </details>`;
-    }).join('');
+    const latest = rels.length ? rels[0].version : null;
+    $('#release-list').innerHTML = groupReleases(rels).map((g) => `
+      <section class="rel-major">
+        <h4 class="rel-tier">v${esc(g.major)}.x <span>MAJOR</span></h4>
+        ${g.minors.map((m) => `
+          <div class="rel-minor">
+            <h5 class="rel-tier">v${esc(m.minor)} <span>minor</span></h5>
+            ${m.releases.map((r) => {
+              const hl = r.highlights.map((h) => `<li><b>${md(h.title)}.</b> <span class="t">${md(h.text)}</span></li>`).join('');
+              const first = r.summary ? r.summary.split(/(?<=[.!?])\s/)[0] : (r.highlights[0] ? r.highlights[0].title : 'Maintenance release');
+              const rest = r.summary && r.summary.length > first.length + 2 ? r.summary.slice(first.length).trim() : '';
+              return `<details class="rel"${r.version === latest ? ' open' : ''}>
+                <summary><span class="v">v${esc(r.version)}</span><span class="d">${esc(r.date || '')}</span>
+                  <span class="s">${md(first)}${r.version === latest ? '<span class="tag latest">latest</span>' : ''}<span class="patch-tag">patch</span></span><span class="chev" aria-hidden="true"></span></summary>
+                <div class="rel-body">${rest ? `<p class="lead">${md(rest)}</p>` : ''}${hl ? `<ul class="hl">${hl}</ul>` : ''}
+                  <p class="links dl-slot" data-v="${esc(r.version)}"><span class="dim">Checking for a published build…</span></p></div>
+              </details>`;
+            }).join('')}
+          </div>`).join('')}
+      </section>`).join('');
     renderReleaseNotice(); markReleaseLinks(); layout();
   }).catch(() => {
     $('#release-list').innerHTML = `<p class="meta">The changelog went quiet. Every published release lives on the <a href="${RELEASES_URL}">releases page</a> anyway.</p>`;

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { renderMarkdown } from '@/features/editor/markdown';
-import { findChangelogEntry, parseChangelog } from '@/features/updater/changelog';
+import {
+  findChangelogEntry,
+  groupChangelog,
+  parseChangelog,
+} from '@/features/updater/changelog';
 
 const SAMPLE = `# Changelog
 
@@ -62,6 +66,40 @@ describe('changelog entry markdown preview', () => {
     expect(linked).not.toContain('[docs]');
     expect(linked).toContain('data-md-link');
     expect(linked).toContain('https://example.com');
+  });
+});
+
+describe('groupChangelog', () => {
+  it('nests patches under minors under majors, newest first', () => {
+    const groups = groupChangelog(parseChangelog(SAMPLE));
+    expect(groups.map((g) => g.major)).toEqual(['0']);
+    expect(groups[0].minors.map((m) => m.minor)).toEqual(['0.11', '0.10']);
+    expect(groups[0].minors[0].entries.map((e) => e.version)).toEqual(['0.11.0']);
+    expect(groups[0].minors[1].entries.map((e) => e.version)).toEqual(['0.10.1']);
+  });
+
+  it('groups a major with several minors and patches', () => {
+    const entries = parseChangelog(
+      '## [Unreleased]\n\n' +
+        '## [1.0.2] — 2026-12-09\n\n- c\n\n' +
+        '## [1.0.1] — 2026-12-08\n\n- b\n\n' +
+        '## [1.0.0] — 2026-12-07\n\n- a\n\n' +
+        '## [0.17.1] — 2026-12-03\n\n- z\n',
+    );
+    const groups = groupChangelog(entries);
+    expect(groups.map((g) => g.major)).toEqual(['1', '0']);
+    expect(groups[0].minors.map((m) => m.minor)).toEqual(['1.0']);
+    expect(groups[0].minors[0].entries.map((e) => e.version)).toEqual([
+      '1.0.2',
+      '1.0.1',
+      '1.0.0',
+    ]);
+    expect(groups[1].minors[0].entries[0].version).toBe('0.17.1');
+  });
+
+  it('keeps the latest entry first across the whole tree', () => {
+    const groups = groupChangelog(parseChangelog(SAMPLE));
+    expect(groups[0].minors[0].entries[0].version).toBe('0.11.0');
   });
 });
 
