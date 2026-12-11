@@ -5124,6 +5124,24 @@ fn time_machine_discard_all_refuses_file_directory_replacements_before_mutating(
 }
 
 #[test]
+fn time_machine_preserves_large_worktree_files_without_git_filters() {
+    let repo = TempRepo::new();
+    repo.write(".gitattributes", "asset.bin text eol=lf\n");
+    commit_all(&repo, "base");
+    let data = b"asset bytes\r\n".repeat(700_000);
+    let path = repo.dir.join("asset.bin");
+    std::fs::write(&path, &data).unwrap();
+
+    assert!(core::discard_file(repo.path(), "asset.bin").unwrap());
+    let snapshots = core::discard_snapshots(repo.path()).unwrap();
+    core::discard_snapshot_restore(repo.path(), &snapshots[0].id).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), data);
+    let inverse = &core::discard_snapshots(repo.path()).unwrap()[0];
+    core::discard_snapshot_restore(repo.path(), &inverse.id).unwrap();
+    assert!(!path.exists());
+}
+
+#[test]
 fn bisect_converges_skips_and_resets() {
     let repo = TempRepo::new();
     let mut oids = Vec::new();

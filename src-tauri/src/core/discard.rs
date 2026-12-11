@@ -88,28 +88,37 @@ fn worktree_file(repo: &Repository, path: &Path, store: bool) -> AppResult<Optio
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.into()),
     };
-    let (bytes, mode) = if metadata.file_type().is_symlink() {
+    let (oid, mode) = if metadata.file_type().is_symlink() {
         let target = std::fs::read_link(path)?;
-        (target.as_os_str().as_encoded_bytes().to_vec(), 0o120000)
+        let bytes = target.as_os_str().as_encoded_bytes();
+        let oid = if store {
+            repo.blob(bytes)?
+        } else {
+            Oid::hash_object(git2::ObjectType::Blob, bytes)?
+        };
+        (oid, 0o120000)
     } else if metadata.is_file() {
         #[cfg(unix)]
         let executable =
             std::os::unix::fs::PermissionsExt::mode(&metadata.permissions()) & 0o100 != 0;
         #[cfg(not(unix))]
         let executable = false;
-        (
-            std::fs::read(path)?,
-            if executable { 0o100755 } else { 0o100644 },
-        )
+        let oid = if store {
+            let mut file = std::fs::File::open(path)?;
+            let size = usize::try_from(file.metadata()?.len())
+                .map_err(|_| AppError::other("file is too large to preserve"))?;
+            let odb = repo.odb()?;
+            let mut writer = odb.writer(size, git2::ObjectType::Blob)?;
+            std::io::copy(&mut file, &mut writer)?;
+            writer.finalize()?
+        } else {
+            Oid::hash_file(git2::ObjectType::Blob, path)?
+        };
+        (oid, if executable { 0o100755 } else { 0o100644 })
     } else if metadata.is_dir() {
         return Ok(None);
     } else {
         return Err(AppError::other("cannot preserve a special file"));
-    };
-    let oid = if store {
-        repo.blob(&bytes)?
-    } else {
-        Oid::hash_object(git2::ObjectType::Blob, &bytes)?
     };
     Ok(Some(Content { oid, mode }))
 }
