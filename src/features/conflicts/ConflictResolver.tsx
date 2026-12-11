@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import {
   aiCapabilities,
+  isAiAbortError,
   parseConflicts,
   serializeResolution,
   type Block,
@@ -233,6 +234,11 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
   const [aiText, setAiText] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const aiRunRef = useRef(0);
+  const aiControllerRef = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    aiControllerRef.current?.abort();
+    aiControllerRef.current = null;
+  }, [file]);
   const [suggestions, setSuggestions] = useState<Map<number, Suggestion>>(new Map());
   const [suggestBusy, setSuggestBusy] = useState(false);
   const [suggestBlock, setSuggestBlock] = useState<number | null>(null);
@@ -841,22 +847,42 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
       return;
     }
     const run = ++aiRunRef.current;
+    const controller = new AbortController();
+    aiControllerRef.current?.abort();
+    aiControllerRef.current = controller;
     const stillRunning = () => aiRunRef.current === run;
+    setAiText('');
     setAiBusy(true);
     try {
-      const text = await aiCapabilities.explainConflict(getAiProvider(), file, current, incoming);
+      let streamed = '';
+      const text = await aiCapabilities.explainConflict(
+        getAiProvider(),
+        file,
+        current,
+        incoming,
+        {
+          signal: controller.signal,
+          onDelta: (delta) => {
+            streamed += delta;
+            if (stillRunning()) setAiText(streamed);
+          },
+        },
+      );
       if (stillRunning()) setAiText(text);
     } catch (error) {
-      if (stillRunning()) {
+      if (stillRunning() && !isAiAbortError(error)) {
         failToast('AI request', error);
       }
     } finally {
+      if (aiControllerRef.current === controller) aiControllerRef.current = null;
       if (stillRunning()) setAiBusy(false);
     }
   };
 
   const stopExplain = () => {
     aiRunRef.current += 1;
+    aiControllerRef.current?.abort();
+    aiControllerRef.current = null;
     setAiBusy(false);
   };
 

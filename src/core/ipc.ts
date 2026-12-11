@@ -22,6 +22,8 @@ import type {
   HistoryQuery,
   HttpRequest,
   HttpResponse,
+  HttpStreamHandlers,
+  HttpStreamResult,
   ProjectsState,
   RebaseTodoEntry,
   ReflogEntry,
@@ -41,6 +43,7 @@ import type {
   WorktreeAddRequest,
   WorktreeInfo,
 } from '@darkmagicstudios/core';
+import { AiAbortError } from '@darkmagicstudios/core';
 import type { CompareResult, DirListing, FileBlame, LfsSnapshot, PatchSummary } from '@darkmagicstudios/core';
 import type {
   AgentRun,
@@ -1229,6 +1232,94 @@ Subject: [PATCH] demo
     }
     return invoke('ai_cli_run', { request });
   },
+  async aiCliStream(request: CliRunRequest, handlers: HttpStreamHandlers): Promise<CliRunResult> {
+    if (handlers.signal?.aborted) throw new AiAbortError();
+    if (!isTauri()) {
+      const result = demo.demoCliRun();
+      const text = result.output || result.stdout;
+      const step = Math.max(8, Math.ceil(text.length / 8));
+      for (let i = 0; i < text.length; i += step) {
+        await delay(40);
+        if (handlers.signal?.aborted) throw new AiAbortError();
+        handlers.onChunk(text.slice(i, i + step));
+      }
+      return result;
+    }
+    const streamId = `cli-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    let settled = false;
+    let unlistenChunk: (() => void) | null = null;
+    let unlistenDone: (() => void) | null = null;
+    return new Promise<CliRunResult>((resolve, reject) => {
+      const cleanup = () => {
+        unlistenChunk?.();
+        unlistenDone?.();
+        unlistenChunk = null;
+        unlistenDone = null;
+        handlers.signal?.removeEventListener('abort', onAbort);
+      };
+      const finishResolve = (value: CliRunResult) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(value);
+      };
+      const finishReject = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(error);
+      };
+      const onAbort = () => {
+        void invoke('ai_cli_stream_cancel', { streamId }).catch(() => undefined);
+        finishReject(new AiAbortError());
+      };
+      handlers.signal?.addEventListener('abort', onAbort, { once: true });
+      void (async () => {
+        try {
+          unlistenChunk = await listen('ai-cli-stream-chunk', (payload) => {
+            const event = payload as { streamId?: string; chunk?: string };
+            if (event.streamId !== streamId || typeof event.chunk !== 'string') return;
+            if (!settled) handlers.onChunk(event.chunk);
+          });
+          unlistenDone = await listen('ai-cli-stream-done', (payload) => {
+            const event = payload as {
+              streamId?: string;
+              status: number;
+              cancelled: boolean;
+              timedOut: boolean;
+              stdout: string;
+              stderr: string;
+              output?: string | null;
+            };
+            if (event.streamId !== streamId) return;
+            if (event.cancelled) {
+              finishReject(new AiAbortError());
+              return;
+            }
+            if (event.timedOut) {
+              finishReject(new Error('AI CLI timed out'));
+              return;
+            }
+            finishResolve({
+              status: event.status,
+              stdout: event.stdout,
+              stderr: event.stderr,
+              output: event.output,
+            });
+          });
+          if (handlers.signal?.aborted) {
+            finishReject(new AiAbortError());
+            return;
+          }
+          await invoke('ai_cli_stream_start', {
+            request: { ...request, streamId },
+          });
+        } catch (error) {
+          finishReject(error);
+        }
+      })();
+    });
+  },
   async aiCliReviewStart(request: CliReviewRequest): Promise<string> {
     if (!isTauri()) {
       await delay(120);
@@ -1315,6 +1406,113 @@ Subject: [PATCH] demo
       return { status: res.status, body: await res.text() };
     }
     return invoke('http_request', { request });
+  },
+  async httpStream(request: HttpRequest, handlers: HttpStreamHandlers): Promise<HttpStreamResult> {
+    if (handlers.signal?.aborted) throw new AiAbortError();
+    if (!isTauri()) {
+      const res = await fetch(request.url, {
+        method: request.method,
+        headers: request.headers,
+        body: request.body,
+        signal: handlers.signal,
+      });
+      if (!res.ok) {
+        const detail = await res.text().catch(() => '');
+        throw Object.assign(new Error(detail || `HTTP ${res.status}`), { status: res.status });
+      }
+      if (res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value) {
+              const text = decoder.decode(value, { stream: true });
+              if (text) handlers.onChunk(text);
+            }
+          }
+          const tail = decoder.decode();
+          if (tail) handlers.onChunk(tail);
+        } finally {
+          reader.releaseLock();
+        }
+      } else {
+        const text = await res.text();
+        if (text) handlers.onChunk(text);
+      }
+      return { status: res.status };
+    }
+    const streamId = `http-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    let settled = false;
+    let unlistenChunk: (() => void) | null = null;
+    let unlistenDone: (() => void) | null = null;
+    return new Promise<HttpStreamResult>((resolve, reject) => {
+      const cleanup = () => {
+        unlistenChunk?.();
+        unlistenDone?.();
+        unlistenChunk = null;
+        unlistenDone = null;
+        handlers.signal?.removeEventListener('abort', onAbort);
+      };
+      const finishResolve = (value: HttpStreamResult) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(value);
+      };
+      const finishReject = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(error);
+      };
+      const onAbort = () => {
+        void invoke('http_stream_cancel', { streamId }).catch(() => undefined);
+        finishReject(new AiAbortError());
+      };
+      handlers.signal?.addEventListener('abort', onAbort, { once: true });
+      void (async () => {
+        try {
+          unlistenChunk = await listen('http-stream-chunk', (payload) => {
+            const event = payload as { streamId?: string; chunk?: string };
+            if (event.streamId !== streamId || typeof event.chunk !== 'string') return;
+            if (!settled) handlers.onChunk(event.chunk);
+          });
+          unlistenDone = await listen('http-stream-done', (payload) => {
+            const event = payload as {
+              streamId?: string;
+              status: number;
+              error?: string | null;
+              cancelled: boolean;
+            };
+            if (event.streamId !== streamId) return;
+            if (event.cancelled) {
+              finishReject(new AiAbortError());
+              return;
+            }
+            if (event.error != null) {
+              finishReject(
+                Object.assign(new Error(event.error), {
+                  status: event.status || undefined,
+                }),
+              );
+              return;
+            }
+            finishResolve({ status: event.status });
+          });
+          if (handlers.signal?.aborted) {
+            finishReject(new AiAbortError());
+            return;
+          }
+          await invoke('http_stream_start', {
+            request: { ...request, streamId },
+          });
+        } catch (error) {
+          finishReject(error);
+        }
+      })();
+    });
   },
 
   async cliPendingOpen(): Promise<CliRequest | null> {

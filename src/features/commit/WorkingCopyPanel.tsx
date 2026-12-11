@@ -5,7 +5,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 import { AlertTriangle, Archive, Bot, BookmarkPlus, Code, Copy, ExternalLink, EyeOff, Folder, FolderOpen, History, Layers, UserRoundSearch, Maximize2, Minus, Pencil, Plus, SearchCheck, Sparkles, Trash2, Undo2, Users, X } from 'lucide-react';
 import type { BatchCommit, FileStatus, WorkUnitFile } from '@darkmagicstudios/core';
-import { aiCapabilities, applyCommitPrefix, buildStagedReviewSignature, filterFiles, hasCommittedHistory, hashText, PROJECT_REVIEW_FILE, joinCommitMessage, parseCoAuthors, renderCommitPrefix, setCoAuthors, splitCommitMessage } from '@darkmagicstudios/core';
+import { aiCapabilities, applyCommitPrefix, buildStagedReviewSignature, filterFiles, hasCommittedHistory, hashText, isAiAbortError, PROJECT_REVIEW_FILE, joinCommitMessage, parseCoAuthors, renderCommitPrefix, setCoAuthors, splitCommitMessage } from '@darkmagicstudios/core';
 import {
   Badge,
   Button,
@@ -437,20 +437,21 @@ export function WorkingCopyPanel() {
     return () => clearInterval(timer);
   }, [reviewBusy]);
 
+  const reviewPatchHash = review?.patchHash ?? null;
   useEffect(() => {
-    if (!reviewCurrent || !review) return;
+    if (!reviewCurrent || !reviewPatchHash || reviewBusy) return;
     let cancelled = false;
     void ipc
       .stagedPatch(path)
       .then((patch) => {
         if (cancelled || useRepo.getState().repo?.path !== path) return;
-        if (hashText(patch) !== review.patchHash) useAiWork.getState().setReview(path, null);
+        if (hashText(patch) !== reviewPatchHash) useAiWork.getState().setReview(path, null);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [reviewCurrent, review, path, status]);
+  }, [reviewCurrent, reviewPatchHash, reviewBusy, path, status]);
 
   useEffect(() => {
     setMulti(null);
@@ -637,21 +638,36 @@ export function WorkingCopyPanel() {
       toast.info('Stage some changes first');
       return;
     }
+    const controller = new AbortController();
     const run = ++aiRunRef.current;
     const stillRunning = () => aiRunRef.current === run;
-    const activityRun = useAiWork.getState().startActivity('commitMessage', 'Writing the commit message…');
+    const activityRun = useAiWork
+      .getState()
+      .startActivity('commitMessage', 'Writing the commit message…', controller);
     setAiBusy(true);
     try {
       const patch = await ipc.stagedPatch(path);
       if (!stillRunning()) return;
-      const generated = await aiCapabilities.generateCommitMessage(getAiProvider(), patch, {
-        style: useSettings.getState().effectiveCommitStyle(repo?.path ?? null),
-        branch: status?.branch ?? null,
-      });
+      let streamed = '';
+      const generated = await aiCapabilities.generateCommitMessage(
+        getAiProvider(),
+        patch,
+        {
+          style: useSettings.getState().effectiveCommitStyle(repo?.path ?? null),
+          branch: status?.branch ?? null,
+        },
+        {
+          signal: controller.signal,
+          onDelta: (delta) => {
+            streamed += delta;
+            if (stillRunning()) setMessage(buildMessage(streamed));
+          },
+        },
+      );
       if (!stillRunning()) return;
       setMessage(buildMessage(generated));
     } catch (error) {
-      if (stillRunning()) {
+      if (stillRunning() && !isAiAbortError(error)) {
         failToast('AI request', error);
       }
     } finally {
@@ -754,7 +770,8 @@ export function WorkingCopyPanel() {
     }
     const target = path;
     const signature = stagedSignature;
-    const run = useAiWork.getState().startReview(target);
+    const controller = new AbortController();
+    const run = useAiWork.getState().startReview(target, controller);
     const stillRunning = () => useAiWork.getState().isReviewRun(target, run);
     try {
       const patch = await ipc.stagedPatch(target);
@@ -763,32 +780,54 @@ export function WorkingCopyPanel() {
         toast.info('The staged changes have no reviewable text diff');
         return;
       }
+      const patchHash = hashText(patch);
+      useAiWork.getState().setReview(target, { stagedSignature: signature, patchHash, text: '' });
+      if (useSettings.getState().aiResultAutoOpen) setReviewExpanded(true);
       const projectInstructions = await ipc.readFile(target, PROJECT_REVIEW_FILE).catch((error) => {
         if (stillRunning() && (error as { code?: string } | null)?.code !== 'not_found') {
           toast.warning(`Could not read ${PROJECT_REVIEW_FILE} — reviewing without project conventions`);
         }
         return '';
       });
-      const text = await aiCapabilities.reviewStagedChanges(getAiProvider(), patch, {
-        instructions: useSettings.getState().aiStyle.review.instructions,
-        projectInstructions,
-      });
+      if (!stillRunning()) return;
+      let streamed = '';
+      const text = await aiCapabilities.reviewStagedChanges(
+        getAiProvider(),
+        patch,
+        {
+          instructions: useSettings.getState().aiStyle.review.instructions,
+          projectInstructions,
+        },
+        {
+          signal: controller.signal,
+          onDelta: (delta) => {
+            streamed += delta;
+            if (!stillRunning()) return;
+            if (useRepo.getState().repo?.path !== target) return;
+            useAiWork
+              .getState()
+              .setReview(target, { stagedSignature: signature, patchHash, text: streamed });
+          },
+        },
+      );
       if (!stillRunning()) return;
       if (!text) {
+        useAiWork.getState().setReview(target, null);
         toast.error('The AI provider returned an empty review — try again or check the model in Settings');
         return;
       }
       const state = useRepo.getState();
       if (state.repo?.path !== target) return;
       if (buildStagedReviewSignature(state.status?.files ?? []) !== signature) {
+        useAiWork.getState().setReview(target, null);
         toast.info('The staged changes changed during the review — run it again');
         return;
       }
       useAiWork
         .getState()
-        .setReview(target, { stagedSignature: signature, patchHash: hashText(patch), text });
+        .setReview(target, { stagedSignature: signature, patchHash, text });
     } catch (error) {
-      if (stillRunning()) {
+      if (stillRunning() && !isAiAbortError(error)) {
         failToast('AI request', error);
       }
     } finally {
@@ -1575,24 +1614,43 @@ export function WorkingCopyPanel() {
               <div className="flex items-center justify-between pl-3 pr-1.5 pt-1.5">
                 <span className="flex items-center gap-1.5 font-medium text-primary">
                   <SearchCheck className="size-3.5" /> AI review
+                  {review?.text && <RunesLoader size={12} />}
                 </span>
-                <Hint label="Stop the review">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Stop the AI review"
-                    onClick={stopReview}
-                  >
-                    <X className="size-3" />
-                  </Button>
-                </Hint>
-              </div>
-              <div className="flex items-center gap-2.5 px-3 pb-2.5 pt-1.5 text-muted">
-                <RunesLoader size={16} />
-                <span key={waitIndex} className="animate-fade-in">
-                  {REVIEW_WAIT_MESSAGES[waitIndex % REVIEW_WAIT_MESSAGES.length]}
+                <span className="flex items-center">
+                  <Hint label="Open review in full view">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Open AI review in full view"
+                      onClick={() => setReviewExpanded(true)}
+                    >
+                      <Maximize2 className="size-3" />
+                    </Button>
+                  </Hint>
+                  <Hint label="Stop the review">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Stop the AI review"
+                      onClick={stopReview}
+                    >
+                      <X className="size-3" />
+                    </Button>
+                  </Hint>
                 </span>
               </div>
+              {review?.text ? (
+                <div className="max-h-56 overflow-y-auto px-3 pb-2.5 pt-1">
+                  <AiText text={review.text} />
+                </div>
+              ) : (
+                <div className="flex items-center gap-2.5 px-3 pb-2.5 pt-1.5 text-muted">
+                  <RunesLoader size={16} />
+                  <span key={waitIndex} className="animate-fade-in">
+                    {REVIEW_WAIT_MESSAGES[waitIndex % REVIEW_WAIT_MESSAGES.length]}
+                  </span>
+                </div>
+              )}
             </div>
           )}
           {!reviewBusy && review && reviewCurrent && (
@@ -1878,11 +1936,13 @@ export function WorkingCopyPanel() {
       )}
 
       <AiResultDialog
-        open={reviewExpanded && !!review && reviewCurrent}
+        open={reviewExpanded && ((!!review && reviewCurrent) || reviewBusy)}
         onOpenChange={(open) => !open && setReviewExpanded(false)}
         title="AI review"
         icon={<SearchCheck className="size-4 text-primary" />}
         text={review?.text ?? ''}
+        streaming={reviewBusy}
+        onStop={stopReview}
       />
 
       <AtomicCommitsDialog

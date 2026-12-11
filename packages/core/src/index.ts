@@ -16,6 +16,7 @@ export * from './diff/renderCap';
 export * from './git/imageMime';
 export * from './conflicts/parse';
 export * from './ai/types';
+export * from './ai/stream';
 export * from './ai/style';
 export * from './ai/textSegments';
 export * from './ai/reviewSignature';

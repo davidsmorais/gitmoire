@@ -841,6 +841,258 @@ pub fn cancel_review(runs: &Arc<ReviewRuns>, run_id: &str) {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CliStreamRequest {
+    pub stream_id: String,
+    pub program: String,
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub stdin: String,
+    #[serde(default)]
+    pub timeout_secs: Option<u64>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CliStreamChunkEvent {
+    stream_id: String,
+    chunk: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CliStreamDoneEvent {
+    stream_id: String,
+    status: i32,
+    cancelled: bool,
+    timed_out: bool,
+    stdout: String,
+    stderr: String,
+    output: Option<String>,
+}
+
+#[derive(Default)]
+pub struct CliStreamRuns {
+    inner: Mutex<HashMap<String, ReviewHandle>>,
+}
+
+fn read_chunk_stream<R: Read>(mut reader: R, app: &AppHandle, stream_id: &str) -> String {
+    let mut out = String::new();
+    let mut buf = [0u8; 1024];
+    let mut pending = Vec::new();
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                pending.extend_from_slice(&buf[..n]);
+                let chunk = crate::http::drain_utf8(&mut pending, false);
+                if !chunk.is_empty() {
+                    let _ = app.emit(
+                        "ai-cli-stream-chunk",
+                        CliStreamChunkEvent {
+                            stream_id: stream_id.to_string(),
+                            chunk: chunk.clone(),
+                        },
+                    );
+                    if out.len() < 2 * 1024 * 1024 {
+                        out.push_str(&chunk);
+                    }
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    let tail = crate::http::drain_utf8(&mut pending, true);
+    if !tail.is_empty() {
+        let _ = app.emit(
+            "ai-cli-stream-chunk",
+            CliStreamChunkEvent {
+                stream_id: stream_id.to_string(),
+                chunk: tail.clone(),
+            },
+        );
+        if out.len() < 2 * 1024 * 1024 {
+            out.push_str(&tail);
+        }
+    }
+    out
+}
+
+pub fn start_stream(
+    app: AppHandle,
+    runs: &Arc<CliStreamRuns>,
+    request: CliStreamRequest,
+) -> AppResult<String> {
+    let stream_id = request.stream_id.trim().to_string();
+    if stream_id.is_empty() {
+        return Err(AppError::other("streamId is required"));
+    }
+    if !is_supported(&request.program) {
+        return Err(AppError::other(format!(
+            "{} is not a supported AI CLI",
+            request.program
+        )));
+    }
+    let timeout = Duration::from_secs(request.timeout_secs.unwrap_or(240).clamp(1, 600));
+    let mut output_file: Option<PathBuf> = None;
+    let args: Vec<String> = request
+        .args
+        .iter()
+        .map(|arg| {
+            if arg == OUTPUT_FILE_PLACEHOLDER {
+                let file = output_file.get_or_insert_with(temp_output_path).clone();
+                file.to_string_lossy().into_owned()
+            } else {
+                arg.clone()
+            }
+        })
+        .collect();
+    let (program, launch_args) = launch_command(&request.program, &args);
+    let program_dir = program.parent().map(Path::to_path_buf);
+    let mut command = crate::proc::hidden(&program);
+    command
+        .args(&launch_args)
+        .current_dir(std::env::temp_dir())
+        .env("PATH", search_path(program_dir.as_deref()))
+        .env("NO_COLOR", "1")
+        .env("CLICOLOR", "0")
+        .env("TERM", "dumb")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command
+        .spawn()
+        .map_err(|e| AppError::other(format!("failed to launch: {e}")))?;
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let stdin_pipe = child.stdin.take();
+
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let child_slot = Arc::new(Mutex::new(Some(child)));
+    runs.inner
+        .lock()
+        .map_err(|_| AppError::other("cli stream runner is busy"))?
+        .insert(
+            stream_id.clone(),
+            ReviewHandle {
+                cancelled: Arc::clone(&cancelled),
+                child: Arc::clone(&child_slot),
+            },
+        );
+
+    let worker_id = stream_id.clone();
+    let worker_runs = Arc::clone(runs);
+    let stdin_data = request.stdin.into_bytes();
+    let output_path = output_file;
+    std::thread::spawn(move || {
+        let stdin_writer = std::thread::spawn(move || {
+            if let Some(mut pipe) = stdin_pipe {
+                let _ = pipe.write_all(&stdin_data);
+            }
+        });
+        let stdout_app = app.clone();
+        let stdout_id = worker_id.clone();
+        let stdout_reader = stdout.map(|pipe| {
+            std::thread::spawn(move || read_chunk_stream(pipe, &stdout_app, &stdout_id))
+        });
+        let stderr_reader = stderr.map(|mut pipe| {
+            std::thread::spawn(move || {
+                let mut buf = Vec::new();
+                let _ = pipe.read_to_end(&mut buf);
+                String::from_utf8_lossy(&buf).into_owned()
+            })
+        });
+
+        let started = Instant::now();
+        let mut timed_out = false;
+        let status: i32;
+        loop {
+            let exit = {
+                let mut guard = child_slot.lock().unwrap_or_else(PoisonError::into_inner);
+                match guard.as_mut() {
+                    Some(child) => match child.try_wait() {
+                        Ok(Some(exit)) => Some(exit.code().unwrap_or(-1)),
+                        Ok(None) => None,
+                        Err(_) => Some(-1),
+                    },
+                    None => Some(-1),
+                }
+            };
+            if let Some(code) = exit {
+                status = code;
+                break;
+            }
+            if cancelled.load(Ordering::SeqCst) {
+                if let Ok(mut guard) = child_slot.lock() {
+                    if let Some(child) = guard.as_mut() {
+                        let _ = child.kill();
+                    }
+                }
+                status = -1;
+                break;
+            }
+            if started.elapsed() >= timeout {
+                timed_out = true;
+                if let Ok(mut guard) = child_slot.lock() {
+                    if let Some(child) = guard.as_mut() {
+                        let _ = child.kill();
+                    }
+                }
+                status = -1;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let _ = stdin_writer.join();
+        let stdout_text = stdout_reader
+            .and_then(|reader| reader.join().ok())
+            .unwrap_or_default();
+        let stderr_text = stderr_reader
+            .and_then(|reader| reader.join().ok())
+            .unwrap_or_default();
+        let output = output_path.as_ref().and_then(|file| {
+            let content = std::fs::read_to_string(file).ok();
+            let _ = std::fs::remove_file(file);
+            content.filter(|c| !c.trim().is_empty())
+        });
+        let _ = app.emit(
+            "ai-cli-stream-done",
+            CliStreamDoneEvent {
+                stream_id: worker_id.clone(),
+                status,
+                cancelled: cancelled.load(Ordering::SeqCst),
+                timed_out,
+                stdout: stdout_text,
+                stderr: stderr_text.chars().take(6000).collect(),
+                output,
+            },
+        );
+        if let Ok(mut map) = worker_runs.inner.lock() {
+            map.remove(&worker_id);
+        }
+    });
+
+    Ok(stream_id)
+}
+
+pub fn cancel_stream(runs: &Arc<CliStreamRuns>, stream_id: &str) {
+    let Ok(map) = runs.inner.lock() else {
+        return;
+    };
+    let Some(handle) = map.get(stream_id) else {
+        return;
+    };
+    let cancelled = Arc::clone(&handle.cancelled);
+    let child_slot = Arc::clone(&handle.child);
+    drop(map);
+    cancelled.store(true, Ordering::SeqCst);
+    let mut slot = child_slot.lock().ok();
+    if let Some(child) = slot.as_mut().and_then(|value| value.as_mut()) {
+        let _ = child.kill();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

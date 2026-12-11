@@ -896,6 +896,7 @@ interface SettingsState {
   aiStatus: AiConnectionStatus;
   aiKeysMigrated: boolean;
   aiStyle: AiStyleConfig;
+  aiResultAutoOpen: boolean;
   reviewAgent: string | null;
   reviewPresetId: string;
   reviewPresets: ReviewPreset[];
@@ -999,6 +1000,7 @@ interface SettingsState {
   setAi: (config: Partial<AiConfig>) => void;
   setAiProvider: (provider: AiProviderKind) => void;
   setAiStatus: (status: AiConnectionStatus) => void;
+  setAiResultAutoOpen: (value: boolean) => void;
   setCommitStyle: (style: Partial<CommitStyle>) => void;
   setReviewStyle: (style: Partial<ReviewStyle>) => void;
   setReviewAgent: (agent: string | null) => void;
@@ -1171,6 +1173,7 @@ export const useSettings = create<SettingsState>()(
       aiStatus: 'untested',
       aiKeysMigrated: false,
       aiStyle: DEFAULT_AI_STYLE,
+      aiResultAutoOpen: true,
       reviewAgent: null,
       reviewPresetId: 'general',
       reviewPresets: [],
@@ -1648,6 +1651,7 @@ export const useSettings = create<SettingsState>()(
         });
       },
       setAiStatus: (aiStatus) => set({ aiStatus }),
+      setAiResultAutoOpen: (aiResultAutoOpen) => set({ aiResultAutoOpen }),
       setAiProvider: (provider) => {
         const s = get();
         if (provider === s.ai.provider) return;

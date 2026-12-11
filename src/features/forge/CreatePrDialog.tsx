@@ -26,7 +26,7 @@ import {
   Spinner,
   Textarea,
 } from '@darkmagicstudios/design-system';
-import { aiCapabilities, forgeNoun, type ForgeUser } from '@darkmagicstudios/core';
+import { aiCapabilities, forgeNoun, isAiAbortError, type ForgeUser } from '@darkmagicstudios/core';
 import { ipc, openExternal } from '@/core/ipc';
 import { RunesLoader } from '@/components/RunesLoader';
 import { useRepo } from '@/features/repository/store';
@@ -73,6 +73,7 @@ export function CreatePrDialog() {
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const aiRun = useRef(0);
+  const aiController = useRef<AbortController | null>(null);
   const baseTouched = useRef(false);
 
   const path = repo?.path ?? '';
@@ -106,6 +107,8 @@ export function CreatePrDialog() {
     setPushing(false);
     setGenerating(false);
     aiRun.current += 1;
+    aiController.current?.abort();
+    aiController.current = null;
     baseTouched.current = false;
     setBase('');
     setReviewers([]);
@@ -159,6 +162,8 @@ export function CreatePrDialog() {
     }
     return () => {
       cancelled = true;
+      aiController.current?.abort();
+      aiController.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -180,10 +185,15 @@ export function CreatePrDialog() {
   const generate = async () => {
     if (generating) {
       aiRun.current += 1;
+      aiController.current?.abort();
+      aiController.current = null;
       setGenerating(false);
       return;
     }
     const run = (aiRun.current += 1);
+    const controller = new AbortController();
+    aiController.current?.abort();
+    aiController.current = controller;
     setGenerating(true);
     try {
       let commitLines = '';
@@ -204,14 +214,26 @@ export function CreatePrDialog() {
         const page = await ipc.history(path, { skip: 0, limit: 15, branch: source });
         commitLines = page.commits.map((c) => `${c.shortOid} ${c.summary}`).join('\n');
       }
-      const text = await aiCapabilities.generatePrDescription(getAiProvider(), commitLines, '');
+      if (run !== aiRun.current) return;
+      let streamed = '';
+      const text = await aiCapabilities.generatePrDescription(getAiProvider(), commitLines, '', {
+        signal: controller.signal,
+        onDelta: (delta) => {
+          streamed += delta;
+          if (run === aiRun.current) setBody(streamed);
+        },
+      });
       if (run !== aiRun.current) return;
       setBody(text);
       setGenerating(false);
     } catch (err) {
       if (run !== aiRun.current) return;
       setGenerating(false);
-      toast.error(`Could not generate a description: ${(err as { message?: string }).message ?? err}`);
+      if (!isAiAbortError(err)) {
+        toast.error(`Could not generate a description: ${(err as { message?: string }).message ?? err}`);
+      }
+    } finally {
+      if (aiController.current === controller) aiController.current = null;
     }
   };
 

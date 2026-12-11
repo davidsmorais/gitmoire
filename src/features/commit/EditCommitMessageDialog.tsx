@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import type { CommitInfo } from '@darkmagicstudios/core';
 import {
   aiCapabilities,
+  isAiAbortError,
   buildRewordTodo,
   editMessageBlocker,
   joinCommitMessage,
@@ -70,12 +71,15 @@ export function EditCommitMessageDialog() {
   const [resizing, setResizing] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const aiRunRef = useRef(0);
+  const aiControllerRef = useRef<AbortController | null>(null);
   const summaryRef = useRef<HTMLInputElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (!oid || !path) return;
     aiRunRef.current += 1;
+    aiControllerRef.current?.abort();
+    aiControllerRef.current = null;
     setAiBusy(false);
     setCommit(null);
     setSaving(false);
@@ -110,6 +114,10 @@ export function EditCommitMessageDialog() {
         useUi.getState().closeDialog();
       }
     })();
+    return () => {
+      aiControllerRef.current?.abort();
+      aiControllerRef.current = null;
+    };
   }, [oid, path]);
 
   const applyDescriptionHeight = (el: HTMLTextAreaElement | null, fixed: number | null) => {
@@ -221,6 +229,8 @@ export function EditCommitMessageDialog() {
   const generateMessage = async () => {
     if (aiBusy) {
       aiRunRef.current += 1;
+      aiControllerRef.current?.abort();
+      aiControllerRef.current = null;
       setAiBusy(false);
       return;
     }
@@ -231,23 +241,42 @@ export function EditCommitMessageDialog() {
     }
     const target = commit;
     const run = ++aiRunRef.current;
+    const controller = new AbortController();
+    aiControllerRef.current?.abort();
+    aiControllerRef.current = controller;
     const stillRunning = () => aiRunRef.current === run && stillOpenFor(target.oid);
     setAiBusy(true);
     try {
       const diffs = await ipc.diffCommit(path, target.oid);
       if (!stillRunning()) return;
-      const generated = await aiCapabilities.generateCommitMessage(getAiProvider(), diffToText(diffs), {
-        style: useSettings.getState().effectiveCommitStyle(path),
-        branch: useRepo.getState().repo?.headBranch ?? null,
-      });
+      let streamed = '';
+      const generated = await aiCapabilities.generateCommitMessage(
+        getAiProvider(),
+        diffToText(diffs),
+        {
+          style: useSettings.getState().effectiveCommitStyle(path),
+          branch: useRepo.getState().repo?.headBranch ?? null,
+        },
+        {
+          signal: controller.signal,
+          onDelta: (delta) => {
+            streamed += delta;
+            if (!stillRunning()) return;
+            const parts = splitCommitMessage(streamed);
+            setSummary(parts.summary);
+            setBody(parts.body);
+          },
+        },
+      );
       if (!stillRunning()) return;
       const parts = splitCommitMessage(generated);
       setSummary(parts.summary);
       setBody(parts.body);
       setDescriptionHeight(null);
     } catch (error) {
-      if (stillRunning()) failToast('AI request', error);
+      if (stillRunning() && !isAiAbortError(error)) failToast('AI request', error);
     } finally {
+      if (aiControllerRef.current === controller) aiControllerRef.current = null;
       if (aiRunRef.current === run) setAiBusy(false);
     }
   };
