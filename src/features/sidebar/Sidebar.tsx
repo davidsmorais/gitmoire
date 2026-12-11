@@ -1,10 +1,12 @@
 import { failToast, EMPTY } from '@/shared/copy';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   FileDiff,
   Archive,
   ArrowDownToLine,
@@ -75,7 +77,7 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { BranchCleanupDialog, type CleanupScope } from './BranchCleanupDialog';
-import { SidebarSection, SidebarEmpty } from '@/components/SidebarSection';
+import { SidebarSection, SidebarEmpty, sectionDropPlacement, type SidebarDropPlacement } from '@/components/SidebarSection';
 import { collectFolderBranches, rangeSelection, toggleSelection } from './branchSelection';
 import { deleteBranchesBatch, toastBranchDeleteResult } from '@/features/repository/deleteBranches';
 import { ipc, openExternal } from '@/core/ipc';
@@ -87,7 +89,7 @@ import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { useCompare } from '@/features/compare/store';
 import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
-import { SIDEBAR_ELEMENT_LABELS, useUi } from '@/features/ui/store';
+import { SIDEBAR_ELEMENT_LABELS, moveIdInOrder, orderedIds, useUi } from '@/features/ui/store';
 import { displayTitle, useAgents } from '@/features/agents/store';
 import { InlineRename } from '@/features/agents/InlineRename';
 import { openAgentsShell } from '@/features/agents/openAgentsShell';
@@ -181,6 +183,8 @@ const outcomeOk = (result: unknown) => {
 
 const FLAT_FILTER_CAP = 300;
 
+export const GIT_SIDEBAR_SECTION_DRAG_TYPE = 'text/gitmoire-sidebar-section';
+
 export const SIDEBAR_SECTIONS = [
   'changes',
   'branches',
@@ -220,6 +224,11 @@ export function Sidebar() {
   const worktreeMainPaths = useUi((s) => s.worktreeMainPaths);
   const sidebarSections = useUi((s) => s.sidebarSections);
   const setSidebarSection = useUi((s) => s.setSidebarSection);
+  const sidebarSectionOrder = useUi((s) => s.sidebarSectionOrder);
+  const setSidebarSectionOrder = useUi((s) => s.setSidebarSectionOrder);
+  const resetSidebarSectionOrder = useUi((s) => s.resetSidebarSectionOrder);
+  const [sectionDragId, setSectionDragId] = useState<string | null>(null);
+  const [sectionDrop, setSectionDrop] = useState<{ id: string; placement: SidebarDropPlacement } | null>(null);
   const collapseEpoch = useUi((s) => s.sidebarCollapseEpoch);
   const sidebarElements = useUi((s) => s.sidebarElements);
   const setSidebarElement = useUi((s) => s.setSidebarElement);
@@ -242,6 +251,13 @@ export function Sidebar() {
     submodules: false,
   };
   const sectionOpen = (id: (typeof SIDEBAR_SECTIONS)[number]) => sidebarSections[id] ?? sectionDefaults[id];
+  const moveSection = (dragged: string, targetId: (typeof SIDEBAR_SECTIONS)[number], placement: SidebarDropPlacement) => {
+    if (!SIDEBAR_SECTIONS.includes(dragged as (typeof SIDEBAR_SECTIONS)[number]) || dragged === targetId) return;
+    const current = orderedIds(SIDEBAR_SECTIONS, useUi.getState().sidebarSectionOrder);
+    useUi.getState().setSidebarSectionOrder(
+      moveIdInOrder(current, dragged as (typeof SIDEBAR_SECTIONS)[number], targetId, placement),
+    );
+  };
   const section = (id: (typeof SIDEBAR_SECTIONS)[number]) => ({
     open: sectionOpen(id),
     onToggle: () => setSidebarSection(id, !sectionOpen(id)),
@@ -250,6 +266,40 @@ export function Sidebar() {
       e.stopPropagation();
       setSectionMenu({ x: e.clientX, y: e.clientY, sectionId: id });
     },
+    onDragStart: (e: React.DragEvent<HTMLElement>) => {
+      e.dataTransfer.setData(GIT_SIDEBAR_SECTION_DRAG_TYPE, id);
+      e.dataTransfer.setData('text/plain', id);
+      e.dataTransfer.effectAllowed = 'move';
+      setSectionDragId(id);
+    },
+    onDragEnd: () => {
+      setSectionDragId(null);
+      setSectionDrop(null);
+    },
+    onDragOver: (e: React.DragEvent<HTMLDivElement>) => {
+      if (!e.dataTransfer.types.includes(GIT_SIDEBAR_SECTION_DRAG_TYPE) || sectionDragId === id) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const placement = sectionDropPlacement(e.currentTarget, e.clientY);
+      setSectionDrop((cur) => (cur?.id === id && cur.placement === placement ? cur : { id, placement }));
+    },
+    onDragLeave: (e: React.DragEvent<HTMLDivElement>) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+        setSectionDrop((cur) => (cur?.id === id ? null : cur));
+      }
+    },
+    onDrop: (e: React.DragEvent<HTMLDivElement>) => {
+      const dragged = e.dataTransfer.getData(GIT_SIDEBAR_SECTION_DRAG_TYPE);
+      const placement = sectionDropPlacement(e.currentTarget, e.clientY);
+      setSectionDragId(null);
+      setSectionDrop(null);
+      if (!dragged) return;
+      e.preventDefault();
+      e.stopPropagation();
+      moveSection(dragged, id, placement);
+    },
+    dropPlacement: sectionDrop?.id === id ? sectionDrop.placement : null,
+    dragLabel: `Drag ${SIDEBAR_ELEMENT_LABELS[id]} to reorder`,
   });
   const [query, setQuery] = useState('');
   const [filterQuery, setFilterQuery] = useState('');
@@ -936,19 +986,23 @@ export function Sidebar() {
     forgeRemote && showIssues && forgeIssueSupport && forgeRepoPath === repo?.path,
   );
   const showIssueSection = showForgeIssueSection || linearMappedProject !== null;
-  const visibleSections: (typeof SIDEBAR_SECTIONS)[number][] = (
-    [
-      'branches',
-      'agents',
-      'worktrees',
-      ...(showPullRequestSection ? (['pullRequests'] as const) : []),
-      ...(showIssueSection ? (['issues'] as const) : []),
-      'remotes',
-      'tags',
-      'stashes',
-      ...(submodules.length > 0 ? (['submodules'] as const) : []),
-    ] as (typeof SIDEBAR_SECTIONS)[number][]
-  ).filter((id) => sidebarElements[id]);
+  const orderedSectionIds = orderedIds(SIDEBAR_SECTIONS, sidebarSectionOrder);
+  const visibleSectionSet = new Set(
+    (
+      [
+        'branches',
+        'agents',
+        'worktrees',
+        ...(showPullRequestSection ? (['pullRequests'] as const) : []),
+        ...(showIssueSection ? (['issues'] as const) : []),
+        'remotes',
+        'tags',
+        'stashes',
+        ...(submodules.length > 0 ? (['submodules'] as const) : []),
+      ] as (typeof SIDEBAR_SECTIONS)[number][]
+    ).filter((id) => sidebarElements[id]),
+  );
+  const visibleSections = orderedSectionIds.filter((id) => visibleSectionSet.has(id));
   const anySectionOpen = visibleSections.some(sectionOpen);
   const lastOpenSection = [...visibleSections].reverse().find(sectionOpen) ?? null;
   const spacerAfter = (id: (typeof SIDEBAR_SECTIONS)[number]) =>
@@ -1517,89 +1571,8 @@ export function Sidebar() {
     </div>
   );
 
-  return (
-    <aside
-      className="glass-panel flex h-full flex-col"
-      aria-label="Branches and refs"
-      onContextMenu={(e) => {
-        if (!e.defaultPrevented) {
-          e.preventDefault();
-          setSectionMenu({ x: e.clientX, y: e.clientY, sectionId: null });
-        }
-      }}
-    >
-      <div className="flex items-center gap-1 p-2">
-        {sidebarElements.filter ? (
-          <div className="relative min-w-0 flex-1">
-            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter refs…"
-              className="h-7 border-transparent bg-surface-raised pl-8 text-xs"
-            />
-          </div>
-        ) : (
-          <span className="min-w-0 flex-1 px-1 text-xs font-semibold uppercase tracking-wide text-muted">
-            Repository
-          </span>
-        )}
-        <Hint label="Collapse all sections">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="shrink-0 text-faint hover:text-foreground"
-            aria-label="Collapse all sections"
-            disabled={!anySectionOpen && expandedFolders.size === 0}
-            onClick={collapseAll}
-          >
-            <ChevronsDownUp className="size-3.5" />
-          </Button>
-        </Hint>
-        <DropdownMenu>
-          <Hint label="Sidebar elements">
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="shrink-0 text-faint hover:text-foreground"
-                aria-label="Sidebar elements"
-              >
-                <SlidersHorizontal className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-          </Hint>
-          <DropdownMenuContent align="end">
-            <DropdownMenuLabel>Sidebar elements</DropdownMenuLabel>
-            {SIDEBAR_SECTIONS.map((key) => (
-              <DropdownMenuCheckboxItem
-                key={key}
-                checked={sidebarElements[key]}
-                onSelect={(e) => e.preventDefault()}
-                onCheckedChange={(checked) => setSidebarElement(key, checked === true)}
-              >
-                {SIDEBAR_ELEMENT_LABELS[key]}
-              </DropdownMenuCheckboxItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem
-              checked={sidebarElements.filter}
-              onSelect={(e) => e.preventDefault()}
-              onCheckedChange={(checked) => setSidebarElement('filter', checked === true)}
-            >
-              {SIDEBAR_ELEMENT_LABELS.filter}
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={resetSidebarElements}>
-              <RotateCcw />
-              <span>Reset to defaults</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
-        {sidebarElements.changes !== false && (
+  const sectionBlocks: Record<(typeof SIDEBAR_SECTIONS)[number], React.ReactNode> = {
+    changes: sidebarElements.changes !== false && (
           <SidebarSection
             {...section('changes')}
             icon={<FileDiff className="size-3.5" />}
@@ -1629,8 +1602,8 @@ export function Sidebar() {
               );
             })}
           </SidebarSection>
-        )}
-        {sidebarElements.branches && (
+        ),
+    branches: sidebarElements.branches && (
           <>
             <SidebarSection
               {...section('branches')}
@@ -1704,9 +1677,8 @@ export function Sidebar() {
             </SidebarSection>
             {spacerAfter('branches')}
           </>
-        )}
-
-        {sidebarElements.agents && (
+        ),
+    agents: sidebarElements.agents && (
           <>
             <SidebarSection
               {...section('agents')}
@@ -1876,9 +1848,8 @@ export function Sidebar() {
             </SidebarSection>
             {spacerAfter('agents')}
           </>
-        )}
-
-        {sidebarElements.worktrees && (
+        ),
+    worktrees: sidebarElements.worktrees && (
           <>
             <SidebarSection
               {...section('worktrees')}
@@ -2000,9 +1971,8 @@ export function Sidebar() {
             </SidebarSection>
             {spacerAfter('worktrees')}
           </>
-        )}
-
-        {((showPullRequestSection && forgeRemote) || showIssueSection) && (
+        ),
+    pullRequests: (
           <>
             {showPullRequestSection && forgeRemote && sidebarElements.pullRequests && (
               <>
@@ -2100,7 +2070,11 @@ export function Sidebar() {
                 {spacerAfter('pullRequests')}
               </>
             )}
-            {showPullRequestSection && forgeRemote && <PullRequestDetailDialog />}
+            <PullRequestDetailDialog />
+          </>
+        ),
+    issues: (
+          <>
             {showIssueSection && sidebarElements.issues && (
               <>
                 <SidebarSection
@@ -2292,9 +2266,8 @@ export function Sidebar() {
             )}
             {showIssueSection && !sidebarElements.issues && <IssueDetailDialog />}
           </>
-        )}
-
-        {sidebarElements.remotes && (
+        ),
+    remotes: sidebarElements.remotes && (
           <>
             <SidebarSection
               {...section('remotes')}
@@ -2356,9 +2329,8 @@ export function Sidebar() {
             </SidebarSection>
             {spacerAfter('remotes')}
           </>
-        )}
-
-        {sidebarElements.tags && (
+        ),
+    tags: sidebarElements.tags && (
           <>
             <SidebarSection
               icon={<TagIcon className="size-3.5" />}
@@ -2419,9 +2391,8 @@ export function Sidebar() {
             </SidebarSection>
             {spacerAfter('tags')}
           </>
-        )}
-
-        {sidebarElements.stashes && (
+        ),
+    stashes: sidebarElements.stashes && (
           <>
             <SidebarSection
               icon={<Archive className="size-3.5" />}
@@ -2479,9 +2450,8 @@ export function Sidebar() {
             </SidebarSection>
             {spacerAfter('stashes')}
           </>
-        )}
-
-        {submodules.length > 0 && sidebarElements.submodules && (
+        ),
+    submodules: submodules.length > 0 && sidebarElements.submodules && (
           <>
             <SidebarSection {...section('submodules')} icon={<Boxes className="size-3.5" />} title="Submodules" count={submodules.length}>
               {submodules.map((sub) => (
@@ -2514,7 +2484,118 @@ export function Sidebar() {
             </SidebarSection>
             {spacerAfter('submodules')}
           </>
+        ),
+  };
+
+  return (
+    <aside
+      className="glass-panel flex h-full flex-col"
+      aria-label="Branches and refs"
+      onContextMenu={(e) => {
+        if (!e.defaultPrevented) {
+          e.preventDefault();
+          setSectionMenu({ x: e.clientX, y: e.clientY, sectionId: null });
+        }
+      }}
+    >
+      <div className="flex items-center gap-1 p-2">
+        {sidebarElements.filter ? (
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter refs…"
+              className="h-7 border-transparent bg-surface-raised pl-8 text-xs"
+            />
+          </div>
+        ) : (
+          <span className="min-w-0 flex-1 px-1 text-xs font-semibold uppercase tracking-wide text-muted">
+            Repository
+          </span>
         )}
+        <Hint label="Collapse all sections">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0 text-faint hover:text-foreground"
+            aria-label="Collapse all sections"
+            disabled={!anySectionOpen && expandedFolders.size === 0}
+            onClick={collapseAll}
+          >
+            <ChevronsDownUp className="size-3.5" />
+          </Button>
+        </Hint>
+        <DropdownMenu>
+          <Hint label="Sidebar elements">
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="shrink-0 text-faint hover:text-foreground"
+                aria-label="Sidebar elements"
+              >
+                <SlidersHorizontal className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+          </Hint>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel>Sidebar elements</DropdownMenuLabel>
+            {SIDEBAR_SECTIONS.map((key) => (
+              <DropdownMenuCheckboxItem
+                key={key}
+                checked={sidebarElements[key]}
+                onSelect={(e) => e.preventDefault()}
+                onCheckedChange={(checked) => setSidebarElement(key, checked === true)}
+              >
+                {SIDEBAR_ELEMENT_LABELS[key]}
+              </DropdownMenuCheckboxItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuCheckboxItem
+              checked={sidebarElements.filter}
+              onSelect={(e) => e.preventDefault()}
+              onCheckedChange={(checked) => setSidebarElement('filter', checked === true)}
+            >
+              {SIDEBAR_ELEMENT_LABELS.filter}
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => {
+                resetSidebarElements();
+                resetSidebarSectionOrder();
+              }}
+            >
+              <RotateCcw />
+              <span>Reset to defaults</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <div
+        className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2"
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes(GIT_SIDEBAR_SECTION_DRAG_TYPE)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+        }}
+        onDrop={(e) => {
+          const dragged = e.dataTransfer.getData(GIT_SIDEBAR_SECTION_DRAG_TYPE);
+          setSectionDragId(null);
+          setSectionDrop(null);
+          if (!dragged || !SIDEBAR_SECTIONS.includes(dragged as (typeof SIDEBAR_SECTIONS)[number])) return;
+          e.preventDefault();
+          const current = orderedIds(SIDEBAR_SECTIONS, useUi.getState().sidebarSectionOrder);
+          setSidebarSectionOrder([
+            ...current.filter((x) => x !== dragged),
+            dragged as (typeof SIDEBAR_SECTIONS)[number],
+          ]);
+        }}
+      >
+        {orderedSectionIds.map((id) => (
+          <Fragment key={id}>{sectionBlocks[id]}</Fragment>
+        ))}
 
         {visibleSections.length === 0 && (
           <SidebarEmpty
@@ -3276,6 +3357,35 @@ export function Sidebar() {
                   <EyeOff />
                   <span>Hide &ldquo;{SIDEBAR_ELEMENT_LABELS[sectionMenu.sectionId]}&rdquo;</span>
                 </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={orderedSectionIds.indexOf(sectionMenu.sectionId) <= 0}
+                  onClick={() => {
+                    const idx = orderedSectionIds.indexOf(sectionMenu.sectionId!);
+                    if (idx > 0) {
+                      setSidebarSectionOrder(moveIdInOrder(orderedSectionIds, sectionMenu.sectionId!, orderedSectionIds[idx - 1], 'before'));
+                    }
+                    setSectionMenu(null);
+                  }}
+                >
+                  <ArrowUp />
+                  <span>Move up</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={
+                    orderedSectionIds.indexOf(sectionMenu.sectionId) < 0 ||
+                    orderedSectionIds.indexOf(sectionMenu.sectionId) >= orderedSectionIds.length - 1
+                  }
+                  onClick={() => {
+                    const idx = orderedSectionIds.indexOf(sectionMenu.sectionId!);
+                    if (idx >= 0 && idx < orderedSectionIds.length - 1) {
+                      setSidebarSectionOrder(moveIdInOrder(orderedSectionIds, sectionMenu.sectionId!, orderedSectionIds[idx + 1], 'after'));
+                    }
+                    setSectionMenu(null);
+                  }}
+                >
+                  <ArrowDown />
+                  <span>Move down</span>
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
               </>
             )}
@@ -3302,6 +3412,7 @@ export function Sidebar() {
             <DropdownMenuItem
               onClick={() => {
                 resetSidebarElements();
+                resetSidebarSectionOrder();
                 setSectionMenu(null);
               }}
             >

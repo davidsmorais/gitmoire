@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties, type DragEvent, type PointerEvent, type ReactNode } from 'react';
-import { PanelLeft, PanelRight, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { ArrowDown, ArrowUp, PanelLeft, PanelRight, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import {
   Button,
   DropdownMenu,
@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
   cn,
 } from '@darkmagicstudios/design-system';
-import { SidebarEmpty, SidebarSection } from '@/components/SidebarSection';
+import { SidebarEmpty, SidebarSection, sectionDropPlacement, type SidebarDropPlacement } from '@/components/SidebarSection';
 import { useAgents } from './store';
 import {
   isSectionOpen,
@@ -45,13 +45,17 @@ export function AgentsSidebarStack({ items, side = 'left' }: { items: AgentsSide
   const resetHiddenSections = useAgents((s) => s.resetHiddenSections);
   const setSectionHidden = useAgents((s) => s.setSectionHidden);
   const setSectionSide = useAgents((s) => s.setSectionSide);
+  const sectionOrder = useAgents((s) => s.sectionOrder);
+  const reorderSection = useAgents((s) => s.reorderSection);
+  const dropSectionOnSide = useAgents((s) => s.dropSectionOnSide);
   const [sectionMenu, setSectionMenu] = useState<{ x: number; y: number; id: AgentsInventorySection } | null>(null);
   const [dropSide, setDropSide] = useState<SidebarSide | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: AgentsInventorySection; placement: SidebarDropPlacement } | null>(null);
   const [draggingId, setDraggingId] = useState<AgentsInventorySection | null>(null);
   const nodes = useRef(new Map<AgentsInventorySection, HTMLDivElement>());
 
   const byId = new Map(items.map((item) => [item.id, item]));
-  const visible = sectionsForSide(side, hiddenSections, sectionSides).filter((meta) => byId.has(meta.id));
+  const visible = sectionsForSide(side, hiddenSections, sectionSides, sectionOrder).filter((meta) => byId.has(meta.id));
   const openMetas = visible.filter((meta) => isSectionOpen(inventorySections, meta.id));
   const isDropTarget = dropSide === side;
   const otherSideLabel = oppositeSide(side) === 'right' ? 'right sidebar' : 'left sidebar';
@@ -99,10 +103,44 @@ export function AgentsSidebarStack({ items, side = 'left' }: { items: AgentsSide
   const onSideDrop = (e: DragEvent<HTMLDivElement>) => {
     const id = e.dataTransfer.getData(AGENTS_SECTION_DRAG_TYPE) || e.dataTransfer.getData('text/plain');
     setDropSide(null);
+    setDropTarget(null);
     setDraggingId(null);
     if (!id) return;
     e.preventDefault();
-    setSectionSide(id as AgentsInventorySection, side);
+    dropSectionOnSide(id as AgentsInventorySection, side);
+  };
+
+  const onSectionDragOver = (targetId: AgentsInventorySection) => (e: DragEvent<HTMLDivElement>) => {
+    if (!e.dataTransfer.types.includes(AGENTS_SECTION_DRAG_TYPE) || draggingId === targetId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const placement = sectionDropPlacement(e.currentTarget, e.clientY);
+    setDropTarget((cur) => (cur?.id === targetId && cur.placement === placement ? cur : { id: targetId, placement }));
+    setDropSide(side);
+  };
+
+  const onSectionDragLeave = (targetId: AgentsInventorySection) => (e: DragEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setDropTarget((cur) => (cur?.id === targetId ? null : cur));
+    }
+  };
+
+  const onSectionDrop = (targetId: AgentsInventorySection) => (e: DragEvent<HTMLDivElement>) => {
+    const id = e.dataTransfer.getData(AGENTS_SECTION_DRAG_TYPE);
+    const placement = sectionDropPlacement(e.currentTarget, e.clientY);
+    setDropTarget(null);
+    setDropSide(null);
+    setDraggingId(null);
+    if (!id || id === targetId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    reorderSection(id as AgentsInventorySection, targetId, placement);
+  };
+
+  const clearDragState = () => {
+    setDraggingId(null);
+    setDropSide(null);
+    setDropTarget(null);
   };
 
   const openSection = (record: Partial<Record<AgentsInventorySection, boolean>>, id: AgentsInventorySection) =>
@@ -173,11 +211,12 @@ export function AgentsSidebarStack({ items, side = 'left' }: { items: AgentsSide
                 setSectionMenu({ x: e.clientX, y: e.clientY, id: meta.id });
               }}
               onDragStart={onSectionDragStart(meta.id)}
-              onDragEnd={() => {
-                setDraggingId(null);
-                setDropSide(null);
-              }}
-              dragLabel={`Drag ${meta.title} to the ${otherSideLabel}`}
+              onDragEnd={clearDragState}
+              onDragOver={onSectionDragOver(meta.id)}
+              onDragLeave={onSectionDragLeave(meta.id)}
+              onDrop={onSectionDrop(meta.id)}
+              dropPlacement={dropTarget?.id === meta.id ? dropTarget.placement : null}
+              dragLabel={`Drag ${meta.title} to reorder or move to the ${otherSideLabel}`}
               action={item.action}
             >
               {item.body}
@@ -220,6 +259,31 @@ export function AgentsSidebarStack({ items, side = 'left' }: { items: AgentsSide
             >
               {oppositeSide(menuSide) === 'right' ? <PanelRight /> : <PanelLeft />}
               <span>Move to {oppositeSide(menuSide)} sidebar</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={visible.findIndex((m) => m.id === sectionMenu.id) <= 0}
+              onClick={() => {
+                const idx = visible.findIndex((m) => m.id === sectionMenu.id);
+                if (idx > 0) reorderSection(sectionMenu.id, visible[idx - 1].id, 'before');
+                setSectionMenu(null);
+              }}
+            >
+              <ArrowUp />
+              <span>Move up</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={
+                visible.findIndex((m) => m.id === sectionMenu.id) < 0 ||
+                visible.findIndex((m) => m.id === sectionMenu.id) >= visible.length - 1
+              }
+              onClick={() => {
+                const idx = visible.findIndex((m) => m.id === sectionMenu.id);
+                if (idx >= 0 && idx < visible.length - 1) reorderSection(sectionMenu.id, visible[idx + 1].id, 'after');
+                setSectionMenu(null);
+              }}
+            >
+              <ArrowDown />
+              <span>Move down</span>
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {

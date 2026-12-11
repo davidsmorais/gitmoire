@@ -1,0 +1,8 @@
+{
+  "layout:gitmoire": {
+    "ctrl-shift-g": { "command": "layout.toggle", "args": { "id": "panel" } }
+  },
+  "layout:gitmoire-graph": {
+    "ctrl-shift-g": { "command": "layout.toggle", "args": { "id": "changes-panel" } }
+  }
+}

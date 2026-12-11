@@ -1621,9 +1621,8 @@ pub struct StatsState {
         std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
     >,
     /// One indexer per repo at a time: concurrent writers contend for SQLite's lock.
-    running: std::sync::Mutex<
-        std::collections::HashMap<String, std::sync::Arc<std::sync::Mutex<()>>>,
-    >,
+    running:
+        std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<std::sync::Mutex<()>>>>,
 }
 
 #[derive(Clone, serde::Serialize)]

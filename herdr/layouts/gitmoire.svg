@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <rect width="640" height="400" fill="#0c111c"/>
+  <rect x="0" y="0" width="150" height="400" fill="#111827"/>
+  <rect x="0" y="0" width="150" height="130" fill="#1a202e"/>
+  <rect x="12" y="16" width="90" height="10" rx="5" fill="#929baa"/>
+  <rect x="12" y="40" width="110" height="10" rx="5" fill="#565b63"/>
+  <rect x="12" y="64" width="70" height="10" rx="5" fill="#565b63"/>
+  <rect x="163" y="0" width="477" height="34" fill="#111827"/>
+  <rect x="176" y="12" width="60" height="10" rx="5" fill="#8b15f9"/>
+  <rect x="402" y="46" width="226" height="330" rx="8" fill="#1a202e"/>
+  <circle cx="426" cy="86" r="5" fill="#8b15f9"/>
+  <rect x="441" y="81" width="150" height="9" rx="4" fill="#a9adb3"/>
+  <circle cx="426" cy="118" r="5" fill="#21c45d"/>
+  <rect x="441" y="113" width="120" height="9" rx="4" fill="#a9adb3"/>
+  <circle cx="426" cy="150" r="5" fill="#d948ef"/>
+  <rect x="441" y="145" width="165" height="9" rx="4" fill="#a9adb3"/>
+  <rect x="414" y="46" width="226" height="30" rx="8" fill="#8b15f933"/>
+  <text x="426" y="66" font-family="sans-serif" font-size="12" fill="#e7eaef">commit graph</text>
+</svg>

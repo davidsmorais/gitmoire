@@ -67,7 +67,136 @@ fn validate_logo(data_url: &str) -> AppResult<()> {
 }
 
 pub fn list(base: &Path) -> AppResult<ProjectsState> {
-    load(base)
+    let state = load(base)?;
+    let _ = sync_logo_exports(base);
+    Ok(state)
+}
+
+fn fnv1a_hex(value: &str) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in value.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+
+fn logo_extension(media: &str) -> Option<&'static str> {
+    match media {
+        "image/png" => Some("png"),
+        "image/jpeg" => Some("jpg"),
+        "image/gif" => Some("gif"),
+        "image/webp" => Some("webp"),
+        "image/bmp" => Some("bmp"),
+        "image/svg+xml" => Some("svg"),
+        "image/avif" => Some("avif"),
+        "image/x-icon" | "image/vnd.microsoft.icon" => Some("ico"),
+        _ => None,
+    }
+}
+
+fn percent_decode(payload: &str) -> Vec<u8> {
+    let bytes = payload.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(value) = u8::from_str_radix(hex, 16) {
+                out.push(value);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    out
+}
+
+fn decode_logo_data_url(data_url: &str) -> Option<(Vec<u8>, &'static str)> {
+    let (header, payload) = data_url.split_once(',')?;
+    let media = header.strip_prefix("data:")?.split(';').next()?;
+    let extension = logo_extension(media)?;
+    let bytes = if header.ends_with(";base64") {
+        base64::engine::general_purpose::STANDARD
+            .decode(payload.trim())
+            .ok()?
+    } else {
+        percent_decode(payload)
+    };
+    if bytes.is_empty() || bytes.len() as u64 > MAX_LOGO_BYTES {
+        return None;
+    }
+    Some((bytes, extension))
+}
+
+pub fn sync_logo_exports(base: &Path) -> AppResult<()> {
+    let herdr_home = super::herdr_layout::herdr_home_dir().ok();
+    sync_logo_exports_to(base, herdr_home.as_deref())
+}
+
+fn sync_logo_exports_to(base: &Path, herdr_home: Option<&Path>) -> AppResult<()> {
+    let store = store_path(base);
+    let meta = match std::fs::metadata(&store) {
+        Ok(meta) => meta,
+        Err(_) => return Ok(()),
+    };
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_nanos().to_string())
+        .unwrap_or_default();
+    let fingerprint = format!("{}:{modified}", meta.len());
+    let index_path = base.join("repo-logos.json");
+    if let Ok(text) = std::fs::read_to_string(&index_path) {
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+            if value.get("fingerprint").and_then(|v| v.as_str()) == Some(fingerprint.as_str()) {
+                return Ok(());
+            }
+        }
+    }
+    let state = load(base)?;
+    let mut logos = serde_json::Map::new();
+    let mut keep: std::collections::HashSet<String> = std::collections::HashSet::new();
+    if let Some(herdr_home) = herdr_home {
+        let dir = herdr_home
+            .join("mods")
+            .join("gitmoire-graph")
+            .join("icons")
+            .join("repos");
+        std::fs::create_dir_all(&dir)?;
+        for logo in &state.logos {
+            let Some((bytes, extension)) = decode_logo_data_url(&logo.data_url) else {
+                continue;
+            };
+            let key = normalize_repo_key(&logo.repo_path);
+            let name = format!("{}.{}", fnv1a_hex(&key), extension);
+            super::store_file::write_atomic(&dir.join(&name), &bytes)?;
+            keep.insert(name.clone());
+            logos.insert(
+                key,
+                serde_json::Value::String(format!("mods/gitmoire-graph/icons/repos/{name}")),
+            );
+        }
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if entry.path().is_file() && !keep.contains(&name) {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
+        }
+    }
+    let index = serde_json::json!({ "fingerprint": fingerprint, "logos": logos });
+    super::store_file::write_atomic(
+        &index_path,
+        serde_json::to_string_pretty(&index)
+            .map_err(|error| AppError::other(error.to_string()))?
+            .as_bytes(),
+    )?;
+    Ok(())
 }
 
 pub fn add_directory(base: &Path, path: &str) -> AppResult<ProjectsState> {
@@ -300,4 +429,50 @@ pub fn image_data_url(path: &str, repo_path: Option<&str>) -> AppResult<String> 
         image_mime(path),
         base64::engine::general_purpose::STANDARD.encode(bytes)
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_base(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("gitmoire-projects-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn logo_exports_decode_index_and_clear() {
+        let base = temp_base("logos");
+        let herdr_home = base.join("herdr-home");
+        let png = "data:image/png;base64,iVBORw0KGgo=";
+        set_logo(&base, r"\\?\C:\dev\demo", png, "file", "logo.png").unwrap();
+        sync_logo_exports_to(&base, Some(&herdr_home)).unwrap();
+        let index_path = base.join("repo-logos.json");
+        let index: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&index_path).unwrap()).unwrap();
+        let rel = index["logos"]["c:/dev/demo"].as_str().unwrap().to_string();
+        assert!(rel.starts_with("mods/gitmoire-graph/icons/repos/"), "{rel}");
+        let file = herdr_home.join(&rel);
+        assert_eq!(std::fs::read(&file).unwrap(), b"\x89PNG\r\n\x1a\n");
+        let svg_url = "data:image/svg+xml,%3Csvg%3E%3C/svg%3E";
+        set_logo(&base, "C:/dev/other", svg_url, "file", "logo.svg").unwrap();
+        sync_logo_exports_to(&base, Some(&herdr_home)).unwrap();
+        let index: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&index_path).unwrap()).unwrap();
+        let svg_rel = index["logos"]["c:/dev/other"].as_str().unwrap().to_string();
+        assert_eq!(
+            std::fs::read_to_string(herdr_home.join(&svg_rel)).unwrap(),
+            "<svg></svg>"
+        );
+        clear_logo(&base, r"\\?\C:\dev\demo").unwrap();
+        sync_logo_exports_to(&base, Some(&herdr_home)).unwrap();
+        let index: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&index_path).unwrap()).unwrap();
+        assert!(index["logos"].get("c:/dev/demo").is_none());
+        assert!(!file.exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

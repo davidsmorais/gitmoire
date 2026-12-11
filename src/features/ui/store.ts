@@ -50,6 +50,41 @@ export const DEFAULT_SIDEBAR_ELEMENTS: SidebarElementsVisibility = {
   filter: true,
 };
 
+export type SidebarSectionPlacement = 'before' | 'after';
+
+export function orderedIds<T extends string>(
+  canonical: readonly T[],
+  stored: readonly string[] | undefined,
+): T[] {
+  const known = new Set<string>(canonical);
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const id of stored ?? []) {
+    if (known.has(id) && !seen.has(id)) {
+      seen.add(id);
+      out.push(id as T);
+    }
+  }
+  for (const id of canonical) {
+    if (!seen.has(id)) out.push(id);
+  }
+  return out;
+}
+
+export function moveIdInOrder<T extends string>(
+  order: readonly T[],
+  id: T,
+  targetId: T,
+  placement: SidebarSectionPlacement,
+): T[] {
+  if (id === targetId) return [...order];
+  const ids = order.filter((x) => x !== id);
+  const targetIdx = ids.indexOf(targetId);
+  if (targetIdx < 0) return [...order];
+  ids.splice(placement === 'before' ? targetIdx : targetIdx + 1, 0, id);
+  return ids;
+}
+
 export const SIDEBAR_ELEMENT_LABELS: Record<keyof SidebarElementsVisibility, string> = {
   branches: 'Branches',
   changes: 'Changes',
@@ -232,6 +267,7 @@ interface UiState {
   graphFocusSeq: number;
   commitFocusSeq: number;
   sidebarSections: Record<string, boolean>;
+  sidebarSectionOrder: string[];
   sidebarCollapseEpoch: number;
   sidebarElements: SidebarElementsVisibility;
   inspectorOpen: boolean;
@@ -285,6 +321,8 @@ interface UiState {
   toggleRepoTabGroupCollapsed: (groupId: string) => void;
   setSidebarSection: (id: string, open: boolean) => void;
   collapseSidebarSections: (ids: readonly string[]) => void;
+  setSidebarSectionOrder: (order: string[]) => void;
+  resetSidebarSectionOrder: () => void;
   setSidebarElement: (element: keyof SidebarElementsVisibility, on: boolean) => void;
   toggleSidebarElement: (element: keyof SidebarElementsVisibility) => void;
   resetSidebarElements: () => void;
@@ -368,6 +406,7 @@ export const useUi = create<UiState>()(
   graphFocusSeq: 0,
   commitFocusSeq: 0,
   sidebarSections: {},
+  sidebarSectionOrder: [],
   sidebarCollapseEpoch: 0,
   sidebarElements: DEFAULT_SIDEBAR_ELEMENTS,
   inspectorOpen: true,
@@ -641,6 +680,8 @@ export const useUi = create<UiState>()(
       sidebarSections: { ...s.sidebarSections, ...Object.fromEntries(ids.map((id) => [id, false])) },
       sidebarCollapseEpoch: s.sidebarCollapseEpoch + 1,
     })),
+  setSidebarSectionOrder: (sidebarSectionOrder) => set({ sidebarSectionOrder }),
+  resetSidebarSectionOrder: () => set({ sidebarSectionOrder: [] }),
   setSidebarElement: (element, on) =>
     set((s) => ({ sidebarElements: { ...s.sidebarElements, [element]: on } })),
   toggleSidebarElement: (element) =>
@@ -690,6 +731,9 @@ export const useUi = create<UiState>()(
           repoTabs: regroupWorktreeTabs(saved.repoTabs ?? current.repoTabs, worktreeMainPaths),
           graphColumns: { ...DEFAULT_GRAPH_COLUMNS, ...(saved.graphColumns ?? {}) },
           sidebarElements: { ...DEFAULT_SIDEBAR_ELEMENTS, ...(saved.sidebarElements ?? {}) },
+          sidebarSectionOrder: Array.isArray(saved.sidebarSectionOrder)
+            ? Array.from(new Set(saved.sidebarSectionOrder.filter((id) => typeof id === 'string')))
+            : [],
         };
       },
       partialize: (state) => ({
@@ -706,6 +750,7 @@ export const useUi = create<UiState>()(
         fileTree: state.fileTree,
         showIgnoredFiles: state.showIgnoredFiles,
         sidebarSections: state.sidebarSections,
+        sidebarSectionOrder: state.sidebarSectionOrder,
         sidebarElements: state.sidebarElements,
         inspectorOpen: state.inspectorOpen,
         inspectorSections: state.inspectorSections,

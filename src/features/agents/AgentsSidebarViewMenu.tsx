@@ -11,7 +11,7 @@ import {
   Hint,
 } from '@darkmagicstudios/design-system';
 import { useAgents } from './store';
-import { SIDEBAR_SECTIONS, oppositeSide, sectionSide } from './sidebarLayout';
+import { oppositeSide, orderedSectionIds, sectionMeta, sectionSide } from './sidebarLayout';
 
 export function AgentsSidebarViewMenu() {
   const hiddenSections = useAgents((s) => s.hiddenSections);
@@ -23,6 +23,8 @@ export function AgentsSidebarViewMenu() {
   const sectionSides = useAgents((s) => s.sectionSides);
   const setSectionSide = useAgents((s) => s.setSectionSide);
   const resetSectionSides = useAgents((s) => s.resetSectionSides);
+  const sectionOrder = useAgents((s) => s.sectionOrder);
+  const resetSectionOrder = useAgents((s) => s.resetSectionOrder);
   const resetGitSectionHeights = useAgents((s) => s.resetGitSectionHeights);
 
   return (
@@ -47,7 +49,8 @@ export function AgentsSidebarViewMenu() {
           </span>
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
-        {SIDEBAR_SECTIONS.map((section) => {
+        {orderedSectionIds(sectionOrder).map((id) => {
+          const section = sectionMeta(id);
           const side = sectionSide(sectionSides, section.id);
           const hidden = hiddenSections.includes(section.id);
           return (
@@ -77,13 +80,14 @@ export function AgentsSidebarViewMenu() {
           );
         })}
         <p className="px-2 py-1.5 text-[10px] leading-relaxed text-faint">
-          Drag a section by its grip, or right-click its header, to move it across sidebars.
+          Drag a section by its grip to reorder it or move it across sidebars, or right-click its header.
         </p>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={() => {
             resetHiddenSections();
             resetSectionSides();
+            resetSectionOrder();
           }}
         >
           <RotateCcw />

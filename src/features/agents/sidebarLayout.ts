@@ -36,13 +36,57 @@ export function oppositeSide(side: SidebarSide): SidebarSide {
   return side === 'left' ? 'right' : 'left';
 }
 
+export type SectionPlacement = 'before' | 'after';
+
+export function orderedSectionIds(
+  order: readonly AgentsInventorySection[] | undefined,
+): AgentsInventorySection[] {
+  const known = new Set<AgentsInventorySection>(SIDEBAR_SECTION_IDS);
+  const seen = new Set<AgentsInventorySection>();
+  const out: AgentsInventorySection[] = [];
+  for (const id of order ?? []) {
+    if (known.has(id) && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  for (const id of SIDEBAR_SECTION_IDS) {
+    if (!seen.has(id)) out.push(id);
+  }
+  return out;
+}
+
+export function moveSectionInOrder(
+  order: readonly AgentsInventorySection[] | undefined,
+  id: AgentsInventorySection,
+  targetId: AgentsInventorySection,
+  placement: SectionPlacement,
+): AgentsInventorySection[] {
+  const ids = orderedSectionIds(order).filter((x) => x !== id);
+  const targetIdx = ids.indexOf(targetId);
+  if (targetIdx < 0) return orderedSectionIds(order);
+  ids.splice(placement === 'before' ? targetIdx : targetIdx + 1, 0, id);
+  return ids;
+}
+
+export function moveSectionToEnd(
+  order: readonly AgentsInventorySection[] | undefined,
+  id: AgentsInventorySection,
+): AgentsInventorySection[] {
+  return [...orderedSectionIds(order).filter((x) => x !== id), id];
+}
+
 export function sectionsForSide(
   side: SidebarSide,
   hidden: readonly AgentsInventorySection[],
   sides: SectionSides,
+  order?: readonly AgentsInventorySection[],
 ): SidebarSectionMeta[] {
   const hiddenSet = new Set(hidden);
-  return SIDEBAR_SECTIONS.filter((s) => !hiddenSet.has(s.id) && sectionSide(sides, s.id) === side);
+  const byId = new Map(SIDEBAR_SECTIONS.map((s) => [s.id, s]));
+  return orderedSectionIds(order)
+    .filter((id) => !hiddenSet.has(id) && sectionSide(sides, id) === side)
+    .map((id) => byId.get(id) as SidebarSectionMeta);
 }
 
 export function moveSectionSides(
@@ -90,9 +134,15 @@ export function sectionMeta(id: AgentsInventorySection): SidebarSectionMeta {
   return meta;
 }
 
-export function visibleSections(hidden: readonly AgentsInventorySection[]): SidebarSectionMeta[] {
+export function visibleSections(
+  hidden: readonly AgentsInventorySection[],
+  order?: readonly AgentsInventorySection[],
+): SidebarSectionMeta[] {
   const hiddenSet = new Set(hidden);
-  return SIDEBAR_SECTIONS.filter((s) => !hiddenSet.has(s.id));
+  const byId = new Map(SIDEBAR_SECTIONS.map((s) => [s.id, s]));
+  return orderedSectionIds(order)
+    .filter((id) => !hiddenSet.has(id))
+    .map((id) => byId.get(id) as SidebarSectionMeta);
 }
 
 export function sectionWeight(meta: SidebarSectionMeta, heights: SectionHeights): number {
@@ -153,6 +203,20 @@ export function sanitizeGitSectionHeights(value: unknown): GitSectionHeights {
   for (const id of GIT_SUBSECTION_IDS) {
     const v = (value as Record<string, unknown>)[id];
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[id] = v;
+  }
+  return out;
+}
+
+export function sanitizeSectionOrder(value: unknown): AgentsInventorySection[] {
+  if (!Array.isArray(value)) return [];
+  const known = new Set<string>(SIDEBAR_SECTION_IDS);
+  const seen = new Set<string>();
+  const out: AgentsInventorySection[] = [];
+  for (const v of value) {
+    if (typeof v === 'string' && known.has(v) && !seen.has(v)) {
+      seen.add(v);
+      out.push(v as AgentsInventorySection);
+    }
   }
   return out;
 }

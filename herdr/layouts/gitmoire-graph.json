@@ -1,0 +1,85 @@
+{
+  "id": "root",
+  "type": "row",
+  "title": "Gitmoire Graph",
+  "preview": "layouts/gitmoire-graph.svg",
+  "theme": "dark-magic",
+  "colors": {
+    "background": "#0c111c",
+    "surface": "#111827",
+    "raised": "#1a202e",
+    "hover": "#ffffff0d",
+    "border": "#2d3543",
+    "accent": "#8b15f9",
+    "foreground": "#e7eaef",
+    "terminal_foreground": "#e7eaef",
+    "muted": "#929baa",
+    "dim": "#656d7b",
+    "selection": "#3b157a",
+    "working": "#0da2e7",
+    "blocked": "#ef4343",
+    "done": "#fbbd23",
+    "idle": "#656d7b"
+  },
+  "background": "background",
+  "divider": { "width": 1, "color": "border" },
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "size": { "px": 240 },
+      "min": 44,
+      "max": 480,
+      "background": "surface",
+      "divider": { "width": 1, "color": "border" },
+      "children": [
+        { "id": "spaces", "type": "block", "size": { "weight": 1 }, "content": { "mod": "gitmoire-spaces" } },
+        { "id": "files", "type": "block", "size": { "weight": 1 }, "content": { "mod": "files", "props": { "bare": true } } },
+        { "id": "agents", "type": "block", "size": { "weight": 1 }, "content": { "mod": "gitmoire-agents" } }
+      ]
+    },
+    {
+      "id": "changes-panel",
+      "type": "block",
+      "size": { "px": 320 },
+      "min": 240,
+      "max": 560,
+      "background": "background",
+      "content": { "mod": "changes", "props": { "bare": true } }
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "children": [
+        { "id": "tabs", "type": "block", "size": { "px": 40 }, "content": { "mod": "tabs" } },
+        {
+          "id": "work-body",
+          "type": "row",
+          "resizable": true,
+          "divider": { "width": 1, "color": "border" },
+          "children": [
+            { "id": "graph", "type": "block", "size": { "weight": 2 }, "min": 420, "background": "background", "content": { "mod": "gitmoire-graph", "props": { "density": "full" } } },
+            {
+              "id": "main",
+              "type": "block",
+              "size": { "weight": 1 },
+              "background": "background",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "gap": 6,
+                  "radius": 6,
+                  "background": "background",
+                  "border": { "width": 1, "color": "border" },
+                  "focus": { "width": 1, "color": "accent" },
+                  "lone": true,
+                  "header": { "content": { "mod": "pane" }, "height": 32 }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

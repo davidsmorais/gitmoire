@@ -1,0 +1,92 @@
+{
+  "id": "root",
+  "type": "row",
+  "title": "Gitmoire",
+  "preview": "layouts/gitmoire.svg",
+  "theme": "dark-magic",
+  "colors": {
+    "background": "#0c111c",
+    "surface": "#111827",
+    "raised": "#1a202e",
+    "hover": "#ffffff0d",
+    "border": "#2d3543",
+    "accent": "#8b15f9",
+    "foreground": "#e7eaef",
+    "terminal_foreground": "#e7eaef",
+    "muted": "#929baa",
+    "dim": "#656d7b",
+    "selection": "#3b157a",
+    "working": "#0da2e7",
+    "blocked": "#ef4343",
+    "done": "#fbbd23",
+    "idle": "#656d7b"
+  },
+  "background": "background",
+  "divider": { "width": 1, "color": "border" },
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "size": { "px": 268 },
+      "min": 44,
+      "max": 480,
+      "background": "surface",
+      "divider": { "width": 1, "color": "border" },
+      "children": [
+        { "id": "spaces", "type": "block", "size": { "weight": 1 }, "content": { "mod": "gitmoire-spaces" } },
+        { "id": "files", "type": "block", "size": { "weight": 1 }, "content": { "mod": "files", "props": { "bare": true } } },
+        { "id": "agents", "type": "block", "size": { "weight": 1 }, "content": { "mod": "gitmoire-agents" } }
+      ]
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "children": [
+        { "id": "tabs", "type": "block", "size": { "px": 40 }, "content": { "mod": "tabs" } },
+        {
+          "id": "work-body",
+          "type": "row",
+          "resizable": true,
+          "divider": { "width": 1, "color": "border" },
+          "children": [
+            {
+              "id": "main",
+              "type": "block",
+              "background": "background",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "gap": 6,
+                  "radius": 6,
+                  "background": "background",
+                  "border": { "width": 1, "color": "border" },
+                  "focus": { "width": 1, "color": "accent" },
+                  "lone": true,
+                  "header": { "content": { "mod": "pane" }, "height": 32 }
+                }
+              }
+            },
+            {
+              "id": "panel",
+              "type": "column",
+              "size": { "px": 420 },
+              "min": 300,
+              "max": 760,
+              "children": [
+                {
+                  "id": "panel-body",
+                  "type": "stack",
+                  "active": "graph",
+                  "children": [
+                    { "id": "graph", "type": "block", "content": { "mod": "gitmoire-graph", "props": { "density": "panel" } } },
+                    { "id": "changes", "type": "block", "content": { "mod": "changes", "props": { "bare": true } } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -2,6 +2,14 @@ import type { DragEvent, ReactNode } from 'react';
 import { ChevronRight, GripVertical } from 'lucide-react';
 import { cn } from '@darkmagicstudios/design-system';
 
+export type SidebarDropPlacement = 'before' | 'after';
+
+export function sectionDropPlacement(root: HTMLElement, clientY: number): SidebarDropPlacement {
+  const header = root.querySelector('[data-sidebar-section-header]');
+  const rect = (header instanceof HTMLElement ? header : root).getBoundingClientRect();
+  return clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+}
+
 export function SidebarSection({
   icon,
   title,
@@ -14,6 +22,10 @@ export function SidebarSection({
   className,
   onDragStart,
   onDragEnd,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  dropPlacement,
   dragLabel,
 }: {
   icon: ReactNode;
@@ -27,15 +39,32 @@ export function SidebarSection({
   className?: string;
   onDragStart?: (e: DragEvent<HTMLElement>) => void;
   onDragEnd?: () => void;
+  onDragOver?: (e: DragEvent<HTMLDivElement>) => void;
+  onDragLeave?: (e: DragEvent<HTMLDivElement>) => void;
+  onDrop?: (e: DragEvent<HTMLDivElement>) => void;
+  dropPlacement?: SidebarDropPlacement | null;
   dragLabel?: string;
 }) {
   return (
     <div
-      className={cn('flex flex-col', open ? 'min-h-[5.5rem] shrink' : 'shrink-0', className)}
+      className={cn('relative flex flex-col', open ? 'min-h-[5.5rem] shrink' : 'shrink-0', className)}
       role="region"
       aria-label={title}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
     >
+      {dropPlacement && (
+        <span
+          aria-hidden
+          className={cn(
+            'pointer-events-none absolute inset-x-1 z-20 h-0.5 rounded-full bg-primary',
+            dropPlacement === 'before' ? 'top-0' : 'bottom-0',
+          )}
+        />
+      )}
       <div
+        data-sidebar-section-header
         className="group flex w-full shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted hover:bg-surface-raised"
         onContextMenu={onContextMenu}
       >
@@ -43,8 +72,8 @@ export function SidebarSection({
           <button
             type="button"
             draggable
-            aria-label={dragLabel ?? `Drag ${title} to the other sidebar`}
-            title="Drag to the other sidebar · right-click to move"
+            aria-label={dragLabel ?? `Drag ${title} to reorder`}
+            title={dragLabel ?? 'Drag to reorder'}
             className="flex size-4 shrink-0 cursor-grab items-center justify-center text-faint opacity-0 transition-opacity hover:text-foreground active:cursor-grabbing group-hover:opacity-100"
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}

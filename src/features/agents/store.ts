@@ -7,17 +7,21 @@ import { sanitizeWizardAvatar } from './wizard/sanitize';
 import type { WizardAvatar } from './wizard/types';
 import {
   SIDEBAR_SECTION_IDS,
+  moveSectionInOrder,
   moveSectionSides,
+  moveSectionToEnd,
   oppositeSide,
   sanitizeGitSectionHeights,
   sanitizeHiddenSections,
   sanitizeSectionHeights,
+  sanitizeSectionOrder,
   sanitizeSectionSides,
   sectionSide,
   type AgentsInventorySection,
   type GitSectionHeights,
   type GitSubSection,
   type SectionHeights,
+  type SectionPlacement,
   type SectionSides,
   type SidebarSide,
 } from './sidebarLayout';
@@ -255,6 +259,11 @@ interface AgentsState {
   setSectionSide: (id: AgentsInventorySection, side: SidebarSide) => void;
   moveSectionToOtherSide: (id: AgentsInventorySection) => void;
   resetSectionSides: () => void;
+  sectionOrder: AgentsInventorySection[];
+  setSectionOrder: (order: AgentsInventorySection[]) => void;
+  reorderSection: (id: AgentsInventorySection, targetId: AgentsInventorySection, placement: SectionPlacement) => void;
+  dropSectionOnSide: (id: AgentsInventorySection, side: SidebarSide) => void;
+  resetSectionOrder: () => void;
   gitSections: Partial<Record<GitSubSection, boolean>>;
   gitSectionHeights: GitSectionHeights;
   setGitSection: (id: GitSubSection, open: boolean) => void;
@@ -307,6 +316,37 @@ export const useAgents = create<AgentsState>()(
         get().setSectionSide(id, oppositeSide(sectionSide(s.sectionSides, id)));
       },
       resetSectionSides: () => set({ sectionSides: {} }),
+      sectionOrder: [],
+      setSectionOrder: (sectionOrder) => set({ sectionOrder }),
+      reorderSection: (id, targetId, placement) =>
+        set((s) => {
+          if (id === targetId) return s;
+          const targetSide = sectionSide(s.sectionSides, targetId);
+          const sideChanged = sectionSide(s.sectionSides, id) !== targetSide;
+          return {
+            sectionOrder: moveSectionInOrder(s.sectionOrder, id, targetId, placement),
+            ...(sideChanged
+              ? {
+                  sectionSides: moveSectionSides(s.sectionSides, id, targetSide),
+                  hiddenSections: s.hiddenSections.filter((x) => x !== id),
+                  inventorySections: { ...s.inventorySections, [id]: true },
+                  rightSidebarOpen: targetSide === 'right' ? true : s.rightSidebarOpen,
+                }
+              : {}),
+          };
+        }),
+      dropSectionOnSide: (id, side) =>
+        set((s) => {
+          if (sectionSide(s.sectionSides, id) === side) return s;
+          return {
+            sectionOrder: moveSectionToEnd(s.sectionOrder, id),
+            sectionSides: moveSectionSides(s.sectionSides, id, side),
+            hiddenSections: s.hiddenSections.filter((x) => x !== id),
+            inventorySections: { ...s.inventorySections, [id]: true },
+            rightSidebarOpen: side === 'right' ? true : s.rightSidebarOpen,
+          };
+        }),
+      resetSectionOrder: () => set({ sectionOrder: [] }),
       setGitSection: (id, open) =>
         set((s) => ({ gitSections: { ...s.gitSections, [id]: open } })),
       setGitSectionHeights: (heights) =>
@@ -662,6 +702,7 @@ export const useAgents = create<AgentsState>()(
           hiddenSections: s.hiddenSections,
           rightSidebarOpen: s.rightSidebarOpen,
           sectionSides: s.sectionSides,
+          sectionOrder: s.sectionOrder,
           gitSections: s.gitSections,
           gitSectionHeights: s.gitSectionHeights,
         }) as AgentsState,
@@ -684,6 +725,7 @@ export const useAgents = create<AgentsState>()(
         hiddenSections: sanitizeHiddenSections((persisted as Partial<AgentsState> | undefined)?.hiddenSections),
         rightSidebarOpen: (persisted as Partial<AgentsState> | undefined)?.rightSidebarOpen ?? false,
         sectionSides: sanitizeSectionSides((persisted as Partial<AgentsState> | undefined)?.sectionSides),
+        sectionOrder: sanitizeSectionOrder((persisted as Partial<AgentsState> | undefined)?.sectionOrder),
         gitSections: (persisted as Partial<AgentsState> | undefined)?.gitSections ?? {},
         gitSectionHeights: sanitizeGitSectionHeights(
           (persisted as Partial<AgentsState> | undefined)?.gitSectionHeights,

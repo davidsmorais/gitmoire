@@ -2501,7 +2501,7 @@ function AgentsRightSidebarCard() {
     <SettingCard
       settingId="agents-right-sidebar"
       title="Agents right sidebar"
-      description="Show a right sidebar in the Agents view. Drag a section by its grip, or right-click its header, to move it between the left and right sidebars."
+      description="Show a right sidebar in the Agents view. Drag a section by its grip to reorder it or move it between the left and right sidebars, or right-click its header."
       action={
         <Switch checked={rightSidebarOpen} onCheckedChange={setRightSidebarOpen} aria-label="Show right sidebar in Agents view" />
       }
@@ -2535,13 +2535,21 @@ function SidebarElementsCard() {
   const sidebarElements = useUi((s) => s.sidebarElements);
   const setSidebarElement = useUi((s) => s.setSidebarElement);
   const resetSidebarElements = useUi((s) => s.resetSidebarElements);
+  const resetSidebarSectionOrder = useUi((s) => s.resetSidebarSectionOrder);
 
   return (
     <SettingCard
       title="Sidebar elements"
       description="Choose which elements and sections are shown in the left sidebar."
       action={
-        <Button variant="ghost" size="sm" onClick={resetSidebarElements}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            resetSidebarElements();
+            resetSidebarSectionOrder();
+          }}
+        >
           <RotateCcw className="size-3.5" /> Reset to defaults
         </Button>
       }

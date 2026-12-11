@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_SIDEBAR_ELEMENTS,
   SIDEBAR_ELEMENT_LABELS,
+  moveIdInOrder,
+  orderedIds,
   useUi,
 } from '@/features/ui/store';
 import { SIDEBAR_SECTIONS } from '@/features/sidebar/Sidebar';
@@ -63,6 +65,40 @@ describe('sidebar elements visibility', () => {
     useUi.getState().resetSidebarElements();
 
     expect(useUi.getState().sidebarElements).toEqual(DEFAULT_SIDEBAR_ELEMENTS);
+  });
+
+  it('orders sections by the stored order and appends missing ones', () => {
+    expect(orderedIds(SIDEBAR_SECTIONS, [])).toEqual([...SIDEBAR_SECTIONS]);
+    expect(orderedIds(SIDEBAR_SECTIONS, ['tags', 'tags', 'bogus', 'branches']).slice(0, 3)).toEqual([
+      'tags',
+      'branches',
+      'changes',
+    ]);
+  });
+
+  it('moves ids before or after a target', () => {
+    const canonical = orderedIds(SIDEBAR_SECTIONS, []);
+    expect(moveIdInOrder(canonical, 'tags', 'branches', 'before')).toEqual([
+      'changes',
+      'tags',
+      'branches',
+      'agents',
+      'worktrees',
+      'pullRequests',
+      'issues',
+      'remotes',
+      'stashes',
+      'submodules',
+    ]);
+    expect(moveIdInOrder(canonical, 'changes', 'submodules', 'after').at(-1)).toBe('changes');
+    expect(moveIdInOrder(canonical, 'tags', 'tags', 'after')).toEqual(canonical);
+  });
+
+  it('stores and resets the section order', () => {
+    useUi.getState().setSidebarSectionOrder(['tags', 'branches']);
+    expect(useUi.getState().sidebarSectionOrder).toEqual(['tags', 'branches']);
+    useUi.getState().resetSidebarSectionOrder();
+    expect(useUi.getState().sidebarSectionOrder).toEqual([]);
   });
 
   it('updates element changes in store state', () => {

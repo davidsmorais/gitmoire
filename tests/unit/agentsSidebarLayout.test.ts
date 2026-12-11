@@ -4,12 +4,16 @@ import {
   gitSectionWeight,
   gitSubSectionMeta,
   isSectionOpen,
+  moveSectionInOrder,
   moveSectionSides,
+  moveSectionToEnd,
   oppositeSide,
+  orderedSectionIds,
   resizeAdjacent,
   sanitizeGitSectionHeights,
   sanitizeHiddenSections,
   sanitizeSectionHeights,
+  sanitizeSectionOrder,
   sanitizeSectionSides,
   sectionMeta,
   sectionSide,
@@ -73,6 +77,59 @@ describe('section helpers', () => {
   it('treats sections as open unless explicitly collapsed', () => {
     expect(isSectionOpen({}, 'graph')).toBe(true);
     expect(isSectionOpen({ graph: false }, 'graph')).toBe(false);
+  });
+});
+
+describe('section ordering', () => {
+  it('falls back to canonical order and appends missing sections', () => {
+    expect(orderedSectionIds(undefined)).toEqual(['repositories', 'installed', 'sessions', 'previous', 'graph']);
+    expect(orderedSectionIds(['graph', 'graph', 'bogus' as never, 'sessions'])).toEqual([
+      'graph',
+      'sessions',
+      'repositories',
+      'installed',
+      'previous',
+    ]);
+  });
+
+  it('moves a section before or after a target', () => {
+    expect(moveSectionInOrder([], 'graph', 'repositories', 'before')).toEqual([
+      'graph',
+      'repositories',
+      'installed',
+      'sessions',
+      'previous',
+    ]);
+    expect(moveSectionInOrder(['graph', 'sessions'], 'repositories', 'sessions', 'after')).toEqual([
+      'graph',
+      'sessions',
+      'repositories',
+      'installed',
+      'previous',
+    ]);
+    expect(moveSectionInOrder([], 'graph', 'graph', 'after')).toEqual([
+      'repositories',
+      'installed',
+      'sessions',
+      'previous',
+      'graph',
+    ]);
+  });
+
+  it('moves a section to the end for empty-area drops', () => {
+    expect(moveSectionToEnd([], 'installed')).toEqual(['repositories', 'sessions', 'previous', 'graph', 'installed']);
+  });
+
+  it('applies the order within each side', () => {
+    const order = moveSectionInOrder([], 'graph', 'repositories', 'before');
+    const sides = { graph: 'right' as const, sessions: 'right' as const };
+    expect(sectionsForSide('right', [], sides, order).map((s) => s.id)).toEqual(['graph', 'sessions']);
+    expect(sectionsForSide('left', [], sides, order).map((s) => s.id)).toEqual(['repositories', 'installed', 'previous']);
+  });
+
+  it('sanitises a persisted order', () => {
+    expect(sanitizeSectionOrder(['graph', 'graph', 'nope', 3, 'sessions'])).toEqual(['graph', 'sessions']);
+    expect(sanitizeSectionOrder('graph')).toEqual([]);
   });
 });
 

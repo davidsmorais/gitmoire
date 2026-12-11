@@ -1232,7 +1232,9 @@ fn biggest_release(
                 None => {}
             }
         }
-        let better = best.as_ref().map_or(true, |current| commits >= current.commits);
+        let better = best
+            .as_ref()
+            .map_or(true, |current| commits >= current.commits);
         if commits > 0 && better {
             best = Some(RecordRelease {
                 tag: name.clone(),
@@ -1387,7 +1389,9 @@ pub fn repo_records(base: &Path, repo_path: &str, query: &StatsQuery) -> AppResu
             .prepare("SELECT lower(email), MIN(ts) FROM commits GROUP BY lower(email)")
             .map_err(db_err)?;
         let mapped = statement
-            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })
             .map_err(db_err)?;
         for row in mapped {
             let (email, ts) = row.map_err(db_err)?;
@@ -1482,8 +1486,12 @@ pub fn repo_records(base: &Path, repo_path: &str, query: &StatsQuery) -> AppResu
         bus_factor,
         first_commit: first_commit_in_range(&conn, &repo, query)?,
         biggest_release: biggest_release(&conn, &repo, query)?,
-        biggest_by_lines: big_commits(&conn, &repo, query, false, 1)?.into_iter().next(),
-        biggest_by_files: big_commits(&conn, &repo, query, true, 1)?.into_iter().next(),
+        biggest_by_lines: big_commits(&conn, &repo, query, false, 1)?
+            .into_iter()
+            .next(),
+        biggest_by_files: big_commits(&conn, &repo, query, true, 1)?
+            .into_iter()
+            .next(),
         repo_age_days,
         busiest_day,
         longest_streak,
@@ -1950,8 +1958,7 @@ mod tests {
             }
             index.write().unwrap();
             let tree = self.repo.find_tree(index.write_tree().unwrap()).unwrap();
-            let signature =
-                git2::Signature::new(email, email, &git2::Time::new(ts, 0)).unwrap();
+            let signature = git2::Signature::new(email, email, &git2::Time::new(ts, 0)).unwrap();
             let parent = self
                 .repo
                 .head()
@@ -2086,7 +2093,11 @@ mod tests {
     fn bus_factor_counts_authors_covering_half_of_commits() {
         let fx = Fixture::new();
         for n in 0..6 {
-            fx.commit("a@x.dev", (n + 1) * DAY_SECS, &[("a.rs", &format!("{n}\n"))]);
+            fx.commit(
+                "a@x.dev",
+                (n + 1) * DAY_SECS,
+                &[("a.rs", &format!("{n}\n"))],
+            );
         }
         fx.commit("b@x.dev", 7 * DAY_SECS, &[("b.rs", "1\n")]);
         fx.commit("c@x.dev", 8 * DAY_SECS, &[("c.rs", "1\n")]);

@@ -16,6 +16,21 @@ All notable changes to gitmoire are documented here. The format follows
   statusline wrapper when one ships, then verifies with `herdr-app check` and switches
   to the layout. `--dry-run` prints the audit and plan without changing anything.
   A gallery page URL (`herdr.dev/layouts/<owner>/<name>`) works as the source too.
+- **Gitmoire for Herdr: bundled layouts and mods in `herdr/`.** The `gitmoire`
+  layout puts spaces/files/agents in a mono left sidebar and the commit graph in a
+  right panel; `gitmoire-graph` makes the graph the main surface with Changes as a
+  left sidebar beside it. Both run on the bundled `dark-magic` theme. The
+  `gitmoire-graph` mod mirrors gitmoire's graph UI (Badge chips, corner rails,
+  tail band, column headers, logo backdrop, drag-resizable columns, per-author
+  identicon photos, repo logo + Open-in-gitmoire (`gitmo`) header button); the
+  `gitmoire-spaces` mod (a clone of Herdr's shipped spaces mod) and
+  `gitmoire-agents` mod restyle the sidebar in mono with gitmoire's repo logos
+  matched from config and dark-magic wizard avatars — per-client seeded wizards
+  for known agents, varied wizards otherwise — plus collapsible Previous
+  (recent sessions on the current repo) and Installed (startable agents)
+  sections. Repo logos are exported next to `projects.json` as a small index
+  plus decoded files under the graph mod's `icons/repos/`, refreshed whenever
+  the projects list loads.
 - **Manage installed Herdr layouts.** `gitmoire layout list` shows installed layouts
   with their pinned commits (`--json` for scripts), `layout switch <name>` switches
   Herdr to one, `layout update [name]` fast-forwards the clone and reinstalls when
@@ -28,6 +43,7 @@ All notable changes to gitmoire are documented here. The format follows
   in place, or remove it with a preview of exactly which files go.
 - **Agents gets a right sidebar.** Enable it from the sidebar settings button, the panel rails, or Settings → Appearance. Drag a section by its grip — or right-click its header — to move it between the left and right sidebars, and choose each section's side in Settings too.
 - **The Agents Git pane splits up.** Worktrees, History, and Working changes collapse individually and resize by dragging the dividers between them (double-click resets); sizes and collapsed state are remembered.
+- **Sidebar sections reorder by dragging.** In both the Agents view and the graph view, drag a section by its grip to move it up or down (a line shows where it will land), right-click its header for Move up / Move down, and the order is remembered — in Agents, dropping on a section in the other sidebar also moves it across to that spot, while dropping on empty space appends it there.
 
 ## [1.0.4] — 2026-12-10
 
