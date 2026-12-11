@@ -210,6 +210,24 @@ pub fn register_herdr_layout(
     Ok(state)
 }
 
+pub fn unregister_herdr_layout(
+    base: &Path,
+    clone_path: &str,
+) -> AppResult<Option<InstalledHerdrLayout>> {
+    let mut state = load(base)?;
+    let key = normalize_repo_key(clone_path);
+    let index = state
+        .herdr_layouts
+        .iter()
+        .position(|layout| normalize_repo_key(&layout.clone_path) == key);
+    let Some(index) = index else {
+        return Ok(None);
+    };
+    let removed = state.herdr_layouts.remove(index);
+    save(base, &state)?;
+    Ok(Some(removed))
+}
+
 pub fn herdr_layout_for_clone(
     base: &Path,
     clone_path: &str,
@@ -222,7 +240,7 @@ pub fn herdr_layout_for_clone(
         .find(|layout| normalize_repo_key(&layout.clone_path) == key))
 }
 
-fn normalize_repo_key(path: &str) -> String {
+pub(crate) fn normalize_repo_key(path: &str) -> String {
     path.trim_start_matches(r"\\?\")
         .replace('\\', "/")
         .trim_end_matches('/')

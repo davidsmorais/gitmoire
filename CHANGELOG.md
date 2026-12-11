@@ -15,6 +15,17 @@ All notable changes to gitmoire are documented here. The format follows
   never overwriting yours), merges its key bindings, applies its Claude Code
   statusline wrapper when one ships, then verifies with `herdr-app check` and switches
   to the layout. `--dry-run` prints the audit and plan without changing anything.
+  A gallery page URL (`herdr.dev/layouts/<owner>/<name>`) works as the source too.
+- **Manage installed Herdr layouts.** `gitmoire layout list` shows installed layouts
+  with their pinned commits (`--json` for scripts), `layout switch <name>` switches
+  Herdr to one, `layout update [name]` fast-forwards the clone and reinstalls when
+  upstream moved, and `layout remove <name>` uninstalls the layout and its mods —
+  keeping files you edited since install (unless `--force`), mods shared with other
+  layouts, your `keys.json` bindings, and the clone (unless `--purge-clone`).
+- **Herdr layouts in Settings.** Settings → AI Assistant gains a Herdr layouts card:
+  see installed layouts with their pinned commits, add one from a GitHub repo (review
+  the audit and install plan before anything is installed), switch to it, update it
+  in place, or remove it with a preview of exactly which files go.
 
 ## [1.0.4] — 2026-12-10
 

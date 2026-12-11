@@ -23,7 +23,7 @@ Usage:
                                     --force         Allow unmerged deletes, still with per-branch confirm
   gitmoire worktree <command> [args]  Manage linked worktrees (list, add, remove, prune, enter)
   gitmoire add layout <repo> [options] Install a Herdr gallery layout from a repository
-                                     (owner/repo, git URL, or local path): clones it into
+                                     (owner/repo, git URL, gallery page, or local path): clones it into
                                      gitmoire's herdr-layouts folder, registers it as a
                                      project, copies its layout and mods into the Herdr
                                      app home, merges its keys, checks it, and switches
@@ -35,6 +35,16 @@ Usage:
                                      --yes            Skip confirmations (audit, statusline)
                                      --no-switch      Install and check without switching
                                      --force          Replace colliding keys; reinstall
+  gitmoire layout <command> [args]    Manage Herdr layouts installed via gitmoire
+                                      list [--json]    Show installed layouts and pinned commits
+                                      switch <name>    Switch Herdr to an installed layout
+                                      update [name]    Fetch and reinstall at the latest commit
+                                      remove <name>    Remove an installed layout and its mods
+                                      --yes            Skip confirmations (update, remove)
+                                      --force          Remove edited files; replace colliding keys
+                                      --purge-clone    Also delete the managed clone (remove only)
+                                      --dry-run        Show the install plan only (update)
+                                      --no-switch      Install without switching (update)
   gitmoire agent <command> [args]     Orchestrate agents (start, notify, inbox, wait, plan, status)
                                      Run `gitmoire agent --help` for details
 

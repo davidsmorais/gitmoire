@@ -111,6 +111,25 @@ pub enum CliRequest {
         no_switch: bool,
         force: bool,
     },
+    LayoutList {
+        json: bool,
+    },
+    LayoutSwitch {
+        target: String,
+    },
+    LayoutUpdate {
+        target: Option<String>,
+        dry_run: bool,
+        yes: bool,
+        no_switch: bool,
+        force: bool,
+    },
+    LayoutRemove {
+        target: String,
+        yes: bool,
+        force: bool,
+        purge_clone: bool,
+    },
     Commit {
         path: String,
         #[serde(skip_serializing)]
@@ -177,6 +196,7 @@ pub fn parse_args(args: &[String], cwd: Option<&str>) -> Option<CliRequest> {
             Some("layout") => parse_add_layout_flags(&rest[2..]),
             _ => None,
         },
+        "layout" => parse_layout_flags(&rest[1..]),
         "_wizard" => parse_wizard_inner(&rest[1..], cwd),
         "commit" => parse_commit_flags(&rest[1..], cwd),
         "yolo" => parse_yolo_flags(&rest[1..], cwd),
@@ -279,6 +299,74 @@ fn parse_add_layout_flags(args: &[&str]) -> Option<CliRequest> {
         no_switch,
         force,
     })
+}
+
+fn parse_layout_flags(args: &[&str]) -> Option<CliRequest> {
+    let verb = *args.first()?;
+    let rest = &args[1..];
+    let mut target: Option<String> = None;
+    let mut json = false;
+    let mut dry_run = false;
+    let mut yes = false;
+    let mut no_switch = false;
+    let mut force = false;
+    let mut purge_clone = false;
+    let mut index = 0;
+    while index < rest.len() {
+        match rest[index] {
+            "-h" | "--help" => return None,
+            "--json" if verb == "list" => {
+                json = true;
+                index += 1;
+            }
+            "--dry-run" if verb == "update" => {
+                dry_run = true;
+                index += 1;
+            }
+            "--yes" if matches!(verb, "update" | "remove") => {
+                yes = true;
+                index += 1;
+            }
+            "--no-switch" if verb == "update" => {
+                no_switch = true;
+                index += 1;
+            }
+            "--force" if matches!(verb, "update" | "remove") => {
+                force = true;
+                index += 1;
+            }
+            "--purge-clone" if verb == "remove" => {
+                purge_clone = true;
+                index += 1;
+            }
+            flag if flag.starts_with('-') => return None,
+            value => {
+                if target.is_some() {
+                    return None;
+                }
+                target = Some((*value).to_string());
+                index += 1;
+            }
+        }
+    }
+    match verb {
+        "list" if target.is_none() => Some(CliRequest::LayoutList { json }),
+        "switch" => Some(CliRequest::LayoutSwitch { target: target? }),
+        "update" => Some(CliRequest::LayoutUpdate {
+            target,
+            dry_run,
+            yes,
+            no_switch,
+            force,
+        }),
+        "remove" => Some(CliRequest::LayoutRemove {
+            target: target?,
+            yes,
+            force,
+            purge_clone,
+        }),
+        _ => None,
+    }
 }
 
 fn is_help_flag(arg: &str) -> bool {
@@ -481,7 +569,13 @@ pub fn wizard_verb_and_path(request: &CliRequest) -> Option<(&'static str, Strin
         CliRequest::WorktreeRemove { path, .. } => Some(("worktree-remove", path.clone())),
         CliRequest::WorktreePrune { path } => Some(("worktree-prune", path.clone())),
         CliRequest::WorktreeEnter { path, .. } => Some(("worktree-enter", path.clone())),
-        CliRequest::Open { .. } | CliRequest::Clone { .. } | CliRequest::AddLayout { .. } => None,
+        CliRequest::Open { .. }
+        | CliRequest::Clone { .. }
+        | CliRequest::AddLayout { .. }
+        | CliRequest::LayoutList { .. }
+        | CliRequest::LayoutSwitch { .. }
+        | CliRequest::LayoutUpdate { .. }
+        | CliRequest::LayoutRemove { .. } => None,
     }
 }
 
@@ -525,7 +619,7 @@ pub fn run_wizard_request(request: &CliRequest) -> i32 {
 pub fn is_wizard_invocation(argv: &[String]) -> bool {
     matches!(
         argv.get(1).map(String::as_str),
-        Some("commit" | "yolo" | "discard" | "cleanup" | "worktree" | "_wizard" | "add")
+        Some("commit" | "yolo" | "discard" | "cleanup" | "worktree" | "_wizard" | "add" | "layout")
     )
 }
 
@@ -548,6 +642,7 @@ fn run_add_layout_request(request: &CliRequest) -> i32 {
         layout: layout.clone(),
         branch: branch.clone(),
         into: into.clone(),
+        subdir: None,
         dry_run: *dry_run,
         yes: *yes,
         no_switch: *no_switch,
@@ -569,6 +664,79 @@ fn run_add_layout_request(request: &CliRequest) -> i32 {
     let mut out = std::io::stdout().lock();
     let code =
         crate::core::herdr_layout::run_add_layout(&options, &config_dir, &herdr_home, &mut out);
+    let _ = out.flush();
+    console::flush();
+    code
+}
+
+fn run_layout_request(request: &CliRequest) -> i32 {
+    let Some(config_dir) = crate::wizard::default_config_dir() else {
+        eprintln!("gitmoire: could not determine the gitmoire config directory");
+        return 1;
+    };
+    use std::io::Write;
+    console::attach_parent();
+    let mut out = std::io::stdout().lock();
+    let code = match request {
+        CliRequest::LayoutList { json } => {
+            crate::core::herdr_layout::run_list_layouts(&config_dir, *json, &mut out)
+        }
+        other => {
+            let herdr_home = match crate::core::herdr_layout::herdr_home_dir() {
+                Ok(home) => home,
+                Err(error) => {
+                    let _ = writeln!(out, "gitmoire layout: {error}");
+                    console::flush();
+                    return 1;
+                }
+            };
+            match other {
+                CliRequest::LayoutSwitch { target } => {
+                    crate::core::herdr_layout::run_switch_layout(
+                        &config_dir,
+                        &herdr_home,
+                        target,
+                        &mut out,
+                    )
+                }
+                CliRequest::LayoutUpdate {
+                    target,
+                    dry_run,
+                    yes,
+                    no_switch,
+                    force,
+                } => crate::core::herdr_layout::run_update_layout(
+                    &crate::core::herdr_layout::UpdateLayoutOptions {
+                        target: target.clone(),
+                        dry_run: *dry_run,
+                        yes: *yes,
+                        no_switch: *no_switch,
+                        force: *force,
+                    },
+                    &config_dir,
+                    &herdr_home,
+                    &mut out,
+                ),
+                CliRequest::LayoutRemove {
+                    target,
+                    yes,
+                    force,
+                    purge_clone,
+                } => crate::core::herdr_layout::run_remove_layout(
+                    &crate::core::herdr_layout::RemoveLayoutOptions {
+                        yes: *yes,
+                        force: *force,
+                        purge_clone: *purge_clone,
+                    },
+                    &config_dir,
+                    &herdr_home,
+                    target,
+                    &mut out,
+                ),
+                _ => 2,
+            }
+        }
+    };
     let _ = out.flush();
     console::flush();
     code
@@ -599,6 +767,12 @@ pub fn dispatch_headless(argv: &[String]) -> Option<i32> {
             None
         }
         Some(request @ CliRequest::AddLayout { .. }) => Some(run_add_layout_request(&request)),
+        Some(
+            request @ (CliRequest::LayoutList { .. }
+            | CliRequest::LayoutSwitch { .. }
+            | CliRequest::LayoutUpdate { .. }
+            | CliRequest::LayoutRemove { .. }),
+        ) => Some(run_layout_request(&request)),
         Some(request) => {
             if is_wizard(&request) {
                 Some(run_wizard_request(&request))
@@ -1274,6 +1448,86 @@ mod tests {
             None
         );
         assert_eq!(parse_args(&args(&["add"]), Some("/cwd")), None);
+    }
+
+    #[test]
+    fn parse_layout_verbs() {
+        assert_eq!(
+            parse_args(&args(&["layout", "list"]), Some("/cwd")),
+            Some(CliRequest::LayoutList { json: false })
+        );
+        assert_eq!(
+            parse_args(&args(&["layout", "list", "--json"]), Some("/cwd")),
+            Some(CliRequest::LayoutList { json: true })
+        );
+        assert_eq!(
+            parse_args(&args(&["layout", "switch", "Storm"]), Some("/cwd")),
+            Some(CliRequest::LayoutSwitch {
+                target: "Storm".into(),
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["layout", "update", "--dry-run", "--yes", "--force"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::LayoutUpdate {
+                target: None,
+                dry_run: true,
+                yes: true,
+                no_switch: false,
+                force: true,
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["layout", "update", "Storm", "--no-switch"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::LayoutUpdate {
+                target: Some("Storm".into()),
+                dry_run: false,
+                yes: false,
+                no_switch: true,
+                force: false,
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&["layout", "remove", "Storm", "--yes", "--purge-clone"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::LayoutRemove {
+                target: "Storm".into(),
+                yes: true,
+                force: false,
+                purge_clone: true,
+            })
+        );
+        assert_eq!(parse_args(&args(&["layout"]), Some("/cwd")), None);
+        assert_eq!(parse_args(&args(&["layout", "bogus"]), Some("/cwd")), None);
+        assert_eq!(parse_args(&args(&["layout", "switch"]), Some("/cwd")), None);
+        assert_eq!(parse_args(&args(&["layout", "remove"]), Some("/cwd")), None);
+        assert_eq!(
+            parse_args(&args(&["layout", "list", "Storm"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["layout", "switch", "Storm", "--yes"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["layout", "remove", "A", "B"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["layout", "update", "--bogus"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["layout", "list", "--help"]), Some("/cwd")),
+            None
+        );
     }
 
     #[test]

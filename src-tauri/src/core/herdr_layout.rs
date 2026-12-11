@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use crate::error::{AppError, AppResult};
 
 use super::projects;
-use super::types::InstalledHerdrLayout;
+use super::types::{HerdrLayoutPreview, InstalledHerdrLayout};
 
 #[derive(Debug, Clone, Default)]
 pub struct AddLayoutOptions {
@@ -16,6 +16,7 @@ pub struct AddLayoutOptions {
     pub layout: Option<String>,
     pub branch: Option<String>,
     pub into: Option<String>,
+    pub subdir: Option<PathBuf>,
     pub dry_run: bool,
     pub yes: bool,
     pub no_switch: bool,
@@ -134,10 +135,10 @@ pub fn resolve_source(
     if trimmed.is_empty() {
         return Err(AppError::other("a layout source is required"));
     }
-    if trimmed.contains("herdr.dev/layouts/") {
-        return Err(AppError::other(
-            "open that gallery page and pass its GitHub repository (owner/repo or URL) instead",
-        ));
+    if trimmed.contains("herdr.dev/layouts/") && parse_gallery_page(trimmed).is_none() {
+        return Err(AppError::other(format!(
+            "could not parse gallery page URL {trimmed}; expected herdr.dev/layouts/<owner>/<name>"
+        )));
     }
     let candidate = {
         let path = Path::new(trimmed);
@@ -175,7 +176,47 @@ pub fn resolve_source(
     })
 }
 
+fn parse_gallery_page(input: &str) -> Option<(String, String, Option<PathBuf>)> {
+    let marker = "herdr.dev/layouts/";
+    let start = input.find(marker)? + marker.len();
+    let segments: Vec<&str> = input[start..]
+        .trim_end_matches('/')
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .collect();
+    if segments.len() < 2 {
+        return None;
+    }
+    let owner = segments[0];
+    let page_parts: Vec<&str> = segments[1].split("--").collect();
+    let repo = page_parts.first().copied().unwrap_or_default();
+    let valid = |value: &str| {
+        !value.is_empty()
+            && value
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    if !valid(owner) || !valid(repo) {
+        return None;
+    }
+    let subdir = if page_parts.len() > 1 {
+        Some(PathBuf::from(page_parts[1..].join("/")))
+    } else {
+        None
+    };
+    Some((owner.to_string(), repo.to_string(), subdir))
+}
+
 fn remote_parts(input: &str) -> (String, Option<String>, Option<PathBuf>, String) {
+    if let Some((owner, repo, subdir)) = parse_gallery_page(input) {
+        let slug = format!("{}-{}", sanitize_segment(&owner), sanitize_segment(&repo));
+        return (
+            slug,
+            None,
+            subdir,
+            format!("https://github.com/{}/{}.git", owner, repo),
+        );
+    }
     if let Some((owner, repo, branch, subdir)) = parse_github_tree(input) {
         let slug = format!("{}-{}", sanitize_segment(&owner), sanitize_segment(&repo));
         return (
@@ -1148,6 +1189,628 @@ pub fn switch_layout(binary: &Path, name: &str) -> (bool, String) {
     run_program(binary, &["do", "layout.switch", &payload])
 }
 
+pub fn switch_command(name: &str) -> String {
+    format!("herdr-app do layout.switch '{}'", json!({ "name": name }))
+}
+
+pub fn resolve_layout_target(
+    entries: &[InstalledHerdrLayout],
+    target: Option<&str>,
+) -> AppResult<InstalledHerdrLayout> {
+    let available = || {
+        if entries.is_empty() {
+            "none installed".to_string()
+        } else {
+            entries
+                .iter()
+                .map(|entry| entry.layout_name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        }
+    };
+    let Some(target) = target else {
+        return match entries {
+            [] => Err(AppError::other(
+                "no Herdr layouts installed via gitmoire; run: gitmoire add layout <owner/repo>",
+            )),
+            [only] => Ok(only.clone()),
+            _ => Err(AppError::other(format!(
+                "several Herdr layouts installed ({}); name one",
+                available()
+            ))),
+        };
+    };
+    let exact = |entry: &InstalledHerdrLayout| {
+        entry.layout_name == target || entry.source_layout_name == target || entry.source == target
+    };
+    let folded = |entry: &InstalledHerdrLayout| {
+        entry.layout_name.eq_ignore_ascii_case(target)
+            || entry.source_layout_name.eq_ignore_ascii_case(target)
+            || entry.source.eq_ignore_ascii_case(target)
+    };
+    let folder = |entry: &InstalledHerdrLayout| {
+        Path::new(&entry.clone_path)
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(target))
+    };
+    let tiers: Vec<&dyn Fn(&InstalledHerdrLayout) -> bool> = vec![&exact, &folded, &folder];
+    for tier in tiers {
+        let hits: Vec<&InstalledHerdrLayout> = entries.iter().filter(|entry| tier(entry)).collect();
+        match hits.len() {
+            1 => return Ok(hits[0].clone()),
+            0 => continue,
+            _ => {
+                return Err(AppError::other(format!(
+                    "{target} matches several installed layouts ({}); name one by its installed layout name",
+                    hits.iter()
+                        .map(|entry| entry.layout_name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )));
+            }
+        }
+    }
+    Err(AppError::other(format!(
+        "no installed Herdr layout matches {target}; installed: {}",
+        available()
+    )))
+}
+
+fn short_commit(commit: &str) -> String {
+    commit.chars().take(8).collect::<String>()
+}
+
+pub fn run_list_layouts(config_dir: &Path, json: bool, out: &mut dyn Write) -> i32 {
+    let entries = match projects::list(config_dir) {
+        Ok(state) => state.herdr_layouts,
+        Err(error) => {
+            let _ = writeln!(out, "gitmoire layout list: {error}");
+            return 1;
+        }
+    };
+    if json {
+        let _ = writeln!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&entries).unwrap_or_else(|_| "[]".to_string())
+        );
+        return 0;
+    }
+    if entries.is_empty() {
+        let _ = writeln!(
+            out,
+            "no Herdr layouts installed via gitmoire; run: gitmoire add layout <owner/repo>"
+        );
+        return 0;
+    }
+    let mut sorted = entries;
+    sorted.sort_by(|a, b| a.layout_name.cmp(&b.layout_name));
+    for entry in &sorted {
+        let _ = writeln!(
+            out,
+            "{}  source={}  commit={}  mods={}",
+            entry.layout_name,
+            entry.source,
+            short_commit(&entry.commit),
+            entry.mods.len()
+        );
+        let _ = writeln!(out, "  clone: {}", entry.clone_path);
+        if entry.check_failed {
+            let _ = writeln!(out, "  warning: last herdr-app check failed");
+        }
+    }
+    0
+}
+
+pub fn run_switch_layout(
+    config_dir: &Path,
+    herdr_home: &Path,
+    target: &str,
+    out: &mut dyn Write,
+) -> i32 {
+    let entries = match projects::list(config_dir) {
+        Ok(state) => state.herdr_layouts,
+        Err(error) => {
+            let _ = writeln!(out, "gitmoire layout switch: {error}");
+            return 1;
+        }
+    };
+    let entry = match resolve_layout_target(&entries, Some(target)) {
+        Ok(entry) => entry,
+        Err(error) => {
+            let _ = writeln!(out, "gitmoire layout switch: {error}");
+            return 1;
+        }
+    };
+    if !herdr_home
+        .join("layouts")
+        .join(format!("{}.json", entry.layout_name))
+        .is_file()
+    {
+        let _ = writeln!(
+            out,
+            "gitmoire layout switch: {} is not installed in {}; reinstall with: gitmoire add layout {}",
+            entry.layout_name,
+            herdr_home.display(),
+            entry.source
+        );
+        return 1;
+    }
+    switch_installed(&entry.layout_name, out)
+}
+
+fn switch_installed(name: &str, out: &mut dyn Write) -> i32 {
+    let command = switch_command(name);
+    match find_herdr_app() {
+        Some(binary) if herdr_app_running(&binary) => {
+            let (success, output) = switch_layout(&binary, name);
+            if success {
+                let _ = writeln!(out, "switched Herdr to layout {name}");
+                0
+            } else {
+                let _ = writeln!(out, "switch failed: {}", output.trim());
+                let _ = writeln!(out, "switch manually with: {command}");
+                1
+            }
+        }
+        _ => {
+            let _ = writeln!(out, "Herdr is not running; switch with: {command}");
+            1
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct UpdateLayoutOptions {
+    pub target: Option<String>,
+    pub dry_run: bool,
+    pub yes: bool,
+    pub no_switch: bool,
+    pub force: bool,
+}
+
+pub fn run_update_layout(
+    opts: &UpdateLayoutOptions,
+    config_dir: &Path,
+    herdr_home: &Path,
+    out: &mut dyn Write,
+) -> i32 {
+    let entries = match projects::list(config_dir) {
+        Ok(state) => state.herdr_layouts,
+        Err(error) => {
+            let _ = writeln!(out, "gitmoire layout update: {error}");
+            return 1;
+        }
+    };
+    let entry = match resolve_layout_target(&entries, opts.target.as_deref()) {
+        Ok(entry) => entry,
+        Err(error) => {
+            let _ = writeln!(out, "gitmoire layout update: {error}");
+            return 1;
+        }
+    };
+    let clone_root = PathBuf::from(&entry.clone_path);
+    let subdir = find_source_layout(&clone_root, &entry.source_layout_name)
+        .and_then(|path| {
+            path.parent()
+                .and_then(|dir| dir.parent())
+                .map(Path::to_path_buf)
+        })
+        .and_then(|root| {
+            root.strip_prefix(&clone_root)
+                .ok()
+                .filter(|relative| !relative.as_os_str().is_empty())
+                .map(Path::to_path_buf)
+        });
+    let delegate = AddLayoutOptions {
+        source: entry.clone_path.clone(),
+        layout: Some(entry.source_layout_name.clone()),
+        branch: None,
+        into: None,
+        subdir,
+        dry_run: opts.dry_run,
+        yes: opts.yes || opts.dry_run,
+        no_switch: opts.no_switch,
+        force: opts.force,
+    };
+    let registry = Some((entry.source.clone(), entry.url.clone()));
+    if opts.dry_run {
+        let _ = writeln!(
+            out,
+            "dry run: not fetching; showing the plan for the current clone"
+        );
+        return run_add_layout_inner(&delegate, config_dir, herdr_home, out, registry);
+    }
+    let clone_path = PathBuf::from(&entry.clone_path);
+    let result = match &entry.url {
+        Some(url) => ensure_clone(
+            &ResolvedSource::Remote {
+                url: url.clone(),
+                dest: clone_path.clone(),
+                slug: clone_path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "layout".to_string()),
+                branch_from_url: None,
+                subdir: None,
+            },
+            None,
+        ),
+        None => Ok((
+            clone_path.clone(),
+            head_sha(&clone_path).unwrap_or_default(),
+        )),
+    };
+    let (repo_path, commit) = match result {
+        Ok(pair) => pair,
+        Err(error) => {
+            let _ = writeln!(out, "gitmoire layout update: {error}");
+            return 1;
+        }
+    };
+    if commit.is_empty() {
+        let _ = writeln!(
+            out,
+            "gitmoire layout update: could not read HEAD of {}",
+            repo_path.display()
+        );
+        return 1;
+    }
+    let _ = writeln!(
+        out,
+        "layout {}: {} -> {}",
+        entry.layout_name,
+        short_commit(&entry.commit),
+        short_commit(&commit)
+    );
+    if commit == entry.commit && !opts.force {
+        let _ = writeln!(out, "already up to date at {commit}");
+        return 0;
+    }
+    run_add_layout_inner(&delegate, config_dir, herdr_home, out, registry)
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovePlan {
+    pub entry: InstalledHerdrLayout,
+    pub files: Vec<PathBuf>,
+    pub kept: Vec<String>,
+}
+
+fn bounded_dirs(root: &Path, max_depth: usize) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![(root.to_path_buf(), 0usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        out.push(dir.clone());
+        if depth >= max_depth {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() && entry.file_name().to_string_lossy() != ".git" {
+                stack.push((path, depth + 1));
+            }
+        }
+    }
+    out
+}
+
+fn find_source_layout(root: &Path, layout_name: &str) -> Option<PathBuf> {
+    let wanted = format!("{layout_name}.json");
+    bounded_dirs(root, 5).into_iter().find_map(|dir| {
+        let candidate = dir.join("layouts").join(&wanted);
+        candidate.is_file().then_some(candidate)
+    })
+}
+
+fn find_source_mod(root: &Path, candidates: &[String]) -> Option<(String, PathBuf)> {
+    for dir in bounded_dirs(root, 5) {
+        for candidate in candidates {
+            let path = dir.join("mods").join(candidate);
+            if path.is_dir() {
+                return Some((candidate.clone(), path));
+            }
+        }
+    }
+    None
+}
+
+fn installed_mod_for(source: &str, installed: &[String]) -> Option<String> {
+    if installed.iter().any(|name| name == source) {
+        return Some(source.to_string());
+    }
+    let prefix = format!("{source}-");
+    installed
+        .iter()
+        .filter(|name| name.starts_with(&prefix))
+        .min_by_key(|name| name.len())
+        .cloned()
+}
+
+fn layout_matches_install(
+    clone_path: &Path,
+    entry: &InstalledHerdrLayout,
+    installed_path: &Path,
+) -> bool {
+    let Some(source_path) = find_source_layout(clone_path, &entry.source_layout_name) else {
+        return false;
+    };
+    let Ok(text) = std::fs::read_to_string(&source_path) else {
+        return false;
+    };
+    let Ok(mut expected) = serde_json::from_str::<Value>(&text) else {
+        return false;
+    };
+    let root = source_path
+        .parent()
+        .and_then(|dir| dir.parent())
+        .unwrap_or(clone_path);
+    let mut renames: HashMap<String, String> = HashMap::new();
+    if let Ok(infos) = discover_layouts(root, None) {
+        if let Some(info) = infos
+            .iter()
+            .find(|info| info.name == entry.source_layout_name)
+        {
+            for source_mod in &info.mods {
+                if let Some(installed) = installed_mod_for(source_mod, &entry.mods) {
+                    if installed != *source_mod {
+                        renames.insert(source_mod.clone(), installed);
+                    }
+                }
+            }
+        }
+    }
+    rewrite_mod_refs(&mut expected, &renames);
+    let Ok(installed_text) = std::fs::read_to_string(installed_path) else {
+        return false;
+    };
+    let Ok(actual) = serde_json::from_str::<Value>(&installed_text) else {
+        return false;
+    };
+    actual == expected
+}
+
+pub fn plan_remove(
+    config_dir: &Path,
+    herdr_home: &Path,
+    entry: &InstalledHerdrLayout,
+    force: bool,
+) -> AppResult<RemovePlan> {
+    let state = projects::list(config_dir)?;
+    let entry_key = projects::normalize_repo_key(&entry.clone_path);
+    let others: Vec<&InstalledHerdrLayout> = state
+        .herdr_layouts
+        .iter()
+        .filter(|other| projects::normalize_repo_key(&other.clone_path) != entry_key)
+        .collect();
+    let shared_layouts: HashSet<&str> = others
+        .iter()
+        .map(|other| other.layout_name.as_str())
+        .collect();
+    let shared_mods: HashSet<&str> = others
+        .iter()
+        .flat_map(|other| other.mods.iter().map(String::as_str))
+        .collect();
+    let clone_path = PathBuf::from(&entry.clone_path);
+    let mut files = Vec::new();
+    let mut kept = Vec::new();
+
+    let layout_path = herdr_home
+        .join("layouts")
+        .join(format!("{}.json", entry.layout_name));
+    if shared_layouts.contains(entry.layout_name.as_str()) {
+        kept.push(format!(
+            "layouts/{}.json (shared with another installed layout)",
+            entry.layout_name
+        ));
+    } else if layout_path.is_file() {
+        if !force && !layout_matches_install(&clone_path, entry, &layout_path) {
+            kept.push(format!(
+                "layouts/{}.json (edited since install; pass --force to remove)",
+                entry.layout_name
+            ));
+        } else {
+            files.push(layout_path);
+        }
+    }
+
+    let source_mods: Vec<String> = find_source_layout(&clone_path, &entry.source_layout_name)
+        .and_then(|path| {
+            let root = path
+                .parent()
+                .and_then(|dir| dir.parent())
+                .map(Path::to_path_buf)?;
+            discover_layouts(&root, None).ok()
+        })
+        .and_then(|infos| {
+            infos
+                .into_iter()
+                .find(|info| info.name == entry.source_layout_name)
+                .map(|info| info.mods)
+        })
+        .unwrap_or_default();
+
+    for installed in &entry.mods {
+        let dest = herdr_home.join("mods").join(installed);
+        if shared_mods.contains(installed.as_str()) {
+            kept.push(format!(
+                "mods/{installed} (shared with another installed layout)"
+            ));
+            continue;
+        }
+        if !dest.is_dir() {
+            continue;
+        }
+        let mut candidates: Vec<String> = source_mods
+            .iter()
+            .filter(|source| {
+                installed_mod_for(source, &entry.mods).as_deref() == Some(installed.as_str())
+            })
+            .cloned()
+            .collect();
+        if !candidates.contains(installed) {
+            candidates.push(installed.clone());
+        }
+        let untouched = find_source_mod(&clone_path, &candidates)
+            .is_some_and(|(_, source_dir)| dirs_equal(&dest, &source_dir));
+        if !force && !untouched {
+            kept.push(format!(
+                "mods/{installed} (edited since install; pass --force to remove)"
+            ));
+        } else {
+            files.push(dest);
+        }
+    }
+    Ok(RemovePlan {
+        entry: entry.clone(),
+        files,
+        kept,
+    })
+}
+
+pub fn apply_remove(config_dir: &Path, plan: &RemovePlan) -> AppResult<Vec<PathBuf>> {
+    let mut removed = Vec::new();
+    for path in &plan.files {
+        if path.is_dir() {
+            std::fs::remove_dir_all(path)?;
+        } else if path.is_file() {
+            std::fs::remove_file(path)?;
+        } else {
+            continue;
+        }
+        removed.push(path.clone());
+    }
+    projects::unregister_herdr_layout(config_dir, &plan.entry.clone_path)?;
+    Ok(removed)
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RemoveLayoutOptions {
+    pub yes: bool,
+    pub force: bool,
+    pub purge_clone: bool,
+}
+
+pub fn run_remove_layout(
+    opts: &RemoveLayoutOptions,
+    config_dir: &Path,
+    herdr_home: &Path,
+    target: &str,
+    out: &mut dyn Write,
+) -> i32 {
+    let entries = match projects::list(config_dir) {
+        Ok(state) => state.herdr_layouts,
+        Err(error) => {
+            let _ = writeln!(out, "gitmoire layout remove: {error}");
+            return 1;
+        }
+    };
+    let entry = match resolve_layout_target(&entries, Some(target)) {
+        Ok(entry) => entry,
+        Err(error) => {
+            let _ = writeln!(out, "gitmoire layout remove: {error}");
+            return 1;
+        }
+    };
+    let plan = match plan_remove(config_dir, herdr_home, &entry, opts.force) {
+        Ok(plan) => plan,
+        Err(error) => {
+            let _ = writeln!(out, "gitmoire layout remove: {error}");
+            return 1;
+        }
+    };
+    let _ = writeln!(
+        out,
+        "removing layout {} from {}:",
+        entry.layout_name,
+        herdr_home.display()
+    );
+    if plan.files.is_empty() {
+        let _ = writeln!(out, "  (no installed files found)");
+    }
+    for path in &plan.files {
+        let _ = writeln!(out, "  {}", path.display());
+    }
+    for kept in &plan.kept {
+        let _ = writeln!(out, "  kept: {kept}");
+    }
+    if !entry.keys_sections.is_empty() {
+        let _ = writeln!(
+            out,
+            "  kept: keys.json bindings in {} (edit keys.json to remove them)",
+            entry.keys_sections.join(", ")
+        );
+    }
+    if entry.statusline.is_some() {
+        let _ = writeln!(
+            out,
+            "  kept: the Claude Code statusline wrapper installed from extras/"
+        );
+    }
+    let managed = managed_root(config_dir);
+    let clone_path = PathBuf::from(&entry.clone_path);
+    let purgeable = opts.purge_clone
+        && std::fs::canonicalize(&clone_path)
+            .ok()
+            .zip(std::fs::canonicalize(&managed).ok())
+            .is_some_and(|(clone, root)| clone.starts_with(&root));
+    if opts.purge_clone && !purgeable {
+        let _ = writeln!(
+            out,
+            "  kept: clone {} (only clones under {} can be purged)",
+            clone_path.display(),
+            managed.display()
+        );
+    } else if !opts.purge_clone {
+        let _ = writeln!(
+            out,
+            "  kept: clone {} (pass --purge-clone to delete it)",
+            clone_path.display()
+        );
+    }
+    let confirmed =
+        opts.yes || (std::io::stdin().is_terminal() && prompt_yes("Remove this layout?", out));
+    if !confirmed {
+        let _ = writeln!(out, "aborted (pass --yes to remove without prompting)");
+        return 1;
+    }
+    match apply_remove(config_dir, &plan) {
+        Ok(_) => {}
+        Err(error) => {
+            let _ = writeln!(out, "gitmoire layout remove: {error}");
+            return 1;
+        }
+    }
+    if purgeable {
+        let canonical = std::fs::canonicalize(&clone_path).unwrap_or_else(|_| clone_path.clone());
+        if let Err(error) = projects::remove_directory(config_dir, &canonical.to_string_lossy()) {
+            let _ = writeln!(
+                out,
+                "warning: could not unregister the project directory: {error}"
+            );
+        }
+        match std::fs::remove_dir_all(&clone_path) {
+            Ok(()) => {
+                let _ = writeln!(out, "purged clone {}", clone_path.display());
+            }
+            Err(error) => {
+                let _ = writeln!(
+                    out,
+                    "warning: could not delete clone {}: {error}",
+                    clone_path.display()
+                );
+                return 1;
+            }
+        }
+    }
+    let _ = writeln!(out, "removed layout {}", entry.layout_name);
+    0
+}
+
 fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1173,11 +1836,59 @@ fn confirm_install(yes: bool, out: &mut dyn Write) -> bool {
     prompt_yes("Install this layout into the Herdr app home?", out)
 }
 
+pub fn preview_add_layout(
+    source: &str,
+    layout: Option<&str>,
+    branch: Option<&str>,
+    into: Option<&str>,
+    config_dir: &Path,
+    herdr_home: &Path,
+) -> AppResult<HerdrLayoutPreview> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let resolved = resolve_source(source, &cwd, &managed_root(config_dir), into)?;
+    let wanted_branch = resolved.branch(branch);
+    let (clone_path, commit) = ensure_clone(&resolved, wanted_branch.as_deref())?;
+    let layouts = discover_layouts(&clone_path, resolved.subdir().as_deref())?
+        .into_iter()
+        .map(|info| info.name)
+        .collect();
+    let opts = AddLayoutOptions {
+        source: source.to_string(),
+        layout: layout.map(str::to_string),
+        branch: wanted_branch,
+        into: into.map(str::to_string),
+        subdir: resolved.subdir(),
+        dry_run: true,
+        yes: true,
+        no_switch: true,
+        force: false,
+    };
+    let mut out: Vec<u8> = Vec::new();
+    let code = run_add_layout_inner(&opts, config_dir, herdr_home, &mut out, None);
+    Ok(HerdrLayoutPreview {
+        ok: code == 0,
+        output: String::from_utf8_lossy(&out).into_owned(),
+        layouts,
+        commit,
+        clone_path: clone_path.to_string_lossy().into_owned(),
+    })
+}
+
 pub fn run_add_layout(
     opts: &AddLayoutOptions,
     config_dir: &Path,
     herdr_home: &Path,
     out: &mut dyn Write,
+) -> i32 {
+    run_add_layout_inner(opts, config_dir, herdr_home, out, None)
+}
+
+fn run_add_layout_inner(
+    opts: &AddLayoutOptions,
+    config_dir: &Path,
+    herdr_home: &Path,
+    out: &mut dyn Write,
+    registry_override: Option<(String, Option<String>)>,
 ) -> i32 {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let source = match resolve_source(
@@ -1221,7 +1932,7 @@ pub fn run_add_layout(
             }
         }
     };
-    let subdir = source.subdir();
+    let subdir = source.subdir().or_else(|| opts.subdir.clone());
     let layouts = match discover_layouts(&repo_path, subdir.as_deref()) {
         Ok(layouts) => layouts,
         Err(error) => {
@@ -1465,9 +2176,13 @@ pub fn run_add_layout(
             }
         }
     }
+    let (entry_source, entry_url) = match &registry_override {
+        Some((source_text, url)) => (source_text.clone(), url.clone()),
+        None => (opts.source.clone(), source.url()),
+    };
     let entry = InstalledHerdrLayout {
-        source: opts.source.clone(),
-        url: source.url(),
+        source: entry_source,
+        url: entry_url,
         clone_path: repo_path.to_string_lossy().into_owned(),
         commit: commit.clone(),
         source_layout_name: layout.name.clone(),
@@ -1586,12 +2301,51 @@ mod tests {
     }
 
     #[test]
-    fn rejects_gallery_page_urls() {
+    fn resolves_gallery_page_urls() {
         let cwd = temp_dir("cwd3");
         let managed = temp_dir("managed3");
-        let error = resolve_source("https://herdr.dev/layouts/acme/storm", &cwd, &managed, None)
-            .unwrap_err();
-        assert!(error.to_string().contains("GitHub repository"));
+        let resolved = resolve_source(
+            "https://herdr.dev/layouts/acme/herdr-mods--estro",
+            &cwd,
+            &managed,
+            None,
+        )
+        .unwrap();
+        match resolved {
+            ResolvedSource::Remote {
+                url,
+                dest,
+                slug,
+                branch_from_url,
+                subdir,
+            } => {
+                assert_eq!(url, "https://github.com/acme/herdr-mods.git");
+                assert_eq!(slug, "acme-herdr-mods");
+                assert_eq!(dest, managed.join("acme-herdr-mods"));
+                assert_eq!(branch_from_url, None);
+                assert_eq!(subdir, Some(PathBuf::from("estro")));
+            }
+            other => panic!("expected remote, got {other:?}"),
+        }
+        let resolved = resolve_source(
+            "herdr.dev/layouts/bnhan2710/pixel-hq/",
+            &cwd,
+            &managed,
+            None,
+        )
+        .unwrap();
+        match resolved {
+            ResolvedSource::Remote { url, subdir, .. } => {
+                assert_eq!(url, "https://github.com/bnhan2710/pixel-hq.git");
+                assert_eq!(subdir, None);
+            }
+            other => panic!("expected remote, got {other:?}"),
+        }
+        let error =
+            resolve_source("https://herdr.dev/layouts/acme", &cwd, &managed, None).unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("herdr.dev/layouts/<owner>/<name>"));
         let _ = std::fs::remove_dir_all(&cwd);
         let _ = std::fs::remove_dir_all(&managed);
     }
@@ -1852,6 +2606,193 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(found.commit, "abc123");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    fn registry_entry(
+        clone_path: &Path,
+        layout_name: &str,
+        mods: &[impl AsRef<str>],
+    ) -> InstalledHerdrLayout {
+        InstalledHerdrLayout {
+            source: "acme/layouts".to_string(),
+            url: Some("https://github.com/acme/layouts.git".to_string()),
+            clone_path: clone_path.to_string_lossy().into_owned(),
+            commit: "abc123".to_string(),
+            source_layout_name: "Test".to_string(),
+            layout_name: layout_name.to_string(),
+            mods: mods.iter().map(|name| name.as_ref().to_string()).collect(),
+            keys_sections: vec!["layout:Test".to_string()],
+            statusline: None,
+            installed_at: 1,
+            check_failed: false,
+        }
+    }
+
+    #[test]
+    fn resolve_target_matches_names_and_rejects_ambiguity() {
+        let mut second = registry_entry(Path::new("/tmp/b"), "Test-acme", &["m-two"]);
+        second.source_layout_name = "Other".to_string();
+        second.source = "acme/other".to_string();
+        let entries = vec![
+            registry_entry(Path::new("/tmp/a"), "Test", &["m-one"]),
+            second,
+        ];
+        assert_eq!(
+            resolve_layout_target(&entries, Some("Test"))
+                .unwrap()
+                .clone_path,
+            "/tmp/a"
+        );
+        assert_eq!(
+            resolve_layout_target(&entries, Some("test-acme"))
+                .unwrap()
+                .clone_path,
+            "/tmp/b"
+        );
+        assert_eq!(
+            resolve_layout_target(&entries, Some("acme/other"))
+                .unwrap()
+                .clone_path,
+            "/tmp/b"
+        );
+        assert!(resolve_layout_target(&entries, None).is_err());
+        assert!(resolve_layout_target(&entries, Some("missing"))
+            .unwrap_err()
+            .to_string()
+            .contains("Test-acme"));
+        assert!(resolve_layout_target(&[], None).is_err());
+    }
+
+    #[test]
+    fn remove_plan_keeps_edited_and_shared_files_until_forced() {
+        let base = temp_dir("remove");
+        let config_dir = base.join("config");
+        let repo = base.join("repo");
+        let herdr_home = base.join("herdr-home");
+        fixture_repo(&repo);
+        std::fs::create_dir_all(&config_dir).unwrap();
+        std::fs::create_dir_all(herdr_home.join("layouts")).unwrap();
+        std::fs::create_dir_all(herdr_home.join("mods").join("m-one")).unwrap();
+        std::fs::create_dir_all(herdr_home.join("mods").join("changes")).unwrap();
+        std::fs::write(herdr_home.join("layouts").join("Test.json"), "{}").unwrap();
+        let infos = discover_layouts(&repo, None).unwrap();
+        let layout = pick_layout(&infos, None).unwrap();
+        let plan = plan_install(&layout, &herdr_home, "acme-layouts", None).unwrap();
+        let installed = apply_install(&plan, &herdr_home).unwrap();
+        let entry = registry_entry(&repo, &plan.installed_layout_name, &installed);
+        projects::register_herdr_layout(&config_dir, &entry).unwrap();
+        let shared = registry_entry(&base.join("other"), "Other", &["m-two"]);
+        projects::register_herdr_layout(&config_dir, &shared).unwrap();
+        std::fs::write(
+            herdr_home.join("mods").join("m-three").join("main.js"),
+            "edited by the person",
+        )
+        .unwrap();
+
+        let plan = plan_remove(&config_dir, &herdr_home, &entry, false).unwrap();
+        let texts: Vec<String> = plan
+            .files
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        assert!(texts
+            .iter()
+            .any(|path| path.ends_with("Test-acme-layouts.json")));
+        assert!(texts
+            .iter()
+            .any(|path| path.ends_with("m-one-acme-layouts")));
+        assert!(!texts.iter().any(|path| path.ends_with("m-two")));
+        assert!(!texts.iter().any(|path| path.ends_with("m-three")));
+        assert!(plan.kept.iter().any(|kept| kept.contains("m-two")));
+        assert!(plan.kept.iter().any(|kept| kept.contains("m-three")));
+
+        let removed = apply_remove(&config_dir, &plan).unwrap();
+        assert!(!removed.is_empty());
+        assert!(!herdr_home
+            .join("layouts")
+            .join("Test-acme-layouts.json")
+            .exists());
+        assert!(herdr_home.join("layouts").join("Test.json").is_file());
+        assert!(herdr_home.join("mods").join("m-two").is_dir());
+        assert!(herdr_home
+            .join("mods")
+            .join("m-three")
+            .join("main.js")
+            .exists());
+        let state = projects::list(&config_dir).unwrap();
+        assert_eq!(state.herdr_layouts.len(), 1);
+
+        let forced = plan_remove(&config_dir, &herdr_home, &entry, true).unwrap();
+        assert!(forced.files.iter().any(|path| path.ends_with("m-three")));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn preview_reports_audit_plan_layouts_and_clone() {
+        let base = temp_dir("preview");
+        let config_dir = base.join("config");
+        let repo = base.join("repo");
+        let herdr_home = base.join("herdr-home");
+        fixture_repo(&repo);
+        std::fs::create_dir_all(&config_dir).unwrap();
+        std::fs::create_dir_all(herdr_home.join("mods").join("changes")).unwrap();
+        let preview = preview_add_layout(
+            repo.to_str().unwrap(),
+            None,
+            None,
+            None,
+            &config_dir,
+            &herdr_home,
+        )
+        .unwrap();
+        assert!(preview.ok, "{}", preview.output);
+        assert_eq!(preview.layouts, vec!["Test".to_string()]);
+        assert!(preview.output.contains("install plan:"));
+        assert!(preview.output.contains("dry run: nothing was changed"));
+        assert!(Path::new(&preview.clone_path).ends_with("repo"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn list_switch_and_update_runners_report_without_herdr() {
+        let base = temp_dir("runners");
+        let config_dir = base.join("config");
+        let herdr_home = base.join("herdr-home");
+        std::fs::create_dir_all(&config_dir).unwrap();
+        let mut out: Vec<u8> = Vec::new();
+        assert_eq!(run_list_layouts(&config_dir, false, &mut out), 0);
+        assert!(String::from_utf8_lossy(&out).contains("no Herdr layouts installed"));
+        out.clear();
+        assert_eq!(
+            run_switch_layout(&config_dir, &herdr_home, "Test", &mut out),
+            1
+        );
+        out.clear();
+        assert_eq!(
+            run_update_layout(
+                &UpdateLayoutOptions::default(),
+                &config_dir,
+                &herdr_home,
+                &mut out
+            ),
+            1
+        );
+        out.clear();
+        assert_eq!(
+            run_remove_layout(
+                &RemoveLayoutOptions {
+                    yes: true,
+                    force: false,
+                    purge_clone: false,
+                },
+                &config_dir,
+                &herdr_home,
+                "Test",
+                &mut out,
+            ),
+            1
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 }

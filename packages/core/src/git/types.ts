@@ -330,6 +330,34 @@ export interface ProjectsState {
   herdrLayouts?: InstalledHerdrLayout[];
 }
 
+export interface HerdrLayoutPreview {
+  ok: boolean;
+  output: string;
+  layouts: string[];
+  commit: string;
+  clonePath: string;
+}
+
+export interface HerdrLayoutRun {
+  code: number;
+  output: string;
+}
+
+export interface HerdrLayoutRemovePlan {
+  entry: InstalledHerdrLayout;
+  files: string[];
+  kept: string[];
+}
+
+export interface HerdrLayoutAddOptions {
+  source: string;
+  layout?: string | null;
+  branch?: string | null;
+  into?: string | null;
+  noSwitch?: boolean;
+  force?: boolean;
+}
+
 export type WorkUnitKind = 'hunk' | 'whole';
 
 export interface WorkUnit {

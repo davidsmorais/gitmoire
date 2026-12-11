@@ -325,9 +325,12 @@ the Welcome/Projects UI (the repo shows up via existing project scanning), Herdr
 ## Out of scope (follow-on potion candidates)
 
 - `gitmoire layout list | update | remove | switch` (the registry is designed for them).
+  Implemented 2026-12-11: same headless dispatch; `remove` keeps shared/edited files,
+  keys, statusline, and the clone unless `--force`/`--purge-clone`.
 - In-app gallery browser / one-click install from Settings.
 - Resolving `herdr.dev/layouts/<owner>/<name>` gallery page URLs (v1 accepts the repo slug/URL
   those pages link to; page-scraping is a later resolver).
+  Implemented 2026-12-11 without scraping: slug tail after `--` is the in-repo subdir.
 - Codex/pi/opencode integrations from HotS (`agent-integrations.sh`) — README marks them
   optional; the statusline wrapper is the required extra.
 - Publishing/sharing a layout from gitmoire.
