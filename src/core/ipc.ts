@@ -22,6 +22,10 @@ import type {
   HistoryQuery,
   HttpRequest,
   HttpResponse,
+  HerdrLayoutAddOptions,
+  HerdrLayoutPreview,
+  HerdrLayoutRemovePlan,
+  HerdrLayoutRun,
   ProjectsState,
   RebaseTodoEntry,
   ReflogEntry,
@@ -1456,6 +1460,67 @@ Subject: [PATCH] demo
   async projectsClearLogo(repoPath: string): Promise<ProjectsState> {
     if (!isTauri()) return demo.demoClearLogo(repoPath);
     return invoke('projects_clear_logo', { repoPath });
+  },
+  async herdrLayoutPreview(options: HerdrLayoutAddOptions): Promise<HerdrLayoutPreview> {
+    if (!isTauri()) {
+      await delay(250);
+      return demo.demoHerdrLayoutPreview(options);
+    }
+    return invoke('herdr_layout_preview', {
+      source: options.source,
+      layout: options.layout ?? null,
+      branch: options.branch ?? null,
+      into: options.into ?? null,
+    });
+  },
+  async herdrLayoutAdd(options: HerdrLayoutAddOptions): Promise<HerdrLayoutRun> {
+    if (!isTauri()) {
+      await delay(400);
+      return demo.demoHerdrLayoutAdd(options);
+    }
+    return invoke('herdr_layout_add', {
+      source: options.source,
+      layout: options.layout ?? null,
+      branch: options.branch ?? null,
+      into: options.into ?? null,
+      noSwitch: options.noSwitch ?? false,
+      force: options.force ?? false,
+    });
+  },
+  async herdrLayoutSwitch(target: string): Promise<HerdrLayoutRun> {
+    if (!isTauri()) {
+      await delay(200);
+      return demo.demoHerdrLayoutSwitch(target);
+    }
+    return invoke('herdr_layout_switch', { target });
+  },
+  async herdrLayoutUpdate(
+    target: string | null,
+    options?: { noSwitch?: boolean; force?: boolean },
+  ): Promise<HerdrLayoutRun> {
+    if (!isTauri()) {
+      await delay(300);
+      return demo.demoHerdrLayoutUpdate(target);
+    }
+    return invoke('herdr_layout_update', {
+      target,
+      noSwitch: options?.noSwitch ?? false,
+      force: options?.force ?? false,
+    });
+  },
+  async herdrLayoutRemovePlan(target: string, force: boolean): Promise<HerdrLayoutRemovePlan> {
+    if (!isTauri()) {
+      await delay(150);
+      return demo.demoHerdrLayoutRemovePlan(target, force);
+    }
+    return invoke('herdr_layout_remove_plan', { target, force });
+  },
+  async herdrLayoutRemove(target: string, force: boolean): Promise<HerdrLayoutRun> {
+    if (!isTauri()) {
+      await delay(250);
+      return demo.demoHerdrLayoutRemove(target, force);
+    }
+    return invoke('herdr_layout_remove', { target, force });
   },
   async repoImages(path: string): Promise<string[]> {
     if (!isTauri()) {
