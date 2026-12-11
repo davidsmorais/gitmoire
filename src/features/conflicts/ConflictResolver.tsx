@@ -1819,7 +1819,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
                     </Button>
                   </Hint>
                 </div>
-                {aiBusy ? (
+                {aiBusy && !aiText ? (
                   <div className="flex items-center gap-2 px-3 py-3 text-xs text-muted">
                     <Logo size={16} animated="loop" className="logo-draw-loop shrink-0" /> Reading both sides of the
                     conflict…
