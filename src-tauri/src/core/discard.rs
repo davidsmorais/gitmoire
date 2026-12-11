@@ -214,6 +214,16 @@ pub fn record<T>(
     let _guard = WRITES
         .lock()
         .map_err(|_| AppError::other("discard snapshot lock is unavailable"))?;
+    let paths: BTreeSet<_> = files.iter().map(Path::new).collect();
+    if paths.iter().any(|path| {
+        path.ancestors()
+            .skip(1)
+            .any(|parent| paths.contains(parent))
+    }) {
+        return Err(AppError::other(
+            "cannot preserve a discard that replaces a file with a directory or vice versa",
+        ));
+    }
     let before = capture(repo, files, staged)?;
     let mut checkpoint = repo.treebuilder(None)?;
     checkpoint.insert("work-before", before.0, 0o040000)?;

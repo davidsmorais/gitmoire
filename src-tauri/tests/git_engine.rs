@@ -5107,6 +5107,23 @@ fn time_machine_discard_all_preserves_changes_at_non_utf8_paths() {
 }
 
 #[test]
+fn time_machine_discard_all_refuses_file_directory_replacements_before_mutating() {
+    let repo = TempRepo::new();
+    repo.write("node", "tracked file\n");
+    repo.write("other", "base\n");
+    commit_all(&repo, "base");
+    std::fs::remove_file(repo.dir.join("node")).unwrap();
+    repo.write("node/child", "new file\n");
+    repo.write("other", "keep this too\n");
+
+    let error = core::discard_all(repo.path()).unwrap_err();
+    assert!(error.to_string().contains("replaces a file"), "{error}");
+    assert_eq!(repo.read("node/child"), "new file\n");
+    assert_eq!(repo.read("other"), "keep this too\n");
+    assert!(core::discard_snapshots(repo.path()).unwrap().is_empty());
+}
+
+#[test]
 fn bisect_converges_skips_and_resets() {
     let repo = TempRepo::new();
     let mut oids = Vec::new();
