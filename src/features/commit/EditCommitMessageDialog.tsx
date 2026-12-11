@@ -170,7 +170,7 @@ export function EditCommitMessageDialog() {
   const canSave = commit !== null && !saving && summary.trim().length > 0;
 
   const save = async () => {
-    if (!commit || !path || saving || !summary.trim()) return;
+    if (!commit || !path || saving || aiBusy || !summary.trim()) return;
     const target = commit;
     const message = joinCommitMessage(summary, body).trim();
     const label = `edit message of ${target.shortOid}`;

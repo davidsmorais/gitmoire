@@ -877,6 +877,7 @@ export function WorkingCopyPanel() {
   const committingRef = useRef(false);
 
   const commit = async (options?: { skipHooks?: boolean }) => {
+    if (aiBusy) return;
     if (!summary.trim() && !amend) return;
     if (committingRef.current) return;
     const stagedCount = allStaged.length;

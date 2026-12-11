@@ -246,7 +246,7 @@ export function CreatePrDialog() {
   );
 
   const submit = async () => {
-    if (!provider || !title.trim() || !base || !source || notPushed || submitting) return;
+    if (!provider || !title.trim() || !base || !source || notPushed || submitting || generating) return;
     setSubmitting(true);
     setError(null);
     try {
