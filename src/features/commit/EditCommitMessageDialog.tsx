@@ -72,7 +72,12 @@ export function EditCommitMessageDialog() {
   const [aiBusy, setAiBusy] = useState(false);
   const aiRunRef = useRef(0);
   const aiControllerRef = useRef<AbortController | null>(null);
-  const aiPreviousDraftRef = useRef<{ summary: string; body: string } | null>(null);
+  const draftRef = useRef({ summary, body });
+  draftRef.current = { summary, body };
+  const aiDraftStateRef = useRef<{
+    previous: { summary: string; body: string };
+    lastWritten: { summary: string; body: string };
+  } | null>(null);
   const summaryRef = useRef<HTMLInputElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -81,7 +86,7 @@ export function EditCommitMessageDialog() {
     aiRunRef.current += 1;
     aiControllerRef.current?.abort();
     aiControllerRef.current = null;
-    aiPreviousDraftRef.current = null;
+    aiDraftStateRef.current = null;
     setAiBusy(false);
     setCommit(null);
     setSaving(false);
@@ -228,16 +233,25 @@ export function EditCommitMessageDialog() {
     }
   };
 
+  const restoreAiDraft = () => {
+    const state = aiDraftStateRef.current;
+    aiDraftStateRef.current = null;
+    if (!state) return;
+    if (
+      draftRef.current.summary === state.lastWritten.summary &&
+      draftRef.current.body === state.lastWritten.body
+    ) {
+      setSummary(state.previous.summary);
+      setBody(state.previous.body);
+    }
+  };
+
   const generateMessage = async () => {
     if (aiBusy) {
       aiRunRef.current += 1;
       aiControllerRef.current?.abort();
       aiControllerRef.current = null;
-      if (aiPreviousDraftRef.current !== null) {
-        setSummary(aiPreviousDraftRef.current.summary);
-        setBody(aiPreviousDraftRef.current.body);
-        aiPreviousDraftRef.current = null;
-      }
+      restoreAiDraft();
       setAiBusy(false);
       return;
     }
@@ -251,7 +265,7 @@ export function EditCommitMessageDialog() {
     const controller = new AbortController();
     aiControllerRef.current?.abort();
     aiControllerRef.current = controller;
-    aiPreviousDraftRef.current = { summary, body };
+    aiDraftStateRef.current = null;
     const stillRunning = () => aiRunRef.current === run && stillOpenFor(target.oid);
     setAiBusy(true);
     try {
@@ -271,23 +285,24 @@ export function EditCommitMessageDialog() {
             streamed += delta;
             if (!stillRunning()) return;
             const parts = splitCommitMessage(streamed);
+            const previous = aiDraftStateRef.current
+              ? aiDraftStateRef.current.previous
+              : { summary: draftRef.current.summary, body: draftRef.current.body };
+            aiDraftStateRef.current = { previous, lastWritten: parts };
+            draftRef.current = parts;
             setSummary(parts.summary);
             setBody(parts.body);
           },
         },
       );
       if (!stillRunning()) return;
-      aiPreviousDraftRef.current = null;
+      aiDraftStateRef.current = null;
       const parts = splitCommitMessage(generated);
       setSummary(parts.summary);
       setBody(parts.body);
       setDescriptionHeight(null);
     } catch (error) {
-      if (stillRunning() && aiPreviousDraftRef.current !== null) {
-        setSummary(aiPreviousDraftRef.current.summary);
-        setBody(aiPreviousDraftRef.current.body);
-        aiPreviousDraftRef.current = null;
-      }
+      if (stillRunning()) restoreAiDraft();
       if (stillRunning() && !isAiAbortError(error)) failToast('AI request', error);
     } finally {
       if (aiControllerRef.current === controller) aiControllerRef.current = null;

@@ -74,7 +74,9 @@ export function CreatePrDialog() {
   const [generating, setGenerating] = useState(false);
   const aiRun = useRef(0);
   const aiController = useRef<AbortController | null>(null);
-  const aiPreviousBody = useRef<string | null>(null);
+  const bodyRef = useRef(body);
+  bodyRef.current = body;
+  const aiDraftState = useRef<{ previous: string; lastWritten: string } | null>(null);
   const baseTouched = useRef(false);
 
   const path = repo?.path ?? '';
@@ -110,7 +112,7 @@ export function CreatePrDialog() {
     aiRun.current += 1;
     aiController.current?.abort();
     aiController.current = null;
-    aiPreviousBody.current = null;
+    aiDraftState.current = null;
     baseTouched.current = false;
     setBase('');
     setReviewers([]);
@@ -184,15 +186,21 @@ export function CreatePrDialog() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, baseOptions, defaultBranchName]);
 
+  const restoreAiBody = () => {
+    const state = aiDraftState.current;
+    aiDraftState.current = null;
+    if (!state) return;
+    if (bodyRef.current === state.lastWritten) {
+      setBody(state.previous);
+    }
+  };
+
   const generate = async () => {
     if (generating) {
       aiRun.current += 1;
       aiController.current?.abort();
       aiController.current = null;
-      if (aiPreviousBody.current !== null) {
-        setBody(aiPreviousBody.current);
-        aiPreviousBody.current = null;
-      }
+      restoreAiBody();
       setGenerating(false);
       return;
     }
@@ -200,7 +208,7 @@ export function CreatePrDialog() {
     const controller = new AbortController();
     aiController.current?.abort();
     aiController.current = controller;
-    aiPreviousBody.current = body;
+    aiDraftState.current = null;
     setGenerating(true);
     try {
       let commitLines = '';
@@ -227,19 +235,20 @@ export function CreatePrDialog() {
         signal: controller.signal,
         onDelta: (delta) => {
           streamed += delta;
-          if (run === aiRun.current) setBody(streamed);
+          if (run !== aiRun.current) return;
+          const previous = aiDraftState.current ? aiDraftState.current.previous : bodyRef.current;
+          aiDraftState.current = { previous, lastWritten: streamed };
+          bodyRef.current = streamed;
+          setBody(streamed);
         },
       });
       if (run !== aiRun.current) return;
-      aiPreviousBody.current = null;
+      aiDraftState.current = null;
       setBody(text);
       setGenerating(false);
     } catch (err) {
       if (run !== aiRun.current) return;
-      if (aiPreviousBody.current !== null) {
-        setBody(aiPreviousBody.current);
-        aiPreviousBody.current = null;
-      }
+      restoreAiBody();
       setGenerating(false);
       if (!isAiAbortError(err)) {
         toast.error(`Could not generate a description: ${(err as { message?: string }).message ?? err}`);

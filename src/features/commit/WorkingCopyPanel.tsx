@@ -349,7 +349,7 @@ export function WorkingCopyPanel() {
   const [hookFailure, setHookFailure] = useState<{ output: string } | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const aiRunRef = useRef(0);
-  const aiPreviousMessageRef = useRef<string | null>(null);
+  const aiDraftStateRef = useRef<{ path: string; previous: string; lastWritten: string } | null>(null);
   const [reviewExpanded, setReviewExpanded] = useState(false);
   const [waitIndex, setWaitIndex] = useState(0);
   const [fileMenu, setFileMenu] = useState<{ x: number; y: number; file: FileStatus; staged: boolean } | null>(null);
@@ -624,14 +624,21 @@ export function WorkingCopyPanel() {
 
   const requestDiscardStaged = useCallback((file: FileStatus) => requestDiscard(file, true), [requestDiscard]);
 
+  const restoreAiDraft = () => {
+    const state = aiDraftStateRef.current;
+    aiDraftStateRef.current = null;
+    if (!state) return;
+    const current = useCommitDraft.getState().drafts[state.path] ?? '';
+    if (current === state.lastWritten) {
+      useCommitDraft.getState().setDraft(state.path, state.previous);
+    }
+  };
+
   const generateMessage = async () => {
     if (aiBusy) {
       aiRunRef.current += 1;
       setAiBusy(false);
-      if (aiPreviousMessageRef.current !== null) {
-        setMessage(aiPreviousMessageRef.current);
-        aiPreviousMessageRef.current = null;
-      }
+      restoreAiDraft();
       useAiWork.getState().stopActivity();
       return;
     }
@@ -643,41 +650,45 @@ export function WorkingCopyPanel() {
       toast.info('Stage some changes first');
       return;
     }
+    const targetPath = path;
     const controller = new AbortController();
     const run = ++aiRunRef.current;
     const stillRunning = () => aiRunRef.current === run;
-    aiPreviousMessageRef.current = message;
+    aiDraftStateRef.current = null;
     const activityRun = useAiWork
       .getState()
       .startActivity('commitMessage', 'Writing the commit message…', controller);
     setAiBusy(true);
     try {
-      const patch = await ipc.stagedPatch(path);
+      const patch = await ipc.stagedPatch(targetPath);
       if (!stillRunning()) return;
       let streamed = '';
       const generated = await aiCapabilities.generateCommitMessage(
         getAiProvider(),
         patch,
         {
-          style: useSettings.getState().effectiveCommitStyle(repo?.path ?? null),
+          style: useSettings.getState().effectiveCommitStyle(targetPath || null),
           branch: status?.branch ?? null,
         },
         {
           signal: controller.signal,
           onDelta: (delta) => {
             streamed += delta;
-            if (stillRunning()) setMessage(buildMessage(streamed));
+            if (!stillRunning()) return;
+            const next = buildMessage(streamed);
+            const previous = aiDraftStateRef.current
+              ? aiDraftStateRef.current.previous
+              : (useCommitDraft.getState().drafts[targetPath] ?? '');
+            aiDraftStateRef.current = { path: targetPath, previous, lastWritten: next };
+            useCommitDraft.getState().setDraft(targetPath, next);
           },
         },
       );
       if (!stillRunning()) return;
-      aiPreviousMessageRef.current = null;
-      setMessage(buildMessage(generated));
+      aiDraftStateRef.current = null;
+      useCommitDraft.getState().setDraft(targetPath, buildMessage(generated));
     } catch (error) {
-      if (stillRunning() && aiPreviousMessageRef.current !== null) {
-        setMessage(aiPreviousMessageRef.current);
-        aiPreviousMessageRef.current = null;
-      }
+      if (stillRunning()) restoreAiDraft();
       if (stillRunning() && !isAiAbortError(error)) {
         failToast('AI request', error);
       }
