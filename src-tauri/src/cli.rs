@@ -98,6 +98,19 @@ pub enum CliRequest {
         #[serde(skip_serializing_if = "Option::is_none")]
         branch: Option<String>,
     },
+    AddLayout {
+        source: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        layout: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        into: Option<String>,
+        dry_run: bool,
+        yes: bool,
+        no_switch: bool,
+        force: bool,
+    },
     Commit {
         path: String,
         #[serde(skip_serializing)]
@@ -160,6 +173,10 @@ pub fn parse_args(args: &[String], cwd: Option<&str>) -> Option<CliRequest> {
             })
         }
         "clone" => parse_clone_flags(&rest[1..], cwd),
+        "add" => match rest.get(1).copied() {
+            Some("layout") => parse_add_layout_flags(&rest[2..]),
+            _ => None,
+        },
         "_wizard" => parse_wizard_inner(&rest[1..], cwd),
         "commit" => parse_commit_flags(&rest[1..], cwd),
         "yolo" => parse_yolo_flags(&rest[1..], cwd),
@@ -199,6 +216,69 @@ fn parse_clone_flags(args: &[&str], cwd: Option<&str>) -> Option<CliRequest> {
     let url = resolve_clone_url(&url?);
     let into = resolve_path(into.as_deref().unwrap_or("."), cwd);
     Some(CliRequest::Clone { url, into, branch })
+}
+
+fn parse_add_layout_flags(args: &[&str]) -> Option<CliRequest> {
+    let mut source: Option<String> = None;
+    let mut layout: Option<String> = None;
+    let mut branch: Option<String> = None;
+    let mut into: Option<String> = None;
+    let mut dry_run = false;
+    let mut yes = false;
+    let mut no_switch = false;
+    let mut force = false;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index] {
+            "-h" | "--help" => return None,
+            "--layout" => {
+                layout = Some((*args.get(index + 1)?).to_string());
+                index += 2;
+            }
+            "-b" | "--branch" => {
+                branch = Some((*args.get(index + 1)?).to_string());
+                index += 2;
+            }
+            "--into" => {
+                into = Some((*args.get(index + 1)?).to_string());
+                index += 2;
+            }
+            "--dry-run" => {
+                dry_run = true;
+                index += 1;
+            }
+            "--yes" => {
+                yes = true;
+                index += 1;
+            }
+            "--no-switch" => {
+                no_switch = true;
+                index += 1;
+            }
+            "--force" => {
+                force = true;
+                index += 1;
+            }
+            flag if flag.starts_with('-') => return None,
+            value => {
+                if source.is_some() {
+                    return None;
+                }
+                source = Some((*value).to_string());
+                index += 1;
+            }
+        }
+    }
+    Some(CliRequest::AddLayout {
+        source: source?,
+        layout,
+        branch,
+        into,
+        dry_run,
+        yes,
+        no_switch,
+        force,
+    })
 }
 
 fn is_help_flag(arg: &str) -> bool {
@@ -401,7 +481,7 @@ pub fn wizard_verb_and_path(request: &CliRequest) -> Option<(&'static str, Strin
         CliRequest::WorktreeRemove { path, .. } => Some(("worktree-remove", path.clone())),
         CliRequest::WorktreePrune { path } => Some(("worktree-prune", path.clone())),
         CliRequest::WorktreeEnter { path, .. } => Some(("worktree-enter", path.clone())),
-        CliRequest::Open { .. } | CliRequest::Clone { .. } => None,
+        CliRequest::Open { .. } | CliRequest::Clone { .. } | CliRequest::AddLayout { .. } => None,
     }
 }
 
@@ -445,8 +525,53 @@ pub fn run_wizard_request(request: &CliRequest) -> i32 {
 pub fn is_wizard_invocation(argv: &[String]) -> bool {
     matches!(
         argv.get(1).map(String::as_str),
-        Some("commit" | "yolo" | "discard" | "cleanup" | "worktree" | "_wizard")
+        Some("commit" | "yolo" | "discard" | "cleanup" | "worktree" | "_wizard" | "add")
     )
+}
+
+fn run_add_layout_request(request: &CliRequest) -> i32 {
+    let CliRequest::AddLayout {
+        source,
+        layout,
+        branch,
+        into,
+        dry_run,
+        yes,
+        no_switch,
+        force,
+    } = request
+    else {
+        return 2;
+    };
+    let options = crate::core::herdr_layout::AddLayoutOptions {
+        source: source.clone(),
+        layout: layout.clone(),
+        branch: branch.clone(),
+        into: into.clone(),
+        dry_run: *dry_run,
+        yes: *yes,
+        no_switch: *no_switch,
+        force: *force,
+    };
+    let Some(config_dir) = crate::wizard::default_config_dir() else {
+        eprintln!("gitmoire: could not determine the gitmoire config directory");
+        return 1;
+    };
+    let herdr_home = match crate::core::herdr_layout::herdr_home_dir() {
+        Ok(home) => home,
+        Err(error) => {
+            eprintln!("gitmoire add layout: {error}");
+            return 1;
+        }
+    };
+    console::attach_parent();
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    let code =
+        crate::core::herdr_layout::run_add_layout(&options, &config_dir, &herdr_home, &mut out);
+    let _ = out.flush();
+    console::flush();
+    code
 }
 
 pub fn dispatch_headless(argv: &[String]) -> Option<i32> {
@@ -473,6 +598,7 @@ pub fn dispatch_headless(argv: &[String]) -> Option<i32> {
             queue(CliRequest::Open { path });
             None
         }
+        Some(request @ CliRequest::AddLayout { .. }) => Some(run_add_layout_request(&request)),
         Some(request) => {
             if is_wizard(&request) {
                 Some(run_wizard_request(&request))
@@ -1076,6 +1202,78 @@ mod tests {
             })
         );
         assert_eq!(parse_args(&args(&["clone"]), Some("/src")), None);
+    }
+
+    #[test]
+    fn parse_add_layout_forms() {
+        assert_eq!(
+            parse_args(
+                &args(&["add", "layout", "mortalius/herdr-of-the-storm"]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::AddLayout {
+                source: "mortalius/herdr-of-the-storm".into(),
+                layout: None,
+                branch: None,
+                into: None,
+                dry_run: false,
+                yes: false,
+                no_switch: false,
+                force: false,
+            })
+        );
+        assert_eq!(
+            parse_args(
+                &args(&[
+                    "add",
+                    "layout",
+                    "https://github.com/acme/layouts.git",
+                    "--layout",
+                    "Storm",
+                    "-b",
+                    "dev",
+                    "--into",
+                    "/tmp/layouts",
+                    "--dry-run",
+                    "--yes",
+                    "--no-switch",
+                    "--force",
+                ]),
+                Some("/cwd")
+            ),
+            Some(CliRequest::AddLayout {
+                source: "https://github.com/acme/layouts.git".into(),
+                layout: Some("Storm".into()),
+                branch: Some("dev".into()),
+                into: Some("/tmp/layouts".into()),
+                dry_run: true,
+                yes: true,
+                no_switch: true,
+                force: true,
+            })
+        );
+        assert_eq!(parse_args(&args(&["add", "layout"]), Some("/cwd")), None);
+        assert_eq!(
+            parse_args(&args(&["add", "layout", "a/b", "c/d"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["add", "layout", "a/b", "--bogus"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["add", "layout", "--layout"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["add", "bogus", "a/b"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(
+            parse_args(&args(&["add", "layout", "a/b", "--help"]), Some("/cwd")),
+            None
+        );
+        assert_eq!(parse_args(&args(&["add"]), Some("/cwd")), None);
     }
 
     #[test]

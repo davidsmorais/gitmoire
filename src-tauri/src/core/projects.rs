@@ -4,7 +4,9 @@ use base64::Engine;
 
 use crate::error::{AppError, AppResult};
 
-use super::types::{DiscoveredRepo, ProjectDirectory, ProjectsState, RepoLogo};
+use super::types::{
+    DiscoveredRepo, InstalledHerdrLayout, ProjectDirectory, ProjectsState, RepoLogo,
+};
 
 const MAX_VISITED_DIRECTORIES: usize = 20_000;
 const MAX_DISCOVERED_REPOS: usize = 2_000;
@@ -192,6 +194,39 @@ pub fn scan(base: &Path) -> AppResult<Vec<DiscoveredRepo>> {
         out.extend(collect_repos(root, &directory.id, &directory.path));
     }
     Ok(out)
+}
+
+pub fn register_herdr_layout(
+    base: &Path,
+    entry: &InstalledHerdrLayout,
+) -> AppResult<ProjectsState> {
+    let mut state = load(base)?;
+    let key = normalize_repo_key(&entry.clone_path);
+    state
+        .herdr_layouts
+        .retain(|layout| normalize_repo_key(&layout.clone_path) != key);
+    state.herdr_layouts.push(entry.clone());
+    save(base, &state)?;
+    Ok(state)
+}
+
+pub fn herdr_layout_for_clone(
+    base: &Path,
+    clone_path: &str,
+) -> AppResult<Option<InstalledHerdrLayout>> {
+    let state = load(base)?;
+    let key = normalize_repo_key(clone_path);
+    Ok(state
+        .herdr_layouts
+        .into_iter()
+        .find(|layout| normalize_repo_key(&layout.clone_path) == key))
+}
+
+fn normalize_repo_key(path: &str) -> String {
+    path.trim_start_matches(r"\\?\")
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_lowercase()
 }
 
 pub fn repo_images(path: &str) -> AppResult<Vec<String>> {

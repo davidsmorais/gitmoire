@@ -51,6 +51,10 @@ pub mod test_api {
         commit_file_diff, commit_file_diff_opts, commit_files, file_diff, file_diff_opts,
         DIFF_LINE_CAP,
     };
+    pub use crate::core::herdr_layout::{
+        audit_mod_dirs as herdr_audit_mod_dirs, discover_layouts as herdr_discover_layouts,
+        merge_keys as herdr_merge_keys, plan_install as herdr_plan_install, AddLayoutOptions,
+    };
     pub use crate::core::history::{
         file_history, list as history, position as history_position, replay as history_replay,
         search as history_search, set_hidden_refs as history_set_hidden, single as history_commit,
@@ -99,9 +103,11 @@ pub mod test_api {
     pub use crate::core::stats::{
         commit_totals as stats_commit_totals, history as stats_history, index as stats_index,
         repo_records as stats_records, repo_stats as stats_repo, user_stats as stats_user,
-        IndexOutcome, RepoCommitTotal, RepoRecords, RepoStats, StatsProgress, StatsQuery, UserStats,
+        IndexOutcome, RepoCommitTotal, RepoRecords, RepoStats, StatsProgress, StatsQuery,
+        UserStats,
     };
     pub use crate::core::types::HistorySearchQuery;
+    pub use crate::core::types::InstalledHerdrLayout as HerdrInstalledLayout;
     pub use crate::core::types::RebaseTodoEntry;
     pub use crate::core::types::WorktreeAddRequest;
     pub use crate::core::types::{HistoryPage, HistoryQuery, ReplayQuery};

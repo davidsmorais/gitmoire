@@ -391,9 +391,27 @@ pub struct RepoLogo {
     pub source_path: String,
 }
 
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledHerdrLayout {
+    pub source: String,
+    pub url: Option<String>,
+    pub clone_path: String,
+    pub commit: String,
+    pub source_layout_name: String,
+    pub layout_name: String,
+    pub mods: Vec<String>,
+    pub keys_sections: Vec<String>,
+    pub statusline: Option<String>,
+    pub installed_at: u64,
+    pub check_failed: bool,
+}
+
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectsState {
     pub directories: Vec<ProjectDirectory>,
     pub logos: Vec<RepoLogo>,
+    #[serde(default)]
+    pub herdr_layouts: Vec<InstalledHerdrLayout>,
 }

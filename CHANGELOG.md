@@ -6,6 +6,15 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Improvements
+
+- **Install Herdr gallery layouts from the terminal.** `gitmoire add layout <repo>`
+  takes an owner/repo slug, a git URL, or a local path to a Herdr layout repository,
+  clones it into gitmoire's `herdr-layouts` folder, registers it as a project, audits
+  its mods, installs the layout and mods into the Herdr app home (renaming on clashes,
+  never overwriting yours), merges its key bindings, applies its Claude Code
+  statusline wrapper when one ships, then verifies with `herdr-app check` and switches
+  to the layout. `--dry-run` prints the audit and plan without changing anything.
 
 ## [1.0.4] — 2026-12-10
 

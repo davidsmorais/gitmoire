@@ -199,6 +199,7 @@ export function demoProjectsState(): ProjectsState {
   return {
     directories: DEMO_PROJECT_DIRECTORIES.map((directory) => ({ ...directory })),
     logos: [...DEMO_LOGOS.values()].map((logo) => ({ ...logo })),
+    herdrLayouts: [],
   };
 }
 

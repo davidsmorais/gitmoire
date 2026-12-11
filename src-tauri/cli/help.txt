@@ -22,6 +22,19 @@ Usage:
                                     --dry-run       Show what would happen without changing anything
                                     --force         Allow unmerged deletes, still with per-branch confirm
   gitmoire worktree <command> [args]  Manage linked worktrees (list, add, remove, prune, enter)
+  gitmoire add layout <repo> [options] Install a Herdr gallery layout from a repository
+                                     (owner/repo, git URL, or local path): clones it into
+                                     gitmoire's herdr-layouts folder, registers it as a
+                                     project, copies its layout and mods into the Herdr
+                                     app home, merges its keys, checks it, and switches
+                                     to it
+                                     --layout <name>  Choose among several layouts in the repo
+                                     -b, --branch <br> Branch to clone/check out
+                                     --into <dir>     Clone parent directory override
+                                     --dry-run        Show the audit and install plan only
+                                     --yes            Skip confirmations (audit, statusline)
+                                     --no-switch      Install and check without switching
+                                     --force          Replace colliding keys; reinstall
   gitmoire agent <command> [args]     Orchestrate agents (start, notify, inbox, wait, plan, status)
                                      Run `gitmoire agent --help` for details
 

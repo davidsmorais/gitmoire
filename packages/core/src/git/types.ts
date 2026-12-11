@@ -310,9 +310,24 @@ export interface RepoLogo {
   sourcePath: string;
 }
 
+export interface InstalledHerdrLayout {
+  source: string;
+  url?: string | null;
+  clonePath: string;
+  commit: string;
+  sourceLayoutName: string;
+  layoutName: string;
+  mods: string[];
+  keysSections: string[];
+  statusline?: string | null;
+  installedAt: number;
+  checkFailed: boolean;
+}
+
 export interface ProjectsState {
   directories: ProjectDirectory[];
   logos: RepoLogo[];
+  herdrLayouts?: InstalledHerdrLayout[];
 }
 
 export type WorkUnitKind = 'hunk' | 'whole';
