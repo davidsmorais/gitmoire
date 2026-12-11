@@ -1958,6 +1958,7 @@ export function WorkingCopyPanel() {
               size="sm"
               disabled={
                 committing ||
+                aiBusy ||
                 (!summary.trim() && !amend) ||
                 (allStaged.length === 0 && !amend && repo?.state !== 'merge')
               }

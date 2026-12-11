@@ -483,7 +483,7 @@ export function CreatePrDialog() {
             Cancel
           </Button>
           <Button
-            disabled={!title.trim() || !base || !source || notPushed || submitting}
+            disabled={!title.trim() || !base || !source || notPushed || submitting || generating}
             onClick={() => void submit()}
           >
             {submitting && <Spinner className="size-3.5" />}
