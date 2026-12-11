@@ -56,7 +56,7 @@ import {
   type WorktreeListState,
 } from './agentsInventory';
 
-export function AgentsSidebar({ className }: { className?: string }) {
+export function AgentsSidebar({ className, side = 'left' }: { className?: string; side?: 'left' | 'right' }) {
   const discoveries = useProjects((s) => s.discoveries);
   const logos = useProjects((s) => s.logos);
   const scanning = useProjects((s) => s.scanning);
@@ -414,8 +414,9 @@ export function AgentsSidebar({ className }: { className?: string }) {
 
   return (
     <aside className={cn('flex h-full min-h-0 w-full flex-col bg-surface/40', className)}>
-      <AgentsSidebarStack items={items} />
+      <AgentsSidebarStack items={items} side={side} />
 
+      {side === 'left' && (
       <div className="flex shrink-0 items-end gap-1.5 border-t border-border-subtle p-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <Hint
@@ -483,6 +484,7 @@ export function AgentsSidebar({ className }: { className?: string }) {
           <AgentsSidebarViewMenu />
         </div>
       </div>
+      )}
 
       {repoMenu && (
         <DropdownMenu open onOpenChange={(open) => !open && setRepoMenu(null)}>

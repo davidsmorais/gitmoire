@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels';
 import { toast } from 'sonner';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { RepoTabs } from '@/components/RepoTabs';
 import { CommandPalette } from '@/components/CommandPalette';
 import { StatusBar } from '@/components/StatusBar';
@@ -48,9 +48,15 @@ export function AgentsPage() {
   const launchPath = useAgents((s) => s.launchPath);
   const preview = useAgentsFilePreview((s) => s.target);
   const closePreview = useAgentsFilePreview((s) => s.close);
+  const rightSidebarOpen = useAgents((s) => s.rightSidebarOpen);
+  const toggleRightSidebar = useAgents((s) => s.toggleRightSidebar);
   const sidebarPanel = useRef<ImperativePanelHandle>(null);
+  const rightSidebarPanel = useRef<ImperativePanelHandle>(null);
   const sidebarDragging = useRef(false);
+  const rightSidebarDragging = useRef(false);
   const showSidebarRef = useRef(sidebarOpen);
+  const showRightSidebarRef = useRef(rightSidebarOpen);
+  showRightSidebarRef.current = rightSidebarOpen;
   showSidebarRef.current = sidebarOpen;
 
   const openPaletteForRepo = useCallback((mode: PaletteMode = 'commands') => {
@@ -121,6 +127,16 @@ export function AgentsPage() {
   }, [sidebarOpen]);
 
   useEffect(() => {
+    const panel = rightSidebarPanel.current;
+    if (!panel) return;
+    if (rightSidebarOpen) {
+      if (panel.isCollapsed()) panel.expand(SIDEBAR_DEFAULT_SIZE);
+    } else if (!panel.isCollapsed()) {
+      panel.collapse();
+    }
+  }, [rightSidebarOpen]);
+
+  useEffect(() => {
     void requestNotificationPermissionOnce();
   }, []);
 
@@ -147,6 +163,21 @@ export function AgentsPage() {
                 <PanelLeftClose className="size-4" />
               ) : (
                 <PanelLeftOpen className="size-4" />
+              )}
+            </Button>
+          </Hint>
+          <Hint label={rightSidebarOpen ? 'Hide right sidebar' : 'Show right sidebar'} side="right">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={rightSidebarOpen ? 'Hide right sidebar' : 'Show right sidebar'}
+              aria-pressed={rightSidebarOpen}
+              onClick={toggleRightSidebar}
+            >
+              {rightSidebarOpen ? (
+                <PanelRightClose className="size-4" />
+              ) : (
+                <PanelRightOpen className="size-4" />
               )}
             </Button>
           </Hint>
@@ -215,7 +246,58 @@ export function AgentsPage() {
               )}
             </PanelGroup>
           </Panel>
+          <PanelResizeHandle
+            className={cn('w-px bg-border-subtle', !rightSidebarOpen && 'hidden')}
+            onDragging={(dragging) => {
+              rightSidebarDragging.current = dragging;
+            }}
+          />
+          <Panel
+            ref={rightSidebarPanel}
+            id="agents-right-sidebar"
+            order={3}
+            defaultSize={SIDEBAR_DEFAULT_SIZE}
+            minSize={13}
+            maxSize={30}
+            collapsible
+            collapsedSize={0}
+            onCollapse={() => {
+              if (rightSidebarDragging.current) {
+                if (useAgents.getState().rightSidebarOpen) useAgents.getState().setRightSidebarOpen(false);
+                return;
+              }
+              if (showRightSidebarRef.current) {
+                requestAnimationFrame(() => {
+                  const panel = rightSidebarPanel.current;
+                  if (panel && showRightSidebarRef.current && panel.isCollapsed()) panel.expand(SIDEBAR_DEFAULT_SIZE);
+                });
+              }
+            }}
+            onExpand={() => {
+              if (!rightSidebarDragging.current) return;
+              if (!useAgents.getState().rightSidebarOpen) useAgents.getState().setRightSidebarOpen(true);
+            }}
+          >
+            {rightSidebarOpen && <AgentsSidebar side="right" />}
+          </Panel>
         </PanelGroup>
+        <div className="flex w-8 shrink-0 flex-col items-center border-l border-border-subtle bg-surface/40 pt-1.5">
+          <Hint label={rightSidebarOpen ? 'Hide right sidebar' : 'Show right sidebar'} side="left">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={rightSidebarOpen ? 'Hide right sidebar' : 'Show right sidebar'}
+              aria-pressed={rightSidebarOpen}
+              onClick={toggleRightSidebar}
+            >
+              {rightSidebarOpen ? (
+                <PanelRightClose className="size-4" />
+              ) : (
+                <PanelRightOpen className="size-4" />
+              )}
+            </Button>
+          </Hint>
+        </div>
       </div>
       <StatusBar />
       <CommandPalette onRefresh={refreshAgents} targetPath={launchPath} />

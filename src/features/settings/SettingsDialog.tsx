@@ -141,6 +141,7 @@ import {
 } from '@/features/agents/agentStyle';
 import { AgentStyleCard } from '@/features/agents/AgentStyleCard';
 import { useAgents } from '@/features/agents/store';
+import { SIDEBAR_SECTIONS as SIDEBAR_SECTIONS_FOR_AGENTS } from '@/features/agents/sidebarLayout';
 import { QuickCommitsCard } from './QuickCommitsSettings';
 import { OrchestrationRolesCard } from '@/features/orchestra/OrchestrationRolesCard';
 import { filterSettingHits, type SettingsSectionId } from './settingsSearch';
@@ -2489,6 +2490,47 @@ function SettingsScopeSwitch({
   );
 }
 
+function AgentsRightSidebarCard() {
+  const rightSidebarOpen = useAgents((s) => s.rightSidebarOpen);
+  const setRightSidebarOpen = useAgents((s) => s.setRightSidebarOpen);
+  const sectionSides = useAgents((s) => s.sectionSides);
+  const setSectionSide = useAgents((s) => s.setSectionSide);
+  const agentsSections = SIDEBAR_SECTIONS_FOR_AGENTS;
+
+  return (
+    <SettingCard
+      settingId="agents-right-sidebar"
+      title="Agents right sidebar"
+      description="Show a right sidebar in the Agents view. Drag a section by its grip, or right-click its header, to move it between the left and right sidebars."
+      action={
+        <Switch checked={rightSidebarOpen} onCheckedChange={setRightSidebarOpen} aria-label="Show right sidebar in Agents view" />
+      }
+    >
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {agentsSections.map((section) => {
+          const onRight = sectionSides[section.id] === 'right';
+          return (
+            <label
+              key={section.id}
+              className="flex cursor-pointer items-center justify-between rounded-lg border border-border bg-surface-raised/40 px-3 py-2 text-xs transition-colors hover:border-muted hover:bg-surface-raised"
+            >
+              <span className="font-medium text-foreground">{section.title}</span>
+              <span className="flex items-center gap-2 text-faint">
+                <span>{onRight ? 'Right' : 'Left'}</span>
+                <Switch
+                  checked={onRight}
+                  onCheckedChange={(checked) => setSectionSide(section.id, checked ? 'right' : 'left')}
+                  aria-label={`${section.title} in right sidebar`}
+                />
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </SettingCard>
+  );
+}
+
 function SidebarElementsCard() {
   const sidebarElements = useUi((s) => s.sidebarElements);
   const setSidebarElement = useUi((s) => s.setSidebarElement);
@@ -2999,6 +3041,8 @@ export function SettingsDialog() {
                   <StartupCard />
 
                   <SidebarElementsCard />
+
+                  <AgentsRightSidebarCard />
                 </div>
               ) : section === 'appearance' && settingsScope === 'repository' ? (
                 <div className="flex flex-col gap-4" data-settings-section="appearance">

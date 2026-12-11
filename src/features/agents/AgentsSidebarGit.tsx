@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { FolderTree, GitBranch } from 'lucide-react';
+import { ChevronRight, FileDiff, FolderTree, GitBranch, History } from 'lucide-react';
 import { Button, Checkbox, cn } from '@darkmagicstudios/design-system';
 import { worktreeGroupHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
@@ -11,6 +11,15 @@ import { useSettings } from '@/features/settings/store';
 import { useUi } from '@/features/ui/store';
 import { killTerminalSession } from '@/features/terminal/sessions';
 import { useAgents } from './store';
+import {
+  GIT_SUBSECTIONS,
+  gitSectionWeight,
+  gitSubSectionMeta,
+  isSectionOpen,
+  resizeAdjacent,
+  type GitSubSection,
+} from './sidebarLayout';
+import { useWorkingStat } from './useWorkingStat';
 import { openPathGraph } from './openRowTarget';
 import { AgentsSidebarWorkingChanges } from './AgentsSidebarWorkingChanges';
 import type { WorktreeListState } from './agentsInventory';
@@ -37,6 +46,94 @@ export function AgentsSidebarGit({
   const openPaths = new Set(repoTabs);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [removing, setRemoving] = useState(false);
+  const gitSections = useAgents((s) => s.gitSections);
+  const gitSectionHeights = useAgents((s) => s.gitSectionHeights);
+  const setGitSection = useAgents((s) => s.setGitSection);
+  const setGitSectionHeights = useAgents((s) => s.setGitSectionHeights);
+  const resetGitSectionHeights = useAgents((s) => s.resetGitSectionHeights);
+  const gitNodes = useRef(new Map<GitSubSection, HTMLDivElement>());
+  const changedFileCount = useWorkingStat(repoPath).stat?.files.length;
+
+  const visibleGitSections = GIT_SUBSECTIONS.filter(
+    (meta) => meta.id !== 'worktrees' || worktrees.length > 1,
+  );
+  const openGitSections = visibleGitSections.filter((meta) => isSectionOpen(gitSections, meta.id));
+
+  const startGitDrag = (upperId: GitSubSection, lowerId: GitSubSection, e: PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+    const startY = e.clientY;
+    const ids = openGitSections.map((m) => m.id);
+    const sizes = ids.map(
+      (id) =>
+        gitNodes.current.get(id)?.getBoundingClientRect().height ??
+        gitSectionWeight(gitSubSectionMeta(id), gitSectionHeights),
+    );
+    const mins = openGitSections.map((m) => m.minHeight);
+    const index = ids.indexOf(upperId);
+    if (index < 0 || ids[index + 1] !== lowerId) return;
+    const onMove = (ev: globalThis.PointerEvent) => {
+      const next = resizeAdjacent(sizes, index, ev.clientY - startY, mins);
+      setGitSectionHeights(Object.fromEntries(ids.map((id, i) => [id, next[i]])));
+    };
+    const onEnd = () => {
+      target.removeEventListener('pointermove', onMove);
+      target.removeEventListener('pointerup', onEnd);
+      target.removeEventListener('pointercancel', onEnd);
+    };
+    target.addEventListener('pointermove', onMove);
+    target.addEventListener('pointerup', onEnd);
+    target.addEventListener('pointercancel', onEnd);
+  };
+
+  const gitSubsectionHeader = (id: GitSubSection, icon: ReactNode, count?: number) => {
+    const open = isSectionOpen(gitSections, id);
+    return (
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setGitSection(id, !open)}
+        className="flex w-full shrink-0 items-center gap-1.5 px-3 py-1.5 text-left hover:bg-surface-raised/60"
+      >
+        <ChevronRight
+          className={cn('size-3.5 shrink-0 text-faint transition-transform duration-150', open && 'rotate-90')}
+        />
+        {icon}
+        <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-faint">
+          {gitSubSectionMeta(id).title}
+        </span>
+        {count !== undefined && count > 0 && (
+          <span className="rounded-sm bg-surface-raised px-1.5 font-mono text-[10px] text-faint">{count}</span>
+        )}
+      </button>
+    );
+  };
+
+  const gitSubsectionStyle = (id: GitSubSection): CSSProperties | undefined => {
+    if (!isSectionOpen(gitSections, id)) return undefined;
+    const meta = gitSubSectionMeta(id);
+    return { flex: `${gitSectionWeight(meta, gitSectionHeights)} 1 0px`, minHeight: meta.minHeight };
+  };
+
+  const gitDivider = (upperId: GitSubSection, lowerId: GitSubSection) => (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={`Resize ${gitSubSectionMeta(upperId).title} and ${gitSubSectionMeta(lowerId).title}`}
+      title="Drag to resize · double-click to reset"
+      className="group relative z-10 my-px flex h-1.5 shrink-0 cursor-row-resize touch-none items-center justify-center"
+      onPointerDown={(e) => startGitDrag(upperId, lowerId, e)}
+      onDoubleClick={resetGitSectionHeights}
+    >
+      <span className="h-px w-full bg-border-subtle transition-colors group-hover:bg-primary/60 group-active:bg-primary" />
+      <span className="pointer-events-none absolute flex items-center gap-[2px] rounded-full border border-border-subtle bg-surface px-1.5 py-0.5 opacity-0 shadow-soft transition-opacity group-hover:opacity-100 group-active:opacity-100">
+        <span className="size-0.5 rounded-full bg-faint" />
+        <span className="size-0.5 rounded-full bg-faint" />
+        <span className="size-0.5 rounded-full bg-faint" />
+      </span>
+    </div>
+  );
 
   const toggleSelected = (path: string) => {
     setSelected((s) => {
@@ -125,18 +222,20 @@ export function AgentsSidebarGit({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {worktrees.length > 1 && (
-        <div className="shrink-0 border-b border-border-subtle">
-          <div className="flex items-center gap-2 px-3 py-1.5">
-            <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-faint">
-              Worktrees
-            </span>
-            <span className="rounded-sm bg-surface-raised px-1.5 font-mono text-[10px] text-faint">
-              {worktrees.length}
-            </span>
-          </div>
-          <ul className="max-h-28 overflow-y-auto pb-1">
+        <div
+          className={cn('flex min-h-0 flex-col overflow-hidden', !isSectionOpen(gitSections, 'worktrees') && 'shrink-0')}
+          style={gitSubsectionStyle('worktrees')}
+          ref={(el) => {
+            if (el) gitNodes.current.set('worktrees', el);
+            else gitNodes.current.delete('worktrees');
+          }}
+        >
+          {gitSubsectionHeader('worktrees', <FolderTree className="size-3.5 shrink-0 text-faint" />, worktrees.length)}
+          {isSectionOpen(gitSections, 'worktrees') && (
+            <>
+          <ul className="min-h-0 flex-1 overflow-y-auto pb-1">
             {worktrees.map((worktree) => {
               const sel = worktree.path === repoPath;
               const isSelected = selected.has(worktree.path);
@@ -253,24 +352,59 @@ export function AgentsSidebarGit({
               </Button>
             </div>
           )}
+            </>
+          )}
         </div>
       )}
-      <MiniCommitGraph
-        repoPath={repoPath}
-        version={version}
-        className="min-h-24 flex-[2]"
-        onOpenCommit={() => repoPath && openPathGraph(repoPath)}
-      />
-      <div className="flex min-h-24 flex-[3] flex-col overflow-hidden border-t border-border-subtle">
-        <div className="shrink-0 px-3 py-1.5">
-          <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-faint">
-            Working changes
-          </span>
-        </div>
-        <div className="min-h-0 flex-1">
-          <AgentsSidebarWorkingChanges repoPath={repoPath} />
-        </div>
+      {worktrees.length > 1 &&
+        isSectionOpen(gitSections, 'worktrees') &&
+        isSectionOpen(gitSections, 'history') &&
+        gitDivider('worktrees', 'history')}
+      <div
+        className={cn('flex min-h-0 flex-col overflow-hidden', !isSectionOpen(gitSections, 'history') && 'shrink-0')}
+        style={gitSubsectionStyle('history')}
+        ref={(el) => {
+          if (el) gitNodes.current.set('history', el);
+          else gitNodes.current.delete('history');
+        }}
+      >
+        {gitSubsectionHeader('history', <History className="size-3.5 shrink-0 text-faint" />)}
+        {isSectionOpen(gitSections, 'history') && (
+          <MiniCommitGraph
+            hideHeader
+            repoPath={repoPath}
+            version={version}
+            className="min-h-0 flex-1"
+            onOpenCommit={() => repoPath && openPathGraph(repoPath)}
+          />
+        )}
       </div>
+      {isSectionOpen(gitSections, 'history') &&
+        isSectionOpen(gitSections, 'workingChanges') &&
+        gitDivider('history', 'workingChanges')}
+      <div
+        className={cn(
+          'flex min-h-0 flex-col overflow-hidden',
+          !isSectionOpen(gitSections, 'workingChanges') && 'shrink-0',
+        )}
+        style={gitSubsectionStyle('workingChanges')}
+        ref={(el) => {
+          if (el) gitNodes.current.set('workingChanges', el);
+          else gitNodes.current.delete('workingChanges');
+        }}
+      >
+        {gitSubsectionHeader(
+          'workingChanges',
+          <FileDiff className="size-3.5 shrink-0 text-faint" />,
+          changedFileCount,
+        )}
+        {isSectionOpen(gitSections, 'workingChanges') && (
+          <div className="min-h-0 flex-1">
+            <AgentsSidebarWorkingChanges repoPath={repoPath} />
+          </div>
+        )}
+      </div>
+      {openGitSections.length === 0 && <div className="min-h-0 flex-1" />}
     </div>
   );
 }

@@ -1,16 +1,30 @@
-import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import { RotateCcw, SlidersHorizontal } from 'lucide-react';
-import { Button, cn } from '@darkmagicstudios/design-system';
+import { useRef, useState, type CSSProperties, type DragEvent, type PointerEvent, type ReactNode } from 'react';
+import { PanelLeft, PanelRight, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  cn,
+} from '@darkmagicstudios/design-system';
 import { SidebarEmpty, SidebarSection } from '@/components/SidebarSection';
 import { useAgents } from './store';
 import {
   isSectionOpen,
+  oppositeSide,
   resizeAdjacent,
   sectionMeta,
+  sectionSide,
   sectionWeight,
-  visibleSections,
+  sectionsForSide,
   type AgentsInventorySection,
+  type SidebarSide,
 } from './sidebarLayout';
+
+export const AGENTS_SECTION_DRAG_TYPE = 'text/gitmoire-agents-section';
 
 export interface AgentsSidebarStackItem {
   id: AgentsInventorySection;
@@ -20,19 +34,28 @@ export interface AgentsSidebarStackItem {
   body: ReactNode;
 }
 
-export function AgentsSidebarStack({ items }: { items: AgentsSidebarStackItem[] }) {
+export function AgentsSidebarStack({ items, side = 'left' }: { items: AgentsSidebarStackItem[]; side?: SidebarSide }) {
   const inventorySections = useAgents((s) => s.inventorySections);
   const sectionHeights = useAgents((s) => s.sectionHeights);
   const hiddenSections = useAgents((s) => s.hiddenSections);
+  const sectionSides = useAgents((s) => s.sectionSides);
   const setInventorySection = useAgents((s) => s.setInventorySection);
   const setSectionHeights = useAgents((s) => s.setSectionHeights);
   const resetSectionHeights = useAgents((s) => s.resetSectionHeights);
   const resetHiddenSections = useAgents((s) => s.resetHiddenSections);
+  const setSectionHidden = useAgents((s) => s.setSectionHidden);
+  const setSectionSide = useAgents((s) => s.setSectionSide);
+  const [sectionMenu, setSectionMenu] = useState<{ x: number; y: number; id: AgentsInventorySection } | null>(null);
+  const [dropSide, setDropSide] = useState<SidebarSide | null>(null);
+  const [draggingId, setDraggingId] = useState<AgentsInventorySection | null>(null);
   const nodes = useRef(new Map<AgentsInventorySection, HTMLDivElement>());
 
   const byId = new Map(items.map((item) => [item.id, item]));
-  const visible = visibleSections(hiddenSections).filter((meta) => byId.has(meta.id));
+  const visible = sectionsForSide(side, hiddenSections, sectionSides).filter((meta) => byId.has(meta.id));
   const openMetas = visible.filter((meta) => isSectionOpen(inventorySections, meta.id));
+  const isDropTarget = dropSide === side;
+  const otherSideLabel = oppositeSide(side) === 'right' ? 'right sidebar' : 'left sidebar';
+  const menuSide = sectionMenu ? sectionSide(sectionSides, sectionMenu.id) : side;
 
   const startDrag = (upperId: AgentsInventorySection, lowerId: AgentsInventorySection, e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -59,13 +82,50 @@ export function AgentsSidebarStack({ items }: { items: AgentsSidebarStackItem[] 
     target.addEventListener('pointercancel', onEnd);
   };
 
+  const onSectionDragStart = (id: AgentsInventorySection) => (e: DragEvent<HTMLElement>) => {
+    e.dataTransfer.setData(AGENTS_SECTION_DRAG_TYPE, id);
+    e.dataTransfer.setData('text/plain', id);
+    e.dataTransfer.effectAllowed = 'move';
+    setDraggingId(id);
+  };
+
+  const onSideDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!e.dataTransfer.types.includes(AGENTS_SECTION_DRAG_TYPE)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDropSide(side);
+  };
+
+  const onSideDrop = (e: DragEvent<HTMLDivElement>) => {
+    const id = e.dataTransfer.getData(AGENTS_SECTION_DRAG_TYPE) || e.dataTransfer.getData('text/plain');
+    setDropSide(null);
+    setDraggingId(null);
+    if (!id) return;
+    e.preventDefault();
+    setSectionSide(id as AgentsInventorySection, side);
+  };
+
+  const openSection = (record: Partial<Record<AgentsInventorySection, boolean>>, id: AgentsInventorySection) =>
+    isSectionOpen(record, id);
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
-      {visible.length === 0 && (
+    <div
+      className={cn(
+        'flex min-h-0 flex-1 flex-col overflow-x-hidden transition-colors',
+        visible.length === 0 ? 'overflow-y-auto' : 'overflow-y-auto',
+        isDropTarget && draggingId && 'bg-primary/5 ring-1 ring-inset ring-primary/60',
+      )}
+      onDragOver={onSideDragOver}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropSide(null);
+      }}
+      onDrop={onSideDrop}
+    >
+      {visible.length === 0 && side === 'left' && (
         <SidebarEmpty
           icon={<SlidersHorizontal />}
-          title="All sidebar sections are hidden"
-          description="Customize or restore sidebar sections to display repositories, agents, or git."
+          title="No sections on the left"
+          description="Drag a section here from the right sidebar, right-click one to move it, or restore a hidden section."
           action={
             <Button
               variant="secondary"
@@ -78,12 +138,20 @@ export function AgentsSidebarStack({ items }: { items: AgentsSidebarStackItem[] 
           }
         />
       )}
+      {visible.length === 0 && side === 'right' && (
+        <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
+          <PanelRight className="size-5 text-faint" />
+          <p className="text-[11px] leading-relaxed text-faint">
+            Drop a section here, or right-click a section on the left and choose Move to right sidebar.
+          </p>
+        </div>
+      )}
       {visible.map((meta, i) => {
         const item = byId.get(meta.id);
         if (!item) return null;
-        const open = isSectionOpen(inventorySections, meta.id);
+        const open = openSection(inventorySections, meta.id);
         const next = visible[i + 1];
-        const nextOpen = next ? isSectionOpen(inventorySections, next.id) : false;
+        const nextOpen = next ? openSection(inventorySections, next.id) : false;
         const style: CSSProperties | undefined = open
           ? { flex: `${sectionWeight(meta, sectionHeights)} 1 0px`, minHeight: meta.minHeight }
           : undefined;
@@ -99,6 +167,17 @@ export function AgentsSidebarStack({ items }: { items: AgentsSidebarStackItem[] 
               count={item.count}
               open={open}
               onToggle={() => setInventorySection(meta.id, !open)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setSectionMenu({ x: e.clientX, y: e.clientY, id: meta.id });
+              }}
+              onDragStart={onSectionDragStart(meta.id)}
+              onDragEnd={() => {
+                setDraggingId(null);
+                setDropSide(null);
+              }}
+              dragLabel={`Drag ${meta.title} to the ${otherSideLabel}`}
               action={item.action}
             >
               {item.body}
@@ -124,6 +203,44 @@ export function AgentsSidebarStack({ items }: { items: AgentsSidebarStackItem[] 
           </div>
         );
       })}
+      {sectionMenu && (
+        <DropdownMenu open onOpenChange={(open) => !open && setSectionMenu(null)}>
+          <DropdownMenuTrigger asChild>
+            <span style={{ position: 'fixed', left: sectionMenu.x, top: sectionMenu.y }} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-56">
+            <DropdownMenuLabel className="max-w-64 truncate">
+              {sectionMeta(sectionMenu.id).title}
+            </DropdownMenuLabel>
+            <DropdownMenuItem
+              onClick={() => {
+                setSectionSide(sectionMenu.id, oppositeSide(menuSide));
+                setSectionMenu(null);
+              }}
+            >
+              {oppositeSide(menuSide) === 'right' ? <PanelRight /> : <PanelLeft />}
+              <span>Move to {oppositeSide(menuSide)} sidebar</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                setInventorySection(sectionMenu.id, !openSection(inventorySections, sectionMenu.id));
+                setSectionMenu(null);
+              }}
+            >
+              <span>{openSection(inventorySections, sectionMenu.id) ? 'Collapse section' : 'Expand section'}</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => {
+                setSectionHidden(sectionMenu.id, true);
+                setSectionMenu(null);
+              }}
+            >
+              <span>Hide section</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }

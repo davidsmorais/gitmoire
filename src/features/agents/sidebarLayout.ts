@@ -24,6 +24,66 @@ export const SIDEBAR_SECTION_IDS: readonly AgentsInventorySection[] = SIDEBAR_SE
 
 export type SectionHeights = Partial<Record<AgentsInventorySection, number>>;
 
+export type SidebarSide = 'left' | 'right';
+
+export type SectionSides = Partial<Record<AgentsInventorySection, SidebarSide>>;
+
+export function sectionSide(sides: SectionSides, id: AgentsInventorySection): SidebarSide {
+  return sides[id] === 'right' ? 'right' : 'left';
+}
+
+export function oppositeSide(side: SidebarSide): SidebarSide {
+  return side === 'left' ? 'right' : 'left';
+}
+
+export function sectionsForSide(
+  side: SidebarSide,
+  hidden: readonly AgentsInventorySection[],
+  sides: SectionSides,
+): SidebarSectionMeta[] {
+  const hiddenSet = new Set(hidden);
+  return SIDEBAR_SECTIONS.filter((s) => !hiddenSet.has(s.id) && sectionSide(sides, s.id) === side);
+}
+
+export function moveSectionSides(
+  sides: SectionSides,
+  id: AgentsInventorySection,
+  side: SidebarSide,
+): SectionSides {
+  return { ...sides, [id]: side };
+}
+
+export type GitSubSection = 'worktrees' | 'history' | 'workingChanges';
+
+export interface GitSubSectionMeta {
+  id: GitSubSection;
+  title: string;
+  minHeight: number;
+  defaultHeight: number;
+}
+
+export const GIT_SUBSECTIONS: readonly GitSubSectionMeta[] = [
+  { id: 'worktrees', title: 'Worktrees', minHeight: 56, defaultHeight: 120 },
+  { id: 'history', title: 'History', minHeight: 72, defaultHeight: 180 },
+  { id: 'workingChanges', title: 'Working changes', minHeight: 72, defaultHeight: 220 },
+];
+
+export const GIT_SUBSECTION_IDS: readonly GitSubSection[] = GIT_SUBSECTIONS.map((s) => s.id);
+
+export type GitSectionHeights = Partial<Record<GitSubSection, number>>;
+
+export function gitSubSectionMeta(id: GitSubSection): GitSubSectionMeta {
+  const meta = GIT_SUBSECTIONS.find((s) => s.id === id);
+  if (!meta) throw new Error(`Unknown git subsection: ${id}`);
+  return meta;
+}
+
+export function gitSectionWeight(meta: GitSubSectionMeta, heights: GitSectionHeights): number {
+  const stored = heights[meta.id];
+  const value = typeof stored === 'number' && Number.isFinite(stored) ? stored : meta.defaultHeight;
+  return Math.max(meta.minHeight, value);
+}
+
 export function sectionMeta(id: AgentsInventorySection): SidebarSectionMeta {
   const meta = SIDEBAR_SECTIONS.find((s) => s.id === id);
   if (!meta) throw new Error(`Unknown sidebar section: ${id}`);
@@ -71,6 +131,26 @@ export function sanitizeSectionHeights(value: unknown): SectionHeights {
   if (!value || typeof value !== 'object') return {};
   const out: SectionHeights = {};
   for (const id of SIDEBAR_SECTION_IDS) {
+    const v = (value as Record<string, unknown>)[id];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[id] = v;
+  }
+  return out;
+}
+
+export function sanitizeSectionSides(value: unknown): SectionSides {
+  if (!value || typeof value !== 'object') return {};
+  const out: SectionSides = {};
+  for (const id of SIDEBAR_SECTION_IDS) {
+    const v = (value as Record<string, unknown>)[id];
+    if (v === 'left' || v === 'right') out[id] = v;
+  }
+  return out;
+}
+
+export function sanitizeGitSectionHeights(value: unknown): GitSectionHeights {
+  if (!value || typeof value !== 'object') return {};
+  const out: GitSectionHeights = {};
+  for (const id of GIT_SUBSECTION_IDS) {
     const v = (value as Record<string, unknown>)[id];
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[id] = v;
   }

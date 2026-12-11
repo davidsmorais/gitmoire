@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   dividerBetween,
+  gitSectionWeight,
+  gitSubSectionMeta,
   isSectionOpen,
+  moveSectionSides,
+  oppositeSide,
   resizeAdjacent,
+  sanitizeGitSectionHeights,
   sanitizeHiddenSections,
   sanitizeSectionHeights,
+  sanitizeSectionSides,
   sectionMeta,
+  sectionSide,
   sectionWeight,
+  sectionsForSide,
   visibleSections,
 } from '@/features/agents/sidebarLayout';
 
@@ -77,5 +85,36 @@ describe('persisted state sanitising', () => {
   it('dedupes and filters hidden ids', () => {
     expect(sanitizeHiddenSections(['graph', 'graph', 'nope', 3])).toEqual(['graph']);
     expect(sanitizeHiddenSections('graph')).toEqual([]);
+  });
+});
+
+describe('sidebar sides and git subsections', () => {
+  it('defaults every section to the left and flips sides', () => {
+    expect(sectionSide({}, 'graph')).toBe('left');
+    expect(oppositeSide('left')).toBe('right');
+    expect(oppositeSide('right')).toBe('left');
+    expect(moveSectionSides({}, 'graph', 'right')).toEqual({ graph: 'right' });
+  });
+
+  it('partitions visible sections by side in canonical order', () => {
+    const sides = { graph: 'right' as const, sessions: 'right' as const };
+    expect(sectionsForSide('left', [], sides).map((s) => s.id)).toEqual(['repositories', 'installed', 'previous']);
+    expect(sectionsForSide('right', [], sides).map((s) => s.id)).toEqual(['sessions', 'graph']);
+    expect(sectionsForSide('right', ['graph'], sides).map((s) => s.id)).toEqual(['sessions']);
+  });
+
+  it('sanitises sides and git heights', () => {
+    expect(sanitizeSectionSides({ graph: 'right', bogus: 'right', installed: 'middle', sessions: 1 })).toEqual({
+      graph: 'right',
+    });
+    expect(sanitizeSectionSides(null)).toEqual({});
+    expect(sanitizeGitSectionHeights({ history: 200, nope: 5, worktrees: -1 })).toEqual({ history: 200 });
+  });
+
+  it('falls back to defaults and respects git minimums', () => {
+    const meta = gitSubSectionMeta('workingChanges');
+    expect(gitSectionWeight(meta, {})).toBe(meta.defaultHeight);
+    expect(gitSectionWeight(meta, { workingChanges: 10 })).toBe(meta.minHeight);
+    expect(gitSectionWeight(meta, { workingChanges: 300 })).toBe(300);
   });
 });

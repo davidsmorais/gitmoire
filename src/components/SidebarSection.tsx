@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import type { DragEvent, ReactNode } from 'react';
+import { ChevronRight, GripVertical } from 'lucide-react';
 import { cn } from '@darkmagicstudios/design-system';
 
 export function SidebarSection({
@@ -12,6 +12,9 @@ export function SidebarSection({
   action,
   children,
   className,
+  onDragStart,
+  onDragEnd,
+  dragLabel,
 }: {
   icon: ReactNode;
   title: string;
@@ -22,6 +25,9 @@ export function SidebarSection({
   action?: ReactNode;
   children: ReactNode;
   className?: string;
+  onDragStart?: (e: DragEvent<HTMLElement>) => void;
+  onDragEnd?: () => void;
+  dragLabel?: string;
 }) {
   return (
     <div
@@ -33,6 +39,20 @@ export function SidebarSection({
         className="group flex w-full shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted hover:bg-surface-raised"
         onContextMenu={onContextMenu}
       >
+        {onDragStart && (
+          <button
+            type="button"
+            draggable
+            aria-label={dragLabel ?? `Drag ${title} to the other sidebar`}
+            title="Drag to the other sidebar · right-click to move"
+            className="flex size-4 shrink-0 cursor-grab items-center justify-center text-faint opacity-0 transition-opacity hover:text-foreground active:cursor-grabbing group-hover:opacity-100"
+            onDragStart={onDragStart}
+            onDragEnd={onDragEnd}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <GripVertical className="size-3.5" />
+          </button>
+        )}
         <button
           className="flex min-w-0 flex-1 items-center gap-1.5"
           aria-expanded={open}

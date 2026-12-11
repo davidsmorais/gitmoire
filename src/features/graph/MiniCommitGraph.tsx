@@ -27,11 +27,13 @@ export function MiniCommitGraph({
   className,
   version,
   onOpenCommit,
+  hideHeader = false,
 }: {
   repoPath: string | null;
   className?: string;
   version?: number;
   onOpenCommit?: (oid: string) => void;
+  hideHeader?: boolean;
 }) {
   const [commits, setCommits] = useState<CommitInfo[]>([]);
   const [loading, setLoading] = useState(false);
@@ -78,13 +80,15 @@ export function MiniCommitGraph({
 
   return (
     <div className={cn('flex min-h-0 flex-col', className)}>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-subtle px-3 py-2">
-        <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
-          <GitBranch className="size-3 shrink-0" />
-          <span className="truncate">History</span>
-        </span>
-        {loading && <Spinner className="size-3 shrink-0" />}
-      </div>
+      {!hideHeader && (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-subtle px-3 py-2">
+          <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
+            <GitBranch className="size-3 shrink-0" />
+            <span className="truncate">History</span>
+          </span>
+          {loading && <Spinner className="size-3 shrink-0" />}
+        </div>
+      )}
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         <GraphTailDefs />
         {!repoPath && (

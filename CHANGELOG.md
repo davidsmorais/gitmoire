@@ -26,6 +26,8 @@ All notable changes to gitmoire are documented here. The format follows
   see installed layouts with their pinned commits, add one from a GitHub repo (review
   the audit and install plan before anything is installed), switch to it, update it
   in place, or remove it with a preview of exactly which files go.
+- **Agents gets a right sidebar.** Enable it from the sidebar settings button, the panel rails, or Settings → Appearance. Drag a section by its grip — or right-click its header — to move it between the left and right sidebars, and choose each section's side in Settings too.
+- **The Agents Git pane splits up.** Worktrees, History, and Working changes collapse individually and resize by dragging the dividers between them (double-click resets); sizes and collapsed state are remembered.
 
 ## [1.0.4] — 2026-12-10
 
