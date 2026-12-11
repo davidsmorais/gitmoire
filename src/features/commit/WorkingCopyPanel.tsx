@@ -349,6 +349,7 @@ export function WorkingCopyPanel() {
   const [hookFailure, setHookFailure] = useState<{ output: string } | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const aiRunRef = useRef(0);
+  const aiPreviousMessageRef = useRef<string | null>(null);
   const [reviewExpanded, setReviewExpanded] = useState(false);
   const [waitIndex, setWaitIndex] = useState(0);
   const [fileMenu, setFileMenu] = useState<{ x: number; y: number; file: FileStatus; staged: boolean } | null>(null);
@@ -627,6 +628,10 @@ export function WorkingCopyPanel() {
     if (aiBusy) {
       aiRunRef.current += 1;
       setAiBusy(false);
+      if (aiPreviousMessageRef.current !== null) {
+        setMessage(aiPreviousMessageRef.current);
+        aiPreviousMessageRef.current = null;
+      }
       useAiWork.getState().stopActivity();
       return;
     }
@@ -641,6 +646,7 @@ export function WorkingCopyPanel() {
     const controller = new AbortController();
     const run = ++aiRunRef.current;
     const stillRunning = () => aiRunRef.current === run;
+    aiPreviousMessageRef.current = message;
     const activityRun = useAiWork
       .getState()
       .startActivity('commitMessage', 'Writing the commit message…', controller);
@@ -665,8 +671,13 @@ export function WorkingCopyPanel() {
         },
       );
       if (!stillRunning()) return;
+      aiPreviousMessageRef.current = null;
       setMessage(buildMessage(generated));
     } catch (error) {
+      if (stillRunning() && aiPreviousMessageRef.current !== null) {
+        setMessage(aiPreviousMessageRef.current);
+        aiPreviousMessageRef.current = null;
+      }
       if (stillRunning() && !isAiAbortError(error)) {
         failToast('AI request', error);
       }

@@ -74,6 +74,7 @@ export function CreatePrDialog() {
   const [generating, setGenerating] = useState(false);
   const aiRun = useRef(0);
   const aiController = useRef<AbortController | null>(null);
+  const aiPreviousBody = useRef<string | null>(null);
   const baseTouched = useRef(false);
 
   const path = repo?.path ?? '';
@@ -109,6 +110,7 @@ export function CreatePrDialog() {
     aiRun.current += 1;
     aiController.current?.abort();
     aiController.current = null;
+    aiPreviousBody.current = null;
     baseTouched.current = false;
     setBase('');
     setReviewers([]);
@@ -187,6 +189,10 @@ export function CreatePrDialog() {
       aiRun.current += 1;
       aiController.current?.abort();
       aiController.current = null;
+      if (aiPreviousBody.current !== null) {
+        setBody(aiPreviousBody.current);
+        aiPreviousBody.current = null;
+      }
       setGenerating(false);
       return;
     }
@@ -194,6 +200,7 @@ export function CreatePrDialog() {
     const controller = new AbortController();
     aiController.current?.abort();
     aiController.current = controller;
+    aiPreviousBody.current = body;
     setGenerating(true);
     try {
       let commitLines = '';
@@ -224,10 +231,15 @@ export function CreatePrDialog() {
         },
       });
       if (run !== aiRun.current) return;
+      aiPreviousBody.current = null;
       setBody(text);
       setGenerating(false);
     } catch (err) {
       if (run !== aiRun.current) return;
+      if (aiPreviousBody.current !== null) {
+        setBody(aiPreviousBody.current);
+        aiPreviousBody.current = null;
+      }
       setGenerating(false);
       if (!isAiAbortError(err)) {
         toast.error(`Could not generate a description: ${(err as { message?: string }).message ?? err}`);

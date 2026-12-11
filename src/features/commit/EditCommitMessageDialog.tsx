@@ -72,6 +72,7 @@ export function EditCommitMessageDialog() {
   const [aiBusy, setAiBusy] = useState(false);
   const aiRunRef = useRef(0);
   const aiControllerRef = useRef<AbortController | null>(null);
+  const aiPreviousDraftRef = useRef<{ summary: string; body: string } | null>(null);
   const summaryRef = useRef<HTMLInputElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -80,6 +81,7 @@ export function EditCommitMessageDialog() {
     aiRunRef.current += 1;
     aiControllerRef.current?.abort();
     aiControllerRef.current = null;
+    aiPreviousDraftRef.current = null;
     setAiBusy(false);
     setCommit(null);
     setSaving(false);
@@ -231,6 +233,11 @@ export function EditCommitMessageDialog() {
       aiRunRef.current += 1;
       aiControllerRef.current?.abort();
       aiControllerRef.current = null;
+      if (aiPreviousDraftRef.current !== null) {
+        setSummary(aiPreviousDraftRef.current.summary);
+        setBody(aiPreviousDraftRef.current.body);
+        aiPreviousDraftRef.current = null;
+      }
       setAiBusy(false);
       return;
     }
@@ -244,6 +251,7 @@ export function EditCommitMessageDialog() {
     const controller = new AbortController();
     aiControllerRef.current?.abort();
     aiControllerRef.current = controller;
+    aiPreviousDraftRef.current = { summary, body };
     const stillRunning = () => aiRunRef.current === run && stillOpenFor(target.oid);
     setAiBusy(true);
     try {
@@ -269,11 +277,17 @@ export function EditCommitMessageDialog() {
         },
       );
       if (!stillRunning()) return;
+      aiPreviousDraftRef.current = null;
       const parts = splitCommitMessage(generated);
       setSummary(parts.summary);
       setBody(parts.body);
       setDescriptionHeight(null);
     } catch (error) {
+      if (stillRunning() && aiPreviousDraftRef.current !== null) {
+        setSummary(aiPreviousDraftRef.current.summary);
+        setBody(aiPreviousDraftRef.current.body);
+        aiPreviousDraftRef.current = null;
+      }
       if (stillRunning() && !isAiAbortError(error)) failToast('AI request', error);
     } finally {
       if (aiControllerRef.current === controller) aiControllerRef.current = null;
