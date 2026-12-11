@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use crate::error::{AppError, AppResult};
 
 use super::projects;
-use super::types::InstalledHerdrLayout;
+use super::types::{HerdrLayoutPreview, InstalledHerdrLayout};
 
 #[derive(Debug, Clone, Default)]
 pub struct AddLayoutOptions {

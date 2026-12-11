@@ -1403,6 +1403,157 @@ pub async fn projects_clear_logo(app: AppHandle, repoPath: String) -> AppResult<
 }
 
 #[tauri::command]
+pub async fn herdr_layout_preview(
+    app: AppHandle,
+    source: String,
+    layout: Option<String>,
+    branch: Option<String>,
+    into: Option<String>,
+) -> AppResult<crate::core::types::HerdrLayoutPreview> {
+    blocking(move || {
+        let base = projects_base(&app)?;
+        let home = crate::core::herdr_layout::herdr_home_dir()?;
+        crate::core::herdr_layout::preview_add_layout(
+            &source,
+            layout.as_deref(),
+            branch.as_deref(),
+            into.as_deref(),
+            &base,
+            &home,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn herdr_layout_add(
+    app: AppHandle,
+    source: String,
+    layout: Option<String>,
+    branch: Option<String>,
+    into: Option<String>,
+    noSwitch: bool,
+    force: bool,
+) -> AppResult<crate::core::types::HerdrLayoutRun> {
+    blocking(move || {
+        let base = projects_base(&app)?;
+        let home = crate::core::herdr_layout::herdr_home_dir()?;
+        let opts = crate::core::herdr_layout::AddLayoutOptions {
+            source,
+            layout,
+            branch,
+            into,
+            subdir: None,
+            dry_run: false,
+            yes: true,
+            no_switch: noSwitch,
+            force,
+        };
+        let mut out: Vec<u8> = Vec::new();
+        let code = crate::core::herdr_layout::run_add_layout(&opts, &base, &home, &mut out);
+        Ok(crate::core::types::HerdrLayoutRun {
+            code,
+            output: String::from_utf8_lossy(&out).into_owned(),
+        })
+    })
+    .await
+}
+
+fn herdr_captured(
+    app: &AppHandle,
+    run: impl FnOnce(&PathBuf, &PathBuf, &mut Vec<u8>) -> i32,
+) -> AppResult<crate::core::types::HerdrLayoutRun> {
+    let base = projects_base(app)?;
+    let home = crate::core::herdr_layout::herdr_home_dir()?;
+    let mut out: Vec<u8> = Vec::new();
+    let code = run(&base, &home, &mut out);
+    Ok(crate::core::types::HerdrLayoutRun {
+        code,
+        output: String::from_utf8_lossy(&out).into_owned(),
+    })
+}
+
+#[tauri::command]
+pub async fn herdr_layout_switch(
+    app: AppHandle,
+    target: String,
+) -> AppResult<crate::core::types::HerdrLayoutRun> {
+    blocking(move || {
+        herdr_captured(&app, |base, home, out| {
+            crate::core::herdr_layout::run_switch_layout(base, home, &target, out)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn herdr_layout_update(
+    app: AppHandle,
+    target: Option<String>,
+    noSwitch: bool,
+    force: bool,
+) -> AppResult<crate::core::types::HerdrLayoutRun> {
+    blocking(move || {
+        herdr_captured(&app, |base, home, out| {
+            crate::core::herdr_layout::run_update_layout(
+                &crate::core::herdr_layout::UpdateLayoutOptions {
+                    target: target.clone(),
+                    dry_run: false,
+                    yes: true,
+                    no_switch: noSwitch,
+                    force,
+                },
+                base,
+                home,
+                out,
+            )
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn herdr_layout_remove_plan(
+    app: AppHandle,
+    target: String,
+    force: bool,
+) -> AppResult<crate::core::herdr_layout::RemovePlan> {
+    blocking(move || {
+        let base = projects_base(&app)?;
+        let home = crate::core::herdr_layout::herdr_home_dir()?;
+        let state = projects::list(&base)?;
+        let entry =
+            crate::core::herdr_layout::resolve_layout_target(&state.herdr_layouts, Some(&target))?;
+        crate::core::herdr_layout::plan_remove(&base, &home, &entry, force)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn herdr_layout_remove(
+    app: AppHandle,
+    target: String,
+    force: bool,
+) -> AppResult<crate::core::types::HerdrLayoutRun> {
+    blocking(move || {
+        herdr_captured(&app, |base, home, out| {
+            crate::core::herdr_layout::run_remove_layout(
+                &crate::core::herdr_layout::RemoveLayoutOptions {
+                    yes: true,
+                    force,
+                    purge_clone: false,
+                },
+                base,
+                home,
+                &target,
+                out,
+            )
+        })
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn repo_images(path: String) -> AppResult<Vec<String>> {
     blocking(move || projects::repo_images(&path)).await
 }
