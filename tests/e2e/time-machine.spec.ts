@@ -8,6 +8,14 @@ test('scrubs a HEAD state and restores a discard only after confirmation', async
   const scrubber = dialog.getByRole('slider', { name: 'Scrub timeline' });
   await expect(scrubber).toBeVisible();
   await expect(dialog.getByText(/1 gained · 0 lost/)).toBeVisible();
+  const preview = dialog.getByRole('region', { name: 'Read-only preview' });
+  const timeline = dialog.getByRole('region', { name: 'Timeline entries' });
+  const dialogHeight = (await dialog.boundingBox())!.height;
+  expect((await preview.boundingBox())!.height).toBeGreaterThan(dialogHeight / 3);
+  expect((await timeline.boundingBox())!.height).toBeGreaterThan(dialogHeight / 5);
+  for (const pane of [timeline, preview]) {
+    expect(await pane.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  }
   await scrubber.focus();
   await page.keyboard.press('ArrowRight');
   await expect(dialog.getByRole('button', { name: /Discard snapshot/ })).toHaveAttribute('aria-pressed', 'true');

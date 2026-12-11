@@ -298,14 +298,14 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && closeDialog()}>
-      <DialogContent className="flex max-h-[85%] max-w-3xl flex-col">
-        <DialogHeader>
+      <DialogContent className="flex h-[85%] max-w-3xl flex-col gap-2">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Time Machine</DialogTitle>
           <DialogDescription>
             Scrub through recorded HEAD moves and discarded changes. Preview a state without touching your working copy.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+        <div className="flex shrink-0 items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
           <Archive className="mt-0.5 size-4 shrink-0" />
           <span>
             Git can expire reflog entries. Time Machine keeps the latest 100 discard and restore snapshots locally.
@@ -323,10 +323,10 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
               setSelectedOid(filtered[index].id);
               virtualizer.scrollToIndex(index);
             }}
-            className="w-full accent-primary"
+            className="w-full shrink-0 accent-primary"
           />
         )}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
           <Select value={refname} onValueChange={setRefname}>
             <SelectTrigger className="h-8 w-52 font-mono text-xs">
               <SelectValue />
@@ -367,7 +367,12 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
             {entries.length === 0 ? 'No reflog entries yet.' : 'No unreachable entries — nothing is lost.'}
           </div>
         ) : (
-          <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto rounded-md border border-border-subtle">
+          <div
+            ref={scrollRef}
+            role="region"
+            aria-label="Timeline entries"
+            className="min-h-0 flex-[2_1_0%] overflow-y-auto rounded-md border border-border-subtle"
+          >
             <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
               {items.map((item) => {
                 const { entry, snapshot, id, time } = filtered[item.index];
@@ -455,15 +460,19 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
             {!hasMore && <p className="px-3 py-2 text-xs text-muted">End of recorded history.</p>}
           </div>
         )}
-        {selected && !loading && detailLoading && (
-          <div className="flex items-center gap-2 text-xs text-muted">
-            <Spinner size={14} />
-            Loading preview…
+        {selected && !loading && (
+          <div className="flex min-h-0 flex-[3_1_0%] flex-col">
+            {detailLoading ? (
+              <div className="flex items-center gap-2 text-xs text-muted">
+                <Spinner size={14} />
+                Loading preview…
+              </div>
+            ) : detailError ? (
+              <p className="text-xs text-danger [overflow-wrap:anywhere]">{detailError}</p>
+            ) : (
+              <TimeMachinePreview history={detail} diffs={diffs} />
+            )}
           </div>
-        )}
-        {detailError && <p className="text-xs text-danger [overflow-wrap:anywhere]">{detailError}</p>}
-        {selected && !loading && !detailLoading && !detailError && (
-          <TimeMachinePreview history={detail} diffs={diffs} />
         )}
       </DialogContent>
     </Dialog>

@@ -13,7 +13,7 @@ export function TimeMachinePreview({ history, diffs }: { history: ReflogPreview 
   const gutterWidth = gutterWidthFor(graph.maxLane, laneWidth);
 
   return (
-    <section aria-label="Read-only preview" className="max-h-[42%] min-h-0 shrink overflow-auto rounded-md border border-border-subtle">
+    <section aria-label="Read-only preview" className="min-h-0 flex-1 overflow-auto rounded-md border border-border-subtle">
       {history && (
         <>
           <p className="px-3 py-2 text-xs text-muted">
