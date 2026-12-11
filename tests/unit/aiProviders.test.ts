@@ -247,6 +247,19 @@ describe('ai providers streaming', () => {
     expect(result.text).toBe('One two');
   });
 
+  it('ollama propagates mid-stream NDJSON error payloads instead of succeeding with partial text', async () => {
+    const provider = createAiProvider(
+      { provider: 'ollama', apiKey: '', model: 'llama3' },
+      fakeHttp('{}'),
+      undefined,
+      fakeHttpStream([
+        '{"message":{"content":"partial"},"done":false}\n',
+        '{"error":"model runner crashed"}\n',
+      ]),
+    );
+    await expect(provider.stream!(request)).rejects.toThrow(/model runner crashed/);
+  });
+
   it('surfaces non-2xx HTTP status errors when streaming', async () => {
     const provider = createAiProvider(
       { provider: 'openai', apiKey: 'sk-bad', model: 'gpt-4o-mini' },

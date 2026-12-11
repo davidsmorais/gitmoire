@@ -69,11 +69,13 @@ export function createNdjsonParser(onJson: (value: unknown) => void): StreamPars
   const splitter = createLineSplitter((line) => {
     const trimmed = line.trim();
     if (!trimmed) return;
+    let parsed: unknown;
     try {
-      onJson(JSON.parse(trimmed));
+      parsed = JSON.parse(trimmed);
     } catch {
       return;
     }
+    onJson(parsed);
   });
   return {
     push(chunk: string) {
