@@ -232,8 +232,11 @@ pub fn discard_all(path: &str) -> AppResult<Vec<String>> {
         .filter_map(|entry| entry.index_to_workdir())
         .flat_map(|delta| [delta.old_file().path(), delta.new_file().path()])
         .flatten()
-        .filter_map(Path::to_str)
-        .collect();
+        .map(|path| {
+            path.to_str()
+                .ok_or_else(|| AppError::other("cannot preserve a discard path that is not UTF-8"))
+        })
+        .collect::<AppResult<_>>()?;
     super::discard::record(&repo, &targets, false, || {
         for entry in statuses.iter() {
             if entry.status().is_wt_new() {

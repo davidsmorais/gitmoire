@@ -5088,6 +5088,24 @@ fn time_machine_restores_untracked_and_staged_contents() {
     assert_eq!(repo.read("tracked"), "unstaged\n");
 }
 
+#[cfg(unix)]
+#[test]
+fn time_machine_discard_all_preserves_changes_at_non_utf8_paths() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let repo = TempRepo::new();
+    let name = std::ffi::OsStr::from_bytes(b"non-utf8-\xff");
+    let file = repo.dir.join(name);
+    std::fs::write(&file, b"base\n").unwrap();
+    commit_all(&repo, "base");
+    std::fs::write(&file, b"keep me\n").unwrap();
+
+    let error = core::discard_all(repo.path()).unwrap_err();
+    assert!(error.to_string().contains("not UTF-8"), "{error}");
+    assert_eq!(std::fs::read(&file).unwrap(), b"keep me\n");
+    assert!(core::discard_snapshots(repo.path()).unwrap().is_empty());
+}
+
 #[test]
 fn bisect_converges_skips_and_resets() {
     let repo = TempRepo::new();
