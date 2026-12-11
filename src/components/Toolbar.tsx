@@ -725,11 +725,11 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <Hint label="Open reflog time-machine">
+      <Hint label="Open Time Machine">
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Open reflog time-machine"
+          aria-label="Open Time Machine"
           onClick={() => useReflog.getState().openDialog()}
         >
           <History />

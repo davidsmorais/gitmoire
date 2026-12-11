@@ -44,7 +44,8 @@ gitmoire/
 │   ├── unit/                  ← vitest: graphLayout, wordDiff, conflicts
 │   └── e2e/                   ← Playwright vs browser DEMO MODE (no native build needed)
 ├── scripts/generate-icons.mjs ← zero-dependency PNG icon generator
-└── .github/                   ← issue/PR templates + release CI (build-release.yml, publish-aur.yml); site/ is the landing page
+├── site/                      ← landing page
+└── .github/                   ← issue/PR templates, source CI and release workflows
 ```
 
 **Import aliases**: `@/` = `src`; `@darkmagicstudios/core` and `@darkmagicstudios/design-system` resolve to package **sources** (vite alias + tsconfig paths — no build step).
@@ -74,8 +75,8 @@ gitmoire/
 - With updater `createUpdaterArtifacts` on, `tauri build` exits 1 AFTER producing .app unless `TAURI_SIGNING_PRIVATE_KEY=$(cat ~/.tauri/gitmoire.key)` + empty `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` exported — .app still usable via `pnpm install:mac`.
 - Linux AppImage: `tauri dev` never bundles — use `pnpm tauri:build` (wrapper exports `NO_STRIP=1`; without it linuxdeploy's old `strip` chokes on Arch `.relr.dyn` sections and no `.AppImage` is produced). Same updater-signing exit-1 rule as macOS applies — the wrapper tolerates it once the `.AppImage` exists.
 - Root pnpm scripts must run **from repo root**; background shells don't persist `cd`.
-- Rust fmt/clippy are CI gates: `cargo fmt --check && cargo clippy --all-targets -- -D warnings`.
-- macOS bundles are ad-hoc signed (`bundle.macOS.signingIdentity: "-"`, DMS-012) so macOS TCC folder consent persists once per installed version instead of re-prompting every launch; `release.yml` verifies **every** produced `.app` with `codesign --verify` (no `APPLE_*` secrets needed for ad-hoc). Developer ID + notarization stay the future path for cross-update persistence.
+- Source CI runs frontend checks and Rust tests on Linux, macOS and Windows. Run `cargo fmt --check` and `cargo clippy --all-targets` when editing Rust.
+- macOS bundles are ad-hoc signed (`bundle.macOS.signingIdentity: "-"`, DMS-012) so macOS TCC folder consent persists once per installed version instead of re-prompting every launch; `build-release.yml` verifies **every** produced `.app` with `codesign --verify` (no `APPLE_*` secrets needed for ad-hoc). Developer ID + notarization stay the future path for cross-update persistence.
 
 ## Rust Engine — `src-tauri/src/`
 

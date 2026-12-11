@@ -80,6 +80,7 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { ipc, pickFile, type CliToolStatus, type HostingAccount } from '@/core/ipc';
+import { copyDiagnostics } from './copyDiagnostics';
 import { Avatar } from '@/components/Avatar';
 import { confirmDialog } from '@/components/confirm';
 import { useRepo } from '@/features/repository/store';
@@ -2804,6 +2805,9 @@ export function SettingsDialog() {
               ))}
             </div>
             <div className="border-t border-border-subtle px-4 py-3">
+              <Button variant="ghost" size="sm" className="mb-2 w-full justify-start px-0" onClick={() => void copyDiagnostics()}>
+                Copy diagnostics
+              </Button>
               <div className="flex items-center gap-2">
                 <Logo size={18} className="text-primary" />
                 <span className="text-xs text-faint">gitmoire</span>

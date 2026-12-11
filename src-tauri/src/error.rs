@@ -146,8 +146,16 @@ struct ErrorPayload<'a> {
 
 impl Serialize for AppError {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let category = match self {
+            Self::Git(_) => "git",
+            Self::Io(_) => "filesystem",
+            Self::HookFailed(_) => "hook",
+            _ => "application",
+        };
+        let code = self.code();
+        crate::diagnostics::record(code, category);
         ErrorPayload {
-            code: self.code(),
+            code,
             message: self.message(),
             detail: self.detail(),
         }

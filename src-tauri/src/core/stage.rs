@@ -191,6 +191,10 @@ fn unstaged_paths(repo: &git2::Repository) -> AppResult<Vec<String>> {
 
 pub fn discard_file(path: &str, file: &str) -> AppResult<bool> {
     let repo = super::repo::open(path)?;
+    super::discard::record(&repo, &[file], false, || discard_file_in_repo(&repo, file))
+}
+
+fn discard_file_in_repo(repo: &Repository, file: &str) -> AppResult<bool> {
     let workdir = repo
         .workdir()
         .ok_or_else(|| AppError::other("bare repository"))?;
@@ -203,11 +207,15 @@ pub fn discard_file(path: &str, file: &str) -> AppResult<bool> {
         }
     } else {
         let mut builder = git2::build::CheckoutBuilder::new();
-        builder.path(file).force().update_index(false);
+        builder
+            .path(file)
+            .disable_pathspec_match(true)
+            .force()
+            .update_index(false);
         repo.checkout_index(None, Some(&mut builder))?;
     }
-    let _ = super::lfs::smudge_path(&repo, file);
-    Ok(!unstaged_paths(&repo)?.iter().any(|p| p == file))
+    let _ = super::lfs::smudge_path(repo, file);
+    Ok(!unstaged_paths(repo)?.iter().any(|p| p == file))
 }
 
 pub fn discard_all(path: &str) -> AppResult<Vec<String>> {
@@ -219,30 +227,43 @@ pub fn discard_all(path: &str) -> AppResult<Vec<String>> {
     let mut opts = git2::StatusOptions::new();
     opts.include_untracked(true).recurse_untracked_dirs(true);
     let statuses = repo.statuses(Some(&mut opts))?;
-    for entry in statuses.iter() {
-        if entry.status().is_wt_new() {
-            if let Some(rel) = entry.path() {
-                let full = workdir.join(rel);
-                if full.is_file() || full.is_symlink() {
-                    let _ = std::fs::remove_file(full);
+    let targets: Vec<_> = statuses
+        .iter()
+        .filter_map(|entry| entry.index_to_workdir())
+        .flat_map(|delta| [delta.old_file().path(), delta.new_file().path()])
+        .flatten()
+        .map(|path| {
+            path.to_str()
+                .ok_or_else(|| AppError::other("cannot preserve a discard path that is not UTF-8"))
+        })
+        .collect::<AppResult<_>>()?;
+    super::discard::record(&repo, &targets, false, || {
+        for entry in statuses.iter() {
+            if entry.status().is_wt_new() {
+                if let Some(rel) = entry.path() {
+                    let full = workdir.join(rel);
+                    if full.is_file() || full.is_symlink() {
+                        let _ = std::fs::remove_file(full);
+                    }
                 }
             }
         }
-    }
+        let mut builder = git2::build::CheckoutBuilder::new();
+        builder.force().update_index(false);
+        repo.checkout_index(None, Some(&mut builder))?;
 
-    let mut builder = git2::build::CheckoutBuilder::new();
-    builder.force().update_index(false);
-    repo.checkout_index(None, Some(&mut builder))?;
-
-    let _ = super::lfs::smudge_repo(&repo);
-    unstaged_paths(&repo)
+        let _ = super::lfs::smudge_repo(&repo);
+        unstaged_paths(&repo)
+    })
 }
 
 pub fn discard_staged_file(path: &str, file: &str) -> AppResult<bool> {
     let repo = super::repo::open(path)?;
-    discard_to_head(&repo, file)?;
-    let _ = super::lfs::smudge_path(&repo, file);
-    Ok(!touched_paths(&repo)?.iter().any(|p| p == file))
+    super::discard::record(&repo, &[file], true, || {
+        discard_to_head(&repo, file)?;
+        let _ = super::lfs::smudge_path(&repo, file);
+        Ok(!touched_paths(&repo)?.iter().any(|p| p == file))
+    })
 }
 
 pub fn discard_staged_all(path: &str) -> AppResult<Vec<String>> {
@@ -276,15 +297,23 @@ pub fn discard_staged_all(path: &str) -> AppResult<Vec<String>> {
         })
         .collect();
     drop(statuses);
-    for file in staged.iter().chain(renamed_targets.iter()) {
-        discard_to_head(&repo, file)?;
-    }
-    let _ = super::lfs::smudge_repo(&repo);
-    let remaining = touched_paths(&repo)?;
-    Ok(staged
-        .into_iter()
-        .filter(|p| remaining.contains(p))
-        .collect())
+    let targets: Vec<_> = staged
+        .iter()
+        .chain(&renamed_targets)
+        .map(String::as_str)
+        .collect();
+    super::discard::record(&repo, &targets, true, || {
+        for file in staged.iter().chain(renamed_targets.iter()) {
+            discard_to_head(&repo, file)?;
+        }
+        let _ = super::lfs::smudge_repo(&repo);
+        let remaining = touched_paths(&repo)?;
+        Ok(staged
+            .iter()
+            .filter(|p| remaining.contains(p))
+            .cloned()
+            .collect())
+    })
 }
 
 fn is_real_dir(full: &Path) -> bool {
@@ -369,11 +398,22 @@ pub fn discard_files(path: &str, files: &[String]) -> AppResult<Vec<String>> {
         .ok_or_else(|| AppError::other("bare repository"))?
         .to_path_buf();
     let targets = expand_dir_entries(&repo, &workdir, files)?;
+    let paths: Vec<_> = targets.iter().map(String::as_str).collect();
+    super::discard::record(&repo, &paths, false, || {
+        discard_files_in_repo(&repo, &workdir, &targets)
+    })
+}
+
+fn discard_files_in_repo(
+    repo: &Repository,
+    workdir: &Path,
+    targets: &[String],
+) -> AppResult<Vec<String>> {
     let index = repo.index()?;
     let mut untracked: Vec<&String> = Vec::new();
     let mut tracked: Vec<&String> = Vec::new();
     let mut failed: Vec<String> = Vec::new();
-    for file in &targets {
+    for file in targets {
         if index_is_conflicted(&index, file) {
             failed.push(file.clone());
         } else if index.get_path(Path::new(file), 0).is_some() {
@@ -390,20 +430,23 @@ pub fn discard_files(path: &str, files: &[String]) -> AppResult<Vec<String>> {
             let _ = std::fs::remove_file(&full);
         }
     }
-    prune_empty_dirs(&workdir, &untracked_owned);
+    prune_empty_dirs(workdir, &untracked_owned);
     if !tracked.is_empty() {
         let mut builder = git2::build::CheckoutBuilder::new();
-        builder.force().update_index(false);
+        builder
+            .disable_pathspec_match(true)
+            .force()
+            .update_index(false);
         for file in &tracked {
             builder.path(file);
         }
         repo.checkout_index(None, Some(&mut builder))?;
     }
-    let _ = super::lfs::smudge_repo(&repo);
-    let remaining = unstaged_paths(&repo)?;
-    for leftover in targets.into_iter().filter(|p| remaining.contains(p)) {
-        if !failed.contains(&leftover) {
-            failed.push(leftover);
+    let _ = super::lfs::smudge_repo(repo);
+    let remaining = unstaged_paths(repo)?;
+    for leftover in targets.iter().filter(|p| remaining.contains(p)) {
+        if !failed.contains(leftover) {
+            failed.push(leftover.clone());
         }
     }
     Ok(failed)
@@ -416,20 +459,23 @@ pub fn discard_staged_files(path: &str, files: &[String]) -> AppResult<Vec<Strin
         .ok_or_else(|| AppError::other("bare repository"))?
         .to_path_buf();
     let targets = expand_dir_entries(&repo, &workdir, files)?;
-    let mut failed: Vec<String> = Vec::new();
-    for file in &targets {
-        if discard_to_head(&repo, file).is_err() {
-            failed.push(file.clone());
+    let paths: Vec<_> = targets.iter().map(String::as_str).collect();
+    super::discard::record(&repo, &paths, true, || {
+        let mut failed: Vec<String> = Vec::new();
+        for file in &targets {
+            if discard_to_head(&repo, file).is_err() {
+                failed.push(file.clone());
+            }
         }
-    }
-    let _ = super::lfs::smudge_repo(&repo);
-    let remaining = touched_paths(&repo)?;
-    for leftover in targets.into_iter().filter(|p| remaining.contains(p)) {
-        if !failed.contains(&leftover) {
-            failed.push(leftover);
+        let _ = super::lfs::smudge_repo(&repo);
+        let remaining = touched_paths(&repo)?;
+        for leftover in targets.iter().filter(|p| remaining.contains(p)) {
+            if !failed.contains(leftover) {
+                failed.push(leftover.clone());
+            }
         }
-    }
-    Ok(failed)
+        Ok(failed)
+    })
 }
 
 pub fn checkout_file(path: &str, file: &str, rev: &str) -> AppResult<()> {
@@ -469,7 +515,7 @@ pub fn checkout_file(path: &str, file: &str, rev: &str) -> AppResult<()> {
 }
 
 #[cfg(unix)]
-fn set_executable(target: &Path, executable: bool) {
+pub(super) fn set_executable(target: &Path, executable: bool) {
     use std::os::unix::fs::PermissionsExt;
     if let Ok(meta) = std::fs::metadata(target) {
         let mut perms = meta.permissions();
@@ -484,7 +530,7 @@ fn set_executable(target: &Path, executable: bool) {
 }
 
 #[cfg(not(unix))]
-fn set_executable(_target: &Path, _executable: bool) {}
+pub(super) fn set_executable(_target: &Path, _executable: bool) {}
 
 fn discard_to_head(repo: &git2::Repository, file: &str) -> AppResult<()> {
     let workdir = repo
@@ -499,7 +545,7 @@ fn discard_to_head(repo: &git2::Repository, file: &str) -> AppResult<()> {
     if in_head {
         let tree = head_tree.as_ref().expect("checked above");
         let mut builder = git2::build::CheckoutBuilder::new();
-        builder.path(file).force();
+        builder.path(file).disable_pathspec_match(true).force();
         repo.checkout_tree(tree.as_object(), Some(&mut builder))?;
     } else {
         let mut index = repo.index()?;
@@ -784,8 +830,9 @@ pub fn discard_line(path: &str, file: &str, kind: &str, line_no: u32) -> AppResu
     }
     let patch_text = single_line_patch(&diff, hunk_index, &selected, true)?;
     let patch = git2::Diff::from_buffer(patch_text.as_bytes())?;
-    repo.apply(&patch, ApplyLocation::WorkDir, None)?;
-    Ok(())
+    super::discard::record(&repo, &[file], false, || {
+        Ok(repo.apply(&patch, ApplyLocation::WorkDir, None)?)
+    })
 }
 
 fn isolated_hunk_patch(diff: &git2::Diff, hunk_index: usize) -> AppResult<String> {
@@ -863,6 +910,7 @@ pub fn discard_hunk(path: &str, file: &str, hunk_index: usize) -> AppResult<()> 
     }
     let patch_text = single_line_patch(&diff, hunk_index, &selected, true)?;
     let patch = git2::Diff::from_buffer(patch_text.as_bytes())?;
-    repo.apply(&patch, ApplyLocation::WorkDir, None)?;
-    Ok(())
+    super::discard::record(&repo, &[file], false, || {
+        Ok(repo.apply(&patch, ApplyLocation::WorkDir, None)?)
+    })
 }

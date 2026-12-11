@@ -1,4 +1,4 @@
-import type { EditorInfo, OpOutcome } from './ipc';
+import type { DiscardSnapshot, EditorInfo, OpOutcome, ReflogPreview } from './ipc';
 import type { BlameHunk, FileBlame } from '@darkmagicstudios/core';
 import { fileDiffToPatch, splitCommitMessage } from '@darkmagicstudios/core';
 import type { ReplayCommit, ReplayQuery } from '@darkmagicstudios/core';
@@ -1458,4 +1458,40 @@ export function demoReflogRestore(
     oid,
     branch: mode === 'branch' ? (branchName && branchName.trim() ? branchName.trim() : `recovered/${short}`) : null,
   };
+}
+
+export function demoReflogPreview(oldOid: string, newOid: string): ReflogPreview {
+  const index = ALL_COMMITS.findIndex((commit) => commit.oid === newOid);
+  return {
+    commits: ALL_COMMITS.slice(Math.max(0, index), Math.max(0, index) + 18),
+    diffs: demoCommitDiff(),
+    gained: oldOid === newOid ? 0 : 1,
+    lost: 0,
+  };
+}
+
+const demoSnapshots: DiscardSnapshot[] = [{
+  id: 'demo-discard',
+  time: ALL_COMMITS[0].committer.time,
+  files: [demoCommitDiff()[0].path],
+  isRestore: false,
+}];
+
+export function demoDiscardSnapshots(): DiscardSnapshot[] {
+  return [...demoSnapshots];
+}
+
+export function demoDiscardSnapshotPreview(id: string): FileDiff[] {
+  const snapshot = demoSnapshots.find((item) => item.id === id);
+  return snapshot ? demoCommitDiff().filter((file) => snapshot.files.includes(file.path)) : [];
+}
+
+export function demoDiscardSnapshotRestore(id: string): void {
+  const original = demoSnapshots.find((item) => item.id === id);
+  if (original) demoSnapshots.unshift({
+    ...original,
+    id: `demo-restore-${demoSnapshots.length}`,
+    time: Math.floor(Date.now() / 1000),
+    isRestore: true,
+  });
 }

@@ -1,10 +1,61 @@
+use std::collections::{HashMap, HashSet};
+
 use git2::{Oid, Repository};
+use serde::Serialize;
 
 use crate::error::{AppError, AppResult};
 
 use super::types::{ReflogEntry, ReflogRestoreResult, SignatureInfo};
 
 const DEFAULT_LIMIT: usize = 100;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    pub commits: Vec<super::types::CommitInfo>,
+    pub diffs: Vec<super::types::FileDiff>,
+    pub gained: Option<usize>,
+    pub lost: Option<usize>,
+}
+
+pub fn preview(path: &str, old_oid: &str, new_oid: &str) -> AppResult<Preview> {
+    let repo = super::repo::open(path)?;
+    let old = Oid::from_str(old_oid)?;
+    let new = Oid::from_str(new_oid)?;
+    let commit = repo.find_commit(new)?;
+    let after = commit.tree()?;
+    let (before, counts) = if old.is_zero() {
+        (None, Some((1, 0)))
+    } else if let Ok(previous) = repo.find_commit(old) {
+        (
+            Some(previous.tree()?),
+            Some(repo.graph_ahead_behind(new, old)?),
+        )
+    } else {
+        (Some(after.clone()), None)
+    };
+    let mut walk = repo.revwalk()?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
+    walk.push(new)?;
+    let commits = walk
+        .take(18)
+        .map(|oid| {
+            let commit = repo.find_commit(oid?)?;
+            Ok(super::history::commit_info(
+                &commit,
+                &HashMap::new(),
+                Some(new),
+                &HashSet::new(),
+            ))
+        })
+        .collect::<AppResult<_>>()?;
+    Ok(Preview {
+        commits,
+        diffs: super::diff::snapshot_diff(&repo, before.as_ref(), &after)?,
+        gained: counts.map(|p| p.0),
+        lost: counts.map(|p| p.1),
+    })
+}
 
 fn resolve_refname(repo: &Repository, refname: Option<&str>) -> String {
     match refname {
@@ -148,7 +199,27 @@ pub fn restore(
             })
         }
         "reset-hard" | "reset" => {
-            super::branch::reset(path, &canonical, "hard")?;
+            let repo = super::repo::open(path)?;
+            let mut status_opts = git2::StatusOptions::new();
+            status_opts
+                .include_untracked(true)
+                .recurse_untracked_dirs(true);
+            if repo.state() != git2::RepositoryState::Clean
+                || !repo.statuses(Some(&mut status_opts))?.is_empty()
+            {
+                return Err(AppError::other(
+                    "commit or stash working changes before resetting",
+                ));
+            }
+            let target = repo.find_commit(parsed)?;
+            super::misc::with_submodule_sync(path, || {
+                let mut checkout = git2::build::CheckoutBuilder::new();
+                checkout.safe().overwrite_ignored(false);
+                repo.checkout_tree(target.as_object(), Some(&mut checkout))?;
+                repo.reset(target.as_object(), git2::ResetType::Soft, None)?;
+                let _ = super::lfs::smudge_repo(&repo);
+                Ok(())
+            })?;
             Ok(ReflogRestoreResult {
                 mode: "reset-hard".to_string(),
                 oid: canonical,

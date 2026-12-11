@@ -7,6 +7,7 @@ mod ai_sessions;
 mod cli;
 mod commands;
 mod core;
+mod diagnostics;
 mod editors;
 mod error;
 mod forge;
@@ -51,6 +52,10 @@ pub mod test_api {
         commit_file_diff, commit_file_diff_opts, commit_files, file_diff, file_diff_opts,
         DIFF_LINE_CAP,
     };
+    pub use crate::core::discard::{
+        list as discard_snapshots, preview as discard_snapshot_preview,
+        restore as discard_snapshot_restore,
+    };
     pub use crate::core::herdr_layout::{
         apply_remove as herdr_apply_remove, audit_mod_dirs as herdr_audit_mod_dirs,
         discover_layouts as herdr_discover_layouts, merge_keys as herdr_merge_keys,
@@ -88,7 +93,9 @@ pub mod test_api {
         remove_directory as projects_remove_directory, repo_images, scan as projects_scan,
         set_logo as projects_set_logo, unregister_herdr_layout as projects_unregister_herdr_layout,
     };
-    pub use crate::core::reflog::{list as reflog_list, restore as reflog_restore};
+    pub use crate::core::reflog::{
+        list as reflog_list, preview as reflog_preview, restore as reflog_restore,
+    };
     pub use crate::core::remote::{
         add as remote_add, checkout_remote_ref, delete_branch as remote_delete_branch, fetch,
         fetch_remote_ref_branch, list as remote_list, pull, pull_branch, pull_preview, pull_with,
@@ -149,6 +156,7 @@ pub fn run() {
                 let _ = hook_app.emit("git-hook-failed", output);
             }));
             if let Ok(dir) = app.path().app_config_dir() {
+                diagnostics::init(dir.clone());
                 let _ = core::accounts::CONFIG_DIR.set(dir);
             }
             {
@@ -195,6 +203,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::diagnostics_export,
             orchestra::orchestra_drain,
             orchestra::orchestra_send,
             orchestra::orchestra_history,
@@ -291,6 +300,10 @@ pub fn run() {
             commands::rebase_interactive,
             commands::reflog_list,
             commands::reflog_restore,
+            commands::reflog_preview,
+            commands::discard_snapshots,
+            commands::discard_snapshot_preview,
+            commands::discard_snapshot_restore,
             commands::cherry_pick,
             commands::cherry_pick_many,
             commands::cherry_pick_continue,

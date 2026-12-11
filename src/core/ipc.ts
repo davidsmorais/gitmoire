@@ -155,6 +155,20 @@ export interface AccountCheckResult {
 export const isTauri = (): boolean =>
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
+export interface DiscardSnapshot {
+  id: string;
+  time: number;
+  files: string[];
+  isRestore: boolean;
+}
+
+export interface ReflogPreview {
+  commits: CommitInfo[];
+  diffs: FileDiff[];
+  gained: number | null;
+  lost: number | null;
+}
+
 if (!isTauri()) {
   demo = await import('./demo');
 }
@@ -201,6 +215,10 @@ function demoAiKeysSave(keys: Record<string, string>): void {
 }
 
 export const ipc = {
+  async diagnosticsExport(): Promise<string> {
+    if (!isTauri()) return 'gitmoire (browser demo)\nOS and Git engine versions are available in the desktop app.\n\nNo recent errors.';
+    return invoke('diagnostics_export');
+  },
   async openRepository(path: string): Promise<RepositoryInfo> {
     if (!isTauri()) {
       await delay();
@@ -703,6 +721,22 @@ Subject: [PATCH] demo
       return demo.demoReflogRestore(oid, mode, branchName ?? null);
     }
     return invoke('reflog_restore', { path, oid, mode, branchName: branchName ?? null });
+  },
+  async reflogPreview(path: string, oldOid: string, newOid: string): Promise<ReflogPreview> {
+    if (!isTauri()) return demo.demoReflogPreview(oldOid, newOid);
+    return invoke('reflog_preview', { path, oldOid, newOid });
+  },
+  async discardSnapshots(path: string): Promise<DiscardSnapshot[]> {
+    if (!isTauri()) return demo.demoDiscardSnapshots();
+    return invoke('discard_snapshots', { path });
+  },
+  async discardSnapshotPreview(path: string, id: string): Promise<FileDiff[]> {
+    if (!isTauri()) return demo.demoDiscardSnapshotPreview(id);
+    return invoke('discard_snapshot_preview', { path, id });
+  },
+  async discardSnapshotRestore(path: string, id: string): Promise<void> {
+    if (!isTauri()) return demo.demoDiscardSnapshotRestore(id);
+    return invoke('discard_snapshot_restore', { path, id });
   },
 
   async remotes(path: string): Promise<RemoteInfo[]> {

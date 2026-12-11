@@ -58,6 +58,17 @@ fn make_diff<'a>(
 
 pub const DIFF_LINE_CAP: usize = 20_000;
 
+pub(super) fn snapshot_diff(
+    repo: &Repository,
+    before: Option<&git2::Tree<'_>>,
+    after: &git2::Tree<'_>,
+) -> AppResult<Vec<FileDiff>> {
+    let diff = repo.diff_tree_to_tree(before, Some(after), None)?;
+    (0..diff.deltas().len())
+        .map(|i| file_diff_from(repo, &diff, i, false, cap_for(false)))
+        .collect()
+}
+
 struct PatchHunks {
     hunks: Vec<DiffHunk>,
     additions: u32,

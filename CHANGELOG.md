@@ -8,6 +8,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ### ✨ Improvements
 
+- **Time Machine.** Scrub HEAD changes and local discard snapshots together, preview the historical graph and diffs, and recover commits or discarded work. Snapshot restores can be reversed from the timeline.
+- **Copy diagnostics.** Get version information and redacted recent engine errors from Settings or the command palette. Logs stay on your device.
+
 - **Install Herdr gallery layouts from the terminal.** `gitmoire add layout <repo>`
   takes an owner/repo slug, a git URL, or a local path to a Herdr layout repository,
   clones it into gitmoire's `herdr-layouts` folder, registers it as a project, audits
