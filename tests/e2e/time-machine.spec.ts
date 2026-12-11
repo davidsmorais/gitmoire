@@ -31,6 +31,27 @@ test('scrubs a HEAD state and restores a discard only after confirmation', async
   await expect(dialog.getByRole('button', { name: 'Undo restore' })).toBeVisible();
 });
 
+test('keeps the timeline actions and preview reachable in a short zoomed window', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 450 });
+  await page.goto('/');
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await page.getByRole('button', { name: 'Open Time Machine', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Time Machine', exact: true });
+  const preview = dialog.getByRole('region', { name: 'Read-only preview' });
+  const gained = preview.getByText(/1 gained · 0 lost/);
+  await expect(gained).toBeVisible();
+  await page.evaluate(() => document.documentElement.style.setProperty('zoom', '1.5'));
+  const timeline = dialog.getByRole('region', { name: 'Timeline entries' });
+  expect((await timeline.boundingBox())!.height).toBeGreaterThan(140);
+  expect((await preview.boundingBox())!.height).toBeGreaterThan(140);
+  expect(await dialog.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  const restore = timeline.getByRole('button', { name: 'Restore discard' });
+  await restore.scrollIntoViewIfNeeded();
+  await expect(restore).toBeInViewport({ ratio: 1 });
+  await gained.scrollIntoViewIfNeeded();
+  await expect(gained).toBeInViewport({ ratio: 1 });
+});
+
 test('copies a diagnostics report from Settings', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/');

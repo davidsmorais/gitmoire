@@ -371,7 +371,7 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
             ref={scrollRef}
             role="region"
             aria-label="Timeline entries"
-            className="min-h-0 flex-[2_1_0%] overflow-y-auto rounded-md border border-border-subtle"
+            className="min-h-28 flex-[2_1_0%] overflow-y-auto rounded-md border border-border-subtle"
           >
             <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
               {items.map((item) => {
@@ -461,7 +461,7 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
           </div>
         )}
         {selected && !loading && (
-          <div className="flex min-h-0 flex-[3_1_0%] flex-col">
+          <div className="flex min-h-28 flex-[3_1_0%] flex-col">
             {detailLoading ? (
               <div className="flex items-center gap-2 text-xs text-muted">
                 <Spinner size={14} />
