@@ -1,14 +1,20 @@
 import {
+  AiAbortError,
   AiError,
+  isAiAbortError,
   type AiCompletionRequest,
   type AiCompletionResult,
   type AiConfig,
   type AiProvider,
   type AiProviderKind,
+  type AiStreamOptions,
   type CliRunner,
+  type CliStreamRunner,
   type HttpClient,
+  type HttpStreamClient,
 } from './types';
 import { cliAgentProvider } from './cliAgents';
+import { createNdjsonParser, createSseParser, type StreamParser } from './stream';
 
 async function postJson(
   http: HttpClient,
@@ -31,6 +37,58 @@ async function postJson(
   } catch {
     throw new AiError(`${provider} returned invalid JSON`, provider);
   }
+}
+
+async function postStream(
+  httpStream: HttpStreamClient,
+  url: string,
+  headers: Record<string, string>,
+  payload: unknown,
+  provider: string,
+  parser: StreamParser,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (signal?.aborted) throw new AiAbortError();
+  let streamError: unknown = null;
+  try {
+    const res = await httpStream(
+      {
+        url,
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...headers },
+        body: JSON.stringify(payload),
+      },
+      {
+        signal,
+        onChunk(chunk) {
+          if (streamError) return;
+          try {
+            parser.push(chunk);
+          } catch (error) {
+            streamError = error;
+          }
+        },
+      },
+    );
+    if (res.status < 200 || res.status >= 300) {
+      const detail = res.error ? `: ${res.error.slice(0, 300)}` : '';
+      throw new AiError(`${provider} request failed (${res.status})${detail}`, provider, res.status);
+    }
+  } catch (error) {
+    if (isAiAbortError(error) || signal?.aborted) throw new AiAbortError();
+    if (error instanceof AiError) throw error;
+    const status = typeof (error as { status?: unknown })?.status === 'number'
+      ? (error as { status: number }).status
+      : undefined;
+    const detail = error instanceof Error ? error.message : String(error);
+    if (status) {
+      throw new AiError(`${provider} request failed (${status}): ${detail.slice(0, 300)}`, provider, status);
+    }
+    throw new AiError(`${provider} request failed: ${detail.slice(0, 300)}`, provider);
+  }
+  if (streamError) throw streamError;
+  if (signal?.aborted) throw new AiAbortError();
+  parser.flush();
 }
 
 const REASONING_MODEL = /^(o\d|gpt-5(?!-chat))/i;
@@ -64,6 +122,10 @@ export function openAiRequestBody(
 }
 
 type ChatCompletion = { choices?: Array<{ message?: { content?: string }; finish_reason?: string }> };
+type ChatCompletionChunk = {
+  choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
+  error?: { message?: string };
+};
 
 function openAiCompatible(
   id: AiProviderKind,
@@ -71,16 +133,55 @@ function openAiCompatible(
   http: HttpClient,
   config: AiConfig,
   defaultBaseUrl: string,
+  httpStream?: HttpStreamClient,
 ): AiProvider {
   const baseUrl = (config.baseUrl || defaultBaseUrl).replace(/\/$/, '');
+  const authHeaders = (): Record<string, string> =>
+    config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {};
   const send = async (request: AiCompletionRequest, budget?: number) =>
     (await postJson(
       http,
       `${baseUrl}/chat/completions`,
-      config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {},
+      authHeaders(),
       openAiRequestBody(id, config, request, budget),
       label,
     )) as ChatCompletion;
+  const sendStream = async (
+    request: AiCompletionRequest,
+    options: AiStreamOptions | undefined,
+    budget?: number,
+  ): Promise<{ text: string; finishReason: string | null }> => {
+    let text = '';
+    let finishReason: string | null = null;
+    const parser = createSseParser((data) => {
+      let parsed: ChatCompletionChunk;
+      try {
+        parsed = JSON.parse(data) as ChatCompletionChunk;
+      } catch {
+        return;
+      }
+      if (parsed.error?.message) {
+        throw new AiError(`${label} stream error: ${parsed.error.message}`, label);
+      }
+      const choice = parsed.choices?.[0];
+      if (choice?.finish_reason) finishReason = choice.finish_reason;
+      const delta = choice?.delta?.content;
+      if (typeof delta === 'string' && delta.length > 0) {
+        text += delta;
+        options?.onDelta?.(delta);
+      }
+    });
+    await postStream(
+      httpStream!,
+      `${baseUrl}/chat/completions`,
+      authHeaders(),
+      { ...openAiRequestBody(id, config, request, budget), stream: true },
+      label,
+      parser,
+      options?.signal,
+    );
+    return { text, finishReason };
+  };
   return {
     id,
     label,
@@ -96,12 +197,32 @@ function openAiCompatible(
       if (typeof text !== 'string' || !text.trim()) throw new AiError(`${label} returned no content`, label);
       return { text, model: config.model, provider: id };
     },
+    ...(httpStream
+      ? {
+          async stream(
+            request: AiCompletionRequest,
+            options?: AiStreamOptions,
+          ): Promise<AiCompletionResult> {
+            let outcome = await sendStream(request, options);
+            const ranOut = outcome.finishReason === 'length';
+            if (!outcome.text.trim() && ranOut && id === 'openai' && isOpenAiReasoningModel(config.model)) {
+              outcome = await sendStream(
+                request,
+                options,
+                (request.maxTokens ?? DEFAULT_MAX_TOKENS) * 4,
+              );
+            }
+            if (!outcome.text.trim()) throw new AiError(`${label} returned no content`, label);
+            return { text: outcome.text, model: config.model, provider: id };
+          },
+        }
+      : {}),
     async ping() {
       try {
         const res = await http({
           url: `${baseUrl}/models`,
           method: 'GET',
-          headers: config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {},
+          headers: authHeaders(),
         });
         return res.status >= 200 && res.status < 300;
       } catch {
@@ -111,29 +232,38 @@ function openAiCompatible(
   };
 }
 
-function anthropicProvider(http: HttpClient, config: AiConfig): AiProvider {
+function anthropicProvider(
+  http: HttpClient,
+  config: AiConfig,
+  httpStream?: HttpStreamClient,
+): AiProvider {
   const baseUrl = (config.baseUrl || 'https://api.anthropic.com').replace(/\/$/, '');
+  const buildBody = (request: AiCompletionRequest, stream?: boolean) => {
+    const system = request.messages
+      .filter((m) => m.role === 'system')
+      .map((m) => m.content)
+      .join('\n\n');
+    return {
+      model: config.model,
+      max_tokens: request.maxTokens ?? 1024,
+      temperature: request.temperature ?? 0.4,
+      ...(system ? { system } : {}),
+      ...(stream ? { stream: true } : {}),
+      messages: request.messages
+        .filter((m) => m.role !== 'system')
+        .map((m) => ({ role: m.role, content: m.content })),
+    };
+  };
+  const headers = { 'x-api-key': config.apiKey, 'anthropic-version': '2023-06-01' };
   return {
     id: 'anthropic',
     label: 'Anthropic',
     async complete(request): Promise<AiCompletionResult> {
-      const system = request.messages
-        .filter((m) => m.role === 'system')
-        .map((m) => m.content)
-        .join('\n\n');
       const data = (await postJson(
         http,
         `${baseUrl}/v1/messages`,
-        { 'x-api-key': config.apiKey, 'anthropic-version': '2023-06-01' },
-        {
-          model: config.model,
-          max_tokens: request.maxTokens ?? 1024,
-          temperature: request.temperature ?? 0.4,
-          ...(system ? { system } : {}),
-          messages: request.messages
-            .filter((m) => m.role !== 'system')
-            .map((m) => ({ role: m.role, content: m.content })),
-        },
+        headers,
+        buildBody(request),
         'Anthropic',
       )) as { content?: Array<{ type: string; text?: string }> };
       const text = data.content
@@ -143,6 +273,54 @@ function anthropicProvider(http: HttpClient, config: AiConfig): AiProvider {
       if (!text) throw new AiError('Anthropic returned no content', 'anthropic');
       return { text, model: config.model, provider: 'anthropic' };
     },
+    ...(httpStream
+      ? {
+          async stream(
+            request: AiCompletionRequest,
+            options?: AiStreamOptions,
+          ): Promise<AiCompletionResult> {
+            let text = '';
+            const parser = createSseParser((data) => {
+              let parsed: {
+                type?: string;
+                delta?: { type?: string; text?: string };
+                error?: { message?: string };
+              };
+              try {
+                parsed = JSON.parse(data);
+              } catch {
+                return;
+              }
+              if (parsed.type === 'error') {
+                throw new AiError(
+                  `Anthropic stream error: ${parsed.error?.message || 'unknown error'}`,
+                  'anthropic',
+                );
+              }
+              if (
+                parsed.type === 'content_block_delta' &&
+                parsed.delta?.type === 'text_delta' &&
+                typeof parsed.delta.text === 'string' &&
+                parsed.delta.text.length > 0
+              ) {
+                text += parsed.delta.text;
+                options?.onDelta?.(parsed.delta.text);
+              }
+            });
+            await postStream(
+              httpStream,
+              `${baseUrl}/v1/messages`,
+              headers,
+              buildBody(request, true),
+              'Anthropic',
+              parser,
+              options?.signal,
+            );
+            if (!text.trim()) throw new AiError('Anthropic returned no content', 'anthropic');
+            return { text, model: config.model, provider: 'anthropic' };
+          },
+        }
+      : {}),
     async ping() {
       try {
         const result = await this.complete({
@@ -157,39 +335,88 @@ function anthropicProvider(http: HttpClient, config: AiConfig): AiProvider {
   };
 }
 
-function geminiProvider(http: HttpClient, config: AiConfig): AiProvider {
+function geminiProvider(
+  http: HttpClient,
+  config: AiConfig,
+  httpStream?: HttpStreamClient,
+): AiProvider {
   const baseUrl = (config.baseUrl || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
+  const buildBody = (request: AiCompletionRequest) => {
+    const system = request.messages
+      .filter((m) => m.role === 'system')
+      .map((m) => m.content)
+      .join('\n\n');
+    return {
+      ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
+      contents: request.messages
+        .filter((m) => m.role !== 'system')
+        .map((m) => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: m.content }],
+        })),
+      generationConfig: {
+        maxOutputTokens: request.maxTokens ?? 1024,
+        temperature: request.temperature ?? 0.4,
+      },
+    };
+  };
   return {
     id: 'gemini',
     label: 'Google Gemini',
     async complete(request): Promise<AiCompletionResult> {
-      const system = request.messages
-        .filter((m) => m.role === 'system')
-        .map((m) => m.content)
-        .join('\n\n');
       const data = (await postJson(
         http,
         `${baseUrl}/v1beta/models/${config.model}:generateContent?key=${config.apiKey}`,
         {},
-        {
-          ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
-          contents: request.messages
-            .filter((m) => m.role !== 'system')
-            .map((m) => ({
-              role: m.role === 'assistant' ? 'model' : 'user',
-              parts: [{ text: m.content }],
-            })),
-          generationConfig: {
-            maxOutputTokens: request.maxTokens ?? 1024,
-            temperature: request.temperature ?? 0.4,
-          },
-        },
+        buildBody(request),
         'Gemini',
       )) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
       const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('');
       if (!text) throw new AiError('Gemini returned no content', 'gemini');
       return { text, model: config.model, provider: 'gemini' };
     },
+    ...(httpStream
+      ? {
+          async stream(
+            request: AiCompletionRequest,
+            options?: AiStreamOptions,
+          ): Promise<AiCompletionResult> {
+            let text = '';
+            const parser = createSseParser((data) => {
+              let parsed: {
+                candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+                error?: { message?: string };
+              };
+              try {
+                parsed = JSON.parse(data);
+              } catch {
+                return;
+              }
+              if (parsed.error?.message) {
+                throw new AiError(`Gemini stream error: ${parsed.error.message}`, 'gemini');
+              }
+              const delta = parsed.candidates?.[0]?.content?.parts
+                ?.map((p) => p.text ?? '')
+                .join('');
+              if (delta) {
+                text += delta;
+                options?.onDelta?.(delta);
+              }
+            });
+            await postStream(
+              httpStream,
+              `${baseUrl}/v1beta/models/${config.model}:streamGenerateContent?alt=sse&key=${config.apiKey}`,
+              {},
+              buildBody(request),
+              'Gemini',
+              parser,
+              options?.signal,
+            );
+            if (!text.trim()) throw new AiError('Gemini returned no content', 'gemini');
+            return { text, model: config.model, provider: 'gemini' };
+          },
+        }
+      : {}),
     async ping() {
       try {
         const res = await http({
@@ -205,7 +432,11 @@ function geminiProvider(http: HttpClient, config: AiConfig): AiProvider {
   };
 }
 
-function ollamaProvider(http: HttpClient, config: AiConfig): AiProvider {
+function ollamaProvider(
+  http: HttpClient,
+  config: AiConfig,
+  httpStream?: HttpStreamClient,
+): AiProvider {
   const baseUrl = (config.baseUrl || 'http://localhost:11434').replace(/\/$/, '');
   return {
     id: 'ollama',
@@ -227,6 +458,43 @@ function ollamaProvider(http: HttpClient, config: AiConfig): AiProvider {
       if (typeof text !== 'string' || !text.trim()) throw new AiError('Ollama returned no content', 'ollama');
       return { text, model: config.model, provider: 'ollama' };
     },
+    ...(httpStream
+      ? {
+          async stream(
+            request: AiCompletionRequest,
+            options?: AiStreamOptions,
+          ): Promise<AiCompletionResult> {
+            let text = '';
+            const parser = createNdjsonParser((value) => {
+              const parsed = value as { message?: { content?: string }; error?: string };
+              if (parsed.error) {
+                throw new AiError(`Ollama stream error: ${parsed.error}`, 'ollama');
+              }
+              const delta = parsed.message?.content;
+              if (typeof delta === 'string' && delta.length > 0) {
+                text += delta;
+                options?.onDelta?.(delta);
+              }
+            });
+            await postStream(
+              httpStream,
+              `${baseUrl}/api/chat`,
+              {},
+              {
+                model: config.model,
+                messages: request.messages,
+                stream: true,
+                options: { temperature: request.temperature ?? 0.4 },
+              },
+              'Ollama',
+              parser,
+              options?.signal,
+            );
+            if (!text.trim()) throw new AiError('Ollama returned no content', 'ollama');
+            return { text, model: config.model, provider: 'ollama' };
+          },
+        }
+      : {}),
     async ping() {
       try {
         const res = await http({ url: `${baseUrl}/api/tags`, method: 'GET', headers: {} });
@@ -238,21 +506,27 @@ function ollamaProvider(http: HttpClient, config: AiConfig): AiProvider {
   };
 }
 
-export function createAiProvider(config: AiConfig, http: HttpClient, cli?: CliRunner): AiProvider {
+export function createAiProvider(
+  config: AiConfig,
+  http: HttpClient,
+  cli?: CliRunner,
+  httpStream?: HttpStreamClient,
+  cliStream?: CliStreamRunner,
+): AiProvider {
   switch (config.provider) {
     case 'cli':
       if (!cli) throw new AiError('CLI agents need the desktop app', 'cli');
-      return cliAgentProvider(config, cli);
+      return cliAgentProvider(config, cli, cliStream);
     case 'openai':
-      return openAiCompatible('openai', 'OpenAI', http, config, 'https://api.openai.com/v1');
+      return openAiCompatible('openai', 'OpenAI', http, config, 'https://api.openai.com/v1', httpStream);
     case 'lmstudio':
-      return openAiCompatible('lmstudio', 'LM Studio', http, config, 'http://localhost:1234/v1');
+      return openAiCompatible('lmstudio', 'LM Studio', http, config, 'http://localhost:1234/v1', httpStream);
     case 'anthropic':
-      return anthropicProvider(http, config);
+      return anthropicProvider(http, config, httpStream);
     case 'gemini':
-      return geminiProvider(http, config);
+      return geminiProvider(http, config, httpStream);
     case 'ollama':
-      return ollamaProvider(http, config);
+      return ollamaProvider(http, config, httpStream);
   }
 }
 

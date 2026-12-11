@@ -11,6 +11,8 @@ export function getAiProvider(): AiProvider {
     },
     (request) => ipc.httpRequest(request),
     (request) => ipc.aiCliRun(request),
+    (request, handlers) => ipc.httpStream(request, handlers),
+    (request, handlers) => ipc.aiCliStream(request, handlers),
   );
 }
 

@@ -24,7 +24,7 @@ import {
   UserRoundSearch,
 } from 'lucide-react';
 import type { CommitFileInfo, CommitInfo } from '@darkmagicstudios/core';
-import { aiCapabilities, editMessageBlocker, editMessagePublishedHint, filterFiles } from '@darkmagicstudios/core';
+import { aiCapabilities, editMessageBlocker, editMessagePublishedHint, filterFiles, isAiAbortError } from '@darkmagicstudios/core';
 import {
   Badge,
   Button,
@@ -445,15 +445,25 @@ export function CommitDetails({
       toast.info('Configure an AI provider in Settings first');
       return;
     }
-    const run = useAiWork.getState().startExplain(key);
+    const controller = new AbortController();
+    const run = useAiWork.getState().startExplain(key, controller);
     const stillRunning = () => useAiWork.getState().isExplainRun(key, run);
+    useAiWork.getState().setExplain(key, '');
+    if (useSettings.getState().aiResultAutoOpen) setAiExpanded(true);
     try {
       const fullDiffs = await ipc.diffCommit(repoPath, commit.oid);
       if (!stillRunning()) return;
-      const text = await aiCapabilities.explainDiff(getAiProvider(), diffToText(fullDiffs));
+      let streamed = '';
+      const text = await aiCapabilities.explainDiff(getAiProvider(), diffToText(fullDiffs), {
+        signal: controller.signal,
+        onDelta: (delta) => {
+          streamed += delta;
+          if (stillRunning()) useAiWork.getState().setExplain(key, streamed);
+        },
+      });
       if (stillRunning()) useAiWork.getState().setExplain(key, text);
     } catch (error) {
-      if (stillRunning()) {
+      if (stillRunning() && !isAiAbortError(error)) {
         failToast('AI request', error);
       }
     } finally {
@@ -607,11 +617,13 @@ export function CommitDetails({
           </div>
         )}
         <AiResultDialog
-          open={aiExpanded && !!aiText}
+          open={aiExpanded && (!!aiText || aiBusy)}
           onOpenChange={(open) => !open && setAiExpanded(false)}
           title="AI explanation"
           icon={<Sparkles className="size-4 text-primary" />}
           text={aiText ?? ''}
+          streaming={aiBusy}
+          onStop={() => useAiWork.getState().stopExplain(explainKey)}
         />
       </div>
 

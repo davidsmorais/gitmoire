@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createAiProvider, isOpenAiReasoningModel, type AiConfig, type HttpRequest } from '@darkmagicstudios/core';
+import {
+  createAiProvider,
+  isOpenAiReasoningModel,
+  streamOrComplete,
+  type AiConfig,
+  type CliStreamRunner,
+  type HttpRequest,
+  type HttpStreamClient,
+} from '@darkmagicstudios/core';
 
 function fakeHttp(body: string, status = 200) {
   return async (_req: HttpRequest) => ({ status, body });
@@ -132,5 +140,183 @@ describe('openai request shaping', () => {
       createAiProvider({ provider: 'openai', apiKey: 'k', model: 'gpt-4o' }, http).complete(req),
     ).rejects.toThrow(/no content/);
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe('ai providers streaming', () => {
+  function fakeHttpStream(
+    chunks: string[],
+    opts: { status?: number; errorBody?: string; onRequest?: (req: HttpRequest) => void } = {},
+  ): HttpStreamClient {
+    return async (req, handlers) => {
+      opts.onRequest?.(req);
+      const status = opts.status ?? 200;
+      if (status < 200 || status >= 300) {
+        return { status, error: opts.errorBody ?? 'error' };
+      }
+      for (const chunk of chunks) {
+        handlers.onChunk(chunk);
+      }
+      return { status };
+    };
+  }
+
+  it('openai streams SSE deltas split across chunks with stream: true', async () => {
+    let sentReq: HttpRequest | null = null;
+    const deltas: string[] = [];
+    const provider = createAiProvider(
+      { provider: 'openai', apiKey: 'sk-test', model: 'gpt-4o-mini' },
+      fakeHttp('{}'),
+      undefined,
+      fakeHttpStream(
+        [
+          'data: {"choices":[{"delta":{"content":"Hello "}}]}\n\n',
+          'data: {"choices":[{"delta":{"con',
+          'tent":"world"}}]}\n\ndata: [DONE]\n\n',
+        ],
+        { onRequest: (r) => (sentReq = r) },
+      ),
+    );
+    const result = await provider.stream!(request, { onDelta: (d) => deltas.push(d) });
+    expect(JSON.parse(sentReq!.body ?? '{}')).toMatchObject({ stream: true });
+    expect(deltas).toEqual(['Hello ', 'world']);
+    expect(result.text).toBe('Hello world');
+  });
+
+  it('anthropic streams content_block_delta SSE events', async () => {
+    let sentReq: HttpRequest | null = null;
+    const deltas: string[] = [];
+    const provider = createAiProvider(
+      { provider: 'anthropic', apiKey: 'sk-ant', model: 'claude-3-5-sonnet' },
+      fakeHttp('{}'),
+      undefined,
+      fakeHttpStream(
+        [
+          'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi "}}\n\n',
+          'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"there"}}\n\n',
+          'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+        ],
+        { onRequest: (r) => (sentReq = r) },
+      ),
+    );
+    const result = await provider.stream!(request, { onDelta: (d) => deltas.push(d) });
+    expect(JSON.parse(sentReq!.body ?? '{}')).toMatchObject({ stream: true });
+    expect(deltas).toEqual(['Hi ', 'there']);
+    expect(result.text).toBe('Hi there');
+  });
+
+  it('gemini uses streamGenerateContent?alt=sse and streams candidate parts', async () => {
+    let sentUrl = '';
+    const deltas: string[] = [];
+    const provider = createAiProvider(
+      { provider: 'gemini', apiKey: 'gm-key', model: 'gemini-2.0-flash' },
+      fakeHttp('{}'),
+      undefined,
+      fakeHttpStream(
+        [
+          'data: {"candidates":[{"content":{"parts":[{"text":"Part 1 "}]}}]}\n\n',
+          'data: {"candidates":[{"content":{"parts":[{"text":"Part 2"}]}}]}\n\n',
+        ],
+        { onRequest: (r) => (sentUrl = r.url) },
+      ),
+    );
+    const result = await provider.stream!(request, { onDelta: (d) => deltas.push(d) });
+    expect(sentUrl).toContain(':streamGenerateContent?alt=sse');
+    expect(deltas).toEqual(['Part 1 ', 'Part 2']);
+    expect(result.text).toBe('Part 1 Part 2');
+  });
+
+  it('ollama streams NDJSON message chunks with stream: true', async () => {
+    let sentReq: HttpRequest | null = null;
+    const deltas: string[] = [];
+    const provider = createAiProvider(
+      { provider: 'ollama', apiKey: '', model: 'llama3' },
+      fakeHttp('{}'),
+      undefined,
+      fakeHttpStream(
+        [
+          '{"message":{"content":"One "},"done":false}\n{"mess',
+          'age":{"content":"two"},"done":true}\n',
+        ],
+        { onRequest: (r) => (sentReq = r) },
+      ),
+    );
+    const result = await provider.stream!(request, { onDelta: (d) => deltas.push(d) });
+    expect(JSON.parse(sentReq!.body ?? '{}')).toMatchObject({ stream: true });
+    expect(deltas).toEqual(['One ', 'two']);
+    expect(result.text).toBe('One two');
+  });
+
+  it('ollama propagates mid-stream NDJSON error payloads instead of succeeding with partial text', async () => {
+    const provider = createAiProvider(
+      { provider: 'ollama', apiKey: '', model: 'llama3' },
+      fakeHttp('{}'),
+      undefined,
+      fakeHttpStream([
+        '{"message":{"content":"partial"},"done":false}\n',
+        '{"error":"model runner crashed"}\n',
+      ]),
+    );
+    await expect(provider.stream!(request)).rejects.toThrow(/model runner crashed/);
+  });
+
+  it('surfaces non-2xx HTTP status errors when streaming', async () => {
+    const provider = createAiProvider(
+      { provider: 'openai', apiKey: 'sk-bad', model: 'gpt-4o-mini' },
+      fakeHttp('{}'),
+      undefined,
+      fakeHttpStream([], { status: 401, errorBody: 'Unauthorized' }),
+    );
+    await expect(provider.stream!(request)).rejects.toThrow(/401.*Unauthorized/s);
+  });
+
+  it('falls back to complete() when no httpStream transport is provided', async () => {
+    const deltas: string[] = [];
+    const provider = createAiProvider(
+      { provider: 'openai', apiKey: 'sk-test', model: 'gpt-4o-mini' },
+      fakeHttp(JSON.stringify({ choices: [{ message: { content: 'fallback' } }] })),
+    );
+    expect(provider.stream).toBeUndefined();
+    const result = await streamOrComplete(provider, request, { onDelta: (d) => deltas.push(d) });
+    expect(result.text).toBe('fallback');
+    expect(deltas).toEqual(['fallback']);
+  });
+
+  it('streams stdout for stdout-capable CLI agents like claude', async () => {
+    const deltas: string[] = [];
+    const cliStream: CliStreamRunner = async (_req, handlers) => {
+      handlers.onChunk('Hello ');
+      handlers.onChunk('from CLI');
+      return { status: 0, stdout: 'Hello from CLI', stderr: '' };
+    };
+    const provider = createAiProvider(
+      { provider: 'cli', cliAgent: 'claude', apiKey: '', model: '' },
+      fakeHttp('{}'),
+      async () => {
+        throw new Error('should stream');
+      },
+      undefined,
+      cliStream,
+    );
+    const result = await provider.stream!(request, { onDelta: (d) => deltas.push(d) });
+    expect(deltas).toEqual(['Hello ', 'from CLI']);
+    expect(result.text).toBe('Hello from CLI');
+  });
+
+  it('keeps buffered fallback for {OUTPUT_FILE} CLI agents like codex', async () => {
+    const deltas: string[] = [];
+    const provider = createAiProvider(
+      { provider: 'cli', cliAgent: 'codex', apiKey: '', model: '' },
+      fakeHttp('{}'),
+      async () => ({ status: 0, stdout: '', stderr: '', output: 'buffered codex output' }),
+      undefined,
+      async () => {
+        throw new Error('codex should not stream stdout');
+      },
+    );
+    expect(provider.stream).toBeUndefined();
+    const result = await streamOrComplete(provider, request, { onDelta: (d) => deltas.push(d) });
+    expect(result.text).toBe('buffered codex output');
+    expect(deltas).toEqual(['buffered codex output']);
   });
 });

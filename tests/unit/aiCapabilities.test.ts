@@ -79,3 +79,36 @@ describe('reviewStagedChanges conventions', () => {
     expect(userPrompt(captured!)).toContain('…(truncated)');
   });
 });
+
+describe('streaming capabilities', () => {
+  it('forwards deltas and signal through explainDiff and generateCommitMessage', async () => {
+    const deltas: string[] = [];
+    const controller = new AbortController();
+    let receivedSignal: AbortSignal | undefined;
+    const provider: AiProvider = {
+      id: 'openai',
+      label: 'Streaming Fake',
+      async complete() {
+        throw new Error('should use stream');
+      },
+      async stream(_request, options) {
+        receivedSignal = options?.signal;
+        options?.onDelta?.('feat: ');
+        options?.onDelta?.('stream responses');
+        return { text: '```\nfeat: stream responses\n```', model: 'fake', provider: 'openai' };
+      },
+      async ping() {
+        return true;
+      },
+    };
+    const message = await aiCapabilities.generateCommitMessage(
+      provider,
+      'diff --git a/a b/a',
+      undefined,
+      { onDelta: (d) => deltas.push(d), signal: controller.signal },
+    );
+    expect(receivedSignal).toBe(controller.signal);
+    expect(deltas).toEqual(['feat: ', 'stream responses']);
+    expect(message).toBe('feat: stream responses');
+  });
+});

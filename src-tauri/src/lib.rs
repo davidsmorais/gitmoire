@@ -182,7 +182,9 @@ pub fn run() {
             Ok(())
         })
         .manage(terminal::TerminalState::default())
+        .manage(std::sync::Arc::new(http::HttpStreams::default()))
         .manage(std::sync::Arc::new(ai_cli::ReviewRuns::default()))
+        .manage(std::sync::Arc::new(ai_cli::CliStreamRuns::default()))
         .manage(std::sync::Arc::new(orchestra::OrchestraState::default()))
         .manage(watcher::WatcherState::default())
         .manage(commands::StatsState::default())
@@ -357,6 +359,8 @@ pub fn run() {
             commands::ai_key_set,
             commands::ai_key_delete,
             commands::http_request,
+            commands::http_stream_start,
+            commands::http_stream_cancel,
             commands::forge_request,
             commands::pr_checkout,
             commands::pr_fetch_branch,
@@ -364,6 +368,8 @@ pub fn run() {
             commands::ai_cli_models,
             commands::ai_cli_sessions,
             commands::ai_cli_run,
+            commands::ai_cli_stream_start,
+            commands::ai_cli_stream_cancel,
             commands::ai_cli_review_start,
             commands::ai_cli_review_cancel,
             commands::review_drafts_load,

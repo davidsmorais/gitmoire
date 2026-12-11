@@ -1218,6 +1218,25 @@ pub async fn http_request(
 }
 
 #[tauri::command]
+pub fn http_stream_start(
+    app: AppHandle,
+    streams: State<'_, std::sync::Arc<crate::http::HttpStreams>>,
+    request: crate::http::HttpStreamRequest,
+) -> AppResult<String> {
+    crate::http::start_stream(app, streams.inner(), request)
+}
+
+#[tauri::command]
+pub fn http_stream_cancel(
+    app: AppHandle,
+    streams: State<'_, std::sync::Arc<crate::http::HttpStreams>>,
+    streamId: String,
+) -> AppResult<()> {
+    crate::http::cancel_stream(&app, streams.inner(), &streamId);
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn forge_request(
     repoPath: Option<String>,
     host: String,
@@ -1277,6 +1296,24 @@ pub async fn ai_cli_run(
     request: crate::ai_cli::CliRunRequest,
 ) -> AppResult<crate::ai_cli::CliRunResult> {
     blocking(move || crate::ai_cli::run(request)).await
+}
+
+#[tauri::command]
+pub fn ai_cli_stream_start(
+    app: AppHandle,
+    runs: State<'_, std::sync::Arc<crate::ai_cli::CliStreamRuns>>,
+    request: crate::ai_cli::CliStreamRequest,
+) -> AppResult<String> {
+    crate::ai_cli::start_stream(app, runs.inner(), request)
+}
+
+#[tauri::command]
+pub fn ai_cli_stream_cancel(
+    runs: State<'_, std::sync::Arc<crate::ai_cli::CliStreamRuns>>,
+    streamId: String,
+) -> AppResult<()> {
+    crate::ai_cli::cancel_stream(runs.inner(), &streamId);
+    Ok(())
 }
 
 #[tauri::command]

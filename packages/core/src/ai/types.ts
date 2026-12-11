@@ -16,10 +16,16 @@ export interface AiCompletionResult {
   provider: string;
 }
 
+export interface AiStreamOptions {
+  onDelta?: (delta: string) => void;
+  signal?: AbortSignal;
+}
+
 export interface AiProvider {
   readonly id: string;
   readonly label: string;
   complete(request: AiCompletionRequest): Promise<AiCompletionResult>;
+  stream?(request: AiCompletionRequest, options?: AiStreamOptions): Promise<AiCompletionResult>;
   ping(): Promise<boolean>;
 }
 
@@ -36,6 +42,26 @@ export interface HttpResponse {
 }
 
 export type HttpClient = (request: HttpRequest) => Promise<HttpResponse>;
+
+export interface HttpStreamHandlers {
+  onChunk: (chunk: string) => void;
+  signal?: AbortSignal;
+}
+
+export interface HttpStreamResult {
+  status: number;
+  error?: string;
+}
+
+export type HttpStreamClient = (
+  request: HttpRequest,
+  handlers: HttpStreamHandlers,
+) => Promise<HttpStreamResult>;
+
+export type CliStreamRunner = (
+  request: CliRunRequest,
+  handlers: HttpStreamHandlers,
+) => Promise<CliRunResult>;
 
 export type AiProviderKind =
   | 'cli'
@@ -126,4 +152,18 @@ export class AiError extends Error {
     super(message);
     this.name = 'AiError';
   }
+}
+
+export class AiAbortError extends Error {
+  constructor(message = 'AI request cancelled') {
+    super(message);
+    this.name = 'AiAbortError';
+  }
+}
+
+export function isAiAbortError(error: unknown): boolean {
+  return (
+    error instanceof AiAbortError ||
+    (error instanceof Error && (error.name === 'AbortError' || error.name === 'AiAbortError'))
+  );
 }
