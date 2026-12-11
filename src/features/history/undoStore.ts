@@ -91,7 +91,8 @@ async function applyTransition(
       if (!(await trackedTreeIsClean(path))) {
         throw new Error('working tree has uncommitted changes — commit or stash them first');
       }
-      await ipc.reset(path, to.headOid, 'hard');
+      if (entry.extra.timeMachine === 'true') await ipc.reflogRestore(path, to.headOid, 'reset-hard');
+      else await ipc.reset(path, to.headOid, 'hard');
       return;
     }
     case 'checkout': {

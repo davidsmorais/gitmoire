@@ -19,17 +19,21 @@ import {
   SelectValue,
   Spinner,
 } from '@darkmagicstudios/design-system';
-import type { CommitFileInfo, CommitInfo, ReflogEntry } from '@darkmagicstudios/core';
-import { ipc } from '@/core/ipc';
+import type { FileDiff, ReflogEntry } from '@darkmagicstudios/core';
+import { ipc, type DiscardSnapshot, type ReflogPreview } from '@/core/ipc';
 import { confirmDialog } from '@/components/confirm';
 import { failToast } from '@/shared/copy';
 import { timeAgo } from '@/shared/utils';
-import { CommitDetails } from '@/features/inspector/CommitDetails';
 import { useUndo } from '@/features/history/undoStore';
 import { useRepo } from '@/features/repository/store';
 import { useReflog } from './store';
+import { TimeMachinePreview } from './TimeMachinePreview';
 
 const PAGE_LIMIT = 100;
+
+type TimelineItem =
+  | { id: string; time: number; entry: ReflogEntry; snapshot?: never }
+  | { id: string; time: number; entry?: never; snapshot: DiscardSnapshot };
 
 export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
   const open = useReflog((s) => s.open);
@@ -45,13 +49,14 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
   const path = repo?.path ?? '';
 
   const [entries, setEntries] = useState<ReflogEntry[]>([]);
+  const [snapshots, setSnapshots] = useState<DiscardSnapshot[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
+  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyOid, setBusyOid] = useState<string | null>(null);
-  const [detail, setDetail] = useState<CommitInfo | null>(null);
-  const [diffs, setDiffs] = useState<CommitFileInfo[]>([]);
+  const [detail, setDetail] = useState<ReflogPreview | null>(null);
+  const [diffs, setDiffs] = useState<FileDiff[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -61,16 +66,22 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
     if (!path) return;
     const token = ++requestRef.current;
     setLoading(true);
+    setHasMore(false);
     setError(null);
     try {
-      const page = await ipc.reflogList(path, refname, PAGE_LIMIT, 0);
+      const [page, discards] = await Promise.all([
+        ipc.reflogList(path, refname, PAGE_LIMIT, 0),
+        refname === 'HEAD' ? ipc.discardSnapshots(path) : Promise.resolve([]),
+      ]);
       if (requestRef.current !== token) return;
       setEntries(page);
+      setSnapshots(discards);
       setHasMore(page.length === PAGE_LIMIT);
     } catch (e) {
       if (requestRef.current !== token) return;
       setError((e as { message?: string }).message ?? 'Could not load the reflog');
       setEntries([]);
+      setSnapshots([]);
       setHasMore(false);
     } finally {
       if (requestRef.current === token) setLoading(false);
@@ -85,23 +96,35 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
   }, [open, loadFirst, setSelectedOid]);
 
   const loadMore = useCallback(async () => {
-    if (!path || loading || loadingMore || !hasMore) return;
+    if (!open || !path || loading || loadingMore || !hasMore) return;
+    const token = requestRef.current;
     setLoadingMore(true);
     try {
       const page = await ipc.reflogList(path, refname, PAGE_LIMIT, entries.length);
+      if (token !== requestRef.current) return;
       setEntries((prev) => [...prev, ...page]);
       setHasMore(page.length === PAGE_LIMIT);
     } catch (e) {
-      failToast('Loading more reflog entries', e);
+      if (token === requestRef.current) failToast('Loading more reflog entries', e);
     } finally {
       setLoadingMore(false);
     }
-  }, [path, refname, entries.length, loading, loadingMore, hasMore]);
+  }, [open, path, refname, entries.length, loading, loadingMore, hasMore]);
 
-  const filtered = useMemo(
-    () => (unreachableOnly ? entries.filter((entry) => !entry.reachable) : entries),
-    [entries, unreachableOnly],
-  );
+  const filtered = useMemo(() => {
+    const items: TimelineItem[] = entries
+      .filter((entry) => !unreachableOnly || !entry.reachable)
+      .map((entry) => ({ id: `${entry.refname}:${entry.index}`, time: entry.time, entry }));
+    if (!unreachableOnly) {
+      const oldest = entries.at(-1)?.time ?? 0;
+      items.push(...snapshots
+        .filter((snapshot) => !hasMore || snapshot.time > oldest)
+        .map((snapshot) => ({ id: snapshot.id, time: snapshot.time, snapshot })));
+    }
+    return items.sort((a, b) => b.time - a.time);
+  }, [entries, snapshots, unreachableOnly, hasMore]);
+  const selected = filtered.find((item) => item.id === selectedOid) ?? filtered[0];
+  const selectedIndex = selected ? filtered.indexOf(selected) : 0;
 
   const virtualizer = useVirtualizer({
     count: filtered.length,
@@ -113,48 +136,66 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
 
   useEffect(() => {
     const last = items[items.length - 1];
-    if (last && last.index >= filtered.length - 20 && hasMore && !loading && !loadingMore) {
+    if ((filtered.length === 0 || (last && last.index >= filtered.length - 20)) && hasMore && !loading && !loadingMore) {
       void loadMore();
     }
   }, [items, filtered.length, hasMore, loading, loadingMore, loadMore]);
 
-  const loadDetail = useCallback(
-    async (oid: string) => {
-      if (!path) return;
-      setDetailLoading(true);
-      setDetailError(null);
-      try {
-        const [commit, files] = await Promise.all([
-          ipc.commitInfo(path, oid),
-          ipc.commitFiles(path, oid),
-        ]);
-        setDetail(commit);
-        setDiffs(files);
-      } catch (e) {
-        setDetail(null);
-        setDiffs([]);
-        setDetailError((e as { message?: string }).message ?? 'Could not load commit details');
-      } finally {
-        setDetailLoading(false);
-      }
-    },
-    [path],
-  );
-
   useEffect(() => {
-    if (!open || !selectedOid) {
-      setDetail(null);
-      setDiffs([]);
-      setDetailError(null);
+    setDetail(null);
+    setDiffs([]);
+    setDetailError(null);
+    if (!open || !path || !selected || loading) {
+      setDetailLoading(false);
       return;
     }
-    void loadDetail(selectedOid);
-  }, [open, selectedOid, loadDetail]);
+    let cancelled = false;
+    setDetailLoading(true);
+    const load = async () => {
+      try {
+        const preview = selected.entry
+          ? await ipc.reflogPreview(path, selected.entry.oldOid, selected.entry.newOid)
+          : null;
+        const files = preview?.diffs ?? await ipc.discardSnapshotPreview(path, selected.id);
+        if (!cancelled) {
+          setDetail(preview);
+          setDiffs(files);
+        }
+      } catch (e) {
+        if (!cancelled) setDetailError((e as { message?: string }).message ?? 'Could not load preview');
+      } finally {
+        if (!cancelled) setDetailLoading(false);
+      }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, [open, path, selected, loading]);
 
   const refreshAfter = useCallback(async () => {
     await onDone();
     await loadFirst();
-  }, [onDone, loadFirst]);
+    setSelectedOid(null);
+  }, [onDone, loadFirst, setSelectedOid]);
+
+  const restoreDiscard = async (snapshot: DiscardSnapshot) => {
+    if (busyOid || !path) return;
+    if (!await confirmDialog({
+      title: 'Apply this snapshot?',
+      description: 'Time Machine only changes files that still match the saved state. It saves a new snapshot so you can undo the restore.',
+      confirmLabel: 'Apply snapshot',
+      destructive: true,
+    })) return;
+    setBusyOid(snapshot.id);
+    try {
+      await ipc.discardSnapshotRestore(path, snapshot.id);
+      toast.success('Snapshot applied');
+      await refreshAfter();
+    } catch (e) {
+      failToast('Apply snapshot', e);
+    } finally {
+      setBusyOid(null);
+    }
+  };
 
   const restoreBranch = useCallback(
     async (entry: ReflogEntry) => {
@@ -225,25 +266,18 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
       const ok = await confirmDialog({
         title: `Reset hard to ${short}?`,
         description:
-          'This moves the current branch, index and working tree to the selected commit. Uncommitted work is discarded. The move itself stays undoable.',
+          'This moves the current branch, index and working tree to the selected commit. Commit or stash working changes first. You can undo the move.',
         confirmLabel: 'Reset hard',
         destructive: true,
       });
       if (!ok) return;
       setBusyOid(entry.newOid);
       try {
-        const status = await ipc.status(path);
-        const clean = status.files.every(
-          (file) => file.staged === null && file.unstaged === 'untracked',
-        );
-        if (!clean) {
-          toast.error('Working tree is not clean — commit or stash before a hard reset');
-          return;
-        }
         await useUndo.getState().tracked({
           path,
           kind: 'reset',
           label: `reset hard to ${short}`,
+          extra: { timeMachine: 'true' },
           action: () => ipc.reflogRestore(path, entry.newOid, 'reset-hard'),
         });
         toast.success(`Reset hard to ${short}`);
@@ -266,19 +300,32 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
     <Dialog open={open} onOpenChange={(next) => !next && closeDialog()}>
       <DialogContent className="flex max-h-[85%] max-w-3xl flex-col">
         <DialogHeader>
-          <DialogTitle>Reflog time-machine</DialogTitle>
+          <DialogTitle>Time Machine</DialogTitle>
           <DialogDescription>
-            Every move HEAD ever made, newest first. Restore lost commits as a branch, check them
-            out detached, or reset hard with an undo entry.
+            Scrub through recorded HEAD moves and discarded changes. Preview a state without touching your working copy.
           </DialogDescription>
         </DialogHeader>
         <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
           <Archive className="mt-0.5 size-4 shrink-0" />
           <span>
-            Reflog entries expire when git garbage-collects them, usually after 90 days. Restore
-            anything valuable as a branch before it is gone for good.
+            Git can expire reflog entries. Time Machine keeps the latest 100 discard and restore snapshots locally.
           </span>
         </div>
+        {filtered.length > 1 && (
+          <input
+            type="range"
+            aria-label="Scrub timeline"
+            min={0}
+            max={filtered.length - 1}
+            value={selectedIndex}
+            onChange={(event) => {
+              const index = Number(event.target.value);
+              setSelectedOid(filtered[index].id);
+              virtualizer.scrollToIndex(index);
+            }}
+            className="w-full accent-primary"
+          />
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <Select value={refname} onValueChange={setRefname}>
             <SelectTrigger className="h-8 w-52 font-mono text-xs">
@@ -315,7 +362,7 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
               Retry
             </Button>
           </div>
-        ) : filtered.length === 0 ? (
+        ) : filtered.length === 0 && !hasMore ? (
           <div className="py-10 text-center text-sm text-muted">
             {entries.length === 0 ? 'No reflog entries yet.' : 'No unreachable entries — nothing is lost.'}
           </div>
@@ -323,40 +370,43 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
           <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto rounded-md border border-border-subtle">
             <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
               {items.map((item) => {
-                const entry = filtered[item.index];
-                const selected = selectedOid === entry.newOid;
-                const busy = busyOid === entry.newOid;
+                const { entry, snapshot, id, time } = filtered[item.index];
+                const active = selected?.id === id;
+                const message = entry?.message || (snapshot
+                  ? `${snapshot.isRestore ? 'Snapshot restore' : 'Discard snapshot'} · ${snapshot.files.length} ${snapshot.files.length === 1 ? 'file' : 'files'}`
+                  : '(no message)');
                 return (
                   <div
-                    key={`${entry.refname}:${entry.index}`}
-                    className="absolute left-0 top-0 w-full"
+                    key={id}
+                    className={`absolute left-0 top-0 flex w-full items-center border-b border-border-subtle px-3 ${active ? 'bg-primary/10' : 'hover:bg-surface-raised'}`}
                     style={{ height: item.size, transform: `translateY(${item.start}px)` }}
                   >
                     <button
                       type="button"
-                      onClick={() => setSelectedOid(selected ? null : entry.newOid)}
-                      className={`flex h-full w-full items-center gap-3 border-b border-border-subtle px-3 py-2 text-left ${
-                        selected ? 'bg-primary/10' : 'hover:bg-surface-raised'
-                      }`}
+                      aria-pressed={active}
+                      onClick={() => setSelectedOid(id)}
+                      className="flex h-full min-w-0 flex-1 items-center gap-3 py-2 text-left"
                     >
                       <span className="w-16 shrink-0 font-mono text-xs text-muted">
-                        {entry.newOid.slice(0, 8)}
+                        {entry ? entry.newOid.slice(0, 8) : <Archive className="size-4" />}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm text-foreground" title={entry.message}>
-                          {entry.message || '(no message)'}
+                        <span className="block truncate text-sm text-foreground" title={message}>
+                          {message}
                         </span>
                         <span className="block truncate text-xs text-faint">
-                          {entry.committer.name} · {timeAgo(entry.time)}
+                          {entry ? `${entry.committer.name} · ` : ''}{timeAgo(time)}
                         </span>
                       </span>
-                      {!entry.reachable && <Badge tone="danger">Unreachable</Badge>}
-                      <span className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      {entry && !entry.reachable && <Badge tone="danger">Unreachable</Badge>}
+                    </button>
+                    {entry ? (
+                      <span className="flex shrink-0 items-center gap-1">
                         <Hint label="Restore as new branch">
                           <Button
                             variant="ghost"
                             size="icon"
-                            disabled={busy}
+                            disabled={busyOid !== null}
                             aria-label="Restore as new branch"
                             onClick={() => void restoreBranch(entry)}
                           >
@@ -367,7 +417,7 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
                           <Button
                             variant="ghost"
                             size="icon"
-                            disabled={busy}
+                            disabled={busyOid !== null}
                             aria-label="Check out detached"
                             onClick={() => void checkoutEntry(entry)}
                           >
@@ -378,7 +428,7 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
                           <Button
                             variant="ghost"
                             size="icon"
-                            disabled={busy}
+                            disabled={busyOid !== null}
                             aria-label="Reset hard here"
                             className="text-danger hover:text-danger"
                             onClick={() => void resetHard(entry)}
@@ -387,7 +437,11 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
                           </Button>
                         </Hint>
                       </span>
-                    </button>
+                    ) : snapshot && (
+                      <Button variant="outline" size="sm" disabled={busyOid !== null} onClick={() => void restoreDiscard(snapshot)}>
+                        {snapshot.isRestore ? 'Undo restore' : 'Restore discard'}
+                      </Button>
+                    )}
                   </div>
                 );
               })}
@@ -398,25 +452,18 @@ export function ReflogDialog({ onDone }: { onDone: () => Promise<void> }) {
                 Loading more…
               </div>
             )}
+            {!hasMore && <p className="px-3 py-2 text-xs text-muted">End of recorded history.</p>}
           </div>
         )}
-        {detailLoading && (
+        {selected && !loading && detailLoading && (
           <div className="flex items-center gap-2 text-xs text-muted">
             <Spinner size={14} />
-            Loading commit details…
+            Loading preview…
           </div>
         )}
         {detailError && <p className="text-xs text-danger [overflow-wrap:anywhere]">{detailError}</p>}
-        {detail && !detailLoading && (
-          <div className="max-h-64 min-h-0 overflow-y-auto rounded-md border border-border-subtle">
-            <CommitDetails
-              commit={detail}
-              diffs={diffs}
-              loading={false}
-              error={null}
-              onRetry={() => selectedOid && void loadDetail(selectedOid)}
-            />
-          </div>
+        {selected && !loading && !detailLoading && !detailError && (
+          <TimeMachinePreview history={detail} diffs={diffs} />
         )}
       </DialogContent>
     </Dialog>

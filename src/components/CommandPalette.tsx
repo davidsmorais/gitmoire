@@ -54,6 +54,7 @@ import {
   ZoomIn,
   ZoomOut,
   ClipboardPaste,
+  ClipboardCopy,
   FileDiff,
 } from 'lucide-react';
 import { Kbd, Spinner, Badge } from '@darkmagicstudios/design-system';
@@ -89,6 +90,7 @@ import { HookFailedDialog } from '@/components/HookFailedDialog';
 import { QuickCommitFillDialog } from '@/features/commit/QuickCommitFillDialog';
 import { useBisect } from '@/features/bisect/store';
 import { useReflog } from '@/features/reflog/store';
+import { copyDiagnostics } from '@/features/settings/copyDiagnostics';
 import { usePatch } from '@/features/patch/store';
 import { useGraph } from '@/features/graph/store';
 import { useForge } from '@/features/forge/store';
@@ -905,7 +907,7 @@ export function CommandPalette({
           )}
           <PaletteItem
             icon={<History />}
-            label="Open reflog"
+            label="Open Time Machine (reflog)"
             onSelect={() => {
               close();
               revealInRepo(() => useReflog.getState().openDialog());
@@ -1397,6 +1399,14 @@ export function CommandPalette({
             onSelect={() => {
               close();
               openDialog('settings');
+            }}
+          />
+          <PaletteItem
+            icon={<ClipboardCopy />}
+            label="Copy diagnostics"
+            onSelect={() => {
+              close();
+              void copyDiagnostics();
             }}
           />
           <PaletteItem

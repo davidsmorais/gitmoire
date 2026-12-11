@@ -5009,6 +5009,86 @@ fn reflog_lists_and_recovers_after_reset_hard() {
 }
 
 #[test]
+fn time_machine_previews_rebased_away_commit_and_restores_both_directions() {
+    let repo = TempRepo::new();
+    repo.write("base", "base\n");
+    commit_all(&repo, "base");
+    let branch = core::repo_info(repo.path()).unwrap().head_branch.unwrap();
+    git_cli(&repo, &["checkout", "-b", "topic"]);
+    repo.write("topic", "topic\n");
+    let original = commit_all(&repo, "topic");
+    git_cli(&repo, &["checkout", &branch]);
+    repo.write("new-base", "new base\n");
+    commit_all(&repo, "new base");
+    git_cli(&repo, &["checkout", "topic"]);
+    git_cli(&repo, &["rebase", &branch]);
+    let rewritten = core::repo_info(repo.path()).unwrap().head_oid.unwrap();
+    let preview = core::reflog_preview(repo.path(), &rewritten, &original).unwrap();
+    assert_eq!(preview.commits[0].oid, original);
+    assert_eq!((preview.gained, preview.lost), (Some(1), Some(2)));
+    assert!(preview.diffs.iter().any(|diff| diff.path == "new-base"));
+    assert_eq!(repo.read("new-base"), "new base\n");
+    assert!(core::reflog_list(repo.path(), None, 50, 0)
+        .unwrap()
+        .iter()
+        .any(|e| e.new_oid == original));
+    core::reflog_restore(repo.path(), &original, "reset-hard", None).unwrap();
+    assert!(!repo.dir.join("new-base").exists());
+    core::reflog_restore(repo.path(), &rewritten, "reset-hard", None).unwrap();
+    assert_eq!(repo.read("new-base"), "new base\n");
+}
+
+#[test]
+fn time_machine_previews_and_restores_discarded_hunk_without_overwriting_new_edits() {
+    let repo = TempRepo::new();
+    repo.write("file", "original\n");
+    commit_all(&repo, "base");
+    repo.write("file", "discarded\n");
+    core::discard_hunk(repo.path(), "file", 0).unwrap();
+    assert_eq!(repo.read("file"), "original\n");
+    let snapshots = core::discard_snapshots(repo.path()).unwrap();
+    assert_eq!(snapshots.len(), 1);
+    let snapshot = &snapshots[0];
+    let preview = core::discard_snapshot_preview(repo.path(), &snapshot.id).unwrap();
+    assert_eq!(preview[0].path, "file");
+    assert_eq!(preview[0].additions, 1);
+    assert!(core::status(repo.path()).unwrap().files.is_empty());
+    repo.write("file", "new edits\n");
+    assert!(core::discard_snapshot_restore(repo.path(), &snapshot.id).is_err());
+    assert_eq!(repo.read("file"), "new edits\n");
+    repo.write("file", "original\n");
+    core::discard_snapshot_restore(repo.path(), &snapshot.id).unwrap();
+    assert_eq!(repo.read("file"), "discarded\n");
+    let inverse = &core::discard_snapshots(repo.path()).unwrap()[0];
+    assert!(inverse.is_restore);
+    core::discard_snapshot_restore(repo.path(), &inverse.id).unwrap();
+    assert_eq!(repo.read("file"), "original\n");
+}
+
+#[test]
+fn time_machine_restores_untracked_and_staged_contents() {
+    let repo = TempRepo::new();
+    repo.write("tracked", "base\n");
+    commit_all(&repo, "base");
+    repo.write("tracked", "staged\n");
+    core::stage_file(repo.path(), "tracked").unwrap();
+    repo.write("tracked", "unstaged\n");
+    core::discard_staged_file(repo.path(), "tracked").unwrap();
+    let snapshots = core::discard_snapshots(repo.path()).unwrap();
+    core::discard_snapshot_restore(repo.path(), &snapshots[0].id).unwrap();
+    assert_eq!(repo.read("tracked"), "unstaged\n");
+    assert_eq!(git_out(repo.path(), &["show", ":tracked"]), "staged");
+
+    repo.write("nested/untracked", "untracked\n");
+    core::discard_all(repo.path()).unwrap();
+    assert!(!repo.dir.join("nested/untracked").exists());
+    let snapshots = core::discard_snapshots(repo.path()).unwrap();
+    core::discard_snapshot_restore(repo.path(), &snapshots[0].id).unwrap();
+    assert_eq!(repo.read("nested/untracked"), "untracked\n");
+    assert_eq!(repo.read("tracked"), "unstaged\n");
+}
+
+#[test]
 fn bisect_converges_skips_and_resets() {
     let repo = TempRepo::new();
     let mut oids = Vec::new();

@@ -9,6 +9,7 @@ pub mod commit;
 pub mod compare;
 pub mod conflict;
 pub mod diff;
+pub mod discard;
 pub mod herdr_layout;
 pub mod history;
 pub mod hooks;
