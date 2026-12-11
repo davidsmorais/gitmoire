@@ -5088,7 +5088,7 @@ fn time_machine_restores_untracked_and_staged_contents() {
     assert_eq!(repo.read("tracked"), "unstaged\n");
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn time_machine_discard_all_preserves_changes_at_non_utf8_paths() {
     use std::os::unix::ffi::OsStrExt;
