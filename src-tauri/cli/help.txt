@@ -23,7 +23,7 @@ Usage:
                                     --force         Allow unmerged deletes, still with per-branch confirm
   gitmoire worktree <command> [args]  Manage linked worktrees (list, add, remove, prune, enter)
   gitmoire add layout <repo> [options] Install a Herdr gallery layout from a repository
-                                     (owner/repo, git URL, or local path): clones it into
+                                     (owner/repo, git URL, gallery page, or local path): clones it into
                                      gitmoire's herdr-layouts folder, registers it as a
                                      project, copies its layout and mods into the Herdr
                                      app home, merges its keys, checks it, and switches

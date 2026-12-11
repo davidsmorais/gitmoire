@@ -16,6 +16,7 @@ pub struct AddLayoutOptions {
     pub layout: Option<String>,
     pub branch: Option<String>,
     pub into: Option<String>,
+    pub subdir: Option<PathBuf>,
     pub dry_run: bool,
     pub yes: bool,
     pub no_switch: bool,
@@ -134,10 +135,10 @@ pub fn resolve_source(
     if trimmed.is_empty() {
         return Err(AppError::other("a layout source is required"));
     }
-    if trimmed.contains("herdr.dev/layouts/") {
-        return Err(AppError::other(
-            "open that gallery page and pass its GitHub repository (owner/repo or URL) instead",
-        ));
+    if trimmed.contains("herdr.dev/layouts/") && parse_gallery_page(trimmed).is_none() {
+        return Err(AppError::other(format!(
+            "could not parse gallery page URL {trimmed}; expected herdr.dev/layouts/<owner>/<name>"
+        )));
     }
     let candidate = {
         let path = Path::new(trimmed);
@@ -175,7 +176,47 @@ pub fn resolve_source(
     })
 }
 
+fn parse_gallery_page(input: &str) -> Option<(String, String, Option<PathBuf>)> {
+    let marker = "herdr.dev/layouts/";
+    let start = input.find(marker)? + marker.len();
+    let segments: Vec<&str> = input[start..]
+        .trim_end_matches('/')
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .collect();
+    if segments.len() < 2 {
+        return None;
+    }
+    let owner = segments[0];
+    let page_parts: Vec<&str> = segments[1].split("--").collect();
+    let repo = page_parts.first().copied().unwrap_or_default();
+    let valid = |value: &str| {
+        !value.is_empty()
+            && value
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    if !valid(owner) || !valid(repo) {
+        return None;
+    }
+    let subdir = if page_parts.len() > 1 {
+        Some(PathBuf::from(page_parts[1..].join("/")))
+    } else {
+        None
+    };
+    Some((owner.to_string(), repo.to_string(), subdir))
+}
+
 fn remote_parts(input: &str) -> (String, Option<String>, Option<PathBuf>, String) {
+    if let Some((owner, repo, subdir)) = parse_gallery_page(input) {
+        let slug = format!("{}-{}", sanitize_segment(&owner), sanitize_segment(&repo));
+        return (
+            slug,
+            None,
+            subdir,
+            format!("https://github.com/{}/{}.git", owner, repo),
+        );
+    }
     if let Some((owner, repo, branch, subdir)) = parse_github_tree(input) {
         let slug = format!("{}-{}", sanitize_segment(&owner), sanitize_segment(&repo));
         return (

@@ -548,6 +548,7 @@ fn run_add_layout_request(request: &CliRequest) -> i32 {
         layout: layout.clone(),
         branch: branch.clone(),
         into: into.clone(),
+        subdir: None,
         dry_run: *dry_run,
         yes: *yes,
         no_switch: *no_switch,
