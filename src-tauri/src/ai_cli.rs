@@ -1025,8 +1025,9 @@ pub fn start_stream(
             }
             if cancelled.load(Ordering::SeqCst) {
                 if let Ok(mut guard) = child_slot.lock() {
-                    if let Some(child) = guard.as_mut() {
+                    if let Some(mut child) = guard.take() {
                         let _ = child.kill();
+                        let _ = child.wait();
                     }
                 }
                 status = -1;
@@ -1035,8 +1036,9 @@ pub fn start_stream(
             if started.elapsed() >= timeout {
                 timed_out = true;
                 if let Ok(mut guard) = child_slot.lock() {
-                    if let Some(child) = guard.as_mut() {
+                    if let Some(mut child) = guard.take() {
                         let _ = child.kill();
+                        let _ = child.wait();
                     }
                 }
                 status = -1;
