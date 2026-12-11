@@ -770,6 +770,7 @@ export function WorkingCopyPanel() {
     }
     const target = path;
     const signature = stagedSignature;
+    const previousReview = useAiWork.getState().reviews[target] ?? null;
     const controller = new AbortController();
     const run = useAiWork.getState().startReview(target, controller);
     const stillRunning = () => useAiWork.getState().isReviewRun(target, run);
@@ -789,7 +790,12 @@ export function WorkingCopyPanel() {
         }
         return '';
       });
-      if (!stillRunning()) return;
+      if (!stillRunning()) {
+        if (useAiWork.getState().reviews[target]?.text === '') {
+          useAiWork.getState().setReview(target, previousReview);
+        }
+        return;
+      }
       let streamed = '';
       const text = await aiCapabilities.reviewStagedChanges(
         getAiProvider(),
@@ -810,9 +816,14 @@ export function WorkingCopyPanel() {
           },
         },
       );
-      if (!stillRunning()) return;
+      if (!stillRunning()) {
+        if (!streamed && useAiWork.getState().reviews[target]?.text === '') {
+          useAiWork.getState().setReview(target, previousReview);
+        }
+        return;
+      }
       if (!text) {
-        useAiWork.getState().setReview(target, null);
+        useAiWork.getState().setReview(target, previousReview);
         toast.error('The AI provider returned an empty review — try again or check the model in Settings');
         return;
       }
@@ -827,6 +838,9 @@ export function WorkingCopyPanel() {
         .getState()
         .setReview(target, { stagedSignature: signature, patchHash, text });
     } catch (error) {
+      if (useAiWork.getState().reviews[target]?.text === '') {
+        useAiWork.getState().setReview(target, previousReview);
+      }
       if (stillRunning() && !isAiAbortError(error)) {
         failToast('AI request', error);
       }
@@ -1653,7 +1667,7 @@ export function WorkingCopyPanel() {
               )}
             </div>
           )}
-          {!reviewBusy && review && reviewCurrent && (
+          {!reviewBusy && review && review.text && reviewCurrent && (
             <div className="mb-2 rounded-md border border-primary/30 bg-primary/5 text-xs leading-relaxed">
               <div className="flex items-center justify-between pl-3 pr-1.5 pt-1.5">
                 <span className="flex items-center gap-1.5 font-medium text-primary">
