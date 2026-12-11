@@ -21,6 +21,11 @@ import type {
   HistoryQuery,
   HttpRequest,
   HttpResponse,
+  HerdrLayoutAddOptions,
+  HerdrLayoutPreview,
+  HerdrLayoutRemovePlan,
+  HerdrLayoutRun,
+  InstalledHerdrLayout,
   ProjectDirectory,
   ProjectsState,
   RebaseTodoEntry,
@@ -195,12 +200,110 @@ const DEMO_LOGOS = new Map<string, RepoLogo>([
   ],
 ]);
 
+const DEMO_HERDR_LAYOUTS: InstalledHerdrLayout[] = [];
+
 export function demoProjectsState(): ProjectsState {
   return {
     directories: DEMO_PROJECT_DIRECTORIES.map((directory) => ({ ...directory })),
     logos: [...DEMO_LOGOS.values()].map((logo) => ({ ...logo })),
-    herdrLayouts: [],
+    herdrLayouts: DEMO_HERDR_LAYOUTS.map((layout) => ({ ...layout })),
   };
+}
+
+function demoHerdrLayoutName(source: string, layout?: string | null): string {
+  if (layout?.trim()) return layout.trim();
+  const slug = source.trim().replace(/\/+$/, '').split(/[\\/]/).pop() ?? 'layout';
+  return slug.replace(/\.git$/, '').replace(/--.*$/, '') || 'layout';
+}
+
+function demoHerdrFind(target: string): InstalledHerdrLayout | undefined {
+  return DEMO_HERDR_LAYOUTS.find(
+    (layout) =>
+      layout.layoutName === target ||
+      layout.sourceLayoutName === target ||
+      layout.source === target,
+  );
+}
+
+export function demoHerdrLayoutPreview(options: HerdrLayoutAddOptions): HerdrLayoutPreview {
+  const name = demoHerdrLayoutName(options.source, options.layout);
+  return {
+    ok: true,
+    output: [
+      `layout: ${name} (demo)`,
+      'audit:',
+      '  runs programs: git, gh',
+      '  network: yes (fetch)',
+      '  credentials: none detected',
+      '  writes outside Herdr home: none detected',
+      'install plan:',
+      `  layout ${name} -> layouts/${name}.json`,
+      '  mod demo-mod -> mods/demo-mod',
+      'dry run: nothing was changed',
+    ].join('\n'),
+    layouts: [name],
+    commit: '0000000000000000000000000000000000000000',
+    clonePath: `/Users/demo/.config/gitmoire/herdr-layouts/${name}`,
+  };
+}
+
+export function demoHerdrLayoutAdd(options: HerdrLayoutAddOptions): HerdrLayoutRun {
+  const name = demoHerdrLayoutName(options.source, options.layout);
+  const entry: InstalledHerdrLayout = {
+    source: options.source.trim(),
+    url: options.source.includes('://') ? options.source : `https://github.com/${options.source}.git`,
+    clonePath: `/Users/demo/.config/gitmoire/herdr-layouts/${name}`,
+    commit: '0000000000000000000000000000000000000000',
+    sourceLayoutName: name,
+    layoutName: name,
+    mods: ['demo-mod'],
+    keysSections: [],
+    statusline: null,
+    installedAt: Math.floor(Date.now() / 1000),
+    checkFailed: false,
+  };
+  const index = DEMO_HERDR_LAYOUTS.findIndex((layout) => layout.clonePath === entry.clonePath);
+  if (index >= 0) DEMO_HERDR_LAYOUTS.splice(index, 1, entry);
+  else DEMO_HERDR_LAYOUTS.push(entry);
+  return {
+    code: 0,
+    output: `installed as layout ${name}\nswitched Herdr to layout ${name}`,
+  };
+}
+
+export function demoHerdrLayoutSwitch(target: string): HerdrLayoutRun {
+  const entry = demoHerdrFind(target);
+  if (!entry) return { code: 1, output: `no installed Herdr layout matches ${target}` };
+  return { code: 0, output: `switched Herdr to layout ${entry.layoutName}` };
+}
+
+export function demoHerdrLayoutUpdate(target: string | null): HerdrLayoutRun {
+  const entry = target ? demoHerdrFind(target) : DEMO_HERDR_LAYOUTS[0];
+  if (!entry) return { code: 1, output: 'no Herdr layouts installed via gitmoire' };
+  return { code: 0, output: `${entry.layoutName}: already up to date` };
+}
+
+export function demoHerdrLayoutRemovePlan(
+  target: string,
+  force: boolean,
+): HerdrLayoutRemovePlan {
+  const entry = demoHerdrFind(target);
+  if (!entry) throw new Error(`no installed Herdr layout matches ${target}`);
+  return {
+    entry: { ...entry },
+    files: [
+      `~/.config/herdr-app/layouts/${entry.layoutName}.json`,
+      ...entry.mods.map((mod) => `~/.config/herdr-app/mods/${mod}`),
+    ],
+    kept: force ? [] : [],
+  };
+}
+
+export function demoHerdrLayoutRemove(target: string, _force: boolean): HerdrLayoutRun {
+  const entry = demoHerdrFind(target);
+  if (!entry) return { code: 1, output: `no installed Herdr layout matches ${target}` };
+  DEMO_HERDR_LAYOUTS.splice(DEMO_HERDR_LAYOUTS.indexOf(entry), 1);
+  return { code: 0, output: `removed layout ${entry.layoutName}` };
 }
 
 function demoDirectoryId(path: string): string {

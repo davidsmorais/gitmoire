@@ -391,7 +391,7 @@ pub struct RepoLogo {
     pub source_path: String,
 }
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledHerdrLayout {
     pub source: String,
@@ -405,6 +405,23 @@ pub struct InstalledHerdrLayout {
     pub statusline: Option<String>,
     pub installed_at: u64,
     pub check_failed: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct HerdrLayoutPreview {
+    pub ok: bool,
+    pub output: String,
+    pub layouts: Vec<String>,
+    pub commit: String,
+    pub clone_path: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct HerdrLayoutRun {
+    pub code: i32,
+    pub output: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]

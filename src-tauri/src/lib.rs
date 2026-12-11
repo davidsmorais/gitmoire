@@ -52,8 +52,10 @@ pub mod test_api {
         DIFF_LINE_CAP,
     };
     pub use crate::core::herdr_layout::{
-        audit_mod_dirs as herdr_audit_mod_dirs, discover_layouts as herdr_discover_layouts,
-        merge_keys as herdr_merge_keys, plan_install as herdr_plan_install, AddLayoutOptions,
+        apply_remove as herdr_apply_remove, audit_mod_dirs as herdr_audit_mod_dirs,
+        discover_layouts as herdr_discover_layouts, merge_keys as herdr_merge_keys,
+        plan_install as herdr_plan_install, plan_remove as herdr_plan_remove,
+        resolve_layout_target as herdr_resolve_layout_target, AddLayoutOptions, RemovePlan,
     };
     pub use crate::core::history::{
         file_history, list as history, position as history_position, replay as history_replay,
@@ -81,8 +83,10 @@ pub mod test_api {
     };
     pub use crate::core::projects::{
         add_directory as projects_add_directory, clear_logo as projects_clear_logo, find_git_repos,
-        image_data_url, list as projects_list, remove_directory as projects_remove_directory,
-        repo_images, scan as projects_scan, set_logo as projects_set_logo,
+        image_data_url, list as projects_list,
+        register_herdr_layout as projects_register_herdr_layout,
+        remove_directory as projects_remove_directory, repo_images, scan as projects_scan,
+        set_logo as projects_set_logo, unregister_herdr_layout as projects_unregister_herdr_layout,
     };
     pub use crate::core::reflog::{list as reflog_list, restore as reflog_restore};
     pub use crate::core::remote::{
@@ -391,6 +395,12 @@ pub fn run() {
             commands::agent_usage,
             commands::projects_set_logo,
             commands::projects_clear_logo,
+            commands::herdr_layout_preview,
+            commands::herdr_layout_add,
+            commands::herdr_layout_switch,
+            commands::herdr_layout_update,
+            commands::herdr_layout_remove_plan,
+            commands::herdr_layout_remove,
             commands::repo_images,
             commands::action_run_background,
             commands::image_data_url,

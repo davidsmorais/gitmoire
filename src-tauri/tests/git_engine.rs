@@ -6902,3 +6902,76 @@ fn replay_lists_history_oldest_first_within_a_range() {
     assert_eq!(capped.len(), 1);
     assert_eq!(capped[0].oid, third);
 }
+
+#[test]
+fn herdr_layout_registry_resolves_and_removes_installed_files() {
+    let base = std::env::temp_dir().join(format!(
+        "gitmoire-herdr-it-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let config_dir = base.join("config");
+    let repo = base.join("repo");
+    let herdr_home = base.join("herdr-home");
+    std::fs::create_dir_all(repo.join("layouts")).unwrap();
+    std::fs::create_dir_all(repo.join("mods").join("m-one")).unwrap();
+    std::fs::write(
+        repo.join("layouts").join("Test.json"),
+        r#"{"id":"root","type":"row","children":[{"id":"a","type":"block","content":{"mod":"m-one"}}]}"#,
+    )
+    .unwrap();
+    std::fs::write(repo.join("mods").join("m-one").join("main.js"), "mod").unwrap();
+    std::fs::create_dir_all(&config_dir).unwrap();
+
+    let infos = core::herdr_discover_layouts(&repo, None).unwrap();
+    let plan = core::herdr_plan_install(&infos[0], &herdr_home, "acme-layouts", None).unwrap();
+    assert_eq!(plan.installed_layout_name, "Test");
+    std::fs::create_dir_all(herdr_home.join("layouts")).unwrap();
+    std::fs::create_dir_all(herdr_home.join("mods")).unwrap();
+    std::fs::copy(
+        repo.join("layouts").join("Test.json"),
+        herdr_home.join("layouts").join("Test.json"),
+    )
+    .unwrap();
+    std::fs::create_dir_all(herdr_home.join("mods").join("m-one")).unwrap();
+    std::fs::copy(
+        repo.join("mods").join("m-one").join("main.js"),
+        herdr_home.join("mods").join("m-one").join("main.js"),
+    )
+    .unwrap();
+
+    let entry = core::HerdrInstalledLayout {
+        source: "acme/layouts".to_string(),
+        url: Some("https://github.com/acme/layouts.git".to_string()),
+        clone_path: repo.to_string_lossy().into_owned(),
+        commit: "abc123".to_string(),
+        source_layout_name: "Test".to_string(),
+        layout_name: "Test".to_string(),
+        mods: vec!["m-one".to_string()],
+        keys_sections: vec![],
+        statusline: None,
+        installed_at: 1,
+        check_failed: false,
+    };
+    core::projects_register_herdr_layout(&config_dir, &entry).unwrap();
+    let state = core::projects_list(&config_dir).unwrap();
+    let resolved = core::herdr_resolve_layout_target(&state.herdr_layouts, Some("test")).unwrap();
+    assert_eq!(resolved.layout_name, "Test");
+
+    let remove_plan = core::herdr_plan_remove(&config_dir, &herdr_home, &resolved, false).unwrap();
+    assert_eq!(remove_plan.files.len(), 2);
+    assert!(remove_plan.kept.is_empty());
+    let removed = core::herdr_apply_remove(&config_dir, &remove_plan).unwrap();
+    assert_eq!(removed.len(), 2);
+    assert!(!herdr_home.join("layouts").join("Test.json").exists());
+    assert!(!herdr_home.join("mods").join("m-one").exists());
+    assert!(core::projects_list(&config_dir)
+        .unwrap()
+        .herdr_layouts
+        .is_empty());
+    assert!(repo.join("layouts").join("Test.json").exists());
+    let _ = std::fs::remove_dir_all(&base);
+}
