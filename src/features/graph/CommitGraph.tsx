@@ -27,6 +27,17 @@ import { openCommitOnForge } from '@/features/forge/links';
 import { useCompare } from '@/features/compare/store';
 import { useHiddenRefs } from './hiddenRefs';
 import { useRepo } from '@/features/repository/store';
+import { executeBranchDropAction } from '@/features/repository/mergeActions';
+import { BranchDropDialog } from '@/features/repository/BranchDropDialog';
+import {
+  BRANCH_DRAG_MIME,
+  canAcceptBranchDrag,
+  toastBranchDropGuard,
+  useBranchDrag,
+  validateBranchDrop,
+  type BranchDropActionKind,
+  type BranchDropState,
+} from '@/features/repository/branchDrop';
 import { useBisect } from '@/features/bisect/store';
 import { BisectBanner } from '@/features/bisect/BisectBanner';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
@@ -107,6 +118,11 @@ export function CommitGraph() {
   const worktrees = useRepo((s) => s.worktrees);
   const branches = useRepo((s) => s.branches);
   const remotes = useRepo((s) => s.remotes);
+  const dragging = useBranchDrag((s) => s.branch);
+  const startBranchDrag = useBranchDrag((s) => s.start);
+  const clearBranchDrag = useBranchDrag((s) => s.clear);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [dropAction, setDropAction] = useState<BranchDropState | null>(null);
   const hasStaged = useRepo((s) => s.status?.files.some((f) => f.staged !== null) ?? false);
   const {
     rows,
@@ -685,6 +701,91 @@ export function CommitGraph() {
     setRefMenu({ x: event.clientX, y: event.clientY, ref, commit });
   }, []);
 
+  useEffect(() => {
+    if (dragging === null) setDropTarget(null);
+  }, [dragging]);
+
+  useEffect(() => {
+    setDropAction(null);
+  }, [path]);
+
+  const onBranchDragStart = useCallback(
+    (branch: string, event: React.DragEvent) => {
+      startBranchDrag(branch, false, 'graph');
+      event.dataTransfer.setData(BRANCH_DRAG_MIME, branch);
+      event.dataTransfer.effectAllowed = 'link';
+    },
+    [startBranchDrag],
+  );
+
+  const onBranchDragEnd = useCallback(() => {
+    clearBranchDrag();
+    setDropTarget(null);
+  }, [clearBranchDrag]);
+
+  const onBranchDragOver = useCallback((branch: string, event: React.DragEvent) => {
+    const active = useBranchDrag.getState();
+    if (!canAcceptBranchDrag(active.branch, active.isRemote, branch, false)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'link';
+    setDropTarget((cur) => (cur === branch ? cur : branch));
+  }, []);
+
+  const onBranchDragLeave = useCallback((branch: string) => {
+    setDropTarget((cur) => (cur === branch ? null : cur));
+  }, []);
+
+  const onBranchDrop = useCallback(
+    (target: string, event: React.DragEvent) => {
+      event.preventDefault();
+      const source = event.dataTransfer.getData(BRANCH_DRAG_MIME) || useBranchDrag.getState().branch || '';
+      setDropTarget(null);
+      clearBranchDrag();
+      const currentRepo = useRepo.getState().repo;
+      const check = validateBranchDrop({
+        source,
+        target,
+        branches: useRepo.getState().branches,
+        headBranch: currentRepo?.headBranch ?? null,
+        isDetached: currentRepo?.isDetached ?? false,
+        repoState: currentRepo?.state ?? 'clean',
+        allowRemoteSource: false,
+      });
+      if (!check.ok) {
+        toastBranchDropGuard(check);
+        return;
+      }
+      setDropAction({
+        source: check.source,
+        target: check.target,
+        sourceIsRemote: check.sourceIsRemote,
+      });
+      void ipc
+        .mergeCanFastForward(path, check.target, check.source)
+        .then((canFf) => {
+          setDropAction((cur) =>
+            cur && cur.source === check.source && cur.target === check.target ? { ...cur, canFf } : cur,
+          );
+        })
+        .catch(() => undefined);
+    },
+    [clearBranchDrag, path],
+  );
+
+  const handleDropSelect = useCallback(
+    async (action: BranchDropActionKind) => {
+      if (!dropAction) return;
+      const outcome = await executeBranchDropAction(action, dropAction.source, dropAction.target);
+      if (outcome === 'blocked') return;
+      setDropAction(null);
+      if (outcome === 'ok') {
+        await refresh();
+        await reload(path);
+      }
+    },
+    [dropAction, path, refresh, reload],
+  );
+
   const resetToRemote = useCallback(
     (ref: RefInfo, commit: CommitInfo) => {
       const name = ref.shorthand.split('/').slice(1).join('/');
@@ -1119,11 +1220,26 @@ export function CommitGraph() {
                     worktrees={worktreeBranches}
                     resettableBranches={localBranchNames}
                     bisectMark={bisectMarkOf.get(commit.oid) ?? null}
+                    draggingBranch={
+                      dragging && commit.refs.some((r) => r.kind === 'localBranch' && r.shorthand === dragging)
+                        ? dragging
+                        : null
+                    }
+                    dropTargetBranch={
+                      dropTarget && commit.refs.some((r) => r.kind === 'localBranch' && r.shorthand === dropTarget)
+                        ? dropTarget
+                        : null
+                    }
                     onSelect={onRowSelect}
                     onContextMenu={onContextMenu}
                     onCheckoutRef={checkoutRef}
                     onRefMenu={onRefMenu}
                     onResetToRemote={resetToRemote}
+                    onBranchDragStart={onBranchDragStart}
+                    onBranchDragEnd={onBranchDragEnd}
+                    onBranchDragOver={onBranchDragOver}
+                    onBranchDragLeave={onBranchDragLeave}
+                    onBranchDrop={onBranchDrop}
                   />
                 </div>
               );
@@ -1510,6 +1626,12 @@ export function CommitGraph() {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      <BranchDropDialog
+        drop={dropAction}
+        headBranch={repo?.headBranch ?? null}
+        onClose={() => setDropAction(null)}
+        onSelect={(action) => void handleDropSelect(action)}
+      />
     </section>
   );
 }
