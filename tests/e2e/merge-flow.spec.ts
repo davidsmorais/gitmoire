@@ -286,11 +286,14 @@ test('dragging a local branch onto another in the graph opens bidirectional merg
   ).toBeVisible();
 
   await dialog.getByRole('button', { name: /Merge main into feature\/diff-viewer/ }).click();
+  await expect(dialog).toBeHidden({ timeout: 10_000 });
   await expect(
     page.getByText(/feature\/diff-viewer is checked out in worktree gitmoire-feature-diff-viewer/),
   ).toBeVisible({ timeout: 10_000 });
-  await expect(dialog).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Switch worktree' })).toBeVisible();
 
+  await featureChip.dragTo(mainChip);
+  await expect(dialog).toBeVisible({ timeout: 10_000 });
   await dialog.getByRole('button', { name: /Merge feature\/diff-viewer into main/ }).click();
   await expect(dialog).toBeHidden({ timeout: 10_000 });
   await expect(page.getByText('Merged feature/diff-viewer (demo)')).toBeVisible({

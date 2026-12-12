@@ -88,7 +88,7 @@ export async function executeBranchDropAction(
   action: BranchDropActionKind,
   source: string,
   target: string,
-): Promise<'blocked' | 'ok' | 'failed'> {
+): Promise<'blocked' | 'blocked_worktree' | 'ok' | 'failed'> {
   const { repo, status, worktrees } = useRepo.getState();
   if (!repo) return 'failed';
   const check = validateBranchDropAction({
@@ -103,7 +103,7 @@ export async function executeBranchDropAction(
   });
   if (!check.ok) {
     toastBranchDropGuard(check);
-    return 'blocked';
+    return check.reason === 'worktree_held' ? 'blocked_worktree' : 'blocked';
   }
   let ok = false;
   if (action === 'mergeSourceIntoTarget') {
