@@ -300,24 +300,44 @@ function RefChip({
   head,
   worktree,
   separated,
+  draggingBranch,
+  dropTargetBranch,
   onCheckoutRef,
   onRefMenu,
   onResetToRemote,
+  onBranchDragStart,
+  onBranchDragEnd,
+  onBranchDragOver,
+  onBranchDragLeave,
+  onBranchDrop,
 }: {
   group: RefGroup;
   color: number;
   head: boolean;
   worktree?: string;
   separated: boolean;
+  draggingBranch?: string | null;
+  dropTargetBranch?: string | null;
   onCheckoutRef: (ref: RefInfo) => void;
   onRefMenu: (event: React.MouseEvent, ref: RefInfo) => void;
   onResetToRemote: (ref: RefInfo) => void;
+  onBranchDragStart?: (branch: string, event: React.DragEvent) => void;
+  onBranchDragEnd?: () => void;
+  onBranchDragOver?: (branch: string, event: React.DragEvent) => void;
+  onBranchDragLeave?: (branch: string) => void;
+  onBranchDrop?: (branch: string, event: React.DragEvent) => void;
 }) {
+  const draggableBranch = group.local && Boolean(onBranchDragStart);
+  const isDragging = group.local && draggingBranch === group.label;
+  const isDropTarget = group.local && dropTargetBranch === group.label;
   return (
     <Badge
       tone={group.stash ? 'neutral' : group.tag || group.detachedHead ? 'primary' : group.local ? 'success' : 'info'}
       head={head}
       dashed={group.stash}
+      draggable={draggableBranch}
+      data-branch-chip={group.local ? group.label : undefined}
+      data-drop-target={isDropTarget ? 'true' : undefined}
       style={
         head || group.tag || group.stash || group.detachedHead
           ? undefined
@@ -326,9 +346,13 @@ function RefChip({
       className={cn(
         'min-w-0 shrink whitespace-nowrap',
         !group.tag && !group.stash &&
-          'cursor-pointer hover:z-20 hover:shrink-0 hover:!bg-surface-overlay hover:shadow-soft',
+          (draggableBranch
+            ? 'cursor-grab active:cursor-grabbing hover:z-20 hover:shrink-0 hover:!bg-surface-overlay hover:shadow-soft'
+            : 'cursor-pointer hover:z-20 hover:shrink-0 hover:!bg-surface-overlay hover:shadow-soft'),
         group.stash && 'max-w-[11rem] cursor-pointer hover:!bg-surface-overlay',
         head && 'shadow-soft hover:!bg-success',
+        isDragging && 'opacity-40',
+        isDropTarget && 'z-20 !bg-primary/15 ring-2 ring-primary/70',
       )}
       title={
         group.stash
@@ -339,8 +363,31 @@ function RefChip({
             : group.label
           : separated
             ? `${group.primary.shorthand} — double-click to reset ${group.label} to it, right-click for actions`
-            : `${group.label}${group.local ? ' · local' : ''}${group.remote ? ' · origin' : ''}${worktree ? ` · in worktree ${worktree}` : ''} — ${worktree ? 'double-click to switch to that worktree' : group.local ? 'double-click to checkout' : `double-click to check out ${group.label} from it (fast-forwards the local branch when it is behind)`}, right-click for actions`
+            : `${group.label}${group.local ? ' · local' : ''}${group.remote ? ' · origin' : ''}${worktree ? ` · in worktree ${worktree}` : ''} — ${worktree ? 'double-click to switch to that worktree' : group.local ? 'double-click to checkout, drag onto another branch to merge or rebase' : `double-click to check out ${group.label} from it (fast-forwards the local branch when it is behind)`}, right-click for actions`
       }
+      onDragStart={(e) => {
+        if (!draggableBranch) return;
+        e.stopPropagation();
+        onBranchDragStart?.(group.label, e);
+      }}
+      onDragEnd={(e) => {
+        if (!draggableBranch) return;
+        e.stopPropagation();
+        onBranchDragEnd?.();
+      }}
+      onDragOver={(e) => {
+        if (!group.local) return;
+        onBranchDragOver?.(group.label, e);
+      }}
+      onDragLeave={() => {
+        if (!group.local) return;
+        onBranchDragLeave?.(group.label);
+      }}
+      onDrop={(e) => {
+        if (!group.local) return;
+        e.stopPropagation();
+        onBranchDrop?.(group.label, e);
+      }}
       onDoubleClick={(e) => {
         if (group.tag || group.detachedHead || group.stash) return;
         e.stopPropagation();
@@ -379,9 +426,16 @@ function RefCell({
   headBranch = null,
   worktrees,
   resettableBranches,
+  draggingBranch,
+  dropTargetBranch,
   onCheckoutRef,
   onRefMenu,
   onResetToRemote,
+  onBranchDragStart,
+  onBranchDragEnd,
+  onBranchDragOver,
+  onBranchDragLeave,
+  onBranchDrop,
 }: {
   refs: RefInfo[];
   isHead: boolean;
@@ -390,9 +444,16 @@ function RefCell({
   width: number;
   worktrees?: ReadonlyMap<string, string>;
   resettableBranches?: ReadonlySet<string>;
+  draggingBranch?: string | null;
+  dropTargetBranch?: string | null;
   onCheckoutRef: (ref: RefInfo) => void;
   onRefMenu: (event: React.MouseEvent, ref: RefInfo) => void;
   onResetToRemote: (ref: RefInfo) => void;
+  onBranchDragStart?: (branch: string, event: React.DragEvent) => void;
+  onBranchDragEnd?: () => void;
+  onBranchDragOver?: (branch: string, event: React.DragEvent) => void;
+  onBranchDragLeave?: (branch: string) => void;
+  onBranchDrop?: (branch: string, event: React.DragEvent) => void;
 }) {
   const [more, setMore] = useState(false);
   const groups = groupRefs(refs, headBranch);
@@ -416,9 +477,16 @@ function RefCell({
       head={head}
       worktree={group.local ? worktrees?.get(group.label) : undefined}
       separated={group.remote && !group.local && (resettableBranches?.has(group.label) ?? false)}
+      draggingBranch={draggingBranch}
+      dropTargetBranch={dropTargetBranch}
       onCheckoutRef={onCheckoutRef}
       onRefMenu={onRefMenu}
       onResetToRemote={onResetToRemote}
+      onBranchDragStart={onBranchDragStart}
+      onBranchDragEnd={onBranchDragEnd}
+      onBranchDragOver={onBranchDragOver}
+      onBranchDragLeave={onBranchDragLeave}
+      onBranchDrop={onBranchDrop}
     />
   );
   const shownHeads = headOf(shown);
@@ -432,6 +500,9 @@ function RefCell({
           aria-expanded={more}
           className="shrink-0 cursor-pointer hover:!bg-surface-overlay"
           title={hidden.map((g) => g.label).join(', ')}
+          onDragOver={() => {
+            if (hidden.some((g) => g.local)) setMore(true);
+          }}
           onClick={(e) => {
             e.stopPropagation();
             setMore(true);
@@ -489,11 +560,18 @@ interface Props {
   worktrees?: ReadonlyMap<string, string>;
   resettableBranches?: ReadonlySet<string>;
   bisectMark?: 'bad' | 'good' | 'current' | 'result' | null;
+  draggingBranch?: string | null;
+  dropTargetBranch?: string | null;
   onSelect: (oid: string, event: React.MouseEvent) => void;
   onContextMenu: (event: React.MouseEvent, commit: CommitInfo) => void;
   onCheckoutRef: (ref: RefInfo) => void;
   onRefMenu: (event: React.MouseEvent, ref: RefInfo, commit: CommitInfo) => void;
   onResetToRemote: (ref: RefInfo, commit: CommitInfo) => void;
+  onBranchDragStart?: (branch: string, event: React.DragEvent) => void;
+  onBranchDragEnd?: () => void;
+  onBranchDragOver?: (branch: string, event: React.DragEvent) => void;
+  onBranchDragLeave?: (branch: string) => void;
+  onBranchDrop?: (branch: string, event: React.DragEvent) => void;
 }
 
 export const CommitRow = memo(function CommitRow({
@@ -511,11 +589,18 @@ export const CommitRow = memo(function CommitRow({
   worktrees,
   resettableBranches,
   bisectMark = null,
+  draggingBranch = null,
+  dropTargetBranch = null,
   onSelect,
   onContextMenu,
   onCheckoutRef,
   onRefMenu,
   onResetToRemote,
+  onBranchDragStart,
+  onBranchDragEnd,
+  onBranchDragOver,
+  onBranchDragLeave,
+  onBranchDrop,
 }: Props) {
   const isMergeCommit = commit.parents.length > 1;
   const isStash = commit.refs.some((ref) => ref.kind === 'stash');
@@ -528,9 +613,16 @@ export const CommitRow = memo(function CommitRow({
       width={refWidth}
       worktrees={worktrees}
       resettableBranches={resettableBranches}
+      draggingBranch={draggingBranch}
+      dropTargetBranch={dropTargetBranch}
       onCheckoutRef={onCheckoutRef}
       onRefMenu={(e, ref) => onRefMenu(e, ref, commit)}
       onResetToRemote={(ref) => onResetToRemote(ref, commit)}
+      onBranchDragStart={onBranchDragStart}
+      onBranchDragEnd={onBranchDragEnd}
+      onBranchDragOver={onBranchDragOver}
+      onBranchDragLeave={onBranchDragLeave}
+      onBranchDrop={onBranchDrop}
     />
   ) : null;
   return (
