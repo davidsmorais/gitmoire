@@ -28,6 +28,7 @@ pub struct WorktreeInfo {
     pub is_detached: bool,
     pub is_missing: bool,
     pub is_dirty: Option<bool>,
+    pub changed_file_count: Option<usize>,
     pub is_merged: bool,
 }
 

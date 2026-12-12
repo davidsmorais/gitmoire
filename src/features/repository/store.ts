@@ -40,6 +40,7 @@ interface RepoState {
   close: () => void;
   refresh: () => Promise<void>;
   refreshStatus: (options?: { includeLfs?: boolean }) => Promise<void>;
+  refreshWorktrees: () => Promise<void>;
   refreshLfs: () => Promise<void>;
   applyBranchDetails: (path: string, details: BranchDetail[]) => void;
   lfsBannerDismissed: boolean;
@@ -71,14 +72,38 @@ const cachedSnapshot = (path: string): RepoSnapshot | null => {
 const touchesGitattributes = (status: StatusSummary): boolean =>
   status.files.some((file) => file.path.split(/[\\/]/).pop() === '.gitattributes');
 
-function mergeKnownDirty(next: WorktreeInfo[], previous: WorktreeInfo[]): WorktreeInfo[] {
-  const known = new Map(previous.map((wt) => [wt.path, wt.isDirty]));
-  return next.map((wt) =>
-    wt.isDirty === null && !wt.isCurrent && known.get(wt.path) != null
-      ? { ...wt, isDirty: known.get(wt.path) ?? null }
-      : wt,
+export function mergeKnownDirty(next: WorktreeInfo[], previous: WorktreeInfo[]): WorktreeInfo[] {
+  const known = new Map(
+    previous.map((wt) => [
+      wt.path,
+      {
+        isDirty: wt.isDirty ?? null,
+        changedFileCount: wt.changedFileCount ?? null,
+      },
+    ]),
   );
+  return next.map((wt) => {
+    if (wt.isCurrent || wt.isMissing) return wt;
+    const prev = known.get(wt.path);
+    if (!prev) return wt;
+    const isDirty = wt.isDirty === null ? prev.isDirty : wt.isDirty;
+    const changedFileCount =
+      wt.changedFileCount === null || wt.changedFileCount === undefined
+        ? prev.changedFileCount
+        : wt.changedFileCount;
+    if (isDirty === wt.isDirty && changedFileCount === wt.changedFileCount) return wt;
+    return { ...wt, isDirty, changedFileCount };
+  });
 }
+
+const updateWorktreesSnapshot = (path: string, worktrees: WorktreeInfo[]) => {
+  const snapshot = snapshots.get(path);
+  if (snapshot) {
+    const next = { ...snapshot, worktrees };
+    snapshots.set(path, next);
+    writeSnapshot(path, next);
+  }
+};
 
 function worktreeMembershipChanged(prevPaths: Set<string> | null, status: StatusSummary): boolean {
   if (prevPaths === null) return true;
@@ -281,9 +306,22 @@ export const useRepo = create<RepoState>((set, get) => ({
         .then((full) => {
           if (get().repo?.path !== path || dirtyEpoch !== dirtySeq) return;
           set({ worktrees: full });
+          updateWorktreesSnapshot(path, full);
         })
         .catch(() => undefined);
     }
+  },
+
+  refreshWorktrees: async () => {
+    const { repo, worktrees } = get();
+    if (!repo) return;
+    if (!worktrees.some((wt) => !wt.isCurrent && !wt.isMissing)) return;
+    const path = repo.path;
+    const dirtyEpoch = ++dirtySeq;
+    const full = await ipc.worktrees(path).catch(() => null);
+    if (!full || get().repo?.path !== path || dirtyEpoch !== dirtySeq) return;
+    set({ worktrees: full });
+    updateWorktreesSnapshot(path, full);
   },
 
   refreshStatus: async ({ includeLfs = false } = {}) => {
