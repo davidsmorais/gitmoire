@@ -23,6 +23,7 @@ export interface WorktreeInfo {
   isDetached: boolean;
   isMissing: boolean;
   isDirty: boolean | null;
+  changedFileCount: number | null;
   isMerged: boolean;
 }
 

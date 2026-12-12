@@ -293,6 +293,30 @@ export function RepositoryPage() {
     };
   }, [repoPath, autoFetchMinutes, autoFetchRemotes]);
 
+  useEffect(() => {
+    if (!repoPath) return;
+    let lastRefresh = 0;
+    const refreshOnReturn = () => {
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - lastRefresh < 3_000) return;
+      const state = useRepo.getState();
+      if (state.busy || state.repo?.path !== repoPath) return;
+      if (!state.worktrees.some((wt) => !wt.isCurrent && !wt.isMissing)) return;
+      lastRefresh = now;
+      void state.refreshWorktrees();
+    };
+    const onVisibility = () => {
+      if (!document.hidden) refreshOnReturn();
+    };
+    window.addEventListener('focus', refreshOnReturn);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', refreshOnReturn);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [repoPath]);
+
   const refreshAll = useCallback(async () => {
     if (!repo) return;
     await refresh();

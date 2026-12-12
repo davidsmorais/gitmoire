@@ -606,6 +606,7 @@ export const demoWorktrees: WorktreeInfo[] = [
     isDetached: false,
     isMissing: false,
     isDirty: null,
+    changedFileCount: null,
     isMerged: false,
   },
   {
@@ -620,6 +621,7 @@ export const demoWorktrees: WorktreeInfo[] = [
     isDetached: false,
     isMissing: false,
     isDirty: true,
+    changedFileCount: 3,
     isMerged: false,
   },
   {
@@ -634,6 +636,7 @@ export const demoWorktrees: WorktreeInfo[] = [
     isDetached: false,
     isMissing: false,
     isDirty: false,
+    changedFileCount: 0,
     isMerged: true,
   },
   {
@@ -648,6 +651,7 @@ export const demoWorktrees: WorktreeInfo[] = [
     isDetached: false,
     isMissing: true,
     isDirty: null,
+    changedFileCount: null,
     isMerged: false,
   },
 ];

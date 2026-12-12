@@ -73,14 +73,18 @@ fn head_from_file(head_file: &Path) -> (Option<String>, Option<String>, bool) {
     }
 }
 
-fn is_dirty(repo: &Repository) -> bool {
+fn changed_file_count(repo: &Repository) -> Option<usize> {
     let mut opts = StatusOptions::new();
     opts.include_untracked(true)
         .recurse_untracked_dirs(false)
         .exclude_submodules(true);
     repo.statuses(Some(&mut opts))
-        .map(|statuses| !statuses.is_empty())
-        .unwrap_or(false)
+        .ok()
+        .map(|statuses| statuses.len())
+}
+
+fn is_dirty(repo: &Repository) -> bool {
+    changed_file_count(repo).is_some_and(|count| count > 0)
 }
 
 fn linked_names(main: &Repository) -> AppResult<Vec<String>> {
@@ -140,6 +144,11 @@ pub fn list_with(path: &str, include_dirty: bool) -> AppResult<Vec<WorktreeInfo>
     let main_is_current = normalize(&main_workdir) == current;
     let (branch, head_oid, is_detached) = head_of(&main);
     let main_name = super::repo::repo_name(&clean_string(&main_workdir));
+    let main_changed = if main_is_current || !include_dirty {
+        None
+    } else {
+        changed_file_count(&main)
+    };
     result.push(WorktreeInfo {
         name: main_name.clone(),
         display_name: main_name,
@@ -151,11 +160,8 @@ pub fn list_with(path: &str, include_dirty: bool) -> AppResult<Vec<WorktreeInfo>
         is_locked: false,
         is_detached,
         is_missing: false,
-        is_dirty: if main_is_current || !include_dirty {
-            None
-        } else {
-            Some(is_dirty(&main))
-        },
+        is_dirty: main_changed.map(|count| count > 0),
+        changed_file_count: main_changed,
         is_merged: false,
     });
 
@@ -176,8 +182,8 @@ pub fn list_with(path: &str, include_dirty: bool) -> AppResult<Vec<WorktreeInfo>
             Some(repo) => head_of(repo),
             None => head_from_file(&main.path().join("worktrees").join(&name).join("HEAD")),
         };
-        let is_dirty = match (&opened, is_current, include_dirty) {
-            (Some(repo), false, true) => Some(is_dirty(repo)),
+        let wt_changed = match (&opened, is_current, include_dirty) {
+            (Some(repo), false, true) => changed_file_count(repo),
             _ => None,
         };
         let merged = is_merged(
@@ -201,7 +207,8 @@ pub fn list_with(path: &str, include_dirty: bool) -> AppResult<Vec<WorktreeInfo>
             is_locked,
             is_detached,
             is_missing,
-            is_dirty,
+            is_dirty: wt_changed.map(|count| count > 0),
+            changed_file_count: wt_changed,
             is_merged: merged,
         });
     }

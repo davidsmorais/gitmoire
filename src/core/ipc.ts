@@ -878,7 +878,8 @@ Subject: [PATCH] demo
           isLocked: false,
           isDetached: false,
           isMissing: false,
-          isDirty: false,
+          isDirty: null,
+          changedFileCount: null,
           isMerged: false,
         },
       ];
