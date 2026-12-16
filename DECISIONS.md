@@ -377,6 +377,13 @@
   reason. Frontend invariant: a worktree opened in the app is just another repo
   tab (same store, watcher, terminal session, drafts keyed by its own path), and
   `RepositoryInfo.isWorktree/mainPath` is the only thing that tells it apart.
+  (8) Other worktrees' uncommitted change counts (`changedFileCount`, DMS-716)
+  are point-in-time, not live-watched: `watcher.rs` deliberately ignores sibling
+  worktrees' `index` and working folders, so `useRepo.refresh()` loads worktrees
+  in two phases (fast `includeDirty: false` with `mergeKnownDirty` preserving
+  prior counts, followed by background `includeDirty: true`) and
+  `RepositoryPage` runs a throttled `refreshWorktrees()` when the window regains
+  focus or visibility.
 
 - **G36 — react-resizable-panels saves ONE layout per SET of panels**: the
   `autoSaveId` layout is keyed by the ids/order of the panels currently

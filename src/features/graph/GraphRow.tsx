@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import type { GraphRow as GraphRowData, RefInfo } from '@darkmagicstudios/core';
+import type { GraphRow as GraphRowData, RefInfo, WorktreeInfo } from '@darkmagicstudios/core';
 import { Badge, HoverCard, HoverCardContent, HoverCardTrigger, cn } from '@darkmagicstudios/design-system';
 import { Archive, Check, Cloud, GitMerge, Monitor, Tag as TagIcon, FolderTree } from 'lucide-react';
 import type { CommitInfo } from '@darkmagicstudios/core';
@@ -272,21 +272,83 @@ export function groupRefs(refs: RefInfo[], headBranch: string | null = null): Re
   return out.sort((a, b) => groupRank(a, headBranch) - groupRank(b, headBranch));
 }
 
-export function estimateChipWidth(group: RefGroup, head: boolean): number {
-  const icons = (group.local ? 1 : 0) + (group.remote ? 1 : 0) + (group.tag ? 1 : 0) + (group.stash ? 1 : 0) + (head || group.detachedHead ? 1 : 0);
-  return Math.round(group.label.length * CHAR_WIDTH + CHIP_PADDING + icons * CHIP_ICON);
+export interface GraphWorktreeBadge {
+  name: string;
+  displayName: string;
+  changedFileCount: number | null;
+  isMissing: boolean;
 }
 
-function fitGroups(groups: RefGroup[], available: number, isHead: boolean): RefGroup[] {
+export function worktreeBranchesKey(worktrees: readonly WorktreeInfo[]): string {
+  return worktrees
+    .filter((wt) => wt.branch && !wt.isCurrent)
+    .map(
+      (wt) =>
+        `${wt.branch}\t${wt.name}\t${wt.displayName || wt.name}\t${wt.isMissing ? '1' : '0'}\t${wt.isMissing ? '' : (wt.changedFileCount ?? '')}`,
+    )
+    .join('\n');
+}
+
+export function parseWorktreeBranches(key: string): Map<string, GraphWorktreeBadge> {
+  const map = new Map<string, GraphWorktreeBadge>();
+  if (!key) return map;
+  for (const entry of key.split('\n')) {
+    const [branch, name, displayName, missingFlag, countRaw] = entry.split('\t');
+    const isMissing = missingFlag === '1';
+    const parsed = countRaw === '' || countRaw === undefined ? null : Number(countRaw);
+    const changedFileCount =
+      isMissing || parsed === null || Number.isNaN(parsed) ? null : parsed;
+    map.set(branch, {
+      name,
+      displayName: displayName || name,
+      changedFileCount,
+      isMissing,
+    });
+  }
+  return map;
+}
+
+export function worktreeDirtySummary(worktree: GraphWorktreeBadge | null | undefined): string | null {
+  if (!worktree || worktree.isMissing || !worktree.changedFileCount || worktree.changedFileCount <= 0) return null;
+  const count = worktree.changedFileCount;
+  return `${count} uncommitted ${count === 1 ? 'change' : 'changes'} in worktree ${worktree.displayName}`;
+}
+
+export function estimateChipWidth(
+  group: RefGroup,
+  head: boolean,
+  worktree?: GraphWorktreeBadge,
+): number {
+  const icons =
+    (group.local ? 1 : 0) +
+    (group.remote ? 1 : 0) +
+    (group.tag ? 1 : 0) +
+    (group.stash ? 1 : 0) +
+    (head || group.detachedHead ? 1 : 0);
+  const dirtyWidth =
+    !head && worktree && !worktree.isMissing && (worktree.changedFileCount ?? 0) > 0
+      ? 12 + String(worktree.changedFileCount).length * CHAR_WIDTH
+      : 0;
+  return Math.round(group.label.length * CHAR_WIDTH + CHIP_PADDING + icons * CHIP_ICON + dirtyWidth);
+}
+
+function fitGroups(
+  groups: RefGroup[],
+  available: number,
+  isHead: boolean,
+  worktrees?: ReadonlyMap<string, GraphWorktreeBadge>,
+): RefGroup[] {
   if (groups.length <= 1) return groups;
   const shown: RefGroup[] = [];
   let used = 0;
   for (let i = 0; i < groups.length; i += 1) {
-    const width = estimateChipWidth(groups[i], isHead && shown.length === 0 && groups[i].local);
+    const group = groups[i];
+    const head = isHead && shown.length === 0 && group.local;
+    const width = estimateChipWidth(group, head, group.local ? worktrees?.get(group.label) : undefined);
     const remainingAfter = groups.length - (i + 1);
     const reserve = remainingAfter > 0 ? OVERFLOW_BADGE_WIDTH : 0;
     if (shown.length > 0 && used + 4 + width + reserve > available) break;
-    shown.push(groups[i]);
+    shown.push(group);
     used += (shown.length > 1 ? 4 : 0) + width;
   }
   return shown;
@@ -307,12 +369,22 @@ function RefChip({
   group: RefGroup;
   color: number;
   head: boolean;
-  worktree?: string;
+  worktree?: GraphWorktreeBadge;
   separated: boolean;
   onCheckoutRef: (ref: RefInfo) => void;
   onRefMenu: (event: React.MouseEvent, ref: RefInfo) => void;
   onResetToRemote: (ref: RefInfo) => void;
 }) {
+  const dirtyCount =
+    !head && worktree && !worktree.isMissing && (worktree.changedFileCount ?? 0) > 0
+      ? worktree.changedFileCount
+      : null;
+  const dirtySummary = !head && worktree ? worktreeDirtySummary(worktree) : null;
+  const worktreeDetail = !worktree
+    ? ''
+    : dirtySummary
+      ? ` · ${dirtySummary}`
+      : ` · in worktree ${worktree.displayName}`;
   return (
     <Badge
       tone={group.stash ? 'neutral' : group.tag || group.detachedHead ? 'primary' : group.local ? 'success' : 'info'}
@@ -339,7 +411,7 @@ function RefChip({
             : group.label
           : separated
             ? `${group.primary.shorthand} — double-click to reset ${group.label} to it, right-click for actions`
-            : `${group.label}${group.local ? ' · local' : ''}${group.remote ? ' · origin' : ''}${worktree ? ` · in worktree ${worktree}` : ''} — ${worktree ? 'double-click to switch to that worktree' : group.local ? 'double-click to checkout' : `double-click to check out ${group.label} from it (fast-forwards the local branch when it is behind)`}, right-click for actions`
+            : `${group.label}${group.local ? ' · local' : ''}${group.remote ? ' · origin' : ''}${worktreeDetail} — ${worktree ? 'double-click to switch to that worktree' : group.local ? 'double-click to checkout' : `double-click to check out ${group.label} from it (fast-forwards the local branch when it is behind)`}, right-click for actions`
       }
       onDoubleClick={(e) => {
         if (group.tag || group.detachedHead || group.stash) return;
@@ -360,6 +432,16 @@ function RefChip({
       <span className="truncate">{group.label}</span>
       {group.local && !worktree && <Monitor className="size-2.5 shrink-0" />}
       {worktree && <FolderTree className="size-2.5 shrink-0" />}
+      {dirtyCount !== null && (
+        <span
+          data-worktree-dirty-count={dirtyCount}
+          className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[10px] font-semibold leading-none text-warning"
+        >
+          <span className="size-1.5 rounded-full bg-warning" aria-hidden />
+          <span aria-hidden>{dirtyCount}</span>
+          {dirtySummary && <span className="sr-only">{dirtySummary}</span>}
+        </span>
+      )}
       {group.remote && <Cloud className="size-2.5 shrink-0" />}
     </Badge>
   );
@@ -388,7 +470,7 @@ function RefCell({
   headBranch?: string | null;
   color: number;
   width: number;
-  worktrees?: ReadonlyMap<string, string>;
+  worktrees?: ReadonlyMap<string, GraphWorktreeBadge>;
   resettableBranches?: ReadonlySet<string>;
   onCheckoutRef: (ref: RefInfo) => void;
   onRefMenu: (event: React.MouseEvent, ref: RefInfo) => void;
@@ -396,7 +478,7 @@ function RefCell({
 }) {
   const [more, setMore] = useState(false);
   const groups = groupRefs(refs, headBranch);
-  const shown = fitGroups(groups, width - 8, isHead);
+  const shown = fitGroups(groups, width - 8, isHead, worktrees);
   const hidden = groups.slice(shown.length);
   const headOf = (list: RefGroup[]) => {
     let marked = false;
@@ -486,7 +568,7 @@ interface Props {
   authorWidth?: number;
   showTail?: boolean;
   headBranch?: string | null;
-  worktrees?: ReadonlyMap<string, string>;
+  worktrees?: ReadonlyMap<string, GraphWorktreeBadge>;
   resettableBranches?: ReadonlySet<string>;
   bisectMark?: 'bad' | 'good' | 'current' | 'result' | null;
   onSelect: (oid: string, event: React.MouseEvent) => void;

@@ -25,6 +25,7 @@ export function stubWorktree(path: string, isMain: boolean): WorktreeInfo {
     isDetached: false,
     isMissing: false,
     isDirty: null,
+    changedFileCount: null,
     isMerged: false,
   };
 }

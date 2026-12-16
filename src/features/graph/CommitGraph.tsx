@@ -34,7 +34,15 @@ import { useShallow } from 'zustand/react/shallow';
 import { useGraph } from './store';
 import { useUi } from '@/features/ui/store';
 import { useUndo, type UndoKind } from '@/features/history/undoStore';
-import { AUTHOR_COL_WIDTH, CommitRow, GUTTER_GAP, GraphTailDefs, REF_COL_WIDTH } from './GraphRow';
+import {
+  AUTHOR_COL_WIDTH,
+  CommitRow,
+  GUTTER_GAP,
+  GraphTailDefs,
+  REF_COL_WIDTH,
+  parseWorktreeBranches,
+  worktreeBranchesKey,
+} from './GraphRow';
 import {
   LANE_WIDTH,
   ROW_HEIGHT,
@@ -225,20 +233,8 @@ export function CommitGraph() {
     if (graphFocusSeq > 0) scrollRef.current?.focus();
   }, [graphFocusSeq]);
 
-  const worktreeKey = worktrees
-    .filter((wt) => wt.branch && !wt.isCurrent)
-    .map((wt) => `${wt.branch}\t${wt.name}`)
-    .join('\n');
-  const worktreeBranches = useMemo(() => {
-    const map = new Map<string, string>();
-    if (worktreeKey) {
-      for (const entry of worktreeKey.split('\n')) {
-        const [branch, name] = entry.split('\t');
-        map.set(branch, name);
-      }
-    }
-    return map;
-  }, [worktreeKey]);
+  const worktreeKey = worktreeBranchesKey(worktrees);
+  const worktreeBranches = useMemo(() => parseWorktreeBranches(worktreeKey), [worktreeKey]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,

@@ -3842,6 +3842,100 @@ fn worktree_rename_moves_the_folder_and_keeps_the_worktree_usable() {
 }
 
 #[test]
+fn worktree_list_reports_changed_file_count_for_other_worktrees() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    repo.write("b.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, false).unwrap();
+    core::branch_create(repo.path(), "ghost", None, false).unwrap();
+    let (dir, _cleanup) = worktree_target(&repo, "counts");
+    let created = add_worktree(&repo, &dir, "feature", false);
+    let (missing_dir, _missing_cleanup) = worktree_target(&repo, "missing-counts");
+    add_worktree(&repo, &missing_dir, "ghost", false);
+    std::fs::remove_dir_all(&missing_dir).unwrap();
+
+    let clean = core::worktree_list(repo.path()).unwrap();
+    let main = clean.iter().find(|wt| wt.is_main).unwrap();
+    assert!(main.is_current);
+    assert_eq!(main.is_dirty, None);
+    assert_eq!(main.changed_file_count, None);
+
+    let linked = clean
+        .iter()
+        .find(|wt| wt.branch.as_deref() == Some("feature"))
+        .unwrap();
+    assert_eq!(linked.is_dirty, Some(false));
+    assert_eq!(linked.changed_file_count, Some(0));
+
+    let missing = clean
+        .iter()
+        .find(|wt| wt.branch.as_deref() == Some("ghost"))
+        .unwrap();
+    assert!(missing.is_missing);
+    assert_eq!(missing.is_dirty, None);
+    assert_eq!(missing.changed_file_count, None);
+
+    std::fs::write(dir.join("a.txt"), "edited\n").unwrap();
+    std::fs::write(dir.join("b.txt"), "staged\n").unwrap();
+    core::stage_file(&created, "b.txt").unwrap();
+    std::fs::write(dir.join("untracked.txt"), "new\n").unwrap();
+
+    let dirty = core::worktree_list(repo.path()).unwrap();
+    let linked = dirty
+        .iter()
+        .find(|wt| wt.branch.as_deref() == Some("feature"))
+        .unwrap();
+    assert_eq!(linked.is_dirty, Some(true));
+    assert_eq!(linked.changed_file_count, Some(3));
+
+    let skipped = core::worktree_list_with(repo.path(), false).unwrap();
+    for wt in &skipped {
+        assert_eq!(wt.is_dirty, None);
+        assert_eq!(wt.changed_file_count, None);
+    }
+
+    repo.write("a.txt", "main edit\n");
+    let from_linked = core::worktree_list(&created).unwrap();
+    let main_from_linked = from_linked.iter().find(|wt| wt.is_main).unwrap();
+    assert!(!main_from_linked.is_current);
+    assert_eq!(main_from_linked.is_dirty, Some(true));
+    assert_eq!(main_from_linked.changed_file_count, Some(1));
+    let self_linked = from_linked
+        .iter()
+        .find(|wt| wt.branch.as_deref() == Some("feature"))
+        .unwrap();
+    assert!(self_linked.is_current);
+    assert_eq!(self_linked.is_dirty, None);
+    assert_eq!(self_linked.changed_file_count, None);
+}
+
+#[test]
+fn worktree_list_excludes_submodules_from_changed_file_count() {
+    let fx = submodule_fixture();
+    let (dir, _cleanup) = worktree_target(&fx.parent, "sub-counts");
+    let created = add_worktree(&fx.parent, &dir, "sub-check", true);
+
+    std::fs::write(
+        std::path::Path::new(&fx.sub_dir).join("lib.txt"),
+        "dirty submodule\n",
+    )
+    .unwrap();
+
+    let list = core::worktree_list(&created).unwrap();
+    let main = list.iter().find(|wt| wt.is_main).unwrap();
+    assert!(!main.is_current);
+    assert_eq!(main.is_dirty, Some(false));
+    assert_eq!(main.changed_file_count, Some(0));
+
+    fx.parent.write("extra.txt", "untracked\n");
+    let after = core::worktree_list(&created).unwrap();
+    let main = after.iter().find(|wt| wt.is_main).unwrap();
+    assert_eq!(main.is_dirty, Some(true));
+    assert_eq!(main.changed_file_count, Some(1));
+}
+
+#[test]
 fn worktree_remove_refuses_dirty_trees_unless_forced() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");
