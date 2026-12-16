@@ -32,7 +32,6 @@ import {
   GitPullRequest,
   CircleDot,
   Home,
-  MoveRight,
   ListChecks,
   ListRestart,
   Lock,
@@ -113,7 +112,17 @@ import { cleanMergedWorktrees, pruneMergedWorktreeEntry } from '@/features/workt
 import type { BranchInfo, IssueInfo, PullRequestInfo, RemoteInfo, StashInfo, SubmoduleInfo, TagInfo, WorktreeInfo } from '@darkmagicstudios/core';
 import { capCount, isMac } from '@/shared/utils';
 import { killTerminalSession } from '@/features/terminal/sessions';
-import { runMergeSequence } from '@/features/repository/mergeActions';
+import { executeBranchDropAction } from '@/features/repository/mergeActions';
+import { BranchDropDialog } from '@/features/repository/BranchDropDialog';
+import {
+  BRANCH_DRAG_MIME,
+  canAcceptBranchDrag,
+  toastBranchDropGuard,
+  useBranchDrag,
+  validateBranchDrop,
+  type BranchDropActionKind,
+  type BranchDropState,
+} from '@/features/repository/branchDrop';
 
 interface BranchTreeNode {
   key: string;
@@ -307,9 +316,12 @@ export function Sidebar() {
     const handle = window.setTimeout(() => setFilterQuery(query), 150);
     return () => window.clearTimeout(handle);
   }, [query]);
-  const [dragging, setDragging] = useState<string | null>(null);
+  const dragging = useBranchDrag((s) => s.branch);
+  const draggingIsRemote = useBranchDrag((s) => s.isRemote);
+  const startBranchDrag = useBranchDrag((s) => s.start);
+  const clearBranchDrag = useBranchDrag((s) => s.clear);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const [dropAction, setDropAction] = useState<{ source: string; target: string; canFf?: boolean } | null>(null);
+  const [dropAction, setDropAction] = useState<BranchDropState | null>(null);
   const [branchMenu, setBranchMenu] = useState<{ x: number; y: number; branch: BranchInfo } | null>(null);
   const [branchMenuFf, setBranchMenuFf] = useState<boolean | null>(null);
   const [subMenu, setSubMenu] = useState<{ x: number; y: number; sub: SubmoduleInfo } | null>(null);
@@ -368,6 +380,7 @@ export function Sidebar() {
     setSelectedBranches(new Set());
     setSelectedWorktrees(new Set());
     branchAnchor.current = null;
+    setDropAction(null);
   }, [path]);
   const agentScope = useMemo(
     () =>
@@ -634,27 +647,13 @@ export function Sidebar() {
     }
   };
 
-  const dropMerge = async (source: string, target: string, noFf: boolean) => {
+  const handleDropSelect = async (action: BranchDropActionKind) => {
+    if (!dropAction) return;
+    const { source, target } = dropAction;
+    const outcome = await executeBranchDropAction(action, source, target);
+    if (outcome === 'blocked') return;
     setDropAction(null);
-    if (await runMergeSequence(source, target, noFf)) await refreshAll();
-  };
-
-  const dropRebase = async (source: string, target: string) => {
-    setDropAction(null);
-    try {
-      const info = await ipc.repoInfo(path);
-      if (info.headBranch !== source) {
-        await useUndo.getState().tracked({
-          path,
-          kind: 'checkout',
-          label: `Checkout ${source}`,
-          action: () => ipc.checkout(path, source),
-        });
-      }
-      await act(`Rebase ${source} onto ${target}`, () => ipc.rebase(path, target), { kind: 'rebase' });
-    } catch (error) {
-      failToast('Rebase', error);
-    }
+    if (outcome === 'ok') await refreshAll();
   };
 
   const forgeRepoPath = useForge((s) => s.repoPath);
@@ -1278,17 +1277,16 @@ export function Sidebar() {
       key={branch.name}
       draggable
       onDragStart={(e) => {
-        setDragging(branch.name);
-        e.dataTransfer.setData('text/gitmoire-branch', branch.name);
+        startBranchDrag(branch.name, false, 'sidebar');
+        e.dataTransfer.setData(BRANCH_DRAG_MIME, branch.name);
         e.dataTransfer.effectAllowed = 'link';
       }}
       onDragEnd={() => {
-        setDragging(null);
+        clearBranchDrag();
         setDropTarget(null);
       }}
       onDragOver={(e) => {
-        const source = dragging;
-        if (source && source !== branch.name) {
+        if (canAcceptBranchDrag(dragging, draggingIsRemote, branch.name, true)) {
           e.preventDefault();
           e.dataTransfer.dropEffect = 'link';
           setDropTarget((t) => (t === branch.name ? t : branch.name));
@@ -1297,21 +1295,37 @@ export function Sidebar() {
       onDragLeave={() => setDropTarget((t) => (t === branch.name ? null : t))}
       onDrop={(e) => {
         e.preventDefault();
-        const source = e.dataTransfer.getData('text/gitmoire-branch');
+        const source = e.dataTransfer.getData(BRANCH_DRAG_MIME) || useBranchDrag.getState().branch || '';
         setDropTarget(null);
-        setDragging(null);
-        if (source && source !== branch.name) {
-          const target = branch.name;
-          setDropAction({ source, target });
-          void ipc
-            .mergeCanFastForward(path, target, source)
-            .then((canFf) => {
-              setDropAction((cur) =>
-                cur && cur.source === source && cur.target === target ? { ...cur, canFf } : cur,
-              );
-            })
-            .catch(() => undefined);
+        clearBranchDrag();
+        const currentRepo = useRepo.getState().repo;
+        const check = validateBranchDrop({
+          source,
+          target: branch.name,
+          branches: useRepo.getState().branches,
+          headBranch: currentRepo?.headBranch ?? null,
+          isDetached: currentRepo?.isDetached ?? false,
+          repoState: currentRepo?.state ?? 'clean',
+          allowRemoteSource: true,
+        });
+        if (!check.ok) {
+          toastBranchDropGuard(check);
+          return;
         }
+        const target = check.target;
+        setDropAction({
+          source: check.source,
+          target,
+          sourceIsRemote: check.sourceIsRemote,
+        });
+        void ipc
+          .mergeCanFastForward(path, target, check.source)
+          .then((canFf) => {
+            setDropAction((cur) =>
+              cur && cur.source === check.source && cur.target === target ? { ...cur, canFf } : cur,
+            );
+          })
+          .catch(() => undefined);
       }}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -1414,12 +1428,12 @@ export function Sidebar() {
       key={branch.name}
       draggable
       onDragStart={(e) => {
-        setDragging(branch.name);
-        e.dataTransfer.setData('text/gitmoire-branch', branch.name);
+        startBranchDrag(branch.name, true, 'sidebar');
+        e.dataTransfer.setData(BRANCH_DRAG_MIME, branch.name);
         e.dataTransfer.effectAllowed = 'link';
       }}
       onDragEnd={() => {
-        setDragging(null);
+        clearBranchDrag();
         setDropTarget(null);
       }}
       onContextMenu={(e) => {
@@ -3264,81 +3278,12 @@ export function Sidebar() {
         }}
       />
 
-      <Dialog open={dropAction !== null} onOpenChange={(o) => !o && setDropAction(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Badge tone="info" className="min-w-0 max-w-44">
-                <span className="truncate">{dropAction?.source}</span>
-              </Badge>
-              <MoveRight className="size-3.5 shrink-0 text-faint" />
-              <Badge tone="success" className="min-w-0 max-w-44">
-                <span className="truncate">{dropAction?.target}</span>
-              </Badge>
-            </DialogTitle>
-            <DialogDescription>
-              {dropAction && useRepo.getState().repo?.headBranch !== dropAction.target
-                ? `${dropAction.target} will be checked out first when merging.`
-                : 'Choose what to do with these branches.'}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-2">
-            <Button
-              className="h-auto justify-start whitespace-normal py-2"
-              onClick={() => dropAction && void dropMerge(dropAction.source, dropAction.target, true)}
-            >
-              <GitMerge className="shrink-0" />
-              <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
-                <span className="max-w-full truncate">
-                  Merge {dropAction?.source} into {dropAction?.target}
-                </span>
-                <span className="text-[11px] font-normal opacity-75">
-                  Records a merge commit on {dropAction?.target}
-                </span>
-              </span>
-            </Button>
-            {dropAction?.canFf && (
-              <Button
-                variant="secondary"
-                className="h-auto justify-start whitespace-normal py-2"
-                onClick={() => void dropMerge(dropAction.source, dropAction.target, false)}
-              >
-                <FastForward className="shrink-0" />
-                <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
-                  <span className="max-w-full truncate">
-                    Fast-forward {dropAction.target} to {dropAction.source}
-                  </span>
-                  <span className="text-[11px] font-normal text-muted">
-                    Moves the branch pointer without creating a merge commit
-                  </span>
-                </span>
-              </Button>
-            )}
-            {dropAction && !branches.find((b) => b.name === dropAction.source)?.isRemote && (
-              <Button
-                variant="secondary"
-                className="h-auto justify-start whitespace-normal py-2"
-                onClick={() => void dropRebase(dropAction.source, dropAction.target)}
-              >
-                <ListRestart className="shrink-0" />
-                <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
-                  <span className="max-w-full truncate">
-                    Rebase {dropAction.source} onto {dropAction.target}
-                  </span>
-                  <span className="text-[11px] font-normal text-muted">
-                    Replays {dropAction.source}'s commits on top of {dropAction.target} — rewrites history
-                  </span>
-                </span>
-              </Button>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setDropAction(null)}>
-              Cancel
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <BranchDropDialog
+        drop={dropAction}
+        headBranch={repo?.headBranch ?? null}
+        onClose={() => setDropAction(null)}
+        onSelect={(action) => void handleDropSelect(action)}
+      />
 
       {sectionMenu && (
         <DropdownMenu open onOpenChange={(o) => !o && setSectionMenu(null)}>
