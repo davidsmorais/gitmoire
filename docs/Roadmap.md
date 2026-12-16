@@ -8,7 +8,7 @@ Updated for v1.0.0. Shipped work lives in [CHANGELOG.md](../CHANGELOG.md); ideas
 
 ## Next
 
-- [ ] Time machine: scrub every HEAD state from the reflog plus discarded hunks/files, preview and restore in one click
+- [x] Time machine: scrub recorded HEAD states and discard snapshots, preview and restore them
 - [ ] AI rebase assist: a `suggestRebase` capability that proposes the interactive-rebase todo, validated, with a revertible preview
 - [ ] Worktree per pull request: fetch any PR ref (fork PRs included) into a new worktree, with "+ AI CLI" from the PR list and detail view
 - [ ] `gitmo difftool` / `gitmo mergetool`: let git hand external diffs and merges to gitmoire

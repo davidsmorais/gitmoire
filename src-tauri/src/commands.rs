@@ -29,6 +29,12 @@ async fn blocking<T: Send + 'static>(
 }
 
 #[tauri::command]
+pub async fn diagnostics_export(app: AppHandle) -> AppResult<String> {
+    let version = app.package_info().version.to_string();
+    blocking(move || Ok(crate::diagnostics::export(&version))).await
+}
+
+#[tauri::command]
 pub async fn repo_open(app: AppHandle, path: String) -> AppResult<RepositoryInfo> {
     let info = blocking(move || {
         let root = repo::discover(&path)?;
@@ -694,6 +700,30 @@ pub async fn reflog_restore(
     branchName: Option<String>,
 ) -> AppResult<ReflogRestoreResult> {
     blocking(move || reflog::restore(&path, &oid, &mode, branchName.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn reflog_preview(
+    path: String,
+    oldOid: String,
+    newOid: String,
+) -> AppResult<reflog::Preview> {
+    blocking(move || reflog::preview(&path, &oldOid, &newOid)).await
+}
+
+#[tauri::command]
+pub async fn discard_snapshots(path: String) -> AppResult<Vec<crate::core::discard::Snapshot>> {
+    blocking(move || crate::core::discard::list(&path)).await
+}
+
+#[tauri::command]
+pub async fn discard_snapshot_preview(path: String, id: String) -> AppResult<Vec<FileDiff>> {
+    blocking(move || crate::core::discard::preview(&path, &id)).await
+}
+
+#[tauri::command]
+pub async fn discard_snapshot_restore(path: String, id: String) -> AppResult<()> {
+    blocking(move || crate::core::discard::restore(&path, &id)).await
 }
 
 #[tauri::command]

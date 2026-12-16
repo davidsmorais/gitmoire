@@ -43,6 +43,12 @@ body:
       label: Repository shape (if relevant)
       description: Submodules? Very large history? Unusual remotes? Never paste private repository contents.
   - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics (optional)
+      description: In gitmoire, open Settings or search the command palette for **Copy diagnostics**, then paste the result below. [What diagnostics contain](https://github.com/davidsmorais/gitmoire/blob/master/docs/Development.md#bug-report-diagnostics).
+      render: text
+  - type: textarea
     id: screenshots
     attributes:
       label: Screenshots / error text

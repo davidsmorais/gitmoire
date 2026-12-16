@@ -35,6 +35,14 @@
 
 `src/core/ipc.ts` detects whether it runs inside Tauri. Outside (plain browser), every command is answered by `src/core/demo.ts` — a deterministic 400-commit synthetic repository with branches, merges, a dirty working copy and a conflict sample. Use it for all UI work; it is also what CI's Playwright job tests.
 
+## Continuous integration
+
+Source checks run in [CI](../.github/workflows/ci.yml) on pull requests and pushes to `master`: TypeScript typechecking, Vitest, the frontend build, Chromium demo tests and Rust tests on Linux, macOS and Windows. Desktop packaging and publishing use separate release workflows in this repository.
+
+## Bug report diagnostics
+
+Open **Settings → Copy diagnostics** or search the command palette for **Copy diagnostics**. The report includes the gitmoire, OS, git2 and libgit2 versions and up to 30 recent engine error categories and codes. Error messages, paths, repository contents and credentials are not collected. gitmoire rotates the log locally in its app config directory and does not upload diagnostics; you choose whether to paste the report into a bug issue.
+
 ## Working on the Rust engine
 
 The engine lives in `src-tauri/src/core/`, one module per domain area. Conventions:
