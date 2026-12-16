@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [1.1.0] — 2026-12-16
+
 ### ✨ Improvements
 
 - **Install Herdr gallery layouts from the terminal.** `gitmoire add layout <repo>`
@@ -44,7 +47,6 @@ All notable changes to gitmoire are documented here. The format follows
 - **Agents gets a right sidebar.** Enable it from the sidebar settings button, the panel rails, or Settings → Appearance. Drag a section by its grip — or right-click its header — to move it between the left and right sidebars, and choose each section's side in Settings too.
 - **The Agents Git pane splits up.** Worktrees, History, and Working changes collapse individually and resize by dragging the dividers between them (double-click resets); sizes and collapsed state are remembered.
 - **Sidebar sections reorder by dragging.** In both the Agents view and the graph view, drag a section by its grip to move it up or down (a line shows where it will land), right-click its header for Move up / Move down, and the order is remembered — in Agents, dropping on a section in the other sidebar also moves it across to that spot, while dropping on empty space appends it there.
-
 ## [1.0.4] — 2026-12-10
 
 ### ✨ Improvements
