@@ -10,6 +10,14 @@ All notable changes to gitmoire are documented here. The format follows
 
 - **Keyboard: `Ctrl+A` stages all, `Ctrl+P` pushes, `R › H/S/M` resets from a context menu.** Stage-all moved from plain `A` to `Ctrl+A` and push from plain `P` to `Ctrl+P` (`Shift+P` still force-pushes); both now override the terminal, like `Alt+A` already did. With a commit or branch context menu open, `R` then `H`/`S`/`M` hard/soft/mixed-resets to that commit or branch. The command palette keeps `Mod+P` and gains `Mod+K` on the repository screen, where `Ctrl+P` is the push shortcut.
 - **Repo scripts in the right sidebar.** The inspector now has a collapsible Scripts section that detects runnable scripts in the open repository — `package.json` scripts (run through the detected package manager: pnpm, yarn, bun or npm), Composer scripts, Deno tasks, Make/Just/Rake targets, files in `scripts/`, `script/` and `bin/`, and root shell/Python/Ruby/Perl/PHP/PowerShell scripts. Clicking one opens a new terminal tab, focused, running it in the repo root, with a refresh button and filter for long lists.
+- **Amending HEAD can take its tags with it.** If HEAD carries tags, amending it — from the commit box or the Edit commit message dialog — now asks whether to recreate them on the amended commit instead of silently leaving them on the old one. Annotated tags keep their message and tagger, lightweight tags move too, and cancelling the prompt backs out of the amend.
+- **Force-push a tag from its menu.** The tag context menu gains a destructive "Force push to remote" item beside Push, behind a confirmation naming the tag and remote, for moving a tag that already exists upstream — for example after retagging on amend.
+- **Ignored folders sit in the file tree.** With ignored files shown, folders such as `node_modules` now appear interleaved at their real depth among tracked files in the inspector's Files tree, dimmed and loaded on demand, instead of in a separate block below the tree.
+- **More languages light up.** Syntax highlighting gains Lua, Dart, Scala, Elixir, Haskell, PowerShell, GraphQL, diffs and patches, R, Objective-C, Groovy, Protobuf, OCaml, F#, Erlang, Clojure, Julia, VB.NET, Handlebars, Nix, LaTeX, CoffeeScript and GLSL, plus extension and basename mappings for files such as `Gemfile`, `Jenkinsfile`, `.zshrc` and `*.jsonc`. Token scopes that previously rendered plain — class titles, selectors, sections, escapes, operators and diff additions and deletions — now take theme colours too.
+
+### 🐛 Fixes
+
+- **Linux release builds no longer fail on a missing launcher.** The packaging patch that makes the AppImage world-readable could exit 1 when `AppRun.wrapped` was absent, killing the build with "failed to run linuxdeploy"; it now always leaves a zero exit status.
 
 ## [1.2.0] — 2026-12-21
 
