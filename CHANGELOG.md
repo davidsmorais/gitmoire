@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [1.2.0] — 2026-12-21
+
 ### ✨ Improvements
 
 - **Vibe CLI support.** Mistral's `vibe` is detected as an installed agent and works for AI completions, orchestration roles, and model overrides.
@@ -25,7 +28,6 @@ All notable changes to gitmoire are documented here. The format follows
   world-readable with executable launchers, so `AppRun.wrapped` no longer fails with
   "Permission denied" when the AppImage is run as a regular user; CI now verifies every
   build's permissions.
-
 ## [1.1.1] — 2026-12-16
 
 ### ✨ Improvements
