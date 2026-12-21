@@ -80,9 +80,77 @@ pub fn amend_checked(
     no_verify: bool,
     run_hooks: bool,
     confirm_lfs: bool,
+    retag: bool,
 ) -> AppResult<String> {
     super::lfs::ensure_confirmed(path, confirm_lfs)?;
-    amend(path, message, no_verify, run_hooks)
+    with_retag(path, retag, || amend(path, message, no_verify, run_hooks))
+}
+
+/// Names of the tags (lightweight or annotated) that point at the commit HEAD is on.
+pub fn head_tags(path: &str) -> AppResult<Vec<String>> {
+    let repo = super::repo::open(path)?;
+    let Ok(head) = repo.head() else {
+        return Ok(Vec::new());
+    };
+    let oid = head.peel_to_commit()?.id();
+    let mut names = tags_at(&repo, oid)?;
+    names.sort();
+    Ok(names)
+}
+
+fn tags_at(repo: &Repository, oid: git2::Oid) -> AppResult<Vec<String>> {
+    let mut names = Vec::new();
+    for name in repo.tag_names(None)?.iter().flatten() {
+        let Ok(reference) = repo.find_reference(&format!("refs/tags/{name}")) else {
+            continue;
+        };
+        if reference.peel_to_commit().map(|c| c.id()).ok() == Some(oid) {
+            names.push(name.to_string());
+        }
+    }
+    Ok(names)
+}
+
+/// Runs an amend and, when `retag` is set, recreates every tag that sat on the old HEAD on the
+/// amended commit. Annotated tags keep their message and tagger.
+pub fn with_retag(
+    path: &str,
+    retag: bool,
+    amend_fn: impl FnOnce() -> AppResult<String>,
+) -> AppResult<String> {
+    if !retag {
+        return amend_fn();
+    }
+    let old_oid = {
+        let repo = super::repo::open(path)?;
+        repo.head().ok().and_then(|h| h.peel_to_commit().ok()).map(|c| c.id())
+    };
+    let names = match old_oid {
+        Some(oid) => tags_at(&super::repo::open(path)?, oid)?,
+        None => Vec::new(),
+    };
+    let new_oid = amend_fn()?;
+    if names.is_empty() {
+        return Ok(new_oid);
+    }
+    let repo = super::repo::open(path)?;
+    let target = repo.find_object(git2::Oid::from_str(&new_oid)?, Some(git2::ObjectType::Commit))?;
+    for name in names {
+        let reference = repo.find_reference(&format!("refs/tags/{name}"))?;
+        match reference.peel(git2::ObjectType::Tag).ok().and_then(|o| o.into_tag().ok()) {
+            Some(tag) => {
+                let tagger = match tag.tagger() {
+                    Some(sig) => sig.to_owned(),
+                    None => default_signature(&repo)?,
+                };
+                repo.tag(&name, &target, &tagger, tag.message().unwrap_or(""), true)?;
+            }
+            None => {
+                repo.tag_lightweight(&name, &target, true)?;
+            }
+        }
+    }
+    Ok(new_oid)
 }
 
 pub fn commit(path: &str, message: &str, run_hooks: bool) -> AppResult<String> {

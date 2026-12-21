@@ -51,8 +51,9 @@ export const amendWithLfsGuard = (
   message: string | null,
   noVerify: boolean,
   runHooks: boolean,
+  retag = false,
 ): Promise<string> =>
-  withLfsGuard(path, (confirmLfs) => ipc.amend(path, message, noVerify, runHooks, confirmLfs));
+  withLfsGuard(path, (confirmLfs) => ipc.amend(path, message, noVerify, runHooks, confirmLfs, retag));
 
 export const commitBatchWithLfsGuard = (path: string, commits: BatchCommit[]) =>
   withLfsGuard(path, (confirmLfs) => ipc.commitBatch(path, commits, confirmLfs));

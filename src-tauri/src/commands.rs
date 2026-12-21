@@ -454,6 +454,7 @@ pub async fn commit_amend(
     noVerify: bool,
     runHooks: Option<bool>,
     confirmLfs: Option<bool>,
+    retag: Option<bool>,
 ) -> AppResult<String> {
     blocking(move || {
         commit::amend_checked(
@@ -462,14 +463,29 @@ pub async fn commit_amend(
             noVerify,
             runHooks.unwrap_or(false),
             confirmLfs == Some(true),
+            retag == Some(true),
         )
     })
     .await
 }
 
 #[tauri::command]
-pub async fn commit_amend_message(path: String, message: String) -> AppResult<String> {
-    blocking(move || commit::amend_message(&path, &message)).await
+pub async fn commit_amend_message(
+    path: String,
+    message: String,
+    retag: Option<bool>,
+) -> AppResult<String> {
+    blocking(move || {
+        commit::with_retag(&path, retag == Some(true), || {
+            commit::amend_message(&path, &message)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn commit_head_tags(path: String) -> AppResult<Vec<String>> {
+    blocking(move || commit::head_tags(&path)).await
 }
 
 #[tauri::command]

@@ -6707,9 +6707,9 @@ fn lfs_amend_of_raw_blobs_needs_confirmation() {
     repo.write("art.bin", "raw payload\n");
     stage_raw(&repo, &[".gitattributes", "art.bin"]);
 
-    let err = core::amend_checked(repo.path(), None, false, false, false).unwrap_err();
+    let err = core::amend_checked(repo.path(), None, false, false, false, false).unwrap_err();
     assert_eq!(error_code(&err), "lfs_unconfirmed");
-    core::amend_checked(repo.path(), None, false, false, true).unwrap();
+    core::amend_checked(repo.path(), None, false, false, true, false).unwrap();
 }
 
 #[test]
@@ -7201,4 +7201,38 @@ fn herdr_layout_registry_resolves_and_removes_installed_files() {
         .is_empty());
     assert!(repo.join("layouts").join("Test.json").exists());
     let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn amend_can_move_tags_to_the_amended_commit() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "one\n");
+    let original = commit_all(&repo, "feat: original");
+    core::tag_create(repo.path(), "v1.0.0", None, Some("release 1.0.0")).unwrap();
+    core::tag_create(repo.path(), "light", None, None).unwrap();
+    assert_eq!(core::head_tags(repo.path()).unwrap(), vec!["light", "v1.0.0"]);
+
+    let kept = core::with_retag(repo.path(), false, || {
+        core::amend_message(repo.path(), "feat: reworded")
+    })
+    .unwrap();
+    assert_ne!(kept, original);
+    let tags = core::tag_list(repo.path()).unwrap();
+    assert!(tags.iter().all(|t| t.target_oid == original), "tags stay put without retag");
+
+    core::tag_delete(repo.path(), "v1.0.0").unwrap();
+    core::tag_delete(repo.path(), "light").unwrap();
+    core::tag_create(repo.path(), "v1.0.0", None, Some("release 1.0.0")).unwrap();
+    core::tag_create(repo.path(), "light", None, None).unwrap();
+    let moved = core::with_retag(repo.path(), true, || {
+        core::amend_message(repo.path(), "feat: reworded again")
+    })
+    .unwrap();
+    assert_ne!(moved, kept);
+    let tags = core::tag_list(repo.path()).unwrap();
+    assert_eq!(tags.len(), 2);
+    assert!(tags.iter().all(|t| t.target_oid == moved));
+    let annotated = tags.iter().find(|t| t.name == "v1.0.0").unwrap();
+    assert!(annotated.is_annotated);
+    assert_eq!(annotated.message.as_deref(), Some("release 1.0.0"));
 }

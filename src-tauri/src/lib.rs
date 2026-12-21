@@ -41,7 +41,8 @@ pub mod test_api {
         rebase_commits, rebase_continue, rebase_interactive, reset,
     };
     pub use crate::core::commit::{
-        amend, amend_checked, amend_message, commit, commit_checked, merge_message, revert,
+        amend, amend_checked, amend_message, commit, commit_checked, head_tags, merge_message,
+        revert, with_retag,
     };
     pub use crate::core::compare::{compare as compare_refs, compare_file_diff};
     pub use crate::core::conflict::{
@@ -268,6 +269,7 @@ pub fn run() {
             commands::lfs_status,
             commands::lfs_unconfirmed,
             commands::commit_amend_message,
+        commands::commit_head_tags,
             commands::merge_message,
             commands::merge_can_ff,
             commands::commit_revert,

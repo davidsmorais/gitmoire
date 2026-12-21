@@ -24,6 +24,7 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
+import { askRetagOnAmend } from '@/features/commit/amendTags';
 import { useRepo } from '@/features/repository/store';
 import { useGraph } from '@/features/graph/store';
 import { useUi, type DialogContext } from '@/features/ui/store';
@@ -197,11 +198,13 @@ export function EditCommitMessageDialog() {
         if (!(await confirmForcePush(remote, branch))) return;
       }
       if (headNow) {
+        const retag = await askRetagOnAmend(path);
+        if (retag === null) return;
         await useUndo.getState().tracked({
           path,
           kind: 'commit',
           label,
-          action: () => ipc.amendMessage(path, message),
+          action: () => ipc.amendMessage(path, message, retag),
         });
       } else {
         const parentOid = target.parents[0];

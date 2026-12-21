@@ -469,6 +469,7 @@ Subject: [PATCH] demo
     noVerify: boolean,
     runHooks = false,
     confirmLfs = false,
+    retag = false,
   ): Promise<string> {
     if (!isTauri()) {
       if (!confirmLfs && demoLfsUnconfirmed().length > 0) {
@@ -476,15 +477,19 @@ Subject: [PATCH] demo
       }
       return 'demo-amend-oid';
     }
-    return invoke('commit_amend', { path, message, noVerify, runHooks, confirmLfs });
+    return invoke('commit_amend', { path, message, noVerify, runHooks, confirmLfs, retag });
   },
-  async amendMessage(path: string, message: string): Promise<string> {
+  async amendMessage(path: string, message: string, retag = false): Promise<string> {
     if (!isTauri()) {
       await delay(200);
       demo.demoAmendHeadMessage(message);
       return 'demo-amend-message-oid';
     }
-    return invoke('commit_amend_message', { path, message });
+    return invoke('commit_amend_message', { path, message, retag });
+  },
+  async headTags(path: string): Promise<string[]> {
+    if (!isTauri()) return [];
+    return invoke('commit_head_tags', { path });
   },
   async revert(path: string, oid: string): Promise<OpOutcome> {
     if (!isTauri()) return { status: 'ok', message: 'Reverted (demo)' };

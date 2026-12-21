@@ -45,6 +45,7 @@ import { confirmDialog, confirmGuarded } from '@/components/confirm';
 import { addToGitignore, ignoreChoicesFor } from './ignoreActions';
 import { CoAuthorsDialog } from './CoAuthorsDialog';
 import { LfsBanner } from './LfsBanner';
+import { askRetagOnAmend } from '@/features/commit/amendTags';
 import { amendWithLfsGuard, commitBatchWithLfsGuard, commitWithLfsGuard } from './lfsGuard';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
@@ -920,7 +921,9 @@ export function WorkingCopyPanel() {
     try {
       await ensureRepoProfile(path);
       if (amend) {
-        await amendWithLfsGuard(path, out ? out : null, false, runHooks);
+        const retag = await askRetagOnAmend(path);
+        if (retag === null) return;
+        await amendWithLfsGuard(path, out ? out : null, false, runHooks, retag);
         useCommitDraft.getState().pushHistory(path, out);
         toast.success(DONE.amended);
       } else {
