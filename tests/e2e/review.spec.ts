@@ -22,7 +22,7 @@ async function openDemoRepo(page: Page): Promise<void> {
 test('runs a local-only agent review with editable drafts', async ({ page }) => {
   test.setTimeout(60_000);
   await openDemoRepo(page);
-  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.press('ControlOrMeta+k');
   await page.getByPlaceholder('Type a command, branch name, or @ for files…').fill('Review working changes');
   await page.keyboard.press('Enter');
 
@@ -53,7 +53,7 @@ test('runs a local-only agent review with editable drafts', async ({ page }) => 
 test('runs a branch review from the command palette', async ({ page }) => {
   test.setTimeout(60_000);
   await openDemoRepo(page);
-  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.press('ControlOrMeta+k');
   await page.getByPlaceholder('Type a command, branch name, or @ for files…').fill('Review branch with agent');
   await page.keyboard.press('Enter');
 

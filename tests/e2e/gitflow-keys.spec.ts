@@ -44,10 +44,16 @@ test('l pulls from the default remote outside inputs and layers', async ({ page 
   await expect(page.getByText(/Already up to date \(demo\)/)).toBeVisible({ timeout: 10_000 });
 });
 
-test('p pushes to the default remote outside inputs and layers', async ({ page }) => {
+test('ctrl+p pushes to the default remote outside inputs and layers', async ({ page }) => {
+  await openRepo(page);
+  await page.keyboard.press('Control+p');
+  await expect(page.getByText(/Pushed to origin \(demo\)/)).toBeVisible({ timeout: 10_000 });
+});
+
+test('plain p no longer pushes', async ({ page }) => {
   await openRepo(page);
   await page.keyboard.press('p');
-  await expect(page.getByText(/Pushed to origin \(demo\)/)).toBeVisible({ timeout: 10_000 });
+  await expectNoToast(page, /Pushed to origin \(demo\)/);
 });
 
 test('shift+P force pushes instead of a plain push', async ({ page }) => {
@@ -78,9 +84,9 @@ test('ctrl+c cancels an armed amend but never fires while typing', async ({ page
   await expect(logo).not.toHaveClass(/text-warning/);
 });
 
-test('a stages all changes silently', async ({ page }) => {
+test('ctrl+a stages all changes silently', async ({ page }) => {
   await openRepo(page);
-  await page.keyboard.press('a');
+  await page.keyboard.press('Control+a');
   await page.waitForTimeout(1500);
   await expect(page.getByText(/Stage all failed/)).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -145,7 +151,7 @@ test('no key fires with a dialog open', async ({ page }) => {
 
 test('no key fires with the palette open', async ({ page }) => {
   await openRepo(page);
-  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.press('ControlOrMeta+k');
   const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await page.keyboard.press('f');
@@ -204,6 +210,22 @@ test('no key fires with the terminal focused', async ({ page }) => {
   await expectNoToast(page, /Fetch complete/);
 });
 
+test('ctrl+a and ctrl+p override the terminal', async ({ page }) => {
+  await openRepo(page);
+  await page.getByRole('button', { name: 'Toggle terminal' }).click();
+  await expect(page.locator('.xterm')).toBeVisible({ timeout: 10_000 });
+  await page.locator('.terminal-host').click();
+  const focused = await page.evaluate(
+    () => !!(document.activeElement as HTMLElement | null)?.closest?.('.terminal-host, .xterm'),
+  );
+  expect(focused).toBe(true);
+  await page.keyboard.press('Control+a');
+  await page.waitForTimeout(1500);
+  await expect(page.getByText(/Stage all failed/)).toHaveCount(0);
+  await page.keyboard.press('Control+p');
+  await expect(page.getByText(/Pushed to origin \(demo\)/)).toBeVisible({ timeout: 10_000 });
+});
+
 test('no key fires with a context menu open', async ({ page }) => {
   await openRepo(page);
   await page.getByRole('row').nth(0).click({ button: 'right' });
@@ -237,7 +259,7 @@ test('p in an open diff navigates to the previous change without pushing', async
 
 test('palette stage entry runs after the palette closes', async ({ page }) => {
   await openRepo(page);
-  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.press('ControlOrMeta+k');
   const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await input.fill('Stage all changes');
@@ -249,7 +271,7 @@ test('palette stage entry runs after the palette closes', async ({ page }) => {
 
 test('palette discard entry confirms over the closed palette', async ({ page }) => {
   await openRepo(page);
-  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.press('ControlOrMeta+k');
   const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await input.fill('Discard unstaged changes');
@@ -262,7 +284,7 @@ test('palette discard entry confirms over the closed palette', async ({ page }) 
 
 test('palette commit entry focuses the summary after the palette closes', async ({ page }) => {
   await openRepo(page);
-  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.press('ControlOrMeta+k');
   const input = page.getByPlaceholder(/Type a command/);
   await expect(input).toBeVisible();
   await input.fill('Commit message');

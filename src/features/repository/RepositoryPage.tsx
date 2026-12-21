@@ -339,7 +339,13 @@ export function RepositoryPage() {
 
   const shortcuts = useMemo<Shortcut[]>(
     () => [
-      { id: 'repo.palette', handler: () => setPaletteOpen(true) },
+      {
+        id: 'repo.palette',
+        handler: (event: KeyboardEvent) => {
+          if (event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'p') return;
+          setPaletteOpen(true);
+        },
+      },
       { id: 'repo.openFile', handler: () => openPalette('openFile') },
       { id: 'repo.toggleTerminal', handler: () => toggleTerminal() },
       {
@@ -484,13 +490,20 @@ export function RepositoryPage() {
       const active = document.activeElement as HTMLElement | null;
       return !!active?.closest?.('.terminal-host, .xterm, [role="menu"]');
     };
+    const suspendedWithoutTerminal = () => {
+      const ui = useUi.getState();
+      if (ui.centerDiff || ui.centerEditor || ui.centerFileHistory || ui.paletteOpen || ui.dialog || ui.conflictFile)
+        return true;
+      const active = document.activeElement as HTMLElement | null;
+      return !!active?.closest?.('[role="menu"]');
+    };
     return [
       { id: 'git.fetch', handler: () => { if (!suspended()) void fetchAllRemotes(refreshAll); } },
       { id: 'git.pull', handler: () => { if (!suspended()) void pullDefault(refreshAll); } },
-      { id: 'git.push', handler: () => { if (!suspended()) void pushDefault(refreshAll); } },
+      { id: 'git.push', handler: () => { if (!suspendedWithoutTerminal()) void pushDefault(refreshAll); } },
       { id: 'git.forcePush', handler: () => { if (!suspended()) void pushForceDefault(refreshAll); } },
       { id: 'git.pushTags', skipInInput: true, handler: () => { if (!suspended()) void pushTagsDefault(refreshAll); } },
-      { id: 'git.stageAll', handler: () => { if (!suspended()) void stageAllChanges(); } },
+      { id: 'git.stageAll', handler: () => { if (!suspendedWithoutTerminal()) void stageAllChanges(); } },
       { id: 'git.discard', handler: () => { if (!suspended()) void requestDiscardAllUnstaged(); } },
       { id: 'git.commitBox', handler: () => { if (!suspended()) toggleCommitFocus(); } },
       { id: 'git.atomicCommits', handler: () => { if (!suspended()) atomicCommitShortcut.current?.(); } },

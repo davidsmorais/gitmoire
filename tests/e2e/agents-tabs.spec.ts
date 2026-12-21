@@ -27,7 +27,7 @@ async function expectAgentsView(page: Page): Promise<void> {
 
 test('command palette opens the new tab page and its cards launch in place', async ({ page }) => {
   await openDemoRepo(page);
-  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.press('ControlOrMeta+k');
   await page.getByPlaceholder('Type a command, branch name, or @ for files…').fill('New tab page');
   await page.keyboard.press('Enter');
   await expectAgentsView(page);

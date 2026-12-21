@@ -155,6 +155,20 @@ describe('app shortcut claim', () => {
     }
   });
 
+  it('claims ctrl+a stage all and ctrl+p push over the repository terminal', () => {
+    onRoute('/repo');
+    expect(isAppShortcutClaim(key('a', { ctrlKey: true, code: 'KeyA' }))).toBe(true);
+    expect(isAppShortcutClaim(key('p', { ctrlKey: true, code: 'KeyP' }))).toBe(true);
+    expect(binding('git.stageAll').keys.some((combo) => matches(key('a', { ctrlKey: true }), combo))).toBe(true);
+    expect(binding('git.push').keys.some((combo) => matches(key('p', { ctrlKey: true }), combo))).toBe(true);
+  });
+
+  it('leaves plain a and p to the terminal', () => {
+    onRoute('/repo');
+    expect(isAppShortcutClaim(key('a', { code: 'KeyA' }))).toBe(false);
+    expect(isAppShortcutClaim(key('p', { code: 'KeyP' }))).toBe(false);
+  });
+
   it('leaves shell control keys to the terminal', () => {
     onRoute('/repo');
     expect(isAppShortcutClaim(key('c', { ctrlKey: true }))).toBe(false);

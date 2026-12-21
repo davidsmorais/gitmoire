@@ -169,7 +169,7 @@ describe('Toolbar and palette shortcut-label call sites', () => {
   it('exposes aria-keyshortcuts on the Fetch Pull and Push buttons', () => {
     expect(toolbar).toContain('aria-keyshortcuts="f"');
     expect(toolbar).toContain('aria-keyshortcuts="l"');
-    expect(toolbar).toContain('aria-keyshortcuts="p"');
+    expect(toolbar).toContain('aria-keyshortcuts="Control+p"');
   });
 
   it('uses ShortcutLabel with shortcutKey on the Fetch Pull and Push buttons', () => {
@@ -178,9 +178,10 @@ describe('Toolbar and palette shortcut-label call sites', () => {
     expect(toolbar).toContain('<ShortcutLabel text="Push" shortcutKey="p" />');
   });
 
-  it('uses ShortcutLabel with shortcutKey on the palette Stage Discard and Commit entries', () => {
-    expect(palette).toContain('<ShortcutLabel text="Stage all changes" shortcutKey="a" />');
+  it('uses ShortcutLabel with shortcutKey on the palette Discard and Commit entries', () => {
     expect(palette).toContain('<ShortcutLabel text="Discard unstaged changes" shortcutKey="d" />');
     expect(palette).toContain('<ShortcutLabel text="Commit message" shortcutKey="c" />');
+    expect(palette).toContain("keys={formatCombo('ctrl+a')}");
+    expect(palette).toContain("keys={formatCombo('ctrl+p')}");
   });
 });

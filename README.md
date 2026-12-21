@@ -95,7 +95,7 @@ The **Stats** tab reads your history like an almanac.
 
 **Remotes and forges.** SSH or tokens, many accounts per host, tokens in your OS keyring. Pull requests and issues for GitHub, GitLab, Bitbucket Cloud and Server, and Azure DevOps. Signing reads your git config and just works.
 
-**Speak, and it obeys.** `⌘P` palette for everything, single keys for the daily flow (`F` fetch, `L` pull, `P` push, `C` commit), and your own custom commands in the palette. The `gitmo` CLI runs commit, yolo, discard and cleanup as headless wizards that work over SSH.
+**Speak, and it obeys.** The palette for everything (`⌘P`/`Ctrl+K`), single keys for the daily flow (`F` fetch, `L` pull, `C` commit) plus `Ctrl+P` push and `Ctrl+A` stage-all, and your own custom commands in the palette. The `gitmo` CLI runs commit, yolo, discard and cleanup as headless wizards that work over SSH.
 
 **Dress it in shadow.** Sixteen themes (Grimoire, Synthwave, Dracula, Frankenstein, Phosphor, Magenta and more), with your own accent on top.
 

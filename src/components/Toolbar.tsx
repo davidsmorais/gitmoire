@@ -580,7 +580,7 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
             size="sm"
             className="rounded-r-none"
             disabled={!!busy}
-            aria-keyshortcuts="p"
+            aria-keyshortcuts="Control+p"
             onClick={() => runPush('Push', () => ipc.push(repo.path, remote, false, false, true), handlePushError)}
           >
             <ArrowUpFromLine />
@@ -781,7 +781,7 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
           label={
             <span className="flex items-center gap-1">
               Command palette <Kbd>{modKey()}</Kbd>
-              <Kbd>P</Kbd>
+              <Kbd>K</Kbd>
             </span>
           }
         >

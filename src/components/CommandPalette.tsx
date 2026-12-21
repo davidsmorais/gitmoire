@@ -789,8 +789,8 @@ export function CommandPalette({
           }} />
           <PaletteItem
             icon={<Plus />}
-            label={<ShortcutLabel text="Stage all changes" shortcutKey="a" />}
-            bareShortcut="A"
+            label="Stage all changes"
+            keys={formatCombo('ctrl+a')}
             onSelect={() => {
               close();
               void stageAllChanges();
@@ -860,8 +860,8 @@ export function CommandPalette({
           />
           <PaletteItem
             icon={<ArrowUpFromLine />}
-            label={<ShortcutLabel text="Push" shortcutKey="p" />}
-            bareShortcut="P"
+            label="Push"
+            keys={formatCombo('ctrl+p')}
             onSelect={() => {
               close();
               void pushDefault(onRefresh);

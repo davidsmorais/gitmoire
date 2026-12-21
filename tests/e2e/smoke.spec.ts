@@ -210,7 +210,7 @@ test('the command palette and quick commits open on the agents view', async ({ p
   await page.keyboard.press('Alt+A');
   await expect(page.getByText('Repositories', { exact: false }).first()).toBeVisible();
 
-  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.press('ControlOrMeta+k');
   await expect(page.getByPlaceholder(/Type a command/)).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press('Escape');
   await expect(page.getByPlaceholder(/Type a command/)).toHaveCount(0);
@@ -288,7 +288,7 @@ test('command palette opens with keyboard shortcut', async ({ page }) => {
   await page.goto('/');
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
-  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.press('ControlOrMeta+k');
   await expect(page.getByPlaceholder(/Type a command/)).toBeVisible();
 });
 
@@ -297,7 +297,7 @@ test('the command palette links to the theme switcher', async ({ page }) => {
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
 
-  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.press('ControlOrMeta+k');
   await expect(page.getByPlaceholder(/Type a command/)).toBeVisible();
   await page.getByText('Switch theme…').click();
   await expect(page.getByPlaceholder('Search themes…')).toBeVisible();
@@ -311,7 +311,7 @@ test('theme switcher previews with arrows, commits on enter and restores on esca
   const hasTheme = (id: string) =>
     page.locator('html').evaluate((el, name) => el.classList.contains(name), `theme-${id}`);
 
-  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.press('ControlOrMeta+k');
   await page.getByText('Switch theme…').click();
   await expect(page.getByPlaceholder('Search themes…')).toBeVisible();
   await page.getByText('Dark Magic', { exact: true }).hover();
@@ -325,7 +325,7 @@ test('theme switcher previews with arrows, commits on enter and restores on esca
   await expect.poll(() => hasTheme('dark-magic-light')).toBe(false);
   await expect.poll(() => hasTheme('dark-magic')).toBe(true);
 
-  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.press('ControlOrMeta+k');
   await page.getByText('Switch theme…').click();
   await expect(page.getByPlaceholder('Search themes…')).toBeVisible();
   await page.getByText('Dark Magic', { exact: true }).hover();
@@ -1399,7 +1399,7 @@ test('the remote menu and the palette open the repository page in the browser', 
   const [popup] = await Promise.all([page.context().waitForEvent('page'), item.click()]);
   expect(popup.url()).toBe('https://github.com/demo/gitmoire');
   await popup.close();
-  await page.keyboard.press('ControlOrMeta+p');
+  await page.keyboard.press('ControlOrMeta+k');
   await expect(page.getByPlaceholder(/Type a command/)).toBeVisible();
   await expect(page.getByText('Open repository in browser', { exact: true })).toBeVisible();
 });

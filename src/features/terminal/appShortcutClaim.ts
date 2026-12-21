@@ -21,6 +21,8 @@ const CLAIMED_IDS = new Set([
   'terminal.closePane',
   'terminal.prevPane',
   'terminal.nextPane',
+  'git.push',
+  'git.stageAll',
 ]);
 
 function claimable(b: KeyBinding): boolean {

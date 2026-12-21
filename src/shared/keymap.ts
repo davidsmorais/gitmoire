@@ -29,7 +29,7 @@ export interface KeyBinding {
 }
 
 export const KEYMAP = [
-  { id: 'app.keymap', keys: ['?', 'mod+k'], label: 'Keyboard shortcuts', scope: 'app', group: 'General' },
+  { id: 'app.keymap', keys: ['?'], label: 'Keyboard shortcuts', scope: 'app', group: 'General' },
   { id: 'app.zoomIn', keys: ['mod+=', 'mod+shift+='], label: 'Zoom in', scope: 'app', group: 'General' },
   { id: 'app.zoomOut', keys: ['mod+-'], label: 'Zoom out', scope: 'app', group: 'General' },
   { id: 'app.zoomReset', keys: ['mod+0'], label: 'Reset zoom', scope: 'app', group: 'General' },
@@ -48,7 +48,8 @@ export const KEYMAP = [
 
   {
     id: 'repo.palette',
-    keys: ['mod+p'],
+    keys: ['mod+p', 'mod+k'],
+    display: ['mod', 'K'],
     label: 'Command palette',
     scope: ['repo', 'agents'],
     group: 'General',
@@ -161,10 +162,10 @@ export const KEYMAP = [
 
   { id: 'git.fetch', keys: ['f'], label: 'Fetch all remotes', scope: 'repo', group: 'Git' },
   { id: 'git.pull', keys: ['l'], label: 'Pull from upstream', scope: 'repo', group: 'Git' },
-  { id: 'git.push', keys: ['p'], label: 'Push to upstream', scope: 'repo', group: 'Git' },
+  { id: 'git.push', keys: ['ctrl+p'], label: 'Push to upstream', scope: 'repo', group: 'Git' },
   { id: 'git.forcePush', keys: ['shift+p'], label: 'Force push to upstream', scope: 'repo', group: 'Git' },
   { id: 'git.pushTags', keys: ['shift+t', 'ctrl+t'], label: 'Push with tags', scope: 'repo', group: 'Git' },
-  { id: 'git.stageAll', keys: ['a'], label: 'Stage all changes', scope: 'repo', group: 'Git' },
+  { id: 'git.stageAll', keys: ['ctrl+a'], label: 'Stage all changes', scope: 'repo', group: 'Git' },
   { id: 'git.discard', keys: ['d'], label: 'Discard unstaged changes', scope: 'repo', group: 'Git' },
   { id: 'git.commitBox', keys: ['c'], label: 'Focus the commit message box', scope: 'repo', group: 'Git' },
   { id: 'git.atomicCommits', keys: ['mod+shift+a'], label: 'Split changes into atomic commits with AI', scope: 'repo', group: 'Git' },
