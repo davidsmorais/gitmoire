@@ -15,6 +15,16 @@ All notable changes to gitmoire are documented here. The format follows
 - **Find in open files.** The in-app editor now supports the same find bar as diffs —
   match highlights, previous/next with wrap-around, and a `current / total` counter —
   via `Cmd/Ctrl+F` while you edit.
+- **Find in diffs, tightened.** `Cmd/Ctrl+F` opens find from anywhere in a diff through
+  the shared keymap, `Esc` closes the find bar before the diff view, and the match
+  counter starts fresh when you switch files or commits.
+
+### 🐛 Fixes
+
+- **Linux AppImage launches for unprivileged users.** The AppDir is packed
+  world-readable with executable launchers, so `AppRun.wrapped` no longer fails with
+  "Permission denied" when the AppImage is run as a regular user; CI now verifies every
+  build's permissions.
 
 ## [1.1.1] — 2026-12-16
 
