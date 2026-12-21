@@ -237,6 +237,28 @@ jobs:
             exit 1
           fi
 
+      - name: Verify AppImage files are world-readable and launchers executable
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          img="$(find src-tauri/target -type f -name '*.AppImage' -path '*/release/bundle/appimage/*' | head -n1)"
+          [ -n "$img" ] || { echo "::error::no AppImage found"; exit 1; }
+          work="$(mktemp -d)"
+          cp "$img" "$work/app.AppImage"
+          chmod +x "$work/app.AppImage"
+          (cd "$work" && ./app.AppImage --appimage-extract >/dev/null)
+          root="$work/squashfs-root"
+          bad="$(find "$root" ! -type l ! -perm -o+r -print; find "$root" -type d ! -type l ! -perm -o+x -print)"
+          for f in AppRun AppRun.wrapped; do
+            if [ -e "$root/$f" ] && [ -z "$(find "$root/$f" -perm -o+x)" ]; then bad="$bad $root/$f"; fi
+          done
+          if [ -n "$(printf '%s' "$bad" | tr -d '[:space:]')" ]; then
+            printf '%s\n' "$bad"
+            echo "::error::AppImage has files not readable/executable by everyone (AppRun.wrapped: Permission denied for unprivileged users)"
+            exit 1
+          fi
+
       - name: Verify macOS code signature
         if: runner.os == 'macOS'
         shell: bash
