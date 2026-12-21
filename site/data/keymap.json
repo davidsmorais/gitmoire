@@ -57,6 +57,17 @@
     "reference": false
   },
   {
+    "id": "app.reopenClosedTab",
+    "label": "Reopen last closed tab",
+    "group": "General",
+    "scope": "app",
+    "keys": [
+      "ctrl+shift+t"
+    ],
+    "display": null,
+    "reference": false
+  },
+  {
     "id": "home.back",
     "label": "Back to the last repository",
     "group": "Home",
@@ -97,17 +108,6 @@
     "scope": "repo",
     "keys": [
       "ctrl+shift+p"
-    ],
-    "display": null,
-    "reference": false
-  },
-  {
-    "id": "repo.themeSwitcher",
-    "label": "Switch theme",
-    "group": "General",
-    "scope": "repo",
-    "keys": [
-      "ctrl+shift+t"
     ],
     "display": null,
     "reference": false
@@ -945,6 +945,17 @@
     "label": "Find in diff",
     "group": "Diff",
     "scope": "diff",
+    "keys": [
+      "mod+f"
+    ],
+    "display": null,
+    "reference": false
+  },
+  {
+    "id": "editor.find",
+    "label": "Find in file",
+    "group": "Diff",
+    "scope": "repo",
     "keys": [
       "mod+f"
     ],

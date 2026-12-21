@@ -14,8 +14,8 @@
       "title": "Next",
       "items": [
         {
-          "done": false,
-          "text": "Time machine: scrub every HEAD state from the reflog plus discarded hunks/files, preview and restore in one click",
+          "done": true,
+          "text": "Time machine: scrub recorded HEAD states and discard snapshots, preview and restore them",
           "shipped": true
         },
         {

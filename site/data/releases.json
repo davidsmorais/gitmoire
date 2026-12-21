@@ -1,5 +1,121 @@
 [
   {
+    "version": "1.2.0",
+    "date": "2026-12-21",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Improvements",
+        "title": "Vibe CLI support",
+        "text": "Mistral's `vibe` is detected as an installed agent and works for AI completions, orchestration roles, and model overrides."
+      },
+      {
+        "kind": "Improvements",
+        "title": "Hide installed agents you don't use",
+        "text": "Individual detected CLIs can be hidden from the Agents sidebar, Add agent dialog, and command palette, with a menu to show them again."
+      },
+      {
+        "kind": "Improvements",
+        "title": "Brand icons for built-in agents",
+        "text": "Claude Code, Codex, Gemini, OpenCode, Antigravity, Cursor, and Vibe now use their official Devicons marks by default; wizard and emoji overrides still work, and the styl…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Reopen your last closed tab",
+        "text": "`Ctrl+Shift+T` now brings back the most recently closed tab for wherever you are — an editor file, a working-change diff, a terminal pane, an agent tab, or a whole repos…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Find in open files",
+        "text": "The in-app editor now supports the same find bar as diffs — match highlights, previous/next with wrap-around, and a `current / total` counter — via `Cmd/Ctrl+F` while yo…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Find in diffs, tightened",
+        "text": "`Cmd/Ctrl+F` opens find from anywhere in a diff through the shared keymap, `Esc` closes the find bar before the diff view, and the match counter starts fresh when you sw…"
+      },
+      {
+        "kind": "Fixes",
+        "title": "Linux AppImage launches for unprivileged users",
+        "text": "The AppDir is packed world-readable with executable launchers, so `AppRun.wrapped` no longer fails with \"Permission denied\" when the AppImage is run as a regular user; C…"
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "1.1.1",
+    "date": "2026-12-16",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Improvements",
+        "title": "Time Machine",
+        "text": "Scrub HEAD changes and local discard snapshots together, preview the historical graph and diffs, and recover commits or discarded work."
+      },
+      {
+        "kind": "Improvements",
+        "title": "Copy diagnostics",
+        "text": "Get version information and redacted recent engine errors from Settings or the command palette."
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 0
+    }
+  },
+  {
+    "version": "1.1.0",
+    "date": "2026-12-16",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Improvements",
+        "title": "Install Herdr gallery layouts from the terminal",
+        "text": "`gitmoire add layout <repo>` takes an owner/repo slug, a git URL, or a local path to a Herdr layout repository, clones it into gitmoire's `herdr-layouts` folder, registe…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Gitmoire for Herdr: bundled layouts and mods in `herdr/`",
+        "text": "The `gitmoire` layout puts spaces/files/agents in a mono left sidebar and the commit graph in a right panel; `gitmoire-graph` makes the graph the main surface with Chang…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Manage installed Herdr layouts",
+        "text": "`gitmoire layout list` shows installed layouts with their pinned commits (`--json` for scripts), `layout switch <name>` switches Herdr to one, `layout update [name]` fas…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Herdr layouts in Settings",
+        "text": "Settings → AI Assistant gains a Herdr layouts card: see installed layouts with their pinned commits, add one from a GitHub repo (review the audit and install plan before…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Agents gets a right sidebar",
+        "text": "Enable it from the sidebar settings button, the panel rails, or Settings → Appearance."
+      },
+      {
+        "kind": "Improvements",
+        "title": "The Agents Git pane splits up",
+        "text": "Worktrees, History, and Working changes collapse individually and resize by dragging the dividers between them (double-click resets); sizes and collapsed state are remem…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Sidebar sections reorder by dragging",
+        "text": "In both the Agents view and the graph view, drag a section by its grip to move it up or down (a line shows where it will land), right-click its header for Move up / Move…"
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 0
+    }
+  },
+  {
     "version": "1.0.4",
     "date": "2026-12-10",
     "summary": "",
