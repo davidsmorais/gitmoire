@@ -81,6 +81,20 @@ export const CLI_AGENTS: Record<CliAgentId, CliAgentSpec> = {
     streamsStdout: true,
     args: (model) => ['-p', '--trust', '--output-format', 'text', ...(model ? ['--model', model] : [])],
   },
+  vibe: {
+    id: 'vibe',
+    label: 'Vibe CLI',
+    binary: 'vibe',
+    promptVia: 'arg',
+    streamsStdout: false,
+    args: (model) => [
+      '--output',
+      'text',
+      '--trust',
+      ...(model ? ['--model', model] : []),
+      '--prompt',
+    ],
+  },
 };
 
 const ANSI_PATTERN = /\u001b(?:\[[0-9;?]*[0-9A-Za-z]|\][^\u0007]*(?:\u0007|\u001b\\))/g;

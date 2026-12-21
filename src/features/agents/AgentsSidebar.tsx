@@ -79,7 +79,7 @@ export function AgentsSidebar({ className, side = 'left' }: { className?: string
   const toggleInventoryRepoCollapsed = useAgents((s) => s.toggleInventoryRepoCollapsed);
   const agentTabCount = useAgents((s) => (s.launchPath ? s.tabs.filter((t) => t.repoPath === s.launchPath).length : 0));
   const recentCount = useAgents((s) => s.recents.filter((r) => !r.archived).length);
-  const detectedCount = useAgents((s) => s.detected.length);
+  const detectedCount = useAgents((s) => s.detected.filter((agent) => !s.hiddenAgents.includes(agent.id)).length);
   const detectingAgents = useAgents((s) => s.detecting);
   const changedFileCount = useWorkingStat(launchPath).stat?.files.length;
 

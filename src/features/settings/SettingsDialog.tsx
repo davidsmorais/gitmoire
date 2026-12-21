@@ -626,6 +626,7 @@ function BuiltinAgentsCard() {
             opencode: 'OpenCode',
             antigravity: 'Antigravity CLI',
             cursor: 'Cursor Agent',
+            vibe: 'Vibe CLI',
           };
           const clash = override.shortcut ? shortcutTakenBy(override.shortcut, id) : undefined;
           const customized = Boolean(override.color || override.icon || override.shortcut || override.avatar);

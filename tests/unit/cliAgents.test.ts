@@ -54,6 +54,28 @@ describe('cliAgentProvider', () => {
     expect(result.text).toBe('fix: from file');
   });
 
+  it('runs Vibe in programmatic text mode with the prompt as the final argument', async () => {
+    const calls: CliRunRequest[] = [];
+    const provider = cliAgentProvider(
+      config({ cliAgent: 'vibe', model: 'mistral-large-latest' }),
+      runner({ stdout: 'feat: vibe' }, calls),
+    );
+    const result = await provider.complete({ messages: [{ role: 'user', content: 'the diff' }] });
+    expect(calls[0].program).toBe(CLI_AGENTS.vibe.binary);
+    expect(calls[0].args).toEqual([
+      '--output',
+      'text',
+      '--trust',
+      '--model',
+      'mistral-large-latest',
+      '--prompt',
+      'the diff',
+    ]);
+    expect(calls[0].stdin).toBe('');
+    expect(result.text).toBe('feat: vibe');
+    expect(provider.stream).toBeUndefined();
+  });
+
   it('uses the resolved binary path when configured', async () => {
     const calls: CliRunRequest[] = [];
     const provider = cliAgentProvider(config({ cliPath: '/opt/homebrew/bin/claude' }), runner({ stdout: 'ok' }, calls));

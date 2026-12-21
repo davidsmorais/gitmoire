@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Input, cn } from '@darkmagicstudios/design-system';
-import { AGENT_COLOR_CHOICES, AGENT_ICON_CHOICES } from './agentStyle';
+import { AGENT_COLOR_CHOICES, AGENT_ICON_CHOICES, isBrandIcon } from './agentStyle';
 import { WizardBuilder } from './wizard/WizardBuilder';
 import { defaultWizardAvatarFor } from './wizard/sanitize';
 import type { WizardAvatar } from './wizard/types';
@@ -17,27 +17,41 @@ export interface AgentStyleEditorProps {
   color: string;
   icon: string;
   avatar: WizardAvatar | undefined;
+  brandIcon?: boolean;
   onChange: (patch: AgentStylePatch) => void;
 }
 
-type Mode = 'wizard' | 'emoji';
+type Mode = 'brand' | 'wizard' | 'emoji';
 
-export function AgentStyleEditor({ seed, name, color, icon, avatar, onChange }: AgentStyleEditorProps) {
-  const mode: Mode = avatar ? 'wizard' : 'emoji';
+export function AgentStyleEditor({
+  seed,
+  name,
+  color,
+  icon,
+  avatar,
+  brandIcon = false,
+  onChange,
+}: AgentStyleEditorProps) {
+  const mode: Mode = avatar ? 'wizard' : isBrandIcon(icon) ? 'brand' : 'emoji';
 
   const pick = (next: Mode) => {
     if (next === mode) return;
-    if (next === 'wizard') onChange({ avatar: defaultWizardAvatarFor(seed) });
-    else onChange({ avatar: undefined, icon: icon || AGENT_ICON_CHOICES[0] });
+    if (next === 'wizard') onChange({ avatar: defaultWizardAvatarFor(seed), icon: '' });
+    else if (next === 'brand') onChange({ avatar: undefined, icon: '' });
+    else onChange({ avatar: undefined, icon: isBrandIcon(icon) ? AGENT_ICON_CHOICES[0] : icon || AGENT_ICON_CHOICES[0] });
   };
 
   return (
     <div className="flex flex-col gap-3 border-t border-border-subtle pt-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <ModeToggle mode={mode} onPick={pick} />
+        <ModeToggle mode={mode} brandIcon={brandIcon} onPick={pick} />
         <TintPicker color={color} onChange={(next) => onChange({ color: next })} />
       </div>
-      {mode === 'wizard' ? (
+      {mode === 'brand' ? (
+        <p className="text-[11px] leading-relaxed text-muted">
+          Using the built-in brand icon. Pick Emoji or Wizard to override it.
+        </p>
+      ) : mode === 'wizard' ? (
         <WizardBuilder
           value={avatar}
           seed={seed}
@@ -51,8 +65,17 @@ export function AgentStyleEditor({ seed, name, color, icon, avatar, onChange }: 
   );
 }
 
-function ModeToggle({ mode, onPick }: { mode: Mode; onPick: (mode: Mode) => void }) {
+function ModeToggle({
+  mode,
+  brandIcon,
+  onPick,
+}: {
+  mode: Mode;
+  brandIcon: boolean;
+  onPick: (mode: Mode) => void;
+}) {
   const options: Array<{ id: Mode; label: string }> = [
+    ...(brandIcon ? [{ id: 'brand' as const, label: 'Brand' }] : []),
     { id: 'wizard', label: 'Wizard' },
     { id: 'emoji', label: 'Emoji' },
   ];

@@ -174,6 +174,7 @@ export function CommandPalette({
     [globalActions, repoCustomActions, repo],
   );
   const [detectedAgents, setDetectedAgents] = useState<CliAgentInfo[]>([]);
+  const hiddenAgents = useAgents((s) => s.hiddenAgents);
   const builtinAgents = useSettings((s) => s.builtinAgents);
   const repositoryGroups = useSettings((s) => s.repositoryGroups);
   const effectiveQuickCommits = useSettings((s) => s.effectiveQuickCommits);
@@ -1116,7 +1117,7 @@ export function CommandPalette({
               openDialog('orchestrator');
             }}
           />
-          {detectedAgents.map((agent) => {
+          {detectedAgents.filter((agent) => !hiddenAgents.includes(agent.id)).map((agent) => {
             const style = resolveAgentStyle(agent.id, builtinAgents[agent.id]);
             const shortcut = builtinAgents[agent.id]?.shortcut;
             return (

@@ -18,6 +18,7 @@ const AGENTS: &[(&str, &str, &[&str])] = &[
     ("opencode", "OpenCode", &["opencode"]),
     ("antigravity", "Antigravity CLI", &["agy"]),
     ("cursor", "Cursor CLI", &["cursor-agent", "agent"]),
+    ("vibe", "Vibe CLI", &["vibe"]),
 ];
 
 const OUTPUT_FILE_PLACEHOLDER: &str = "{OUTPUT_FILE}";
@@ -1197,6 +1198,14 @@ mod tests {
             r"C:\Users\u\AppData\Local\cursor-agent\agent.exe"
         ));
         assert!(!is_supported("cursor"));
+    }
+
+    #[test]
+    fn accepts_vibe_cli() {
+        assert!(is_supported("vibe"));
+        assert!(is_supported("/home/u/.local/bin/vibe"));
+        #[cfg(windows)]
+        assert!(is_supported(r"C:\Users\u\AppData\Local\bin\vibe.exe"));
     }
 
     #[cfg(unix)]
