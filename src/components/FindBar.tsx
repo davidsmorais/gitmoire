@@ -1,5 +1,6 @@
 import { CaseSensitive, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { Button, Hint, Kbd, cn } from '@darkmagicstudios/design-system';
+import { findMatchCounter } from '@/shared/inFileFind';
 
 export interface FindBarProps {
   inputRef?: React.RefObject<HTMLInputElement>;
@@ -68,7 +69,7 @@ export function FindBar({
         </span>
       )}
       <span className="shrink-0 whitespace-nowrap px-1 text-[10px] tabular-nums text-muted">
-        {query ? (total > 0 ? `${current + 1} of ${total}` : 'No results') : ''}
+        {findMatchCounter(query, current, total)}
       </span>
       <Hint label="Match case">
         <Button

@@ -6,6 +6,11 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Improvements
+
+- **Find in open files.** The in-app editor now supports the same find bar as diffs —
+  match highlights, previous/next with wrap-around, and a `current / total` counter —
+  via `Cmd/Ctrl+F` while you edit.
 
 ## [1.1.1] — 2026-12-16
 

@@ -21,6 +21,7 @@ import { DiffPanel } from '@/features/diff/DiffPanel';
 import { EditorPanel, editorCloseShortcut } from '@/features/editor/EditorPanel';
 import { useEditorStore } from '@/features/editor/editorStore';
 import { commitShortcut, atomicCommitShortcut } from '@/features/commit/WorkingCopyPanel';
+import { closeActiveInFileFind } from '@/features/find/findEscape';
 import { FileHistoryPanel } from '@/features/history/FileHistoryPanel';
 import { Inspector } from '@/features/inspector/Inspector';
 const TerminalPanel = lazy(() =>
@@ -446,6 +447,7 @@ export function RepositoryPage() {
       {
         id: 'repo.escape',
         handler: () => {
+          if (closeActiveInFileFind()) return;
           if (useReview.getState().workspaceOpen) {
             useReview.getState().closeWorkspace();
             return;
