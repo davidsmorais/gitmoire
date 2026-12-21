@@ -84,6 +84,7 @@ import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { worktreeGroupHueFor, worktreeLogoFilter } from '@darkmagicstudios/core';
 import { confirmDialog, confirmGuarded } from '@/components/confirm';
 import { MenuShortcut } from '@/components/MenuShortcut';
+import { useMenuResetChord, type ResetMode } from '@/shared/resetChord';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { useCompare } from '@/features/compare/store';
 import { useRepo } from '@/features/repository/store';
@@ -1036,6 +1037,43 @@ export function Sidebar() {
       cancelled = true;
     };
   }, [path, branchMenuSource]);
+
+  const resetCurrentToBranch = async (mode: ResetMode, branch: BranchInfo) => {
+    const state = useRepo.getState().repo?.state ?? 'clean';
+    if (state !== 'clean') {
+      toast.error(
+        `Reset is blocked while ${state} is in progress — resolve it from the state badge in the toolbar`,
+      );
+      return;
+    }
+    const short = branch.targetOid.slice(0, 8);
+    if (mode === 'hard') {
+      const ok = await confirmGuarded(
+        {
+          title: `Hard reset to ${short}?`,
+          description:
+            'HEAD, the index and your working tree will all move to this commit. Uncommitted work is discarded and cannot be recovered.',
+          confirmLabel: 'Hard reset',
+          destructive: true,
+        },
+        {
+          confirmEnabled: () => useSettings.getState().confirmHardReset,
+          onDismiss: () => useSettings.getState().setConfirmHardReset(false),
+        },
+      );
+      if (!ok) return;
+    }
+    const label =
+      mode === 'hard' ? `Hard reset to ${branch.name}` : mode === 'soft' ? `Soft reset to ${branch.name}` : `Mixed reset to ${branch.name}`;
+    await act(label, () => ipc.reset(path, branch.targetOid, mode), { kind: 'reset' });
+  };
+
+  const resetChordArmed = useMenuResetChord(!!branchMenu, (mode) => {
+    if (!branchMenu || branchMenu.branch.isHead) return;
+    const branch = branchMenu.branch;
+    setBranchMenu(null);
+    void resetCurrentToBranch(mode, branch);
+  });
 
   if (!repo) return null;
 
@@ -3194,6 +3232,32 @@ export function Sidebar() {
                 <Pencil /> <ShortcutLabel text="Rename…" shortcutKey="n" />
               </DropdownMenuItem>
             )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={branchMenu.branch.isHead}
+              className={resetChordArmed ? 'bg-surface-raised' : undefined}
+              onClick={() => void resetCurrentToBranch('soft', branchMenu.branch)}
+            >
+              <RotateCcw /> <ShortcutLabel text="Reset current to this (soft)" shortcutIndex={0} />
+              <MenuShortcut id="git.resetSoft" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={branchMenu.branch.isHead}
+              className={resetChordArmed ? 'bg-surface-raised' : undefined}
+              onClick={() => void resetCurrentToBranch('mixed', branchMenu.branch)}
+            >
+              <RotateCcw /> <ShortcutLabel text="Reset current to this (mixed)" shortcutIndex={0} />
+              <MenuShortcut id="git.resetMixed" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              destructive
+              disabled={branchMenu.branch.isHead}
+              className={resetChordArmed ? 'bg-surface-raised' : undefined}
+              onClick={() => void resetCurrentToBranch('hard', branchMenu.branch)}
+            >
+              <RotateCcw /> <ShortcutLabel text="Reset current to this (hard)" shortcutIndex={0} />
+              <MenuShortcut id="git.resetHard" />
+            </DropdownMenuItem>
             <DropdownMenuItem
               destructive
               disabled={branchMenu.branch.isHead}

@@ -74,6 +74,7 @@ import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { RunesLoader } from '@/components/RunesLoader';
 import { useAiWork } from '@/features/ai/workStore';
 import { useShortcuts, type Shortcut } from '@/shared/useShortcuts';
+import { useMenuResetChord } from '@/shared/resetChord';
 
 interface MenuState {
   x: number;
@@ -847,6 +848,32 @@ export function CommitGraph() {
     return name;
   })();
 
+  const resetChordArmed = useMenuResetChord(!!menu || !!refMenu, (mode) => {
+    if (refMenu) {
+      const target = refMenu;
+      const toRemote = mode === 'hard' && refMenuResetTarget !== null;
+      setRefMenu(null);
+      if (toRemote) {
+        resetToRemote(target.ref, target.commit);
+        return;
+      }
+      if (mode === 'hard') {
+        setResetPending(null);
+        resetHard(target.commit);
+      } else if (mode === 'soft') void resetSoft(target.commit);
+      else void resetMixed(target.commit);
+      return;
+    }
+    if (!menu) return;
+    const target = menu;
+    setMenu(null);
+    if (mode === 'hard') {
+      setResetPending(null);
+      resetHard(target.commit);
+    } else if (mode === 'soft') void resetSoft(target.commit);
+    else void resetMixed(target.commit);
+  });
+
   const menuEditBlocker = menu ? editMessageBlocker(menu.commit) : null;
   const menuEditHint = menu
     ? (menuEditBlocker ?? editMessagePublishedHint(menu.commit) ?? undefined)
@@ -1381,9 +1408,13 @@ export function CommitGraph() {
                   <ListRestart /> <ShortcutLabel text="Rebase" shortcutKey="r" /> current branch onto this
                 </DropdownMenuItem>
                 {refMenuResetTarget && (
-                  <DropdownMenuItem destructive onClick={() => resetToRemote(refMenu.ref, refMenu.commit)}>
+                  <DropdownMenuItem
+                    destructive
+                    className={resetChordArmed ? 'bg-surface-raised' : undefined}
+                    onClick={() => resetToRemote(refMenu.ref, refMenu.commit)}
+                  >
                     <RotateCcw /> <ShortcutLabel text="Reset" shortcutKey="r" /> {refMenuResetTarget} to this…
-                    <MenuShortcut id="git.reset" />
+                    <MenuShortcut id="git.resetHard" />
                   </DropdownMenuItem>
                 )}
                 {refMenu.ref.kind === 'localBranch' && (
@@ -1604,20 +1635,30 @@ export function CommitGraph() {
               <ExternalLink /> <ShortcutLabel text="Open on forge" shortcutKey="o" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => void resetSoft(menu.commit)}>
-              <RotateCcw /> <ShortcutLabel text="Reset here (soft)" shortcutKey="r" />
-              <MenuShortcut id="git.reset" />
+            <DropdownMenuItem
+              className={resetChordArmed ? 'bg-surface-raised' : undefined}
+              onClick={() => void resetSoft(menu.commit)}
+            >
+              <RotateCcw /> <ShortcutLabel text="Reset here (soft)" shortcutIndex={0} />
+              <MenuShortcut id="git.resetSoft" />
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void resetMixed(menu.commit)}>
-              <RotateCcw /> Reset here (mixed)
-              <MenuShortcut id="git.reset" />
+            <DropdownMenuItem
+              className={resetChordArmed ? 'bg-surface-raised' : undefined}
+              onClick={() => void resetMixed(menu.commit)}
+            >
+              <RotateCcw /> <ShortcutLabel text="Reset here (mixed)" shortcutIndex={0} />
+              <MenuShortcut id="git.resetMixed" />
             </DropdownMenuItem>
-            <DropdownMenuItem destructive onClick={() => {
-              useUi.getState().setResetPending(null);
-              resetHard(menu.commit);
-            }}>
-              <RotateCcw /> Reset here (hard)
-              <MenuShortcut id="git.reset" />
+            <DropdownMenuItem
+              destructive
+              className={resetChordArmed ? 'bg-surface-raised' : undefined}
+              onClick={() => {
+                useUi.getState().setResetPending(null);
+                resetHard(menu.commit);
+              }}
+            >
+              <RotateCcw /> <ShortcutLabel text="Reset here (hard)" shortcutIndex={0} />
+              <MenuShortcut id="git.resetHard" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

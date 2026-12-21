@@ -97,6 +97,44 @@ test('escape mid-arm disarms silently and the graph selects again', async ({ pag
   await expect(armedBanner(page, 'mixed')).toHaveCount(0);
 });
 
+test('r then s in the commit context menu soft resets to that commit', async ({ page }) => {
+  await openRepo(page);
+  await page.getByRole('row').nth(2).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: /Reset here \(soft\)/ })).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.keyboard.press('r');
+  await page.keyboard.press('s');
+  await expect(page.getByText(/Soft reset to [0-9a-f]+ done/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+test('r then m in the commit context menu mixed resets to that commit', async ({ page }) => {
+  await openRepo(page);
+  await page.getByRole('row').nth(2).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: /Reset here \(mixed\)/ })).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.keyboard.press('r');
+  await page.keyboard.press('m');
+  await expect(page.getByText(/Mixed reset to [0-9a-f]+ done/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+test('r then h in the commit context menu hard resets after confirming', async ({ page }) => {
+  await openRepo(page);
+  await page.getByRole('row').nth(2).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: /Reset here \(hard\)/ })).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.keyboard.press('r');
+  await page.keyboard.press('h');
+  const confirm = page.getByRole('dialog', { name: /Hard reset to [0-9a-f]+\?/ });
+  await expect(confirm).toBeVisible({ timeout: 10_000 });
+  await confirm.getByRole('button', { name: 'Hard reset', exact: true }).click();
+  await expect(page.getByText(/Hard reset to [0-9a-f]+ done/)).toBeVisible({ timeout: 10_000 });
+});
+
 test.fixme(
   'R while dirty shows the redirect toast and never opens the dialog',
   async ({ page }) => {
