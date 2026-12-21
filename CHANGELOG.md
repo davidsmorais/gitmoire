@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [1.2.1] — 2026-12-21
+
 ### ✨ Improvements
 
 - **Keyboard: `Ctrl+A` stages all, `Ctrl+P` pushes, `R › H/S/M` resets from a context menu.** Stage-all moved from plain `A` to `Ctrl+A` and push from plain `P` to `Ctrl+P` (`Shift+P` still force-pushes); both now override the terminal, like `Alt+A` already did. With a commit or branch context menu open, `R` then `H`/`S`/`M` hard/soft/mixed-resets to that commit or branch. The command palette keeps `Mod+P` and gains `Mod+K` on the repository screen, where `Ctrl+P` is the push shortcut.
@@ -18,7 +21,6 @@ All notable changes to gitmoire are documented here. The format follows
 ### 🐛 Fixes
 
 - **Linux release builds no longer fail on a missing launcher.** The packaging patch that makes the AppImage world-readable could exit 1 when `AppRun.wrapped` was absent, killing the build with "failed to run linuxdeploy"; it now always leaves a zero exit status.
-
 ## [1.2.0] — 2026-12-21
 
 ### ✨ Improvements
