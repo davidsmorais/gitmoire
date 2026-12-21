@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { DiffLine, FileDiff } from '@darkmagicstudios/core';
 import { FindBar } from '@/components/FindBar';
 import { findTextMatches } from '@/shared/findText';
+import { useInFileFindBase } from '@/shared/inFileFind';
+import { registerDiffFind } from '@/features/find/findEscape';
 import { useUi } from '@/features/ui/store';
 import type { SearchRange, SearchRanges } from './diffShared';
 import { flattenDiff, HEADER_H, LINE_H } from './VirtualDiff';
@@ -13,7 +15,7 @@ interface DiffMatch {
   end: number;
 }
 
-function findMatches(diff: FileDiff, query: string, caseSensitive: boolean): DiffMatch[] {
+function findDiffMatches(diff: FileDiff, query: string, caseSensitive: boolean): DiffMatch[] {
   if (!query) return [];
   const matches: DiffMatch[] = [];
   for (const hunk of diff.hunks) {
@@ -26,27 +28,31 @@ function findMatches(diff: FileDiff, query: string, caseSensitive: boolean): Dif
   return matches;
 }
 
-export function useDiffFind(diff: FileDiff | null, scrollRef: React.RefObject<HTMLDivElement>) {
+export function useDiffFind(
+  diff: FileDiff | null,
+  scrollRef: React.RefObject<HTMLDivElement>,
+  scopeKey: string | null,
+) {
   const diffView = useUi((s) => s.diffView);
   const wrapLines = useUi((s) => s.wrapLines);
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [caseSensitive, setCaseSensitive] = useState(false);
-  const [current, setCurrent] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-
+  const resetKey = scopeKey;
+  const find = useInFileFindBase(resetKey);
   const matches = useMemo(
-    () => (diff && open ? findMatches(diff, query, caseSensitive) : []),
-    [diff, open, query, caseSensitive],
+    () => (diff && find.open && find.query ? findDiffMatches(diff, find.query, find.caseSensitive) : []),
+    [diff, find.open, find.query, find.caseSensitive],
   );
-  const bounded = matches.length > 0 ? current % matches.length : 0;
+  const { bounded, next, prev } = find.bindMatches(matches.length);
 
   useEffect(() => {
-    setCurrent(0);
-  }, [query, caseSensitive, diff]);
+    registerDiffFind({
+      isOpen: () => find.open,
+      close: find.closeFind,
+    });
+    return () => registerDiffFind(null);
+  }, [find.open, find.closeFind]);
 
   const search = useMemo<SearchRanges | undefined>(() => {
-    if (!open || matches.length === 0) return undefined;
+    if (!find.open || !find.query || matches.length === 0) return undefined;
     const map: SearchRanges = new Map();
     matches.forEach((m, i) => {
       const ranges = map.get(m.line) ?? [];
@@ -54,10 +60,10 @@ export function useDiffFind(diff: FileDiff | null, scrollRef: React.RefObject<HT
       map.set(m.line, ranges);
     });
     return map;
-  }, [open, matches, bounded]);
+  }, [find.open, find.query, matches, bounded]);
 
   useEffect(() => {
-    if (!open || matches.length === 0 || !diff) return;
+    if (!find.open || matches.length === 0 || !diff) return;
     const el = scrollRef.current;
     if (!el) return;
     if (wrapLines) {
@@ -91,48 +97,31 @@ export function useDiffFind(diff: FileDiff | null, scrollRef: React.RefObject<HT
       }
     };
     requestAnimationFrame(() => requestAnimationFrame(revealHorizontally));
-  }, [open, matches, bounded, diff, diffView, wrapLines, scrollRef]);
+  }, [find.open, matches, bounded, diff, diffView, wrapLines, scrollRef]);
 
   const openFind = () => {
     if (!diff) return;
-    setOpen(true);
-    requestAnimationFrame(() => inputRef.current?.select());
+    find.openFind();
   };
 
-  useEffect(() => {
-    if (!diff) return;
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        openFind();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [diff]);
-
-  const next = () => matches.length > 0 && setCurrent((c) => (c + 1) % matches.length);
-  const prev = () => matches.length > 0 && setCurrent((c) => (c - 1 + matches.length) % matches.length);
-  const close = () => setOpen(false);
-
-  const findBar = open ? (
+  const findBar = find.open ? (
     <FindBar
       className="right-6 top-2"
-      inputRef={inputRef}
-      query={query}
-      onQueryChange={setQuery}
-      caseSensitive={caseSensitive}
-      onToggleCase={() => setCaseSensitive((v) => !v)}
+      inputRef={find.inputRef}
+      query={find.query}
+      onQueryChange={find.setQuery}
+      caseSensitive={find.caseSensitive}
+      onToggleCase={() => find.setCaseSensitive((value) => !value)}
       current={bounded}
       total={matches.length}
       onPrev={prev}
       onNext={next}
-      onClose={close}
+      onClose={find.closeFind}
       placeholder="Find in diff…"
     />
   ) : null;
 
-  return { findBar, search, openFind, findOpen: open };
+  return { findBar, search, openFind, findOpen: find.open, closeFind: find.closeFind };
 }
 
 export type { SearchRange, SearchRanges };

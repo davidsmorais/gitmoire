@@ -34,6 +34,7 @@ import { DiffViewControls } from '@/features/diff/DiffViewControls';
 import { wrapUnavailable } from '@/features/diff/diffShared';
 import { BlameView } from '@/features/blame/BlameView';
 import { useDiffFind } from '@/features/diff/diffSearch';
+import { useShortcuts } from '@/shared/useShortcuts';
 import { copyPathLine, pathLineRef, useDiffSelectAll } from '@/features/diff/diffCopy';
 import type { LineMenuInfo } from '@/features/diff/VirtualDiff';
 
@@ -96,7 +97,16 @@ export function FileHistoryPanel({ file }: { file: string }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const listScrollRef = useRef<HTMLDivElement>(null);
   const textDiff = diff && !diff.isBinary && !diff.isImage ? diff : null;
-  const { findBar, search, openFind, findOpen } = useDiffFind(textDiff, scrollRef);
+  const historyFindScope = `${repo?.path ?? ''}|${file}|${selected ?? ''}`;
+  const { findBar, search, openFind, findOpen } = useDiffFind(textDiff, scrollRef, historyFindScope);
+  const openFindRef = useRef(openFind);
+  openFindRef.current = openFind;
+  useShortcuts(
+    useMemo(
+      () => [{ id: 'diff.find', handler: () => openFindRef.current(), allowInInput: true }],
+      [],
+    ),
+  );
   const blocks = useMemo(() => (textDiff ? changeBlocks(textDiff, diffView) : []), [textDiff, diffView]);
   const { jump: jumpChange, active: activeChange } = useChangeJump(blocks, scrollRef, {
     arrowKeys: pane === 'diff',

@@ -71,11 +71,11 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
     ranges: Range[];
   } | null>(null);
   useKeepSelection(lineMenu?.ranges ?? null);
-  const textDiff = diff && !diff.isBinary && !diff.isImage ? diff : null;
-  const { findBar, search, openFind, findOpen } = useDiffFind(textDiff, scrollRef);
-  const { selectAllOverlay, selectSide } = useDiffSelectAll(textDiff, scrollRef);
-
   const path = repo?.path ?? '';
+  const textDiff = diff && !diff.isBinary && !diff.isImage ? diff : null;
+  const diffFindScope = `${path}|${target.path}|${target.oid ?? ''}|${target.staged ?? false}`;
+  const { findBar, search, openFind, findOpen } = useDiffFind(textDiff, scrollRef, diffFindScope);
+  const { selectAllOverlay, selectSide } = useDiffSelectAll(textDiff, scrollRef);
   const [uncappedKey, setUncappedKey] = useState<string | null>(null);
   const targetKey = `${path}|${target.path}|${target.oid ?? ''}|${target.staged ?? false}`;
   const uncapped = uncappedKey === targetKey;
@@ -177,9 +177,13 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
 
   const jumpChangeRef = useRef<(direction: 1 | -1) => void>(() => {});
 
+  const openFindRef = useRef(openFind);
+  openFindRef.current = openFind;
+
   useShortcuts(
     useMemo(
       () => [
+        { id: 'diff.find', handler: () => openFindRef.current(), allowInInput: true },
         { id: 'diff.prevFile', handler: () => goFileRef.current(-1), skipInInput: true },
         { id: 'diff.nextFile', handler: () => goFileRef.current(1), skipInInput: true },
         { id: 'diff.openFile', handler: () => void openFileRef.current(), skipInInput: true },

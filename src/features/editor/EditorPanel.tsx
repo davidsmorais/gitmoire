@@ -2,8 +2,8 @@ import { failToast } from '@/shared/copy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Code2, Eye } from 'lucide-react';
-import { Badge, Spinner } from '@darkmagicstudios/design-system';
+import { Code2, Eye, Search } from 'lucide-react';
+import { Badge, Button, Hint, Kbd, Spinner } from '@darkmagicstudios/design-system';
 import { ipc, openExternal } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
@@ -11,8 +11,10 @@ import { confirmDialog } from '@/components/confirm';
 import { useEditorStore } from './editorStore';
 import { editorSaveAction } from '@/components/CenterTabs';
 import { highlightCode, languageOf } from '@/shared/highlight';
-import { basename } from '@/shared/utils';
+import { basename, modKey } from '@/shared/utils';
+import { useShortcuts } from '@/shared/useShortcuts';
 import { isMarkdownFile, renderMarkdown } from './markdown';
+import { useEditorFind } from './editorFind';
 
 export const editorCloseShortcut = { current: null as (() => void) | null };
 
@@ -61,6 +63,23 @@ export function EditorPanel({
   const content = draft ? draft.content : null;
   const dirty = draft ? draft.content !== draft.savedContent : false;
   const markdown = useMemo(() => isMarkdownFile(file), [file]);
+  const editorFindEnabled = !(markdown && preview);
+  const { findBar, highlightLayer, openFind, findOpen, closeFind } = useEditorFind(
+    content,
+    textareaRef,
+    editorFindEnabled,
+  );
+  const openFindRef = useRef(openFind);
+  openFindRef.current = openFind;
+  const closeFindRef = useRef(closeFind);
+  closeFindRef.current = closeFind;
+
+  useShortcuts(
+    useMemo(
+      () => [{ id: 'editor.find', handler: () => openFindRef.current(), allowInInput: true }],
+      [],
+    ),
+  );
   const previewHtml = useMemo(
     () => (markdown && preview && content !== null ? renderMarkdown(content) : ''),
     [markdown, preview, content],
@@ -200,7 +219,7 @@ export function EditorPanel({
       aria-label={`Editing ${file}`}
     >
       {markdown && !loading && content !== null && (
-        <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border-subtle bg-surface/30 px-3">
+        <div className="relative flex h-9 shrink-0 items-center gap-2 border-b border-border-subtle bg-surface/30 px-3">
           <Badge
             tone={preview ? 'primary' : 'neutral'}
             role="button"
@@ -223,6 +242,25 @@ export function EditorPanel({
           {preview && dirty && (
             <span className="text-[11px] text-muted">Showing unsaved edits</span>
           )}
+          <div className="ml-auto flex items-center gap-1">
+            <Hint
+              label={
+                <span className="flex items-center gap-1">
+                  Find in file <Kbd>{modKey()}F</Kbd>
+                </span>
+              }
+            >
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Find in file"
+                className={findOpen ? 'bg-surface-raised text-primary' : undefined}
+                onClick={openFind}
+              >
+                <Search className="size-3.5" />
+              </Button>
+            </Hint>
+          </div>
         </div>
       )}
       {loading || content === null ? (
@@ -237,7 +275,8 @@ export function EditorPanel({
           />
         </div>
       ) : (
-        <div className="relative flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1" data-editor-pane>
+          {findBar}
           <div
             ref={gutterRef}
             aria-hidden="true"
@@ -250,6 +289,7 @@ export function EditorPanel({
           </div>
 
           <div className="relative min-h-0 flex-1 overflow-hidden">
+            {highlightLayer}
             <pre
               ref={preRef}
               aria-hidden="true"
@@ -288,7 +328,8 @@ export function EditorPanel({
                   void save();
                 } else if (e.key === 'Escape') {
                   e.preventDefault();
-                  requestClose();
+                  if (findOpen) closeFindRef.current();
+                  else requestClose();
                 } else if (
                   e.key === 'Tab' ||
                   e.key === 'BackTab' ||
