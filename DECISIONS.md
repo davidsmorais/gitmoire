@@ -622,6 +622,13 @@
   block shapes exit non-zero, and `tauri-build.mjs` aborts on patch failure
   instead of compiling for 7 minutes first. Broke CI runs 38300940398+.
 
+- **G48b — appended plugin snippets must leave exit status 0**: the GTK plugin
+  ends with whatever `patch-linuxdeploy-gtk.sh` appends, so its last command is
+  the plugin's exit code. A trailing `[ -e AppRun.wrapped ] && chmod ...` that
+  found no file made the plugin exit 1 and the Linux release build died with
+  `failed to run linuxdeploy` (runs 50871601558, 50871629868, after a5f5a290).
+  Use `if ...; fi` and finish with `true`.
+
 - **G49 — Linear rides the existing secret and HTTP plumbing, and agent prompts
   are pasted, never submitted**: the Linear personal API key reuses the AI-key
   keyring namespace (`ai:linear` via `ipc.aiKeyGet/aiKeySet`) so no new Rust

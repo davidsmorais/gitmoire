@@ -108,13 +108,27 @@ find "$APPDIR" \\( -type f -o -type l \\) -name 'libwayland-*.so*' -print -delet
 # Catalog testers run the AppImage as an unprivileged user: a launcher cached
 # with mode 0770 (or root-owned files) fails with "AppRun.wrapped: Permission
 # denied". Make the whole AppDir world-readable/executable before it is packed.
-if 'gitmoire: world-readable AppDir' not in src:
+#
+# The block must never leave a non-zero status behind: it is the last thing the
+# plugin runs, so a trailing `[ -e x ] && chmod x` that finds no AppRun.wrapped
+# made the whole plugin exit 1 and linuxdeploy fail with `failed to run
+# linuxdeploy`. Hence the explicit `if`s and the closing `true`.
+old_perm = (
+    '\n# gitmoire: world-readable AppDir (AppRun.wrapped must be executable for everyone)\n'
+    'chmod -R a+rX "$APPDIR"\n'
+    'for launcher in "$APPDIR/AppRun" "$APPDIR/AppRun.wrapped"; do\n'
+    '    [ -e "$launcher" ] && chmod a+rx "$launcher"\n'
+    'done\n'
+)
+src = src.replace(old_perm, '')
+if 'gitmoire: world-readable AppDir v2' not in src:
     src += '''
-# gitmoire: world-readable AppDir (AppRun.wrapped must be executable for everyone)
-chmod -R a+rX "$APPDIR"
+# gitmoire: world-readable AppDir v2 (AppRun.wrapped must be executable for everyone)
+chmod -R a+rX "$APPDIR" || true
 for launcher in "$APPDIR/AppRun" "$APPDIR/AppRun.wrapped"; do
-    [ -e "$launcher" ] && chmod a+rx "$launcher"
+    if [ -e "$launcher" ]; then chmod a+rx "$launcher" || true; fi
 done
+true
 '''
 if src != orig:
     open(path, "w").write(src)
