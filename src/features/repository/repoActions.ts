@@ -9,6 +9,7 @@ import { pathForJumpSlot } from '@/features/repository/repoGroups';
 import { killTerminalSession } from '@/features/terminal/sessions';
 import { useAgents } from '@/features/agents/store';
 import { navigateToRepo } from '@/features/repository/repoNavigate';
+import { useClosedTabs } from '@/features/ui/closedTabs';
 
 export function activateRepo(path: string): void {
   const repo = useRepo.getState();
@@ -54,6 +55,8 @@ export function cycleRepoTab(step: 1 | -1): void {
 export function closeRepo(path: string): void {
   const ui = useUi.getState();
   const repo = useRepo.getState();
+  const index = ui.repoTabs.indexOf(path);
+  if (index >= 0) useClosedTabs.getState().push({ kind: 'repo', path, index });
   const remaining = ui.repoTabs.filter((tab) => tab !== path);
   ui.closeRepoTab(path);
   killTerminalSession(path);

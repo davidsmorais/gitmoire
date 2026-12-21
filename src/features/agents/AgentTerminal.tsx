@@ -35,6 +35,7 @@ import { terminalThemeFromTokens } from '@/features/terminal/theme';
 import { TerminalWallpaperLayer } from '@/features/terminal/TerminalWallpaperLayer';
 import { attachSessionToHost, createXtermSession, copyTerminalSelection, pasteClipboardIntoTerminal } from '@/features/terminal/xterm';
 import {
+  dockPaneSelectAction,
   killTerminalPane,
   paneKeyFor as dockPaneKeyFor,
   sessions as dockSessions,
@@ -539,6 +540,15 @@ export function AgentTerminal() {
 
   const actionsRef = useRef({ splitActive, closeFocusedPane, cycleDockPane });
   actionsRef.current = { splitActive, closeFocusedPane, cycleDockPane };
+  dockPaneSelectAction.current = (repoPath, paneId) => {
+    if (repoPath === launchPath) setDockSelection({ repoPath, paneId });
+  };
+  useEffect(
+    () => () => {
+      dockPaneSelectAction.current = null;
+    },
+    [],
+  );
 
   const shortcuts = useMemo<Shortcut[]>(
     () => [

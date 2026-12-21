@@ -77,6 +77,7 @@ import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { continueCherryPick } from '@/features/conflicts/continueSequencer';
 import { DEFAULT_SIDEBAR_ELEMENTS, SIDEBAR_ELEMENT_LABELS, sidebarVisible, useUi, type SidebarElementsVisibility } from '@/features/ui/store';
+import { reopenLastClosedTab } from '@/features/ui/reopenClosedTab';
 import { SIDEBAR_SECTIONS } from '@/features/sidebar/Sidebar';
 import { applyTheme, effectiveActionsFor, repoActionsKey, THEMES, themeBase, useSettings, type Theme, type ThemeMeta, type ScopedQuickCommit } from '@/features/settings/store';
 import { closeAllReposInGroup, openAllReposInGroup } from '@/features/repository/repoGroups';
@@ -143,7 +144,8 @@ export function CommandPalette({
   const undoStack = useUndo((s) => s.undoStack);
   const redoStack = useUndo((s) => s.redoStack);
   const navigate = useNavigate();
-  const inAgentsView = useLocation().pathname === '/agents';
+  const location = useLocation();
+  const inAgentsView = location.pathname === '/agents';
 
   const path = targetPath ?? repo?.path ?? '';
   const repoState = repo?.state ?? 'clean';
@@ -153,6 +155,7 @@ export function CommandPalette({
   const nextUndo = useMemo(() => [...undoStack].reverse().find((e) => e.repoPath === path), [undoStack, path]);
   const nextRedo = useMemo(() => [...redoStack].reverse().find((e) => e.repoPath === path), [redoStack, path]);
 
+  const paletteInputRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<PaletteMode>('commands');
   const [search, setSearch] = useState('');
   const [themeIndex, setThemeIndex] = useState(0);
@@ -392,6 +395,7 @@ export function CommandPalette({
     setThemeIndex(Math.max(0, THEMES.findIndex((t) => t.id === current)));
     setMode('theme');
     setSearch('');
+    requestAnimationFrame(() => paletteInputRef.current?.focus());
   };
 
   const chooseTheme = (id: Theme) => {
@@ -617,6 +621,7 @@ export function CommandPalette({
     >
       <div aria-hidden="true" className="h-0.5 shrink-0 bg-gradient-to-r from-primary/70 via-primary/25 to-transparent" />
       <Command.Input
+        ref={paletteInputRef}
         value={search}
         onValueChange={handleSearchChange}
         placeholder={
@@ -1390,8 +1395,16 @@ export function CommandPalette({
           <PaletteItem
             icon={<Palette />}
             label="Switch theme…"
-            keys={['Ctrl', '⇧', 'T']}
             onSelect={enterThemePicker}
+          />
+          <PaletteItem
+            icon={<RotateCcw />}
+            label="Reopen last closed tab"
+            keys={['Ctrl', '⇧', 'T']}
+            onSelect={() => {
+              close();
+              void reopenLastClosedTab(location.pathname);
+            }}
           />
           <PaletteItem
             icon={<Settings />}

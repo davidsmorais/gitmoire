@@ -52,6 +52,7 @@ import { useAgentSummonShortcuts } from '@/features/agents/useAgentSummon';
 import { setAgentsNavigate } from '@/features/agents/agentsNavigate';
 import { setRepoNavigate } from '@/features/repository/repoNavigate';
 import { activateRepoJumpSlot, cycleRepoTab } from '@/features/repository/repoActions';
+import { reopenLastClosedTab } from '@/features/ui/reopenClosedTab';
 
 function focusAgentsTerminal(): void {
   const ta = document.querySelector(
@@ -90,6 +91,13 @@ function Shell() {
       { id: 'app.zoomOut', handler: () => useSettings.getState().zoomOut(), allowInInput: true, allowInDialog: true },
       { id: 'app.zoomReset', handler: () => useSettings.getState().zoomReset(), allowInInput: true, allowInDialog: true },
       { id: 'app.quit', handler: () => void quitApp() },
+      {
+        id: 'app.reopenClosedTab',
+        allowInInput: true,
+        handler: () => {
+          void reopenLastClosedTab(location.pathname);
+        },
+      },
       {
         id: 'agent.togglePane',
         allowInInput: true,

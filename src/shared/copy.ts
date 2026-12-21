@@ -11,6 +11,7 @@ export const EMPTY = {
   repositories: 'No repositories summoned yet.',
   undo: 'No spells to unravel',
   redo: 'Nothing to recast',
+  closedTabs: 'No closed tab to reopen in this view',
   stashes: 'The hoard is empty',
   tags: 'No tags yet',
   remotes: 'No remotes bound',

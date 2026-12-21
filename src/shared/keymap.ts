@@ -34,6 +34,7 @@ export const KEYMAP = [
   { id: 'app.zoomOut', keys: ['mod+-'], label: 'Zoom out', scope: 'app', group: 'General' },
   { id: 'app.zoomReset', keys: ['mod+0'], label: 'Reset zoom', scope: 'app', group: 'General' },
   { id: 'app.quit', keys: ['mod+q'], label: 'Quit gitmoire', scope: 'app', group: 'General' },
+  { id: 'app.reopenClosedTab', keys: ['ctrl+shift+t'], label: 'Reopen last closed tab', scope: 'app', group: 'General' },
 
   { id: 'home.back', keys: ['escape'], label: 'Back to the last repository', scope: 'home', group: 'Home' },
   {
@@ -53,7 +54,6 @@ export const KEYMAP = [
     group: 'General',
   },
   { id: 'repo.openFile', keys: ['ctrl+shift+p'], label: 'Open file', scope: 'repo', group: 'General' },
-  { id: 'repo.themeSwitcher', keys: ['ctrl+shift+t'], label: 'Switch theme', scope: 'repo', group: 'General' },
   { id: 'palette.fileMode', keys: ['@'], label: 'Open file from palette', scope: 'palette', group: 'General', reference: true },
   { id: 'repo.openRepo', keys: ['mod+o'], label: 'Open a repository', scope: 'repo', group: 'General' },
   {

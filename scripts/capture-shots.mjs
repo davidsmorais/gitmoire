@@ -223,7 +223,7 @@ add('orchestrator', { repo: false }, async (p) => {
   await p.waitForTimeout(600);
 }, [['orchestrator', { crop: '700x1050+730+150' }]]);
 add('keymap', { repo: false }, async (p) => { await p.keyboard.press('Control+k'); await p.waitForTimeout(1200); }, [['keymap', { width: 1800 }]]);
-add('theme-switcher', {}, async (p) => { await p.keyboard.press('Control+Shift+T'); await p.waitForTimeout(1200); }, [['theme-switcher', { crop: '900x600+630+115' }]]);
+add('theme-switcher', {}, async (p) => { await p.keyboard.press('Control+p'); await p.getByText('Switch theme…').click(); await p.waitForTimeout(1200); }, [['theme-switcher', { crop: '900x600+630+115' }]]);
 add('settings-ai', {}, async (p) => {
   await p.keyboard.press('Control+,'); await p.waitForTimeout(1200);
   await p.getByText('AI Assistant', { exact: true }).first().click(); await p.waitForTimeout(1200);

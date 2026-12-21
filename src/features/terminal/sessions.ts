@@ -59,4 +59,7 @@ export function drainQueuedTerminalTab(repoPath: string): TerminalSpawnRequest |
 export const terminalSplitAction = { current: null as (() => void) | null };
 export const terminalOpenTabAction = { current: null as ((repoPath: string, request: TerminalSpawnRequest) => void) | null };
 export const terminalClosePaneAction = { current: null as (() => boolean) | null };
+export const dockPaneSelectAction = {
+  current: null as ((repoPath: string, paneId: string) => void) | null,
+};
 export const terminalFocusPaneAction = { current: null as ((direction: 1 | -1) => void) | null };

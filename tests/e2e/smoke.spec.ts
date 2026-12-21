@@ -294,24 +294,40 @@ test('theme switcher previews with arrows, commits on enter and restores on esca
   const hasTheme = (id: string) =>
     page.locator('html').evaluate((el, name) => el.classList.contains(name), `theme-${id}`);
 
-  await page.keyboard.press('Control+Shift+T');
+  await page.keyboard.press('ControlOrMeta+p');
+  await page.getByText('Switch theme…').click();
   await expect(page.getByPlaceholder('Search themes…')).toBeVisible();
-  expect(await hasTheme('dark-magic')).toBe(true);
+  await page.getByText('Dark Magic', { exact: true }).hover();
+  await expect.poll(() => hasTheme('dark-magic')).toBe(true);
 
   await page.keyboard.press('ArrowDown');
-  expect(await hasTheme('dark-magic-light')).toBe(true);
+  await expect.poll(() => hasTheme('dark-magic-light')).toBe(true);
 
   await page.keyboard.press('Escape');
   await expect(page.getByPlaceholder('Search themes…')).toBeHidden();
-  expect(await hasTheme('dark-magic-light')).toBe(false);
-  expect(await hasTheme('dark-magic')).toBe(true);
+  await expect.poll(() => hasTheme('dark-magic-light')).toBe(false);
+  await expect.poll(() => hasTheme('dark-magic')).toBe(true);
 
-  await page.keyboard.press('Control+Shift+T');
+  await page.keyboard.press('ControlOrMeta+p');
+  await page.getByText('Switch theme…').click();
   await expect(page.getByPlaceholder('Search themes…')).toBeVisible();
+  await page.getByText('Dark Magic', { exact: true }).hover();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByPlaceholder('Search themes…')).toBeHidden();
-  expect(await hasTheme('dark-magic-light')).toBe(true);
+  await expect.poll(() => hasTheme('dark-magic-light')).toBe(true);
+});
+
+test('ctrl+shift+t reopens the last closed repository tab from home', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
+
+  await page.getByLabel('Close gitmoire').click();
+  await expect(page.getByText('~/projects/gitmoire', { exact: true }).first()).toBeVisible({ timeout: 10_000 });
+
+  await page.keyboard.press('Control+Shift+T');
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
 });
 
 test('commit search finds matches in the full graph and steps through them', async ({ page }) => {

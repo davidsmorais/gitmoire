@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import { basename } from '@/shared/utils';
 import { clampAuthorWidth, clampGraphWidth, clampRefsWidth } from '@/features/graph/laneGeometry';
 import { groupWorktreeTab, regroupWorktreeTabs } from '@/features/repository/worktreeTabOrder';
+import { useClosedTabs } from './closedTabs';
 
 export type DiffViewMode = 'inline' | 'split';
 
@@ -520,7 +521,19 @@ export const useUi = create<UiState>()(
         sidebarHiddenForDiff: tab.kind === 'diff',
       };
     }),
-  closeCenterTab: (id) =>
+  closeCenterTab: (id) => {
+    const current = useUi.getState();
+    const closingIdx = current.centerTabs.findIndex((t) => t.id === id);
+    if (closingIdx >= 0) {
+      const tab = current.centerTabs[closingIdx];
+      useClosedTabs.getState().push({
+        kind: 'center',
+        repoPath: useClosedTabs.getState().contextRepoPath,
+        tab: tab.target ? { ...tab, target: { ...tab.target } } : { ...tab },
+        index: closingIdx,
+        preset: tab.kind === 'history' ? current.fileHistoryPreset : null,
+      });
+    }
     set((s) => {
       const idx = s.centerTabs.findIndex((t) => t.id === id);
       if (idx < 0) return s;
@@ -549,7 +562,8 @@ export const useUi = create<UiState>()(
         centerFileHistory: nextTab.kind === 'history' ? nextTab.file ?? null : null,
         sidebarHiddenForDiff: nextTab.kind === 'diff',
       };
-    }),
+    });
+  },
   closeAllCenterTabs: () =>
     set({
       centerTabs: [],

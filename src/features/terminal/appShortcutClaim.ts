@@ -3,6 +3,7 @@ import { liveScopes } from '@/shared/liveScopes';
 import { matches } from '@/shared/useShortcuts';
 
 const CLAIMED_IDS = new Set([
+  'app.reopenClosedTab',
   'agent.closeTab',
   'agent.nextTab',
   'agent.prevTab',

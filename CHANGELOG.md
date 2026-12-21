@@ -11,6 +11,7 @@ All notable changes to gitmoire are documented here. The format follows
 - **Vibe CLI support.** Mistral's `vibe` is detected as an installed agent and works for AI completions, orchestration roles, and model overrides.
 - **Hide installed agents you don't use.** Individual detected CLIs can be hidden from the Agents sidebar, Add agent dialog, and command palette, with a menu to show them again.
 - **Brand icons for built-in agents.** Claude Code, Codex, Gemini, OpenCode, Antigravity, Cursor, and Vibe now use their official Devicons marks by default; wizard and emoji overrides still work, and the style editor has a Brand option to restore them.
+- **Reopen your last closed tab.** `Ctrl+Shift+T` now brings back the most recently closed tab for wherever you are — an editor file, a working-change diff, a terminal pane, an agent tab, or a whole repository tab — instead of opening the theme picker (still in the command palette).
 - **Find in open files.** The in-app editor now supports the same find bar as diffs —
   match highlights, previous/next with wrap-around, and a `current / total` counter —
   via `Cmd/Ctrl+F` while you edit.

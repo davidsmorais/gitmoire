@@ -146,6 +146,15 @@ describe('app shortcut claim', () => {
     expect(isAppShortcutClaim(key('e', { ctrlKey: true, shiftKey: true }))).toBe(true);
   });
 
+  it('claims reopen last closed tab on every route', () => {
+    for (const route of ['/repo', '/agents', '/welcome']) {
+      onRoute(route);
+      const event = key('T', { ctrlKey: true, shiftKey: true, code: 'KeyT' });
+      expect(isAppShortcutClaim(event)).toBe(true);
+      expect(binding('app.reopenClosedTab').keys.some((combo) => matches(event, combo))).toBe(true);
+    }
+  });
+
   it('leaves shell control keys to the terminal', () => {
     onRoute('/repo');
     expect(isAppShortcutClaim(key('c', { ctrlKey: true }))).toBe(false);

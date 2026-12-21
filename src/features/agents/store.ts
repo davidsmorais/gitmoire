@@ -26,6 +26,7 @@ import {
   type SidebarSide,
 } from './sidebarLayout';
 import { hasFreePaneSlot, normalizePanes, type AgentPane } from './panes';
+import { useClosedTabs } from '@/features/ui/closedTabs';
 
 export type AgentSessionStatus = 'running' | 'attention' | 'exited';
 
@@ -179,7 +180,7 @@ function paneAsTab(pane: AgentPane, parent: AgentTab): AgentTab | null {
   };
 }
 
-function pushRecent(recents: AgentRecent[], tab: AgentTab, archived = false): AgentRecent[] {
+function recentFromTab(tab: AgentTab, archived = false): AgentRecent {
   const entry: AgentRecent = {
     name: displayTitle(tab),
     program: tab.program,
@@ -194,7 +195,11 @@ function pushRecent(recents: AgentRecent[], tab: AgentTab, archived = false): Ag
   if (tab.sessionId) entry.sessionId = tab.sessionId;
   if (tab.customName) entry.customName = tab.customName;
   if (archived) entry.archived = true;
-  return [entry, ...recents].slice(0, RECENT_MAX);
+  return entry;
+}
+
+function pushRecent(recents: AgentRecent[], tab: AgentTab, archived = false): AgentRecent[] {
+  return [recentFromTab(tab, archived), ...recents].slice(0, RECENT_MAX);
 }
 
 export function sanitizeRecentAvatars(value: unknown): AgentRecent[] {
@@ -502,6 +507,9 @@ export const useAgents = create<AgentsState>()(
         const tab = get().tabs.find((t) => t.id === id);
         if (tab) for (const pane of tab.panes ?? []) killAgentSession(agentPaneKey(id, pane.id));
         killAgentSession(id);
+        if (tab && !isNewTabPage(tab)) {
+          useClosedTabs.getState().push({ kind: 'agent', recent: recentFromTab(tab) });
+        }
         set((s) => {
           const tabs = s.tabs.filter((t) => t.id !== id);
           const activeId =
@@ -573,6 +581,12 @@ export const useAgents = create<AgentsState>()(
         const tab = get().tabs.find((t) => t.id === id);
         const pane = tab?.panes?.find((p) => p.id === paneId);
         killAgentSession(agentPaneKey(id, paneId));
+        if (tab && pane) {
+          const recordedTab = paneAsTab(pane, tab);
+          if (recordedTab) {
+            useClosedTabs.getState().push({ kind: 'agent', recent: recentFromTab(recordedTab) });
+          }
+        }
         set((s) => {
           const recorded = tab && pane ? paneAsTab(pane, tab) : null;
           return {
@@ -619,6 +633,9 @@ export const useAgents = create<AgentsState>()(
         tabs.forEach((t) => {
           for (const pane of t.panes ?? []) killAgentSession(agentPaneKey(t.id, pane.id));
           killAgentSession(t.id);
+          if (!isNewTabPage(t)) {
+            useClosedTabs.getState().push({ kind: 'agent', recent: recentFromTab(t) });
+          }
         });
         set((s) => {
           const remaining = s.tabs.filter((t) => t.repoPath !== repoPath);

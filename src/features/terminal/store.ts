@@ -5,6 +5,7 @@ import {
   stageTerminalSpawn,
   type TerminalSpawnRequest,
 } from './sessions';
+import { useClosedTabs } from '@/features/ui/closedTabs';
 
 export interface DockPaneSpawnInfo {
   program: string;
@@ -28,7 +29,7 @@ export function dockPaneLabel(index: number, info?: DockPaneSpawnInfo): string {
   return program ? `Terminal ${index + 1} · ${program}` : `Terminal ${index + 1}`;
 }
 
-export const useTerminalDock = create<TerminalDockState>()((set) => ({
+export const useTerminalDock = create<TerminalDockState>()((set, get) => ({
   panesByRepo: {},
   activePaneByRepo: {},
   spawnByPane: {},
@@ -60,6 +61,16 @@ export const useTerminalDock = create<TerminalDockState>()((set) => ({
     return id;
   },
   closePane: (repoPath, paneId) => {
+    const current = get().panesByRepo[repoPath] ?? [];
+    const index = current.indexOf(paneId);
+    if (index >= 0) {
+      useClosedTabs.getState().push({
+        kind: 'dockTerminal',
+        repoPath,
+        spawn: get().spawnByPane[paneKeyFor(repoPath, paneId)] ?? null,
+        index,
+      });
+    }
     killTerminalPane(repoPath, paneId);
     const key = paneKeyFor(repoPath, paneId);
     set((s) => {

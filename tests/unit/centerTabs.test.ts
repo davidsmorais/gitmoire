@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useUi } from '@/features/ui/store';
+import { useClosedTabs } from '@/features/ui/closedTabs';
 import { useEditorStore } from '@/features/editor/editorStore';
 import { highlightCode, languageOf } from '@/shared/highlight';
 import { matches } from '@/shared/useShortcuts';
@@ -7,6 +8,8 @@ import { matches } from '@/shared/useShortcuts';
 describe('centerTabs and editorStore', () => {
   beforeEach(() => {
     useUi.getState().closeAllCenterTabs();
+    useClosedTabs.getState().clear();
+    useClosedTabs.getState().setContextRepoPath(null);
     useEditorStore.getState().clearAllDrafts();
   });
 

@@ -42,6 +42,7 @@ const LazyReviewStartDialog = lazy(() =>
   import('@/features/review/ReviewStartDialog').then((m) => ({ default: m.ReviewStartDialog })),
 );
 import { lazyDialog } from '@/components/LazyDialog';
+import { useClosedTabs } from '@/features/ui/closedTabs';
 import { useReflog } from '@/features/reflog/store';
 import { usePatch } from '@/features/patch/store';
 import { useCompare } from '@/features/compare/store';
@@ -166,6 +167,7 @@ export function RepositoryPage() {
     useReview.getState().closeWorkspace();
     const ui = useUi.getState();
     ui.closeAllCenterTabs();
+    useClosedTabs.getState().setContextRepoPath(repoPath);
     useEditorStore.getState().clearAllDrafts();
     ui.selectFile(null);
     ui.openConflict(null);
@@ -339,7 +341,6 @@ export function RepositoryPage() {
     () => [
       { id: 'repo.palette', handler: () => setPaletteOpen(true) },
       { id: 'repo.openFile', handler: () => openPalette('openFile') },
-      { id: 'repo.themeSwitcher', handler: () => openPalette('theme') },
       { id: 'repo.toggleTerminal', handler: () => toggleTerminal() },
       {
         id: 'terminal.split',
