@@ -83,6 +83,22 @@ body {
 .hljs-symbol, .hljs-bullet { color: hsl(var(--syntax-string)); }
 .hljs-params { color: hsl(var(--foreground)); }
 .hljs-meta { color: hsl(var(--muted-foreground)); }
+.hljs-meta .hljs-keyword, .hljs-meta-keyword { color: hsl(var(--syntax-keyword)); }
+.hljs-meta .hljs-string, .hljs-meta-string { color: hsl(var(--syntax-string)); }
+.hljs-title.class_, .hljs-title.class_.inherited__ { color: hsl(var(--syntax-type)); }
+.hljs-attribute, .hljs-selector-attr, .hljs-selector-pseudo { color: hsl(var(--syntax-variable)); }
+.hljs-selector-tag, .hljs-selector-id, .hljs-selector-class { color: hsl(var(--syntax-function)); }
+.hljs-section { color: hsl(var(--syntax-function)); font-weight: 600; }
+.hljs-template-variable, .hljs-template-tag, .hljs-subst { color: hsl(var(--syntax-variable)); }
+.hljs-char.escape_, .hljs-link { color: hsl(var(--syntax-number)); }
+.hljs-operator, .hljs-punctuation { color: hsl(var(--muted-foreground)); }
+.hljs-doctag { color: hsl(var(--syntax-keyword)); }
+.hljs-code, .hljs-formula { color: hsl(var(--syntax-string)); }
+.hljs-quote { color: hsl(var(--faint-foreground)); font-style: italic; }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }
+.hljs-addition { color: hsl(var(--syntax-string)); }
+.hljs-deletion { color: hsl(var(--syntax-keyword)); }
 
 /* xterm fills its panel */
 .terminal-host .xterm {

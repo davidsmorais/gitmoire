@@ -183,6 +183,34 @@ describe('astro frontmatter', () => {
   });
 });
 
+describe('extra languages', () => {
+  it('maps extensions and basenames for more ecosystems', () => {
+    expect(languageOf('Gemfile')).toBe('ruby');
+    expect(languageOf('tasks.rake')).toBe('ruby');
+    expect(languageOf('tsconfig.jsonc')).toBe('json');
+    expect(languageOf('init.lua')).toBe('lua');
+    expect(languageOf('main.dart')).toBe('dart');
+    expect(languageOf('App.scala')).toBe('scala');
+    expect(languageOf('mix.exs')).toBe('elixir');
+    expect(languageOf('Main.hs')).toBe('haskell');
+    expect(languageOf('build.ps1')).toBe('powershell');
+    expect(languageOf('schema.graphql')).toBe('graphql');
+    expect(languageOf('fix.patch')).toBe('diff');
+    expect(languageOf('model.proto')).toBe('protobuf');
+    expect(languageOf('build.gradle')).toBe('groovy');
+    expect(languageOf('Jenkinsfile')).toBe('groovy');
+    expect(languageOf('.zshrc')).toBe('bash');
+  });
+
+  it('produces token spans for the new grammars', () => {
+    expect(highlightLineState('local x = 1', 'lua').html).toContain('hljs-keyword');
+    expect(highlightLineState('defmodule Foo do', 'elixir').html).toContain('hljs-keyword');
+    expect(highlightLineState('fn main() {}', 'rust').html).toContain('hljs-keyword');
+    expect(highlightLineState('+ added line', 'diff').html).toContain('hljs-addition');
+    expect(highlightLineState('/* open', 'scala').endsInComment).toBe(true);
+  });
+});
+
 describe('shebang language detection', () => {
   it('maps common interpreters on extensionless files', () => {
     expect(languageOf('bin/deploy', '#!/usr/bin/env python')).toBe('python');

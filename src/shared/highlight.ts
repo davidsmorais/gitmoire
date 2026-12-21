@@ -27,6 +27,29 @@ import dockerfile from 'highlight.js/lib/languages/dockerfile';
 import makefile from 'highlight.js/lib/languages/makefile';
 import cmake from 'highlight.js/lib/languages/cmake';
 import perl from 'highlight.js/lib/languages/perl';
+import lua from 'highlight.js/lib/languages/lua';
+import dart from 'highlight.js/lib/languages/dart';
+import scala from 'highlight.js/lib/languages/scala';
+import elixir from 'highlight.js/lib/languages/elixir';
+import haskell from 'highlight.js/lib/languages/haskell';
+import powershell from 'highlight.js/lib/languages/powershell';
+import graphql from 'highlight.js/lib/languages/graphql';
+import diff from 'highlight.js/lib/languages/diff';
+import r from 'highlight.js/lib/languages/r';
+import objectivec from 'highlight.js/lib/languages/objectivec';
+import groovy from 'highlight.js/lib/languages/groovy';
+import protobuf from 'highlight.js/lib/languages/protobuf';
+import ocaml from 'highlight.js/lib/languages/ocaml';
+import fsharp from 'highlight.js/lib/languages/fsharp';
+import erlang from 'highlight.js/lib/languages/erlang';
+import clojure from 'highlight.js/lib/languages/clojure';
+import julia from 'highlight.js/lib/languages/julia';
+import vbnet from 'highlight.js/lib/languages/vbnet';
+import handlebars from 'highlight.js/lib/languages/handlebars';
+import nix from 'highlight.js/lib/languages/nix';
+import latex from 'highlight.js/lib/languages/latex';
+import coffeescript from 'highlight.js/lib/languages/coffeescript';
+import glsl from 'highlight.js/lib/languages/glsl';
 
 hljs.registerLanguage('typescript', typescript);
 hljs.registerLanguage('javascript', javascript);
@@ -55,6 +78,29 @@ hljs.registerLanguage('dockerfile', dockerfile);
 hljs.registerLanguage('makefile', makefile);
 hljs.registerLanguage('cmake', cmake);
 hljs.registerLanguage('perl', perl);
+hljs.registerLanguage('lua', lua);
+hljs.registerLanguage('dart', dart);
+hljs.registerLanguage('scala', scala);
+hljs.registerLanguage('elixir', elixir);
+hljs.registerLanguage('haskell', haskell);
+hljs.registerLanguage('powershell', powershell);
+hljs.registerLanguage('graphql', graphql);
+hljs.registerLanguage('diff', diff);
+hljs.registerLanguage('r', r);
+hljs.registerLanguage('objectivec', objectivec);
+hljs.registerLanguage('groovy', groovy);
+hljs.registerLanguage('protobuf', protobuf);
+hljs.registerLanguage('ocaml', ocaml);
+hljs.registerLanguage('fsharp', fsharp);
+hljs.registerLanguage('erlang', erlang);
+hljs.registerLanguage('clojure', clojure);
+hljs.registerLanguage('julia', julia);
+hljs.registerLanguage('vbnet', vbnet);
+hljs.registerLanguage('handlebars', handlebars);
+hljs.registerLanguage('nix', nix);
+hljs.registerLanguage('latex', latex);
+hljs.registerLanguage('coffeescript', coffeescript);
+hljs.registerLanguage('glsl', glsl);
 
 const BASENAME_TO_LANG: Record<string, string> = {
   dockerfile: 'dockerfile',
@@ -62,6 +108,15 @@ const BASENAME_TO_LANG: Record<string, string> = {
   gnumakefile: 'makefile',
   'cmakelists.txt': 'cmake',
   '.editorconfig': 'ini',
+  gemfile: 'ruby',
+  rakefile: 'ruby',
+  vagrantfile: 'ruby',
+  podfile: 'ruby',
+  jenkinsfile: 'groovy',
+  '.bashrc': 'bash',
+  '.bash_profile': 'bash',
+  '.zshrc': 'bash',
+  '.profile': 'bash',
 };
 
 const EXT_TO_LANG: Record<string, string> = {
@@ -118,6 +173,54 @@ const EXT_TO_LANG: Record<string, string> = {
   properties: 'properties',
   cmake: 'cmake',
   json5: 'json',
+  jsonc: 'json',
+  geojson: 'json',
+  ipynb: 'json',
+  gemspec: 'ruby',
+  rake: 'ruby',
+  ru: 'ruby',
+  pl: 'perl',
+  pm: 'perl',
+  lua: 'lua',
+  dart: 'dart',
+  scala: 'scala',
+  sc: 'scala',
+  ex: 'elixir',
+  exs: 'elixir',
+  hs: 'haskell',
+  ps1: 'powershell',
+  psm1: 'powershell',
+  psd1: 'powershell',
+  graphql: 'graphql',
+  gql: 'graphql',
+  diff: 'diff',
+  patch: 'diff',
+  r: 'r',
+  m: 'objectivec',
+  mm: 'objectivec',
+  groovy: 'groovy',
+  gradle: 'groovy',
+  proto: 'protobuf',
+  ml: 'ocaml',
+  mli: 'ocaml',
+  fs: 'fsharp',
+  fsx: 'fsharp',
+  erl: 'erlang',
+  hrl: 'erlang',
+  clj: 'clojure',
+  cljs: 'clojure',
+  cljc: 'clojure',
+  jl: 'julia',
+  vb: 'vbnet',
+  hbs: 'handlebars',
+  handlebars: 'handlebars',
+  nix: 'nix',
+  tex: 'latex',
+  coffee: 'coffeescript',
+  glsl: 'glsl',
+  vert: 'glsl',
+  frag: 'glsl',
+  mk: 'makefile',
 };
 
 const FRONTMATTER_LANGUAGES: Record<string, string> = { astro: 'typescript' };
@@ -354,6 +457,10 @@ const BLOCK_COMMENT_OPENERS: Record<string, string> = {
   swift: '/*',
   php: '/*',
   sql: '/*',
+  scala: '/*',
+  dart: '/*',
+  groovy: '/*',
+  objectivec: '/*',
   xml: '<!--',
 };
 
