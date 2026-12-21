@@ -8,15 +8,18 @@ export interface AgentStyle {
 }
 
 export const KNOWN_AGENT_STYLES: Record<string, AgentStyle> = {
-  claude: { color: '#D97757', icon: '✳️' },
-  codex: { color: '#10A37F', icon: '🌀' },
-  gemini: { color: '#4796E3', icon: '✨' },
-  opencode: { color: '#8C15F9', icon: '▲' },
-  antigravity: { color: '#EC4899', icon: '🛸' },
-  cursor: { color: '#3B82F6', icon: '◎' },
+  claude: { color: '#D97757', icon: 'devicon:claude' },
+  codex: { color: '#10A37F', icon: 'devicon:codex' },
+  gemini: { color: '#4796E3', icon: 'devicon:gemini' },
+  opencode: { color: '#8C15F9', icon: 'devicon:opencode' },
+  antigravity: { color: '#EC4899', icon: 'devicon:antigravity' },
+  cursor: { color: '#3B82F6', icon: 'devicon:cursor' },
+  vibe: { color: '#FA500F', icon: 'devicon:vibe' },
 };
 
-export const KNOWN_AGENT_IDS: string[] = ['claude', 'codex', 'gemini', 'opencode', 'antigravity', 'cursor'];
+export const KNOWN_AGENT_IDS: string[] = Object.keys(KNOWN_AGENT_STYLES);
+
+export const DEVICON_AGENT_IDS: readonly string[] = KNOWN_AGENT_IDS;
 
 export const DEFAULT_AGENT_STYLE: AgentStyle = { color: '#8C15F9', icon: '🤖' };
 
@@ -37,9 +40,15 @@ export function resolveAgentStyle(
     icon: override?.icon?.trim() || base.icon,
   };
   if (override?.avatar) style.avatar = override.avatar;
-  // Wizards are the default look; an explicit emoji pick (override.icon) opts out.
-  else if (id && !override?.icon?.trim()) style.avatar = seededWizardAvatar(id, style.color);
+  else if (id && !override?.icon?.trim() && !DEVICON_AGENT_IDS.includes(id)) {
+    style.avatar = seededWizardAvatar(id, style.color);
+  }
   return style;
+}
+
+export function isBrandIcon(icon: string | null | undefined): boolean {
+  if (!icon?.startsWith('devicon:')) return false;
+  return DEVICON_AGENT_IDS.includes(icon.slice('devicon:'.length));
 }
 
 export const AGENT_ICON_CHOICES: string[] = [

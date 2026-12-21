@@ -29,6 +29,17 @@ import { hasFreePaneSlot, normalizePanes, type AgentPane } from './panes';
 
 export type AgentSessionStatus = 'running' | 'attention' | 'exited';
 
+export function sanitizeHiddenAgents(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return Array.from(
+    new Set(
+      value.filter(
+        (id): id is string => typeof id === 'string' && /^[a-z0-9-]{1,32}$/.test(id),
+      ),
+    ),
+  );
+}
+
 export const AGENTS_NEW_TAB_COMMAND_ID = 'builtin:newtab';
 
 export function isNewTabPage(tab: Pick<AgentTab, 'commandId'>): boolean {
@@ -240,6 +251,9 @@ interface AgentsState {
   remapRepoPath: (from: string, to: string) => void;
   ensureLaunchPath: (path: string | undefined) => void;
   hiddenInventoryPaths: string[];
+  hiddenAgents: string[];
+  hideAgent: (id: string) => void;
+  unhideAgent: (id: string) => void;
   collapsedInventoryRepos: Record<string, boolean>;
   inventorySections: Partial<Record<AgentsInventorySection, boolean>>;
   hideInventoryPath: (path: string) => void;
@@ -294,6 +308,7 @@ export const useAgents = create<AgentsState>()(
       detecting: false,
       recents: [],
       hiddenInventoryPaths: [],
+      hiddenAgents: [],
       collapsedInventoryRepos: {},
       inventorySections: {},
       sectionHeights: {},
@@ -372,6 +387,10 @@ export const useAgents = create<AgentsState>()(
         set((s) => ({
           hiddenInventoryPaths: s.hiddenInventoryPaths.filter((p) => p !== path),
         })),
+      hideAgent: (id) =>
+        set((s) => (s.hiddenAgents.includes(id) ? s : { hiddenAgents: [...s.hiddenAgents, id] })),
+      unhideAgent: (id) =>
+        set((s) => ({ hiddenAgents: s.hiddenAgents.filter((agent) => agent !== id) })),
       toggleInventoryRepoCollapsed: (mainPath) =>
         set((s) => ({
           collapsedInventoryRepos: {
@@ -696,6 +715,7 @@ export const useAgents = create<AgentsState>()(
           recents: s.recents,
           launchPath: s.launchPath,
           hiddenInventoryPaths: s.hiddenInventoryPaths,
+          hiddenAgents: s.hiddenAgents,
           collapsedInventoryRepos: s.collapsedInventoryRepos,
           inventorySections: s.inventorySections,
           sectionHeights: s.sectionHeights,
@@ -717,6 +737,7 @@ export const useAgents = create<AgentsState>()(
         repoNavPaths: [],
         hiddenInventoryPaths:
           (persisted as Partial<AgentsState> | undefined)?.hiddenInventoryPaths ?? [],
+        hiddenAgents: sanitizeHiddenAgents((persisted as Partial<AgentsState> | undefined)?.hiddenAgents),
         collapsedInventoryRepos:
           (persisted as Partial<AgentsState> | undefined)?.collapsedInventoryRepos ?? {},
         inventorySections:

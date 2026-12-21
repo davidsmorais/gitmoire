@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Settings2, SquareTerminal } from 'lucide-react';
+import { Eye, EyeOff, RefreshCw, Settings2, SquareTerminal } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -8,6 +8,12 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+  Hint,
   Select,
   SelectContent,
   SelectGroup,
@@ -18,6 +24,7 @@ import {
   Spinner,
   cn,
 } from '@darkmagicstudios/design-system';
+import { CLI_AGENTS } from '@darkmagicstudios/core';
 import { useProjects } from '@/features/home/projectsStore';
 import { useRepo } from '@/features/repository/store';
 import { useSettings } from '@/features/settings/store';
@@ -56,6 +63,9 @@ export function AddAgentDialog() {
   const commands = useSettings((s) => s.agentCommands);
   const builtinAgents = useSettings((s) => s.builtinAgents);
   const agents = useAgents((s) => s.detected);
+  const hiddenAgents = useAgents((s) => s.hiddenAgents);
+  const hideAgent = useAgents((s) => s.hideAgent);
+  const unhideAgent = useAgents((s) => s.unhideAgent);
   const scanning = useAgents((s) => s.detecting);
   const refreshDetected = useAgents((s) => s.refreshDetected);
   const ensureDetected = useAgents((s) => s.ensureDetected);
@@ -133,21 +143,28 @@ export function AddAgentDialog() {
     closeDialog();
   };
 
-  const detected = agents.map((agent) => {
-    const style = resolveAgentStyle(agent.id, builtinAgents[agent.id]);
-    return {
-      key: `detected:${agent.id}`,
-      name: agent.label,
-      program: agent.path,
-      args: [] as string[],
-      version: agent.version,
-      commandId: `detected:${agent.id}`,
-      color: style.color,
-      icon: style.icon,
-      avatar: style.avatar,
-      shortcut: builtinAgents[agent.id]?.shortcut ?? '',
-    };
-  });
+  const hiddenSet = new Set(hiddenAgents);
+  const hiddenOptions = hiddenAgents.map((id) => ({
+    id,
+    label: agents.find((agent) => agent.id === id)?.label ?? CLI_AGENTS[id as keyof typeof CLI_AGENTS]?.label ?? id,
+  }));
+  const detected = agents
+    .filter((agent) => !hiddenSet.has(agent.id))
+    .map((agent) => {
+      const style = resolveAgentStyle(agent.id, builtinAgents[agent.id]);
+      return {
+        key: `detected:${agent.id}`,
+        name: agent.label,
+        program: agent.path,
+        args: [] as string[],
+        version: agent.version,
+        commandId: `detected:${agent.id}`,
+        color: style.color,
+        icon: style.icon,
+        avatar: style.avatar,
+        shortcut: builtinAgents[agent.id]?.shortcut ?? '',
+      };
+    });
   const custom = commands.map((command) => ({
     key: `custom:${command.id}`,
     name: command.name.trim() || command.program,
@@ -259,51 +276,87 @@ export function AddAgentDialog() {
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted">Detected on this machine</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void refreshDetected()}
-              disabled={scanning}
-            >
-              {scanning ? <Spinner /> : <RefreshCw className="size-3.5" />}
-              Scan again
-            </Button>
+            <div className="flex items-center gap-1">
+              {hiddenOptions.length > 0 && (
+                <DropdownMenu>
+                  <Hint label="Show hidden agents">
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="sm" aria-label="Show hidden agents">
+                        <Eye className="size-3.5" /> Hidden ({hiddenOptions.length})
+                      </Button>
+                    </DropdownMenuTrigger>
+                  </Hint>
+                  <DropdownMenuContent align="end" className="max-h-64 overflow-y-auto">
+                    <DropdownMenuLabel>Hidden agents</DropdownMenuLabel>
+                    {hiddenOptions.map(({ id, label }) => (
+                      <DropdownMenuItem key={id} onClick={() => unhideAgent(id)}>
+                        <span className="min-w-0 truncate">{label}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void refreshDetected()}
+                disabled={scanning}
+              >
+                {scanning ? <Spinner /> : <RefreshCw className="size-3.5" />}
+                Scan again
+              </Button>
+            </div>
           </div>
           {detected.map((option) => (
-            <button
+            <div
               key={option.key}
-              onClick={() => void launch(option)}
-              disabled={!repoPath || creating || branchInvalid}
-              className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-raised/40 p-3 text-left transition-colors hover:border-border disabled:opacity-50"
+              className="group flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-raised/40 transition-colors hover:border-border"
             >
-              <AgentIcon
-                color={option.color}
-                icon={option.icon}
-                avatar={option.avatar}
-                commandId={option.commandId}
-                className="size-8 rounded-md text-base"
-              />
-              <span className="min-w-0 flex-1 leading-tight">
-                <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                  <span className="truncate">{option.name}</span>
-                  {option.version && (
-                    <span className="font-mono text-[11px] font-normal text-faint">
-                      {option.version}
-                    </span>
-                  )}
-                  {option.shortcut && (
-                    <span className="font-mono text-[10px] text-faint">
-                      {summonShortcutLabel(option.shortcut)}
-                    </span>
-                  )}
+              <button
+                onClick={() => void launch(option)}
+                disabled={!repoPath || creating || branchInvalid}
+                className="flex min-w-0 flex-1 items-center gap-3 p-3 text-left disabled:opacity-50"
+              >
+                <AgentIcon
+                  color={option.color}
+                  icon={option.icon}
+                  avatar={option.avatar}
+                  commandId={option.commandId}
+                  className="size-8 shrink-0 rounded-md text-base"
+                />
+                <span className="min-w-0 flex-1 leading-tight">
+                  <span className="flex items-center gap-2 text-sm font-medium text-foreground">
+                    <span className="truncate">{option.name}</span>
+                    {option.version && (
+                      <span className="font-mono text-[11px] font-normal text-faint">
+                        {option.version}
+                      </span>
+                    )}
+                    {option.shortcut && (
+                      <span className="font-mono text-[10px] text-faint">
+                        {summonShortcutLabel(option.shortcut)}
+                      </span>
+                    )}
+                  </span>
+                  <span className="block truncate font-mono text-[11px] text-faint">
+                    {option.program}
+                  </span>
                 </span>
-                <span className="block truncate font-mono text-[11px] text-faint">
-                  {option.program}
-                </span>
-              </span>
-            </button>
+              </button>
+              <Hint label={`Hide ${option.name}`}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="mr-1.5 size-7 shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                  aria-label={`Hide ${option.name}`}
+                  onClick={() => hideAgent(option.commandId.slice('detected:'.length))}
+                >
+                  <EyeOff className="size-3.5" />
+                </Button>
+              </Hint>
+            </div>
           ))}
-          {scanning && detected.length === 0 && (
+          {scanning && agents.length === 0 && (
             <div className="flex items-center gap-2.5 rounded-md border border-border-subtle p-2.5">
               <div className="size-8 animate-pulse rounded-md bg-surface-raised" />
               <div className="flex flex-1 flex-col gap-1.5">
@@ -312,7 +365,12 @@ export function AddAgentDialog() {
               </div>
             </div>
           )}
-          {!scanning && detected.length === 0 && (
+          {!scanning && detected.length === 0 && agents.length > 0 && (
+            <p className="rounded-md border border-dashed border-border-subtle px-3 py-2 text-[11px] text-faint">
+              Every installed agent is hidden. Use the Hidden menu above to show one again.
+            </p>
+          )}
+          {!scanning && agents.length === 0 && (
             <p className="rounded-md border border-dashed border-border-subtle px-3 py-2 text-[11px] text-faint">
               No AI CLI found on this machine. Add a custom command below, then it appears here too.
             </p>

@@ -14,6 +14,9 @@ importers:
       '@darkmagicstudios/design-system':
         specifier: workspace:*
         version: link:packages/design-system
+      '@dev.icons/react':
+        specifier: ^1.4.0
+        version: 1.4.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@fontsource-variable/inter':
         specifier: ^5.1.0
         version: 5.3.0
@@ -369,6 +372,12 @@ packages:
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [win32]
+
+  '@dev.icons/react@1.4.0':
+    resolution: {integrity: sha512-dzi7S+bNWJN5IHlbNaosYOTGCThL1VjSYdYHRaB119Mc0R/ilJ5XK+9Aa6/NucR2yxXUInX9qqWBIhynSCrApQ==}
+    peerDependencies:
+      react: '>= 16.8'
+      react-dom: '>= 16.8'
 
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
@@ -3255,6 +3264,11 @@ snapshots:
 
   '@biomejs/cli-win32-x64@2.6.6':
     optional: true
+
+  '@dev.icons/react@1.4.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+    dependencies:
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
 
   '@emnapi/runtime@1.11.3':
     dependencies:

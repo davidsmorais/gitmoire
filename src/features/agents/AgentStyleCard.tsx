@@ -11,7 +11,7 @@ import {
 } from '@darkmagicstudios/design-system';
 import { summonShortcutLabel } from '@/shared/summonShortcut';
 import { AgentIcon } from './AgentIcon';
-import { AGENT_SHORTCUT_CHOICES } from './agentStyle';
+import { AGENT_SHORTCUT_CHOICES, DEVICON_AGENT_IDS } from './agentStyle';
 import { AgentStyleEditor, type AgentStylePatch } from './AgentStyleEditor';
 import type { WizardAvatar } from './wizard/types';
 
@@ -90,6 +90,7 @@ export function AgentStyleCard({
             color={color}
             icon={icon}
             avatar={avatar}
+            brandIcon={DEVICON_AGENT_IDS.includes(seed)}
             onChange={onStyleChange}
           />
         </div>

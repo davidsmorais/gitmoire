@@ -1,33 +1,11 @@
 import type { CSSProperties } from 'react';
 import { cn } from '@darkmagicstudios/design-system';
-import { useSettings, type AgentCommand, type BuiltinAgentOverride } from '@/features/settings/store';
+import { useAgentAvatar } from './agentAvatar';
+import { devIconFor, devIconName } from './devAgentIcons';
 import { WizardAvatar } from './wizard/WizardAvatar';
 import type { WizardAvatar as WizardAvatarData } from './wizard/types';
 
-export function avatarForCommandId(
-  state: { agentCommands: AgentCommand[]; builtinAgents: Record<string, BuiltinAgentOverride> },
-  commandId: string | undefined,
-  snapshot: WizardAvatarData | undefined,
-): WizardAvatarData | undefined {
-  if (commandId?.startsWith('custom:')) {
-    const id = commandId.slice('custom:'.length);
-    const command = state.agentCommands.find((c) => c.id === id);
-    return command ? command.avatar : snapshot;
-  }
-  if (commandId?.startsWith('detected:')) {
-    const override = state.builtinAgents[commandId.slice('detected:'.length)];
-    // No override (or no emoji pick) means the default wizard carried by the snapshot.
-    return override?.avatar ?? (override?.icon ? undefined : snapshot);
-  }
-  return snapshot;
-}
-
-export function useAgentAvatar(
-  commandId: string | undefined,
-  snapshot: WizardAvatarData | undefined,
-): WizardAvatarData | undefined {
-  return useSettings((s) => avatarForCommandId(s, commandId, snapshot));
-}
+export { avatarForCommandId, useAgentAvatar } from './agentAvatar';
 
 export interface AgentIconProps {
   icon: string;
@@ -40,13 +18,20 @@ export interface AgentIconProps {
 
 export function AgentIcon({ icon, color, avatar, commandId, className, style }: AgentIconProps) {
   const live = useAgentAvatar(commandId, avatar);
+  const DevIcon = devIconFor(devIconName(icon));
   return (
     <span
       aria-hidden="true"
       className={cn('flex shrink-0 items-center justify-center leading-none', className)}
       style={{ backgroundColor: `${color}26`, color, ...style }}
     >
-      {live ? <WizardAvatar avatar={live} size="90%" /> : icon}
+      {live ? (
+        <WizardAvatar avatar={live} size="90%" />
+      ) : DevIcon ? (
+        <DevIcon size="100%" className="size-full" />
+      ) : (
+        icon
+      )}
     </span>
   );
 }

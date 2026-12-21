@@ -1248,6 +1248,7 @@ export function demoForgeResponse(request: HttpRequest): HttpResponse {
 export const demoCliAgents: CliAgentInfo[] = [
   { id: 'claude', label: 'Claude Code', path: '/usr/local/bin/claude', version: '2.0.0 (demo)' },
   { id: 'cursor', label: 'Cursor Agent', path: '/usr/local/bin/cursor-agent', version: '1.0.0 (demo)' },
+  { id: 'vibe', label: 'Vibe CLI', path: '/usr/local/bin/vibe', version: '1.0.0 (demo)' },
 ];
 
 export function demoCliRun(): CliRunResult {

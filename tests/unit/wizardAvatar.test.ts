@@ -219,7 +219,7 @@ describe('persisted state without avatar', () => {
 describe('live avatar lookup', () => {
   it('prefers the current settings for custom and detected agents', async () => {
     stubBrowser(makeMemoryStorage());
-    const { avatarForCommandId } = await import('@/features/agents/AgentIcon');
+    const { avatarForCommandId } = await import('@/features/agents/agentAvatar');
     const fresh = defaultWizardAvatarFor('fresh');
     const state = {
       agentCommands: [{ id: 'x', name: 'X', program: 'x', args: [], color: '', icon: '', shortcut: '', avatar: fresh }],
@@ -227,8 +227,9 @@ describe('live avatar lookup', () => {
     };
     expect(avatarForCommandId(state, 'custom:x', DEFAULT_WIZARD_AVATAR)).toBe(fresh);
     expect(avatarForCommandId(state, 'custom:gone', DEFAULT_WIZARD_AVATAR)).toBe(DEFAULT_WIZARD_AVATAR);
-    expect(avatarForCommandId(state, 'detected:claude', DEFAULT_WIZARD_AVATAR)).toBe(DEFAULT_WIZARD_AVATAR);
-    expect(avatarForCommandId(state, 'detected:codex', DEFAULT_WIZARD_AVATAR)).toBe(DEFAULT_WIZARD_AVATAR);
+    expect(avatarForCommandId(state, 'detected:claude', DEFAULT_WIZARD_AVATAR)).toBeUndefined();
+    expect(avatarForCommandId(state, 'detected:codex', DEFAULT_WIZARD_AVATAR)).toBeUndefined();
+    expect(avatarForCommandId(state, 'detected:unknown', DEFAULT_WIZARD_AVATAR)).toBe(DEFAULT_WIZARD_AVATAR);
     const emoji = { ...state, builtinAgents: { claude: { color: '', icon: '\u{1F916}', shortcut: '' } } };
     expect(avatarForCommandId(emoji, 'detected:claude', DEFAULT_WIZARD_AVATAR)).toBeUndefined();
     const picked = { ...state, builtinAgents: { claude: { color: '', icon: '', shortcut: '', avatar: fresh } } };

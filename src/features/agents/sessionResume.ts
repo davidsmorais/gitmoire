@@ -16,6 +16,7 @@ const PROGRAM_AGENTS: Record<string, CliAgentId> = {
   agy: 'antigravity',
   'cursor-agent': 'cursor',
   agent: 'cursor',
+  vibe: 'vibe',
 };
 
 export interface RecentSessionGroup {

@@ -69,6 +69,7 @@ const MODEL_SPEC: Record<string, ModelSpec> = {
   },
   cursor: { flag: '--model' },
   antigravity: { flag: '--model' },
+  vibe: { flag: '--model' },
 };
 
 const MODEL_SUGGESTIONS: Record<string, string[]> = {
