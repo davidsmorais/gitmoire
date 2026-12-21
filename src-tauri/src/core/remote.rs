@@ -1101,14 +1101,15 @@ pub fn delete_branch(path: &str, remote_name: &str, branch_name: &str) -> AppRes
     })
 }
 
-pub fn push_tag(path: &str, remote_name: &str, tag: &str) -> AppResult<OpOutcome> {
+pub fn push_tag(path: &str, remote_name: &str, tag: &str, force: bool) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
     prime_account_bindings(Some(&repo));
     let mut remote = repo.find_remote(remote_name)?;
+    let prefix = if force { "+" } else { "" };
     push_with_hooks(
         &repo,
         &mut remote,
-        &[&format!("refs/tags/{tag}:refs/tags/{tag}")],
+        &[&format!("{prefix}refs/tags/{tag}:refs/tags/{tag}")],
         |_| {},
     )?;
     Ok(OpOutcome {

@@ -2288,7 +2288,7 @@ fn operation_hooks_pre_push_updates_tags_and_deletion() {
         format!("refs/heads/{branch} {second} refs/heads/{branch} {first}\n")
     );
     core::tag_create(repo.path(), "v-test", None, None).unwrap();
-    core::push_tag(repo.path(), "origin", "v-test").unwrap();
+    core::push_tag(repo.path(), "origin", "v-test", false).unwrap();
     assert_eq!(
         repo.read(".git/hook-input"),
         format!(

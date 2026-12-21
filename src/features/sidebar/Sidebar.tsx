@@ -2829,6 +2829,25 @@ export function Sidebar() {
             >
               <Cloud /> <ShortcutLabel text="Push to remote" shortcutKey="p" />
             </DropdownMenuItem>
+            <DropdownMenuItem
+              destructive
+              onClick={() => {
+                const tag = tagMenu.tag;
+                const remote = remotes[0]?.name ?? 'origin';
+                void (async () => {
+                  const ok = await confirmDialog({
+                    title: `Force push tag ${tag.name}?`,
+                    description: `This overwrites ${tag.name} on ${remote}. Anyone who already fetched the old tag keeps pointing at the old commit.`,
+                    confirmLabel: 'Force push tag',
+                    cancelLabel: 'Cancel',
+                    destructive: true,
+                  });
+                  if (ok) await act(`Force push tag ${tag.name}`, () => ipc.pushTag(path, remote, tag.name, true));
+                })();
+              }}
+            >
+              <Cloud /> Force push to remote
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               destructive

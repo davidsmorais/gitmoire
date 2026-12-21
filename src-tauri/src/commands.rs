@@ -827,8 +827,13 @@ pub async fn remote_pull_branch(path: String, branch: String) -> AppResult<OpOut
 }
 
 #[tauri::command]
-pub async fn remote_push_tag(path: String, remote: String, tag: String) -> AppResult<OpOutcome> {
-    blocking(move || remote::push_tag(&path, &remote, &tag)).await
+pub async fn remote_push_tag(
+    path: String,
+    remote: String,
+    tag: String,
+    force: Option<bool>,
+) -> AppResult<OpOutcome> {
+    blocking(move || remote::push_tag(&path, &remote, &tag, force == Some(true))).await
 }
 
 #[tauri::command]

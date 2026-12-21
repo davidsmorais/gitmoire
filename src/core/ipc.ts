@@ -818,9 +818,9 @@ Subject: [PATCH] demo
     if (!isTauri()) return { status: 'ok', message: `Pulled ${branch} (demo)` };
     return invoke('remote_pull_branch', { path, branch });
   },
-  async pushTag(path: string, remote: string, tag: string): Promise<OpOutcome> {
+  async pushTag(path: string, remote: string, tag: string, force = false): Promise<OpOutcome> {
     if (!isTauri()) return { status: 'ok', message: `Pushed tag ${tag} (demo)` };
-    return invoke('remote_push_tag', { path, remote, tag });
+    return invoke('remote_push_tag', { path, remote, tag, force });
   },
 
   async stashes(path: string): Promise<StashInfo[]> {
