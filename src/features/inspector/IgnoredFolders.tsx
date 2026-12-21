@@ -9,16 +9,17 @@ import { useUi } from '@/features/ui/store';
 
 type Listing = DirListing | 'loading' | 'error';
 
-interface IgnoredFoldersProps {
+interface IgnoredFolderProps {
   repoPath: string;
-  folders: string[];
+  dir: string;
+  depth: number;
   reloadKey: number;
   onContextMenu: (event: React.MouseEvent, file: string) => void;
 }
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
-export function IgnoredFolders({ repoPath, folders, reloadKey, onContextMenu }: IgnoredFoldersProps) {
+export function IgnoredFolder({ repoPath, dir: rootDir, depth: rootDepth, reloadKey, onContextMenu }: IgnoredFolderProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [listings, setListings] = useState<Map<string, Listing>>(new Map());
 
@@ -60,11 +61,11 @@ export function IgnoredFolders({ repoPath, folders, reloadKey, onContextMenu }: 
           aria-expanded={open}
           onClick={() => toggle(dir)}
           className="flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left text-xs text-faint hover:bg-surface-raised"
-          style={{ paddingLeft: treeIndent(depth) }}
+          style={{ paddingLeft: treeIndent(depth) - 14 }}
         >
           {open ? <ChevronDown className="size-3 shrink-0" /> : <ChevronRight className="size-3 shrink-0" />}
           <Folder className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">{depth === 0 ? dir : nameOf(dir)}</span>
+          <span className="min-w-0 flex-1 truncate">{nameOf(dir)}</span>
         </button>
         {open && listing === 'loading' && (
           <div className="py-1" style={{ paddingLeft: treeIndent(depth + 1) }}>
@@ -115,11 +116,5 @@ export function IgnoredFolders({ repoPath, folders, reloadKey, onContextMenu }: 
     );
   };
 
-  if (folders.length === 0) return null;
-  return (
-    <div className="mt-2 border-t border-border-subtle pt-1" aria-label="Ignored folders">
-      <p className="px-2 py-1 text-[10px] uppercase tracking-wide text-faint">Ignored folders</p>
-      {folders.map((dir) => renderDir(dir, 0))}
-    </div>
-  );
+  return renderDir(rootDir, rootDepth);
 }

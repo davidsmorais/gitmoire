@@ -44,7 +44,7 @@ import { useSettings } from '@/features/settings/store';
 import { basename, isMac } from '@/shared/utils';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { InspectorSection } from './InspectorSection';
-import { IgnoredFolders } from './IgnoredFolders';
+import { IgnoredFolder } from './IgnoredFolders';
 
 let consumedFileExplorerFocus = 0;
 
@@ -161,6 +161,20 @@ export function FileExplorer() {
     </div>
   );
 
+  const renderIgnoredFolder = (dir: string, depth: number) => (
+    <IgnoredFolder
+      key={dir}
+      repoPath={repoPath}
+      dir={dir}
+      depth={depth}
+      reloadKey={reloadSeq + explorerVersion}
+      onContextMenu={(e, file) => {
+        e.preventDefault();
+        setMenu({ x: e.clientX, y: e.clientY, file });
+      }}
+    />
+  );
+
   return (
     <InspectorSection
       title="Files"
@@ -226,27 +240,16 @@ export function FileExplorer() {
           <p className="px-2 py-2 text-xs text-faint">No files.</p>
         ) : (
           <>
-            {files.length > 0 && (
-              <FileTree
-                items={files}
-                pathOf={nodePath}
-                renderFile={renderFile}
-                fold={fold}
-                onFoldState={setFoldState}
-                defaultCollapsed
-              />
-            )}
-            {showIgnoredFiles && (
-              <IgnoredFolders
-                repoPath={repoPath}
-                folders={ignoredDirs}
-                reloadKey={reloadSeq + explorerVersion}
-                onContextMenu={(e, file) => {
-                  e.preventDefault();
-                  setMenu({ x: e.clientX, y: e.clientY, file });
-                }}
-              />
-            )}
+            <FileTree
+              items={files}
+              pathOf={nodePath}
+              renderFile={renderFile}
+              extraFolders={ignoredDirs}
+              renderExtraFolder={renderIgnoredFolder}
+              fold={fold}
+              onFoldState={setFoldState}
+              defaultCollapsed
+            />
           </>
         )}
       </div>

@@ -7,22 +7,26 @@ interface TreeFolder<T> {
   path: string;
   folders: TreeFolder<T>[];
   files: T[];
+  extras: string[];
   count: number;
 }
 
-function buildFileTree<T>(items: T[], pathOf: (item: T) => string): TreeFolder<T> {
+function buildFileTree<T>(
+  items: T[],
+  pathOf: (item: T) => string,
+  extraFolders: string[] = [],
+): TreeFolder<T> {
   interface Node {
     name: string;
     path: string;
     folders: Map<string, Node>;
     files: T[];
+    extras: string[];
   }
-  const root: Node = { name: '', path: '', folders: new Map(), files: [] };
-  for (const item of items) {
-    const parts = pathOf(item).split('/');
+  const root: Node = { name: '', path: '', folders: new Map(), files: [], extras: [] };
+  const descend = (parts: string[]): Node => {
     let node = root;
-    for (let i = 0; i < parts.length - 1; i += 1) {
-      const name = parts[i];
+    for (const name of parts) {
       let child = node.folders.get(name);
       if (!child) {
         child = {
@@ -30,17 +34,31 @@ function buildFileTree<T>(items: T[], pathOf: (item: T) => string): TreeFolder<T
           path: node.path ? `${node.path}/${name}` : name,
           folders: new Map(),
           files: [],
+          extras: [],
         };
         node.folders.set(name, child);
       }
       node = child;
     }
-    node.files.push(item);
+    return node;
+  };
+  for (const item of items) {
+    const parts = pathOf(item).split('/');
+    descend(parts.slice(0, -1)).files.push(item);
+  }
+  for (const dir of extraFolders) {
+    const parts = dir.split('/');
+    descend(parts.slice(0, -1)).extras.push(dir);
   }
   const finalize = (node: Node): TreeFolder<T> => {
     let current = node;
     let name = node.name;
-    while (name !== '' && current.folders.size === 1 && current.files.length === 0) {
+    while (
+      name !== '' &&
+      current.folders.size === 1 &&
+      current.files.length === 0 &&
+      current.extras.length === 0
+    ) {
       const only = [...current.folders.values()][0];
       name = `${name}/${only.name}`;
       current = only;
@@ -54,6 +72,7 @@ function buildFileTree<T>(items: T[], pathOf: (item: T) => string): TreeFolder<T
       path: current.path,
       folders,
       files,
+      extras: [...current.extras].sort((a, b) => a.localeCompare(b)),
       count: files.length + folders.reduce((sum, f) => sum + f.count, 0),
     };
   };
@@ -120,11 +139,13 @@ function TreeLevel<T>({
   renderFolderGutter,
   renderFolderActions,
   folderRowClassName,
+  renderExtraFolder,
 }: {
   folder: TreeFolder<T>;
   depth: number;
   collapsed: Set<string>;
   onToggle: (path: string) => void;
+  renderExtraFolder?: (path: string, depth: number) => React.ReactNode;
   renderFile: (item: T, depth: number) => React.ReactNode;
   renderFolderGutter?: (folder: FileTreeFolderInfo<T>, depth: number) => React.ReactNode;
   renderFolderActions?: (folder: FileTreeFolderInfo<T>, depth: number) => React.ReactNode;
@@ -185,11 +206,13 @@ function TreeLevel<T>({
               renderFolderGutter={renderFolderGutter}
               renderFolderActions={renderFolderActions}
               folderRowClassName={folderRowClassName}
+              renderExtraFolder={renderExtraFolder}
             />
           )}
         </div>
         );
       })}
+      {renderExtraFolder && folder.extras.map((dir) => renderExtraFolder(dir, depth))}
       {folder.files.map((item) => renderFile(item, depth))}
     </>
   );
@@ -258,9 +281,13 @@ export function FileTree<T>({
   fold,
   onFoldState,
   defaultCollapsed = false,
+  extraFolders,
+  renderExtraFolder,
 }: {
   items: T[];
   pathOf: (item: T) => string;
+  extraFolders?: string[];
+  renderExtraFolder?: (path: string, depth: number) => React.ReactNode;
   renderFile: (item: T, depth: number) => React.ReactNode;
   renderFolderGutter?: (folder: FileTreeFolderInfo<T>, depth: number) => React.ReactNode;
   renderFolderActions?: (folder: FileTreeFolderInfo<T>, depth: number) => React.ReactNode;
@@ -270,7 +297,7 @@ export function FileTree<T>({
   defaultCollapsed?: boolean;
 }) {
   const [collapsed, setCollapsed] = useState<Set<string> | null>(null);
-  const root = useMemo(() => buildFileTree(items, pathOf), [items, pathOf]);
+  const root = useMemo(() => buildFileTree(items, pathOf, extraFolders), [items, pathOf, extraFolders]);
   const paths = useMemo(() => folderPaths(root), [root]);
   const collapsedSet = useMemo(
     () => collapsed ?? (defaultCollapsed ? new Set(paths) : EMPTY_COLLAPSED),
@@ -307,6 +334,7 @@ export function FileTree<T>({
       renderFolderGutter={renderFolderGutter}
       renderFolderActions={renderFolderActions}
       folderRowClassName={folderRowClassName}
+      renderExtraFolder={renderExtraFolder}
     />
   );
 }
