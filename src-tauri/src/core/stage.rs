@@ -215,6 +215,22 @@ fn discard_file_in_repo(repo: &Repository, file: &str) -> AppResult<bool> {
         repo.checkout_index(None, Some(&mut builder))?;
     }
     let _ = super::lfs::smudge_path(repo, file);
+    // libgit2 cannot run the LFS filter, so after smudging it can still see the
+    // restored content as modified (racy stat on fast filesystems). Ask the git
+    // CLI, which applies the filter, whether the file is clean.
+    if super::lfs::is_tracked(repo, file) {
+        if let Some(cli_workdir) = super::lfs::cli_workdir(repo) {
+            if let Ok(out) = super::patch::run_git(
+                &cli_workdir,
+                &["--literal-pathspecs", "status", "--porcelain", "--", file],
+                None,
+            ) {
+                return Ok(!out
+                    .lines()
+                    .any(|line| line.get(1..2).is_some_and(|c| c != " ")));
+            }
+        }
+    }
     Ok(!unstaged_paths(repo)?.iter().any(|p| p == file))
 }
 
