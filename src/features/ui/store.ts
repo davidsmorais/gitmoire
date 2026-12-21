@@ -349,7 +349,7 @@ interface UiState {
 
 export const sidebarVisible = (s: UiState) => s.sidebarOpen && !s.sidebarHiddenForDiff;
 
-export const INSPECTOR_SECTIONS = ['files', 'changes'] as const;
+export const INSPECTOR_SECTIONS = ['files', 'changes', 'scripts'] as const;
 
 export const inspectorSectionOpen = (s: UiState, id: (typeof INSPECTOR_SECTIONS)[number]) =>
   s.inspectorSections[id] ?? true;

@@ -53,6 +53,23 @@ test('Alt+A toggles with the main terminal focused', async ({ page }) => {
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
 });
 
+test('running a detected script opens a focused terminal tab', async ({ page }) => {
+  await openApp(page);
+  await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
+  await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 30_000 });
+  const runDev = page.getByRole('button', { name: 'Run dev in a new terminal tab' });
+  await expect(runDev).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Run setup.py in a new terminal tab' })).toBeVisible();
+  await runDev.click();
+  await expect(page.locator('.terminal-host .xterm')).toHaveCount(2, { timeout: 10_000 });
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!document.activeElement?.closest?.('.terminal-host, .xterm')),
+    )
+    .toBe(true);
+  await expect(page.getByText(/would run: pnpm run dev/)).toBeVisible({ timeout: 10_000 });
+});
+
 test('Alt+A toggles with an agent terminal focused', async ({ page }) => {
   await openApp(page);
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();

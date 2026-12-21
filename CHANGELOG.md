@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Improvements
+
+- **Repo scripts in the right sidebar.** The inspector now has a collapsible Scripts section that detects runnable scripts in the open repository — `package.json` scripts (run through the detected package manager: pnpm, yarn, bun or npm), Composer scripts, Deno tasks, Make/Just/Rake targets, files in `scripts/`, `script/` and `bin/`, and root shell/Python/Ruby/Perl/PHP/PowerShell scripts. Clicking one opens a new terminal tab, focused, running it in the repo root, with a refresh button and filter for long lists.
 
 ## [1.2.0] — 2026-12-21
 

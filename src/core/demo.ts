@@ -680,11 +680,36 @@ export function demoDirListing(dir: string): { entries: Array<{ name: string; is
   return { entries: demoIgnoredTree[dir] ?? [], truncated: false };
 }
 
+export function demoTextFile(file: string): string | null {
+  if (file === 'package.json') {
+    return `${JSON.stringify(
+      {
+        name: 'demo-repo',
+        scripts: {
+          dev: 'vite',
+          build: 'tsc --noEmit && vite build',
+          test: 'vitest run',
+          lint: 'biome lint .',
+        },
+      },
+      null,
+      2,
+    )}\n`;
+  }
+  if (file === 'Makefile') {
+    return '.PHONY: build test\n\nbuild:\n\tpnpm build\n\ntest:\n\tpnpm test\n';
+  }
+  return null;
+}
+
 export const demoWorktreeFiles: string[] = [
   '.gitignore',
+  'Makefile',
   'README.md',
   'package.json',
   'pnpm-lock.yaml',
+  'scripts/build.sh',
+  'scripts/setup.py',
   'tsconfig.json',
   'vite.config.ts',
   'docs/Architecture.md',

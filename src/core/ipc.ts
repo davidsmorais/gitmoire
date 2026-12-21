@@ -356,7 +356,7 @@ export const ipc = {
     return invoke('checkout_file', { path, file, rev });
   },
   async readFile(path: string, file: string): Promise<string> {
-    if (!isTauri()) return '// demo mode — editing is available in the desktop app\n';
+    if (!isTauri()) return demo.demoTextFile(file) ?? '// demo mode — editing is available in the desktop app\n';
     return invoke('read_file', { path, file });
   },
   async writeFile(path: string, file: string, content: string): Promise<void> {

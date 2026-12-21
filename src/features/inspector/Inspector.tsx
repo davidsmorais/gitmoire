@@ -8,6 +8,7 @@ import { useRepo } from '@/features/repository/store';
 import { useUi } from '@/features/ui/store';
 import { ipc } from '@/core/ipc';
 import { WorkingCopyPanel } from '@/features/commit/WorkingCopyPanel';
+import { ScriptsPanel } from '@/features/scripts/ScriptsPanel';
 import { CommitDetails } from './CommitDetails';
 
 export function Inspector() {
@@ -120,6 +121,7 @@ export function Inspector() {
           <WorkingCopyPanel />
         )}
       </div>
+      <ScriptsPanel />
     </aside>
   );
 }
