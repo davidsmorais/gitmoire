@@ -105,6 +105,17 @@ if 'gitmoire: strip bundled libwayland v2' not in src:
 # gitmoire: strip bundled libwayland v2 (use the host's, see DECISIONS.md G47)
 find "$APPDIR" \\( -type f -o -type l \\) -name 'libwayland-*.so*' -print -delete
 '''
+# Catalog testers run the AppImage as an unprivileged user: a launcher cached
+# with mode 0770 (or root-owned files) fails with "AppRun.wrapped: Permission
+# denied". Make the whole AppDir world-readable/executable before it is packed.
+if 'gitmoire: world-readable AppDir' not in src:
+    src += '''
+# gitmoire: world-readable AppDir (AppRun.wrapped must be executable for everyone)
+chmod -R a+rX "$APPDIR"
+for launcher in "$APPDIR/AppRun" "$APPDIR/AppRun.wrapped"; do
+    [ -e "$launcher" ] && chmod a+rx "$launcher"
+done
+'''
 if src != orig:
     open(path, "w").write(src)
     print("patched linuxdeploy-plugin-gtk.sh")
