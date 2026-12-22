@@ -11,6 +11,7 @@ const FORGE_LABELS: Record<ForgeKind, string> = {
   bitbucket: 'Bitbucket',
   'bitbucket-server': 'Bitbucket',
   azure: 'Azure DevOps',
+  gitea: 'Gitea',
 };
 
 export function forgeLabel(kind: ForgeKind): string {
@@ -47,6 +48,8 @@ export function forgeCommitUrl(remote: ForgeRemote, oid: string): string | null 
     case 'bitbucket-server':
       return `${bitbucketServerBase(remote)}/commits/${oid}`;
     case 'azure':
+      return `${remote.webUrl}/commit/${oid}`;
+    case 'gitea':
       return `${remote.webUrl}/commit/${oid}`;
     default:
       return null;
@@ -91,6 +94,10 @@ export function forgeFileUrl(
         params.set('_a', 'contents');
       }
       return `${remote.webUrl}?${params.toString()}`;
+    }
+    case 'gitea': {
+      const anchor = range ? (single ? `#L${range.start}` : `#L${range.start}-L${range.end}`) : '';
+      return `${remote.webUrl}/src/commit/${rev}/${file}${anchor}`;
     }
     default:
       return null;
