@@ -236,12 +236,24 @@ export const ipc = {
     if (!isTauri()) return demo.demoRepo;
     return invoke('repo_init', { path });
   },
-  async cloneRepository(url: string, into: string, branch?: string | null): Promise<string> {
+  async cloneRepository(
+    url: string,
+    into: string,
+    branch?: string | null,
+    depth?: number | null,
+    initSubmodules?: boolean,
+  ): Promise<string> {
     if (!isTauri()) {
       await delay(600);
       return demo.demoRepo.path;
     }
-    return invoke('repo_clone', { url, into, branch: branch ?? null });
+    return invoke('repo_clone', {
+      url,
+      into,
+      branch: branch ?? null,
+      depth: depth ?? null,
+      initSubmodules: initSubmodules === true,
+    });
   },
   async status(path: string): Promise<StatusSummary> {
     if (!isTauri()) return demo.demoStatus;
@@ -841,6 +853,10 @@ Subject: [PATCH] demo
     if (!isTauri()) return { status: 'ok', message: `Pushed tag ${tag} (demo)` };
     return invoke('remote_push_tag', { path, remote, tag, force });
   },
+  async deleteTagRemote(path: string, remote: string, tag: string): Promise<OpOutcome> {
+    if (!isTauri()) return { status: 'ok', message: `Deleted tag ${tag} from ${remote} (demo)` };
+    return invoke('remote_delete_tag', { path, remote, tag });
+  },
 
   async stashes(path: string): Promise<StashInfo[]> {
     if (!isTauri()) return demo.demoStashes;
@@ -918,6 +934,18 @@ Subject: [PATCH] demo
   async submoduleUpdate(path: string, name: string): Promise<void> {
     if (!isTauri()) return;
     return invoke('submodule_update', { path, name });
+  },
+  async submoduleInit(path: string, name: string): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('submodule_init', { path, name });
+  },
+  async submoduleAdd(path: string, url: string, relPath: string): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('submodule_add', { path, url, relPath });
+  },
+  async submoduleRemove(path: string, name: string): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('submodule_remove', { path, name });
   },
 
   async worktrees(path: string, includeDirty = true): Promise<WorktreeInfo[]> {

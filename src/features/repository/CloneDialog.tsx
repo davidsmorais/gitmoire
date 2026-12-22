@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { FolderOpen } from 'lucide-react';
 import {
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -50,6 +51,8 @@ export function CloneDialog({ onCloned }: { onCloned: (path: string) => void }) 
   const [url, setUrl] = useState('');
   const [into, setInto] = useState('');
   const [branch, setBranch] = useState('');
+  const [depth, setDepth] = useState('');
+  const [initSubmodules, setInitSubmodules] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
 
   useEffect(() => {
@@ -58,6 +61,8 @@ export function CloneDialog({ onCloned }: { onCloned: (path: string) => void }) 
       setUrl('');
       setInto('');
       setBranch('');
+      setDepth('');
+      setInitSubmodules(false);
       setProgress(null);
       return;
     }
@@ -86,7 +91,24 @@ export function CloneDialog({ onCloned }: { onCloned: (path: string) => void }) 
     try {
       const name = url.trim().replace(/\.git$/, '').split('/').pop() ?? 'repository';
       const target = `${into.replace(/\/$/, '')}/${name}`;
-      const path = await ipc.cloneRepository(url.trim(), target, branch.trim() || null);
+      const depthValue = depth.trim();
+      let depthNum: number | null = null;
+      if (depthValue) {
+        const parsed = Number.parseInt(depthValue, 10);
+        if (!Number.isFinite(parsed) || parsed < 1) {
+          failToast('Clone', new Error('Depth must be a positive integer or left blank for a full clone'));
+          setProgress(null);
+          return;
+        }
+        depthNum = parsed;
+      }
+      const path = await ipc.cloneRepository(
+        url.trim(),
+        target,
+        branch.trim() || null,
+        depthNum,
+        initSubmodules,
+      );
       toast.success('Repository cloned');
       closeDialog();
       onCloned(path);
@@ -166,6 +188,20 @@ export function CloneDialog({ onCloned }: { onCloned: (path: string) => void }) 
               }}
             />
           )}
+          <div className="flex flex-col gap-2">
+            <Input
+              placeholder="Shallow depth (optional, e.g. 1)"
+              value={depth}
+              onChange={(e) => setDepth(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void clone();
+              }}
+            />
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted">
+              <Checkbox checked={initSubmodules} onCheckedChange={(v) => setInitSubmodules(v === true)} />
+              Initialize and clone submodules
+            </label>
+          </div>
           {progress !== null && (
             <div className="flex flex-col gap-1">
               <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised">
