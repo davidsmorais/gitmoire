@@ -11,7 +11,6 @@ const listTasksFromProvider = vi.hoisted(() => vi.fn());
 const settingsMock = vi.hoisted(() => ({
   disabled: {} as Record<string, boolean>,
   isTaskProviderDisabled: (id: string) => Boolean(settingsMock.disabled[id]),
-  taskProviderToggleEpoch: 0,
 }));
 
 vi.mock('@darkmagicstudios/core', async (importOriginal) => {
@@ -143,6 +142,67 @@ describe('tasks store cache', () => {
     const md = bucket.find((entry) => entry.provider === 'tasks-md');
     expect(linear?.tasks[0]?.id).toBe('linear-1');
     expect(md?.tasks[0]?.title).toBe('Alpha revised');
+  });
+
+  it('keeps partial TASKS.md data when a stale full load finishes later', async () => {
+    let resolveFull: (value: TaskProviderListResult[]) => void = () => {};
+    const slowFull = new Promise<TaskProviderListResult[]>((resolve) => {
+      resolveFull = resolve;
+    });
+    listTasksFromProviders.mockImplementationOnce(() => slowFull);
+    listTasksFromProvider.mockResolvedValueOnce({
+      provider: 'tasks-md',
+      tasks: [{ ...mdTask, title: 'Alpha revised' }],
+      error: null,
+      connect: { kind: 'connected' as const },
+    });
+    const { useTasks } = await import('@/features/tasks/store');
+    const full = useTasks.getState().load('/repo', 'proj', true);
+    await useTasks.getState().reloadRepoSensitiveProviders('/repo', 'proj');
+    resolveFull([
+      {
+        provider: 'linear',
+        tasks: [linearTask],
+        error: null,
+        connect: { kind: 'connected' as const },
+      },
+      {
+        provider: 'tasks-md',
+        tasks: [mdTask],
+        error: null,
+        connect: { kind: 'connected' as const },
+      },
+    ]);
+    await full;
+    const bucket = useTasks.getState().cacheBySource['/repo\0proj'] ?? [];
+    expect(bucket.find((entry) => entry.provider === 'linear')?.tasks[0]?.id).toBe('linear-1');
+    expect(bucket.find((entry) => entry.provider === 'tasks-md')?.tasks[0]?.title).toBe('Alpha revised');
+  });
+
+  it('dedupes concurrent non-forced loads and allows forced reload', async () => {
+    let resolveFull: (value: TaskProviderListResult[]) => void = () => {};
+    const slowFull = new Promise<TaskProviderListResult[]>((resolve) => {
+      resolveFull = resolve;
+    });
+    const payload: TaskProviderListResult[] = [
+      {
+        provider: 'linear',
+        tasks: [linearTask],
+        error: null,
+        connect: { kind: 'connected' as const },
+      },
+    ];
+    listTasksFromProviders.mockImplementation(() => slowFull);
+    const { useTasks } = await import('@/features/tasks/store');
+    const first = useTasks.getState().load('/repo', 'proj');
+    const second = useTasks.getState().load('/repo', 'proj');
+    expect(first).toBe(second);
+    expect(listTasksFromProviders).toHaveBeenCalledTimes(1);
+    resolveFull(payload);
+    await first;
+    listTasksFromProviders.mockResolvedValueOnce(payload);
+    await useTasks.getState().load('/repo', 'proj', true);
+    expect(listTasksFromProviders).toHaveBeenCalledTimes(2);
   });
 
   it('drops disabled providers and reloads within the cache window', async () => {

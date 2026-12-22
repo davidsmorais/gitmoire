@@ -65,14 +65,49 @@ function taskProviderEnabled(id: string): boolean {
   return !useSettings.getState().isTaskProviderDisabled(id);
 }
 
+const loadInFlightBySource = new Map<string, Promise<void>>();
+
 function mergeProviderResults(
   previous: TaskProviderListResult[],
   updates: TaskProviderListResult[],
 ): TaskProviderListResult[] {
   const map = new Map(previous.map((entry) => [entry.provider, entry]));
   for (const entry of updates) map.set(entry.provider, entry);
+  return orderProviderResults(map);
+}
+
+function orderProviderResults(map: Map<string, TaskProviderListResult>): TaskProviderListResult[] {
   const order = listTaskProviders().map((provider) => provider.meta.id);
   return order.filter((id) => map.has(id)).map((id) => map.get(id)!);
+}
+
+function repoSensitiveProviderIds(): string[] {
+  return listTaskProviders()
+    .filter((provider) => provider.meta.capabilities.reloadOnRepoChange)
+    .map((provider) => provider.meta.id);
+}
+
+function bucketForFullLoad(
+  fetched: TaskProviderListResult[],
+  previous: TaskProviderListResult[],
+  loadStartRepoReloadSeq: number,
+  currentRepoReloadSeq: number,
+  enabled: (id: string) => boolean,
+): TaskProviderListResult[] {
+  const map = new Map(
+    fetched.filter((entry) => enabled(entry.provider)).map((entry) => [entry.provider, entry]),
+  );
+  if (currentRepoReloadSeq !== loadStartRepoReloadSeq) {
+    for (const id of repoSensitiveProviderIds()) {
+      if (!enabled(id)) {
+        map.delete(id);
+        continue;
+      }
+      const cached = previous.find((entry) => entry.provider === id);
+      if (cached && enabled(cached.provider)) map.set(id, cached);
+    }
+  }
+  return orderProviderResults(map);
 }
 
 function tasksMdExistsFromEntry(entry: TaskProviderListResult | undefined): boolean | null {
@@ -103,7 +138,7 @@ interface TasksState {
   selectedRepoPath: string | null;
   tasksMdExistsByRepo: Record<string, boolean>;
   lastLoadTarget: { repoPath: string | null; projectId: string | null } | null;
-  load: (repoPath: string | null, projectId: string | null, force?: boolean) => Promise<void>;
+  load: (repoPath: string | null, projectId: string | null, force?: boolean) => Promise<void> | void;
   reloadRepoSensitiveProviders: (repoPath: string | null, projectId: string | null) => Promise<void>;
   onProviderToggle: () => Promise<void>;
   select: (task: Task | null, repoPath?: string | null) => void;
@@ -137,12 +172,25 @@ export const useTasks = create<TasksState>((set, get) => ({
     }
   },
 
-  load: async (repoPath, projectId, force = false) => {
+  load: (repoPath, projectId, force = false) => {
     const sourceKey = tasksSourceCacheKey(repoPath, projectId);
     set({ lastLoadTarget: { repoPath, projectId } });
-    if (!force && get().cacheBySource[sourceKey]?.length && Date.now() - (get().loadedAtBySource[sourceKey] ?? 0) < 60_000) {
-      return;
+    if (!force) {
+      const inFlight = loadInFlightBySource.get(sourceKey);
+      if (inFlight) return inFlight;
+      if (
+        get().cacheBySource[sourceKey]?.length &&
+        Date.now() - (get().loadedAtBySource[sourceKey] ?? 0) < 60_000
+      ) {
+        return Promise.resolve();
+      }
     }
+    let release!: () => void;
+    const tracked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    loadInFlightBySource.set(sourceKey, tracked);
+    const run = async () => {
     if (!isTauri()) {
       if (repoPath) {
         set((state) => ({ tasksMdExistsByRepo: { ...state.tasksMdExistsByRepo, [repoPath]: true } }));
@@ -169,6 +217,7 @@ export const useTasks = create<TasksState>((set, get) => ({
       get().syncSelectionAfterLoad(repoPath, bucket);
       return;
     }
+    const loadStartRepoReloadSeq = get().repoReloadSeqBySource[sourceKey] ?? 0;
     const generation = (get().loadGenerationBySource[sourceKey] ?? 0) + 1;
     set((state) => ({
       loading: true,
@@ -178,8 +227,17 @@ export const useTasks = create<TasksState>((set, get) => ({
       const ctx = buildTaskProviderContext(repoPath, projectId);
       const providers = listTaskProviders();
       const enabled = (id: string) => taskProviderEnabled(id);
-      const bucket = await listTasksFromProviders(providers, ctx, { projectId }, enabled);
+      const fetched = await listTasksFromProviders(providers, ctx, { projectId }, enabled);
       if (get().loadGenerationBySource[sourceKey] !== generation) return;
+      const currentRepoReloadSeq = get().repoReloadSeqBySource[sourceKey] ?? 0;
+      const previous = get().cacheBySource[sourceKey] ?? [];
+      const bucket = bucketForFullLoad(
+        fetched,
+        previous,
+        loadStartRepoReloadSeq,
+        currentRepoReloadSeq,
+        enabled,
+      );
       set((state) => ({
         cacheBySource: { ...state.cacheBySource, [sourceKey]: bucket },
         loadedAtBySource: { ...state.loadedAtBySource, [sourceKey]: Date.now() },
@@ -192,6 +250,12 @@ export const useTasks = create<TasksState>((set, get) => ({
         set({ loading: false });
       }
     }
+    };
+    void run().finally(() => {
+      release();
+      if (loadInFlightBySource.get(sourceKey) === tracked) loadInFlightBySource.delete(sourceKey);
+    });
+    return tracked;
   },
 
   reloadRepoSensitiveProviders: async (repoPath, projectId) => {
@@ -245,7 +309,8 @@ export const useTasks = create<TasksState>((set, get) => ({
     else if (still !== selected) set({ selected: still });
   },
 
-  reset: () =>
+  reset: () => {
+    loadInFlightBySource.clear();
     set({
       cacheBySource: {},
       loadedAtBySource: {},
@@ -256,7 +321,8 @@ export const useTasks = create<TasksState>((set, get) => ({
       selectedRepoPath: null,
       tasksMdExistsByRepo: {},
       lastLoadTarget: null,
-    }),
+    });
+  },
 }));
 
 export function useTaskResultsFiltered(
