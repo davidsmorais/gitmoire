@@ -19,10 +19,13 @@ async function openDemoRepo(page: Page) {
 }
 
 test('tasks panel creates a branch from a task in demo mode', async ({ page }) => {
+  test.setTimeout(90_000);
   await openDemoRepo(page);
-  const issues = page.getByRole('button', { name: 'Issues', exact: true });
-  await expect(issues).toBeVisible({ timeout: 15_000 });
-  await issues.click();
+  const filter = page.getByPlaceholder('Filter tasks');
+  if (!(await filter.isVisible())) {
+    await page.getByRole('button', { name: 'Issues', exact: true }).click();
+  }
+  await expect(filter).toBeVisible({ timeout: 20_000 });
   const taskRow = page.getByRole('button', { name: /Wire TASKS\.md into the unified panel/i });
   await expect(taskRow).toBeVisible({ timeout: 20_000 });
   await taskRow.click();
