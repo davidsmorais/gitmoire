@@ -6010,10 +6010,12 @@ fn rebase_continue_finishes_a_break_stop() {
 ",
     );
     commit_all(&repo, "second");
+    // BSD sed needs the insert text on the line after a trailing backslash;
+    // GNU sed accepts that form too, unlike the one-line `2i break`.
     git_in(
         &repo,
         &["rebase", "-i", "HEAD~2"],
-        &[("GIT_SEQUENCE_EDITOR", "sed -i.bak '2i break'")],
+        &[("GIT_SEQUENCE_EDITOR", "sed -i.bak '2i\\\nbreak'")],
     );
     assert_eq!(core::repo_info(repo.path()).unwrap().state, "rebase");
 
