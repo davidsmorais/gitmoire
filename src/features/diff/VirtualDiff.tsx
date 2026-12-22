@@ -4,7 +4,7 @@ import type { DiffLine, FileDiff } from '@darkmagicstudios/core';
 import { clipRenderedLine } from '@darkmagicstudios/core';
 import { cn } from '@darkmagicstudios/design-system';
 import { CodeLine, lineBg, pairHunkLines, type SearchRanges } from './diffShared';
-import { rowInRange, type RowRange } from './DiffMinimap';
+import { rowInRange, scrollToFraction, type ChangeBlock, type RowRange } from './DiffMinimap';
 import { useStableSelection } from './diffSelection';
 import { panControllers } from './pan';
 
@@ -13,6 +13,26 @@ export { panControllers };
 export const LINE_H = 20;
 const BLANK_ANCHOR = '\u200b';
 export const HEADER_H = 28;
+
+export function scrollDiffToRowIndex(
+  scrollEl: HTMLElement,
+  rows: FlatRow[],
+  index: number,
+  behavior: ScrollBehavior = 'auto',
+): void {
+  if (index < 0 || index >= rows.length) return;
+  let offset = 0;
+  for (let i = 0; i < index; i++) {
+    offset += rows[i].kind === 'header' ? HEADER_H : LINE_H;
+  }
+  const top = Math.max(0, offset - scrollEl.clientHeight * 0.35);
+  if (behavior === 'auto') {
+    scrollEl.scrollTop = top;
+    return;
+  }
+  scrollEl.scrollTo({ top, behavior });
+}
+
 const CHAR_W = 7.3;
 
 interface HeaderRow {
@@ -160,10 +180,30 @@ interface CommonProps {
   language: string | null;
   useWordDiff: boolean;
   scrollRef: React.RefObject<HTMLDivElement>;
+  focusScroll?: { key: string; block: ChangeBlock } | null;
   hunkActions?: (hunkIndex: number) => React.ReactNode;
   onLineContextMenu?: (event: React.MouseEvent, info: LineMenuInfo) => void;
   search?: SearchRanges;
   activeRows?: RowRange;
+}
+
+function useFocusDiffRow(
+  virtualizer: ReturnType<typeof useDiffVirtualizer>,
+  scrollRef: React.RefObject<HTMLDivElement>,
+  focusScroll: CommonProps['focusScroll'],
+  rowCount: number,
+  paintedRows: number,
+) {
+  const appliedKey = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!focusScroll || rowCount === 0 || paintedRows === 0) return;
+    if (appliedKey.current === focusScroll.key) return;
+    const el = scrollRef.current;
+    if (!el || virtualizer.getTotalSize() <= 0) return;
+    scrollToFraction(el, focusScroll.block.fraction, 'auto');
+    virtualizer.scrollToIndex(focusScroll.block.start, { align: 'center' });
+    appliedKey.current = focusScroll.key;
+  }, [focusScroll, rowCount, paintedRows, scrollRef, virtualizer]);
 }
 
 export const ACTIVE_CHANGE_CLASS = 'shadow-[inset_3px_0_0_0_hsl(var(--primary))]';
@@ -471,6 +511,7 @@ export function VirtualInlineDiff({
   language,
   useWordDiff,
   scrollRef,
+  focusScroll,
   hunkActions,
   onLineContextMenu,
   search,
@@ -478,6 +519,7 @@ export function VirtualInlineDiff({
 }: CommonProps) {
   const virtualizer = useDiffVirtualizer(rows, scrollRef);
   const items = virtualizer.getVirtualItems();
+  useFocusDiffRow(virtualizer, scrollRef, focusScroll, rows.length, items.length);
   const total = virtualizer.getTotalSize();
 
   const width = useMemo(() => contentWidth(rowContents(rows)), [rows]);
@@ -491,7 +533,7 @@ export function VirtualInlineDiff({
   useStableSelection(rows, scrollRef);
 
   return (
-    <div className="relative flex flex-col">
+    <div className="relative" style={{ height: total }}>
       <div className="flex items-start">
         <div
           className="relative w-[104px] shrink-0 border-r border-border-subtle bg-surface"
@@ -723,6 +765,7 @@ function SplitHalf({
 export function VirtualSplitDiff(props: CommonProps) {
   const virtualizer = useDiffVirtualizer(props.rows, props.scrollRef);
   const items = virtualizer.getVirtualItems();
+  useFocusDiffRow(virtualizer, props.scrollRef, props.focusScroll, props.rows.length, items.length);
   const total = virtualizer.getTotalSize();
   const paneL = useRef<HTMLDivElement>(null);
   const paneR = useRef<HTMLDivElement>(null);
@@ -738,7 +781,7 @@ export function VirtualSplitDiff(props: CommonProps) {
   useStableSelection(props.rows, props.scrollRef);
 
   return (
-    <div className="relative flex flex-col">
+    <div className="relative" style={{ height: total }}>
       <div className="flex items-start">
         <SplitHalf {...props} items={items} total={total} width={width} side="old" paneRef={paneL} layerRef={layerL} />
         <SplitHalf {...props} items={items} total={total} width={width} side="new" paneRef={paneR} layerRef={layerR} />

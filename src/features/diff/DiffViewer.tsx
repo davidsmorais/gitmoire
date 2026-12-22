@@ -17,7 +17,7 @@ import {
   wrapUnavailable,
   type SearchRanges,
 } from './diffShared';
-import { rowInRange, type RowRange } from './DiffMinimap';
+import { rowInRange, type ChangeBlock, type RowRange } from './DiffMinimap';
 import { ACTIVE_CHANGE_CLASS, flattenDiff, VirtualInlineDiff, VirtualSplitDiff, type LineMenuInfo } from './VirtualDiff';
 
 interface HunkProps {
@@ -208,6 +208,7 @@ function ImageDiff({ diff }: { diff: FileDiff }) {
 export function DiffViewer({
   diff,
   scrollRef,
+  focusScroll,
   hunkActions,
   onLineContextMenu,
   search,
@@ -215,6 +216,7 @@ export function DiffViewer({
 }: {
   diff: FileDiff;
   scrollRef?: React.RefObject<HTMLDivElement>;
+  focusScroll?: { key: string; block: ChangeBlock } | null;
   hunkActions?: (hunkIndex: number) => React.ReactNode;
   onLineContextMenu?: (event: React.MouseEvent, info: LineMenuInfo) => void;
   search?: SearchRanges;
@@ -283,6 +285,7 @@ export function DiffViewer({
       language,
       useWordDiff: useWord,
       scrollRef,
+      focusScroll,
       hunkActions,
       onLineContextMenu,
       search,

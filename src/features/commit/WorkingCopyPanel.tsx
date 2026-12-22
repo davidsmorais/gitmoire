@@ -260,6 +260,8 @@ export function WorkingCopyPanel() {
   const openConflict = useUi((s) => s.openConflict);
   const fileTree = useUi((s) => s.fileTree);
   const changesOpen = useUi((s) => s.inspectorSections.changes ?? true);
+  const filesOpen = useUi((s) => s.inspectorSections.files ?? true);
+  const scriptsOpen = useUi((s) => s.inspectorSections.scripts ?? true);
   const path = repo?.path ?? '';
   const message = useCommitDraft((s) => (path ? (s.drafts[path] ?? '') : ''));
   const amend = useCommitDraft((s) => !!path && s.amendFor === path);
@@ -1256,16 +1258,27 @@ export function WorkingCopyPanel() {
     );
 
   return (
-    <div className="flex h-full flex-col">
-      <FileExplorer />
+    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
+      <div
+        className={cn(
+          'flex min-h-0 shrink-0 flex-col overflow-hidden',
+          filesOpen &&
+            changesOpen &&
+            (scriptsOpen ? 'max-h-36' : 'max-h-[38%]'),
+        )}
+      >
+        <FileExplorer className="min-h-0 flex-1 overflow-hidden" />
+      </div>
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_minmax(0,auto)] overflow-hidden">
+      <div className="min-h-0 min-w-0 overflow-hidden">
       <InspectorSection
+        className="h-full min-h-0 overflow-hidden"
         title="Changes"
         count={status === null ? undefined : files.length}
         open={changesOpen}
         onToggle={() => useUi.getState().setInspectorSection('changes', !changesOpen)}
         actions={<FileViewToggles />}
       >
-      <LfsBanner />
       {status !== null && fileFilterOpen && (
         <div className="shrink-0 px-2 pt-2">
           <FileFilterInput
@@ -1284,6 +1297,7 @@ export function WorkingCopyPanel() {
         onKeyDown={onListKeyDown}
         className="relative min-h-0 flex-1 overflow-y-auto p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40"
       >
+        <LfsBanner />
         {status === null ? (
           <div className="flex h-full items-center justify-center">
             <Spinner className="size-5" />
@@ -1455,180 +1469,7 @@ export function WorkingCopyPanel() {
         )}
       </div>
       </InspectorSection>
-
-      {fileMenu && (
-        <DropdownMenu open onOpenChange={(o) => !o && setFileMenu(null)}>
-          <DropdownMenuTrigger asChild>
-            <span style={{ position: 'fixed', left: fileMenu.x, top: fileMenu.y }} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" side="bottom">
-            {menuMulti ? (
-              <>
-                <DropdownMenuLabel>{menuMulti.paths.length} files selected</DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => void stageMany(menuMulti.paths, menuMulti.staged)}>
-                  {menuMulti.staged ? <Minus /> : <Plus />}{' '}
-                  {menuMulti.staged ? (
-                    <><ShortcutLabel text="Unstage" shortcutKey="u" /> {menuMulti.paths.length} files</>
-                  ) : (
-                    <><ShortcutLabel text="Stage" shortcutKey="s" /> {menuMulti.paths.length} files</>
-                  )}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => useUi.getState().openDialog('createStash', { paths: menuMulti.paths })}
-                >
-                  <Archive /> <ShortcutLabel text="Stash" shortcutKey="a" /> {menuMulti.paths.length} files…
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem destructive onClick={() => requestDiscardMany(menuMulti.paths, menuMulti.staged)}>
-                  <Trash2 /> <ShortcutLabel text="Discard" shortcutKey="d" /> changes in {menuMulti.paths.length} files…
-                  <MenuShortcut id="git.discard" />
-                </DropdownMenuItem>
-              </>
-            ) : (
-            <>
-            <DropdownMenuLabel className="max-w-64 truncate font-mono">{fileMenu.file.path}</DropdownMenuLabel>
-            {fileMenu.staged ? (
-              <>
-                <DropdownMenuItem
-                  onClick={() => void run(() => ipc.unstageFile(path, fileMenu.file.path), 'Unstage failed')}
-                >
-                  <Minus /> <ShortcutLabel text="Unstage file" shortcutKey="u" />
-                </DropdownMenuItem>
-                <DropdownMenuItem destructive onClick={() => requestDiscard(fileMenu.file, true)}>
-                  <Trash2 /> <ShortcutLabel text="Discard changes…" shortcutKey="d" />
-                  <MenuShortcut id="git.discard" />
-                </DropdownMenuItem>
-              </>
-            ) : (
-              <>
-                <DropdownMenuItem
-                  onClick={() => void run(() => ipc.stageFile(path, fileMenu.file.path), 'Stage failed')}
-                >
-                  <Plus /> <ShortcutLabel text="Stage file" shortcutKey="s" />
-                </DropdownMenuItem>
-                <DropdownMenuItem destructive onClick={() => requestDiscard(fileMenu.file)}>
-                  <Trash2 /> <ShortcutLabel text="Discard changes…" shortcutKey="d" />
-                  <MenuShortcut id="git.discard" />
-                </DropdownMenuItem>
-              </>
-            )}
-            <DropdownMenuItem
-              onClick={() => useUi.getState().openDialog('createStash', { paths: [fileMenu.file.path] })}
-            >
-              <Archive /> <ShortcutLabel text="Stash this file…" shortcutKey="a" />
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => openEditor(fileMenu.file.path)}>
-              <Pencil /> <ShortcutLabel text="Edit file" shortcutKey="e" />
-            </DropdownMenuItem>
-            {editor && (
-              <DropdownMenuItem onClick={() => void openInEditor(editor.id, `${path}/${fileMenu.file.path}`)}>
-                <Code /> <ShortcutLabel text="Open in" shortcutKey="o" /> {editor.label}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onClick={() => useUi.getState().openFileHistory(fileMenu.file.path)}>
-              <History /> <ShortcutLabel text="File history" shortcutKey="h" />
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={!hasCommittedHistory(fileMenu.file)}
-              onClick={() => useUi.getState().openBlame(fileMenu.file.path)}
-            >
-              <UserRoundSearch />{' '}
-              {hasCommittedHistory(fileMenu.file) ? (
-                <ShortcutLabel text="Blame" shortcutKey="b" />
-              ) : (
-                'Blame (no commits yet)'
-              )}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() =>
-                void ipc
-                  .openPath(`${path}/${fileMenu.file.path}`)
-                  .catch((error) =>
-                    toast.error(
-                      `Could not open the file: ${(error as { message?: string }).message ?? error}`,
-                    ),
-                  )
-              }
-            >
-              <ExternalLink /> <ShortcutLabel text="Open in external app" shortcutKey="x" />
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() =>
-                void ipc
-                  .revealPath(`${path}/${fileMenu.file.path}`)
-                  .catch((error) =>
-                    toast.error(
-                      `Could not reveal the file: ${(error as { message?: string }).message ?? error}`,
-                    ),
-                  )
-              }
-            >
-              <FolderOpen />{' '}
-              {isMac ? (
-                <ShortcutLabel text="Show in Finder" shortcutKey="w" />
-              ) : (
-                <ShortcutLabel text="Show in file manager" shortcutKey="w" />
-              )}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                void navigator.clipboard.writeText(fileMenu.file.path);
-                toast.success('Path copied');
-              }}
-            >
-              <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                void navigator.clipboard.writeText(`${path}/${fileMenu.file.path}`);
-                toast.success('Absolute path copied');
-              }}
-            >
-              <Copy /> Copy absolute path
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            {ignoreChoicesFor(fileMenu.file.path).map((choice, index) => (
-              <DropdownMenuItem
-                key={choice.pattern}
-                onClick={() => void addToGitignore(path, choice, refreshStatus)}
-              >
-                <EyeOff />{' '}
-                {index === 0 ? <ShortcutLabel text={choice.label} shortcutKey="i" /> : <span className="max-w-64 truncate">{choice.label}</span>}
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              destructive
-              onClick={() => {
-                const file = fileMenu.file;
-                void confirmGuarded(
-                  {
-                    title: 'Delete file?',
-                    description:
-                      file.unstaged === 'untracked'
-                        ? 'The file is untracked — deleting it cannot be undone.'
-                        : 'The file will be removed from your working tree. It can be restored with Discard (the deletion shows as a change).',
-                    path: file.path,
-                    confirmLabel: 'Delete',
-                    destructive: true,
-                  },
-                  {
-                    confirmEnabled: () => useSettings.getState().confirmDeleteFile,
-                    onDismiss: () => useSettings.getState().setConfirmDeleteFile(false),
-                  },
-                ).then((ok) => {
-                  if (ok) void run(() => ipc.deleteFile(path, file.path), 'Delete failed');
-                });
-              }}
-            >
-              <Trash2 /> <ShortcutLabel text="Delete file…" shortcutKey="t" />
-            </DropdownMenuItem>
-            </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+      </div>
 
       {status === null ? null : files.length === 0 && !amend && repo?.state !== 'merge' ? (
         <div className="shrink-0 border-t border-border-subtle px-3 py-2">
@@ -1637,7 +1478,7 @@ export function WorkingCopyPanel() {
           </Button>
         </div>
       ) : (
-        <div className="relative shrink-0 border-t border-border-subtle p-3">
+        <div className="box-border w-full min-w-0 max-w-full shrink-0 overflow-hidden border-t border-border-subtle bg-background">
           <div
             role="separator"
             aria-orientation="horizontal"
@@ -1646,7 +1487,7 @@ export function WorkingCopyPanel() {
             onMouseDown={startResize}
             onDoubleClick={() => useUi.getState().setCommitBoxHeight(null)}
             className={cn(
-              'group/handle absolute -top-1 left-0 right-0 z-10 flex h-2 cursor-row-resize items-center justify-center',
+              'group/handle flex h-2 w-full cursor-row-resize touch-none items-center justify-center',
             )}
           >
             <span
@@ -1656,6 +1497,7 @@ export function WorkingCopyPanel() {
               )}
             />
           </div>
+          <div className="box-border w-full max-w-full p-3 pt-2">
           {reviewBusy && (
             <div className="mb-2 rounded-md border border-primary/30 bg-primary/5 text-xs leading-relaxed">
               <div className="flex items-center justify-between pl-3 pr-1.5 pt-1.5">
@@ -1880,7 +1722,8 @@ export function WorkingCopyPanel() {
               )}
             />
           </div>
-          <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+          <div className="mt-2 flex w-full min-w-0 flex-col gap-2">
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
             <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted">
               <Checkbox checked={amend} onCheckedChange={(v) => handleAmendChange(v === true)} />
               <Undo2 className="size-3" /> Amend
@@ -1889,7 +1732,7 @@ export function WorkingCopyPanel() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="mr-auto h-7 gap-1 px-2 text-xs text-muted"
+                className="h-7 gap-1 px-2 text-xs text-muted"
                 aria-label="Add co-authors"
                 onClick={() => setCoAuthorsOpen(true)}
               >
@@ -1897,6 +1740,8 @@ export function WorkingCopyPanel() {
                 {coAuthors.length > 0 ? `${coAuthors.length} co-author${coAuthors.length === 1 ? '' : 's'}` : 'Co-authors'}
               </Button>
             </Hint>
+            </div>
+            <div className="flex w-full min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
             <Hint label={`Split the changes into atomic commits with AI (${modKey()}+⇧A)`}>
               <Button
                 variant="outline"
@@ -1970,8 +1815,11 @@ export function WorkingCopyPanel() {
                 </Button>
               </Hint>
             )}
+            </div>
+            <div className="flex w-full min-w-0 justify-end">
             <Button
               size="sm"
+              className="max-w-full shrink"
               disabled={
                 committing ||
                 aiBusy ||
@@ -1986,7 +1834,184 @@ export function WorkingCopyPanel() {
                 : `Commit${allStaged.length > 0 ? ` ${allStaged.length} file${allStaged.length === 1 ? '' : 's'}` : ''}`}
             </Button>
           </div>
+          </div>
+          </div>
         </div>
+      )}
+      </div>
+
+      {fileMenu && (
+        <DropdownMenu open onOpenChange={(o) => !o && setFileMenu(null)}>
+          <DropdownMenuTrigger asChild>
+            <span style={{ position: 'fixed', left: fileMenu.x, top: fileMenu.y }} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="bottom">
+            {menuMulti ? (
+              <>
+                <DropdownMenuLabel>{menuMulti.paths.length} files selected</DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => void stageMany(menuMulti.paths, menuMulti.staged)}>
+                  {menuMulti.staged ? <Minus /> : <Plus />}{' '}
+                  {menuMulti.staged ? (
+                    <><ShortcutLabel text="Unstage" shortcutKey="u" /> {menuMulti.paths.length} files</>
+                  ) : (
+                    <><ShortcutLabel text="Stage" shortcutKey="s" /> {menuMulti.paths.length} files</>
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => useUi.getState().openDialog('createStash', { paths: menuMulti.paths })}
+                >
+                  <Archive /> <ShortcutLabel text="Stash" shortcutKey="a" /> {menuMulti.paths.length} files…
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem destructive onClick={() => requestDiscardMany(menuMulti.paths, menuMulti.staged)}>
+                  <Trash2 /> <ShortcutLabel text="Discard" shortcutKey="d" /> changes in {menuMulti.paths.length} files…
+                  <MenuShortcut id="git.discard" />
+                </DropdownMenuItem>
+              </>
+            ) : (
+            <>
+            <DropdownMenuLabel className="max-w-64 truncate font-mono">{fileMenu.file.path}</DropdownMenuLabel>
+            {fileMenu.staged ? (
+              <>
+                <DropdownMenuItem
+                  onClick={() => void run(() => ipc.unstageFile(path, fileMenu.file.path), 'Unstage failed')}
+                >
+                  <Minus /> <ShortcutLabel text="Unstage file" shortcutKey="u" />
+                </DropdownMenuItem>
+                <DropdownMenuItem destructive onClick={() => requestDiscard(fileMenu.file, true)}>
+                  <Trash2 /> <ShortcutLabel text="Discard changes…" shortcutKey="d" />
+                  <MenuShortcut id="git.discard" />
+                </DropdownMenuItem>
+              </>
+            ) : (
+              <>
+                <DropdownMenuItem
+                  onClick={() => void run(() => ipc.stageFile(path, fileMenu.file.path), 'Stage failed')}
+                >
+                  <Plus /> <ShortcutLabel text="Stage file" shortcutKey="s" />
+                </DropdownMenuItem>
+                <DropdownMenuItem destructive onClick={() => requestDiscard(fileMenu.file)}>
+                  <Trash2 /> <ShortcutLabel text="Discard changes…" shortcutKey="d" />
+                  <MenuShortcut id="git.discard" />
+                </DropdownMenuItem>
+              </>
+            )}
+            <DropdownMenuItem
+              onClick={() => useUi.getState().openDialog('createStash', { paths: [fileMenu.file.path] })}
+            >
+              <Archive /> <ShortcutLabel text="Stash this file…" shortcutKey="a" />
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => openEditor(fileMenu.file.path)}>
+              <Pencil /> <ShortcutLabel text="Edit file" shortcutKey="e" />
+            </DropdownMenuItem>
+            {editor && (
+              <DropdownMenuItem onClick={() => void openInEditor(editor.id, `${path}/${fileMenu.file.path}`)}>
+                <Code /> <ShortcutLabel text="Open in" shortcutKey="o" /> {editor.label}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={() => useUi.getState().openFileHistory(fileMenu.file.path)}>
+              <History /> <ShortcutLabel text="File history" shortcutKey="h" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!hasCommittedHistory(fileMenu.file)}
+              onClick={() => useUi.getState().openBlame(fileMenu.file.path)}
+            >
+              <UserRoundSearch />{' '}
+              {hasCommittedHistory(fileMenu.file) ? (
+                <ShortcutLabel text="Blame" shortcutKey="b" />
+              ) : (
+                'Blame (no commits yet)'
+              )}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() =>
+                void ipc
+                  .openPath(`${path}/${fileMenu.file.path}`)
+                  .catch((error) =>
+                    toast.error(
+                      `Could not open the file: ${(error as { message?: string }).message ?? error}`,
+                    ),
+                  )
+              }
+            >
+              <ExternalLink /> <ShortcutLabel text="Open in external app" shortcutKey="x" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() =>
+                void ipc
+                  .revealPath(`${path}/${fileMenu.file.path}`)
+                  .catch((error) =>
+                    toast.error(
+                      `Could not reveal the file: ${(error as { message?: string }).message ?? error}`,
+                    ),
+                  )
+              }
+            >
+              <FolderOpen />{' '}
+              {isMac ? (
+                <ShortcutLabel text="Show in Finder" shortcutKey="w" />
+              ) : (
+                <ShortcutLabel text="Show in file manager" shortcutKey="w" />
+              )}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                void navigator.clipboard.writeText(fileMenu.file.path);
+                toast.success('Path copied');
+              }}
+            >
+              <Copy /> <ShortcutLabel text="Copy path" shortcutKey="c" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                void navigator.clipboard.writeText(`${path}/${fileMenu.file.path}`);
+                toast.success('Absolute path copied');
+              }}
+            >
+              <Copy /> Copy absolute path
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {ignoreChoicesFor(fileMenu.file.path).map((choice, index) => (
+              <DropdownMenuItem
+                key={choice.pattern}
+                onClick={() => void addToGitignore(path, choice, refreshStatus)}
+              >
+                <EyeOff />{' '}
+                {index === 0 ? <ShortcutLabel text={choice.label} shortcutKey="i" /> : <span className="max-w-64 truncate">{choice.label}</span>}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              destructive
+              onClick={() => {
+                const file = fileMenu.file;
+                void confirmGuarded(
+                  {
+                    title: 'Delete file?',
+                    description:
+                      file.unstaged === 'untracked'
+                        ? 'The file is untracked — deleting it cannot be undone.'
+                        : 'The file will be removed from your working tree. It can be restored with Discard (the deletion shows as a change).',
+                    path: file.path,
+                    confirmLabel: 'Delete',
+                    destructive: true,
+                  },
+                  {
+                    confirmEnabled: () => useSettings.getState().confirmDeleteFile,
+                    onDismiss: () => useSettings.getState().setConfirmDeleteFile(false),
+                  },
+                ).then((ok) => {
+                  if (ok) void run(() => ipc.deleteFile(path, file.path), 'Delete failed');
+                });
+              }}
+            >
+              <Trash2 /> <ShortcutLabel text="Delete file…" shortcutKey="t" />
+            </DropdownMenuItem>
+            </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
 
       <AiResultDialog

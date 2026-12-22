@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { seedWorkingCopyUi } from './demoUiSeed';
 
 test('three picks resume the remaining queue after resolving the second pick', async ({ page }) => {
+  await seedWorkingCopyUi(page);
   await page.goto('/');
   await page.getByRole('button', { name: /^gitmoire ~\// }).first().click();
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 20_000 });

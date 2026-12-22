@@ -7,6 +7,7 @@ test('the hooks section lists hooks and the run-hooks toggle', async ({ page }) 
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Repository', exact: true }).click();
   await dialog.getByRole('button', { name: 'Hooks', exact: true }).click();
 
   await expect(dialog.getByRole('heading', { name: 'Run hooks on commit' })).toBeVisible();

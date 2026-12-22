@@ -1,5 +1,26 @@
 import { expect, test, type Page } from '@playwright/test';
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('gitmoire-ui') ?? '{"state":{},"version":0}');
+      parsed.state = {
+        ...(parsed.state ?? {}),
+        commitBoxHeight: 72,
+        inspectorSections: {
+          ...(parsed.state?.inspectorSections ?? {}),
+          files: false,
+          scripts: false,
+          changes: true,
+        },
+      };
+      localStorage.setItem('gitmoire-ui', JSON.stringify(parsed));
+    } catch {
+      /* noop */
+    }
+  });
+});
+
 async function openRepo(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: /^gitmoire ~\// }).first().click();
@@ -61,6 +82,7 @@ test('shift+P force pushes instead of a plain push', async ({ page }) => {
   await page.keyboard.down('Shift');
   await page.keyboard.press('p');
   await page.keyboard.up('Shift');
+  await page.getByRole('button', { name: 'Force push with lease' }).click();
   await expect(page.getByText(/Pushed to origin \(demo\)/)).toBeVisible({ timeout: 10_000 });
 });
 
@@ -74,9 +96,11 @@ test('shift+T pushes with tags', async ({ page }) => {
 
 test('ctrl+c cancels an armed amend but never fires while typing', async ({ page }) => {
   await openRepo(page);
+  await page.getByRole('table', { name: 'Commits' }).click({ position: { x: 8, y: 8 } });
   await page.keyboard.press('e');
   const logo = page.locator('header').first().locator('svg[aria-label="gitmoire"]');
   await expect(logo).toHaveClass(/text-warning/);
+  await page.getByLabel('Commit summary').click();
   await page.keyboard.press('Control+c');
   await expect(logo).toHaveClass(/text-warning/);
   await page.keyboard.press('Escape');

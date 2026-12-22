@@ -25,6 +25,7 @@ import {
   DropdownMenuTrigger,
   Hint,
   Spinner,
+  cn,
 } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
 import { FileIcon } from '@/components/FileIcon';
@@ -50,7 +51,7 @@ let consumedFileExplorerFocus = 0;
 
 const nodePath = (file: string) => file;
 
-export function FileExplorer() {
+export function FileExplorer({ className }: { className?: string }) {
   const repoPath = useRepo((s) => s.repo?.path ?? '');
   const explorerVersion = useRepo((s) => s.explorerVersion);
   const refreshStatus = useRepo((s) => s.refreshStatus);
@@ -177,6 +178,7 @@ export function FileExplorer() {
 
   return (
     <InspectorSection
+      className={cn(className)}
       title="Files"
       count={files?.length}
       open={open}
