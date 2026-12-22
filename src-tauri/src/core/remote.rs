@@ -487,8 +487,8 @@ pub fn fetch(path: &str, remote_name: &str, tags: bool, prune: bool) -> AppResul
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Fetched {remote_name}"),
-    undo_token: None,
-        })
+        undo_token: None,
+    })
 }
 
 pub fn pull(path: &str, remote_name: &str, mode: Option<&str>) -> AppResult<OpOutcome> {
@@ -541,7 +541,7 @@ pub fn pull_with(
     let outcome = if rebase && ahead > 0 && behind > 0 {
         super::branch::rebase(path, &upstream_name)
     } else {
-        super::branch::merge(path, &upstream_name, false)
+        super::branch::merge(path, &upstream_name, false, false)
     };
     if outcome.is_ok() {
         let _ = super::lfs::smudge_after_checkout(path);
@@ -774,13 +774,14 @@ fn remote_branch_oid(
     };
     let mut remote = repo.remote_anonymous(&url)?;
     remote.connect(Direction::Fetch)?;
-    let heads = remote.list()?;
-    remote.disconnect()?;
     let wanted = format!("refs/heads/{branch_name}");
-    Ok(heads
+    let oid = remote
+        .list()?
         .into_iter()
         .find(|head| head.name() == wanted)
-        .map(|head| head.oid()))
+        .map(|head| head.oid());
+    remote.disconnect()?;
+    Ok(oid)
 }
 
 fn tracking_branch_oid(
@@ -847,7 +848,7 @@ pub fn push(
         }
         Ok(())
     };
-    if !with_tags && tracking_ref_matches(&repo, remote_name, &branch_name) {
+    if !force && !with_tags && tracking_ref_matches(&repo, remote_name, &branch_name) {
         let remote = repo.find_remote(remote_name)?;
         let url = remote.pushurl().or_else(|| remote.url()).unwrap_or("");
         super::hooks::run(&repo, "pre-push", &[remote_name, url], "")?;
@@ -855,7 +856,7 @@ pub fn push(
         return Ok(OpOutcome {
             status: "up_to_date".into(),
             message: format!("{branch_name} is already up to date on {remote_name}"),
-        undo_token: None,
+            undo_token: None,
         });
     }
 
@@ -892,6 +893,7 @@ pub fn push(
             "Pushed {branch_name} to {remote_name}{}",
             if force { " (forced)" } else { "" }
         ),
+        undo_token: None,
     })
 }
 
@@ -953,7 +955,7 @@ pub fn pull_branch(path: &str, branch_name: &str) -> AppResult<OpOutcome> {
         .as_deref()
         == Some(branch_name);
     if is_head {
-        return super::branch::merge(path, &upstream_name, false);
+        return super::branch::merge(path, &upstream_name, false, false);
     }
 
     let branch = repo.find_branch(branch_name, git2::BranchType::Local)?;

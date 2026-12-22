@@ -121,7 +121,7 @@ pub struct HistorySearchQuery {
     pub branch: Option<String>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RebaseTodoEntry {
     pub oid: String,
@@ -333,7 +333,7 @@ pub struct PullPreview {
     pub dirty_files: Vec<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpOutcome {
     pub status: String, // "ok" | "conflicts" | "up_to_date" | "fast_forward"

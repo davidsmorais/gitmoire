@@ -164,7 +164,7 @@ pub fn read(path: &str, file: &str) -> AppResult<ConflictFile> {
     let content = if work_path.metadata().map(|m| m.len()).unwrap_or(0) > MAX_BASE_TEXT_BYTES as u64 {
         String::new()
     } else {
-        std::fs::read_to_string(work_path).unwrap_or_default()
+        std::fs::read_to_string(&work_path).unwrap_or_default()
     };
     let has_markers = content.contains("<<<<<<<");
     let oversized = content.is_empty() && work_path.exists();

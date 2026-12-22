@@ -21,13 +21,15 @@ fn read_interactive_rebase_state(repo: &Repository) -> AppResult<Option<Interact
         return Ok(None);
     }
     let text = std::fs::read_to_string(path)?;
-    Ok(Some(serde_json::from_str(&text)?))
+    Ok(Some(
+        serde_json::from_str(&text).map_err(|e| AppError::other(e.to_string()))?,
+    ))
 }
 
 fn write_interactive_rebase_state(repo: &Repository, state: &InteractiveRebaseState) -> AppResult<()> {
     std::fs::write(
         interactive_rebase_state_path(repo),
-        serde_json::to_string(state)?,
+        serde_json::to_string(state).map_err(|e| AppError::other(e.to_string()))?,
     )?;
     Ok(())
 }
@@ -644,6 +646,7 @@ fn rebase_impl(path: &str, upstream: &str) -> AppResult<OpOutcome> {
             return Ok(OpOutcome {
                 status: "conflicts".into(),
                 message: "Rebase paused on conflicts. Resolve them, then continue.".into(),
+                undo_token: None,
             });
         }
         commit_rebase_step(&repo, &mut rebase, &sig)?;
@@ -652,8 +655,8 @@ fn rebase_impl(path: &str, upstream: &str) -> AppResult<OpOutcome> {
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Rebased onto {upstream}"),
-    undo_token: None,
-        })
+        undo_token: None,
+    })
 }
 
 fn commit_rebase_step(
@@ -741,6 +744,7 @@ fn rebase_continue_via_cli(
         return Ok(OpOutcome {
             status: "conflicts".into(),
             message: "Rebase paused on conflicts. Resolve them, then continue.".into(),
+            undo_token: None,
         });
     }
     if !output.status.success() {
@@ -755,13 +759,14 @@ fn rebase_continue_via_cli(
         return Ok(OpOutcome {
             status: "ok".into(),
             message: "Rebase stopped again. Make your changes, then continue.".into(),
+            undo_token: None,
         });
     }
     Ok(OpOutcome {
         status: "ok".into(),
         message: "Rebase complete".into(),
-    undo_token: None,
-        })
+        undo_token: None,
+    })
 }
 
 pub fn rebase_continue(path: &str) -> AppResult<OpOutcome> {
@@ -785,8 +790,8 @@ fn rebase_continue_impl(path: &str) -> AppResult<OpOutcome> {
             return Ok(OpOutcome {
                 status: "conflicts".into(),
                 message: "Conflicts are still unresolved.".into(),
-            undo_token: None,
-        });
+                undo_token: None,
+            });
         }
     }
     commit_rebase_step(&repo, &mut rebase, &sig)?;
@@ -798,6 +803,7 @@ fn rebase_continue_impl(path: &str) -> AppResult<OpOutcome> {
             return Ok(OpOutcome {
                 status: "conflicts".into(),
                 message: "Rebase paused on conflicts. Resolve them, then continue.".into(),
+                undo_token: None,
             });
         }
         commit_rebase_step(&repo, &mut rebase, &sig)?;
@@ -806,8 +812,8 @@ fn rebase_continue_impl(path: &str) -> AppResult<OpOutcome> {
     Ok(OpOutcome {
         status: "ok".into(),
         message: "Rebase complete".into(),
-    undo_token: None,
-        })
+        undo_token: None,
+    })
 }
 
 pub fn rebase_abort(path: &str) -> AppResult<()> {
@@ -923,8 +929,9 @@ fn rebase_interactive_start(path: &str, base: &str, todo: &[RebaseTodoEntry]) ->
     validate_interactive_todo(path, base, todo)?;
     let start_oid = repo.head()?.peel_to_commit()?.id().to_string();
     let base_commit = repo.find_commit(git2::Oid::from_str(base)?)?;
+    let parent_oid = base_commit.id();
     repo.reset(base_commit.as_object(), ResetType::Hard, None)?;
-    run_interactive_rebase_entries(path, base, &start_oid, todo, base_commit, false)
+    run_interactive_rebase_entries(path, base, &start_oid, todo, parent_oid, false)
 }
 
 fn rebase_interactive_continue_impl(path: &str) -> AppResult<OpOutcome> {
@@ -938,13 +945,13 @@ fn rebase_interactive_continue_impl(path: &str) -> AppResult<OpOutcome> {
     }
     let repo = super::repo::open(path)?;
     clear_interactive_rebase_state(&repo)?;
-    let parent = repo.head()?.peel_to_commit()?;
+    let parent_oid = repo.head()?.peel_to_commit()?.id();
     run_interactive_rebase_entries(
         path,
         &state.base_oid,
         &state.start_oid,
         &state.remaining,
-        parent,
+        parent_oid,
         state.built_any,
     )
 }
@@ -954,7 +961,7 @@ fn run_interactive_rebase_entries(
     base: &str,
     start_oid: &str,
     todo: &[RebaseTodoEntry],
-    mut parent: git2::Commit,
+    mut parent_oid: Oid,
     mut built_any: bool,
 ) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
@@ -964,6 +971,7 @@ fn run_interactive_rebase_entries(
             continue;
         }
         let commit = repo.find_commit(git2::Oid::from_str(&entry.oid)?)?;
+        let parent = repo.find_commit(parent_oid)?;
         let mut work_index = repo.cherrypick_commit(&commit, &parent, 0, None)?;
         if work_index.has_conflicts() {
             repo.reset(
@@ -1015,7 +1023,7 @@ fn run_interactive_rebase_entries(
                 &tree,
                 &parent_refs,
             )?;
-            parent = repo.find_commit(oid)?;
+            parent_oid = oid;
         } else {
             let message = match entry.message.as_deref().map(str::trim) {
                 Some(m) if entry.action == "reword" && !m.is_empty() => m.to_string(),
@@ -1030,7 +1038,7 @@ fn run_interactive_rebase_entries(
                 &tree,
                 &[&parent],
             )?;
-            parent = repo.find_commit(oid)?;
+            parent_oid = oid;
             built_any = true;
             if entry.action == "edit" {
                 write_interactive_rebase_state(
@@ -1038,7 +1046,7 @@ fn run_interactive_rebase_entries(
                     &InteractiveRebaseState {
                         base_oid: base.to_string(),
                         start_oid: start_oid.to_string(),
-                        parent_oid: parent.id().to_string(),
+                        parent_oid: parent_oid.to_string(),
                         remaining: todo[step + 1..].to_vec(),
                         built_any,
                     },
@@ -1057,7 +1065,7 @@ fn run_interactive_rebase_entries(
     clear_interactive_rebase_state(&repo)?;
     Ok(OpOutcome {
         status: "ok".into(),
-        message: parent.id().to_string(),
+        message: parent_oid.to_string(),
         undo_token: None,
     })
 }
@@ -1143,6 +1151,7 @@ fn cherry_pick_impl(path: &str, oid: &str, record_origin: bool) -> AppResult<OpO
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Cherry-picked {}", &oid[..8.min(oid.len())]),
+        undo_token: None,
     })
 }
 
@@ -1195,6 +1204,7 @@ fn cherry_pick_many_impl(path: &str, oids: &[String], record_origin: bool) -> Ap
                     "Cherry-picked {applied} of {} commits. {short} has conflicts to resolve{rest}",
                     oids.len()
                 ),
+                undo_token: None,
             });
         }
         write_pick_queue(
@@ -1209,6 +1219,7 @@ fn cherry_pick_many_impl(path: &str, oids: &[String], record_origin: bool) -> Ap
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Cherry-picked {} commits", oids.len()),
+        undo_token: None,
     })
 }
 

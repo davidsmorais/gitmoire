@@ -2490,11 +2490,11 @@ fn operation_hooks_merge_fast_forward_normal_and_up_to_date() {
             "post-merge",
             "printf '%s\\n' \"$@\" >> .git/hook-args; echo merge-failed >&2; exit 1",
         );
-        let result = core::merge(repo.path(), "feature", no_ff).unwrap();
+        let result = core::merge(repo.path(), "feature", no_ff, false).unwrap();
         assert_eq!(result.status, if no_ff { "ok" } else { "fast_forward" });
         assert_eq!(repo.read(".git/hook-args"), "0\n");
         assert_eq!(
-            core::merge(repo.path(), "feature", no_ff).unwrap().status,
+            core::merge(repo.path(), "feature", no_ff, false).unwrap().status,
             "up_to_date"
         );
         assert_eq!(repo.read(".git/hook-args"), "0\n");

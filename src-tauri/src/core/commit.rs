@@ -287,6 +287,7 @@ fn revert_impl(path: &str, oid: &str) -> AppResult<OpOutcome> {
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Reverted {}", &oid[..8.min(oid.len())]),
+        undo_token: None,
     })
 }
 
