@@ -1833,6 +1833,83 @@ fn interactive_rebase_finish_after_edit_returns_undo_to_start_tip() {
 }
 
 #[test]
+fn squash_merge_refuses_tracked_worktree_edits() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("a.txt", "local edit\n");
+    let err = core::merge(repo.path(), "feature", false, true).unwrap_err();
+    assert!(err.to_string().contains("commit or stash"));
+}
+
+#[test]
+fn squash_pending_cleared_after_reset_and_branch_switch() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    core::merge(repo.path(), "feature", false, true).unwrap();
+    assert!(core::repo_info(repo.path()).unwrap().squash_pending);
+    let head = core::repo_info(repo.path()).unwrap().head_oid.unwrap();
+    core::reset(repo.path(), &head, "hard").unwrap();
+    assert!(!core::repo_info(repo.path()).unwrap().squash_pending);
+    assert!(core::merge_message(repo.path()).unwrap().is_none());
+    core::merge(repo.path(), "feature", false, true).unwrap();
+    core::branch_create(repo.path(), "other", None, true).unwrap();
+    assert!(!core::repo_info(repo.path()).unwrap().squash_pending);
+}
+
+#[test]
+fn squash_abort_preserves_post_squash_edits_in_discard_snapshot() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    core::merge(repo.path(), "feature", false, true).unwrap();
+    repo.write("a.txt", "edited after squash\n");
+    core::abort_merge(repo.path()).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(repo.dir.join("a.txt")).unwrap(),
+        "base\n"
+    );
+    let snapshots = core::discard_snapshots(repo.path()).unwrap();
+    assert_eq!(snapshots.len(), 1);
+    core::discard_snapshot_restore(repo.path(), &snapshots[0].id).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(repo.dir.join("a.txt")).unwrap(),
+        "edited after squash\n"
+    );
+}
+
+#[test]
+fn squash_merge_commit_removes_undo_refs() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
+    let token = outcome.undo_token.clone().unwrap();
+    core::commit(repo.path(), "squashed", false).unwrap();
+    let git = git2::Repository::open(repo.path()).unwrap();
+    for suffix in ["work", "index", "staged"] {
+        assert!(git.find_reference(&format!("{token}/{suffix}")).is_err());
+    }
+}
+
+#[test]
 fn squash_merge_commit_has_single_parent() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");
@@ -1977,6 +2054,75 @@ fn interactive_rebase_continue_after_unstaged_deletion_at_edit_stop() {
     let done = core::rebase_continue(repo.path()).unwrap();
     assert_eq!(done.status, "ok");
     assert!(!repo.dir.join("drop.txt").exists());
+}
+
+#[test]
+fn interactive_rebase_start_untracked_collision_leaves_repo_unchanged() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("x.txt", "from a\n");
+    let a = commit_all(&repo, "add x");
+    std::fs::remove_file(repo.dir.join("x.txt")).unwrap();
+    let b = commit_all(&repo, "remove x");
+    repo.write("c.txt", "c\n");
+    let head_before = commit_all(&repo, "add c");
+    repo.write("x.txt", "untracked local\n");
+    let err = core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[
+            todo_entry(&a, "edit", None),
+            todo_entry(&b, "pick", None),
+            todo_entry(&head_before, "pick", None),
+        ],
+    )
+    .unwrap_err();
+    let message = err.to_string();
+    assert!(message.contains("untracked"), "unexpected error: {message}");
+    assert!(
+        core::interactive_rebase_paused_state(repo.path())
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        core::repo_info(repo.path()).unwrap().head_oid.unwrap(),
+        head_before
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.dir.join("x.txt")).unwrap(),
+        "untracked local\n"
+    );
+    std::fs::remove_file(repo.dir.join("x.txt")).unwrap();
+    assert!(core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[todo_entry(&a, "edit", None)],
+    )
+    .is_ok());
+}
+
+#[test]
+fn interactive_rebase_refuses_untracked_directory_under_file() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("step.txt", "one\n");
+    let c1 = commit_all(&repo, "step one");
+    repo.write("foo", "file content\n");
+    let c2 = commit_all(&repo, "add foo file");
+    core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[todo_entry(&c1, "edit", None), todo_entry(&c2, "pick", None)],
+    )
+    .unwrap();
+    std::fs::create_dir_all(repo.dir.join("foo")).unwrap();
+    repo.write("foo/mine.txt", "keep me\n");
+    let err = core::rebase_continue(repo.path()).unwrap_err();
+    let message = err.to_string();
+    assert!(message.contains("untracked"), "unexpected error: {message}");
+    assert!(repo.dir.join("foo/mine.txt").exists());
 }
 
 #[test]

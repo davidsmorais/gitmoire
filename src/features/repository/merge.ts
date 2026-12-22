@@ -7,11 +7,14 @@ import { useGraph } from '@/features/graph/store';
 import { useCommitDraft } from '@/features/commit/draftStore';
 
 export async function abortMergeFlow(path: string): Promise<void> {
+  const squashPending = useRepo.getState().repo?.squashPending ?? false;
   const operation = useRepo.getState().repo?.state === 'cherrypick' ? 'cherry-pick' : 'merge';
   const ok = await confirmDialog({
-    title: `Abort ${operation}?`,
-    description: 'This discards the unresolved changes and any queued commits. Completed commits are kept.',
-    confirmLabel: `Abort ${operation}`,
+    title: squashPending ? 'Abort squash merge?' : `Abort ${operation}?`,
+    description: squashPending
+      ? 'This drops the staged squash merge. Tracked edits made during the squash can be restored from Time Machine.'
+      : 'This discards the unresolved changes and any queued commits. Completed commits are kept.',
+    confirmLabel: squashPending ? 'Abort squash merge' : `Abort ${operation}`,
     destructive: true,
   });
   if (!ok) return;

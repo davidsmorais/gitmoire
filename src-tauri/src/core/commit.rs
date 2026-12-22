@@ -223,27 +223,15 @@ pub fn commit(path: &str, message: &str, run_hooks: bool) -> AppResult<String> {
     if is_merge {
         repo.cleanup_state()?;
     }
-    let squash = repo.path().join("SQUASH_MSG");
-    if squash.exists() {
-        let _ = std::fs::remove_file(squash);
-    }
+    super::branch::finalize_squash_after_commit(&repo);
     Ok(oid.to_string())
 }
 
 pub fn merge_message(path: &str) -> AppResult<Option<String>> {
-    let repo = super::repo::open(path)?;
-    let squash = repo.path().join("SQUASH_MSG");
-    if squash.exists() {
-        let raw = std::fs::read_to_string(squash)?;
-        let message = raw
-            .lines()
-            .filter(|line| !line.starts_with('#'))
-            .collect::<Vec<_>>()
-            .join("\n")
-            .trim()
-            .to_string();
-        return Ok((!message.is_empty()).then_some(message));
+    if let Some(message) = super::branch::squash_merge_message(path)? {
+        return Ok(Some(message));
     }
+    let repo = super::repo::open(path)?;
     if repo.state() != git2::RepositoryState::Merge {
         return Ok(None);
     }

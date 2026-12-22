@@ -713,6 +713,7 @@ pub(crate) fn push_refspecs(branch: &str, force: bool, with_tags: bool) -> Vec<S
 struct ForcePushLease {
     branch_name: String,
     tracked: Option<git2::Oid>,
+    remote_absent: bool,
 }
 
 fn negotiate_force_push_lease(
@@ -722,6 +723,9 @@ fn negotiate_force_push_lease(
     let wanted = format!("refs/heads/{}", check.branch_name);
     for update in updates {
         if update.dst_refname().unwrap_or("") != wanted {
+            continue;
+        }
+        if check.remote_absent {
             continue;
         }
         if update.dst().is_zero() {
@@ -904,16 +908,13 @@ pub fn push(
     }
 
     let force_lease = if force && !force_anyway {
-        assert_force_push_lease(&repo, remote_name, &branch_name)?;
         let remote_tip = remote_branch_oid(&repo, remote_name, &branch_name)?;
-        if remote_tip.is_some() {
-            Some(ForcePushLease {
-                branch_name: branch_name.clone(),
-                tracked: tracking_branch_oid(&repo, remote_name, &branch_name),
-            })
-        } else {
-            None
-        }
+        assert_force_push_lease(&repo, remote_name, &branch_name)?;
+        Some(ForcePushLease {
+            branch_name: branch_name.clone(),
+            tracked: tracking_branch_oid(&repo, remote_name, &branch_name),
+            remote_absent: remote_tip.is_none(),
+        })
     } else {
         None
     };

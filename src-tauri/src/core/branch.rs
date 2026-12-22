@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-use git2::{build::CheckoutBuilder, BranchType, Oid, Repository, ResetType};
+use git2::{build::CheckoutBuilder, BranchType, ObjectType, Oid, Repository, ResetType};
+use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, AppResult};
 
@@ -121,14 +122,6 @@ fn stage_tracked_worktree_changes(repo: &Repository) -> AppResult<()> {
             touched = true;
             continue;
         }
-        if flags.contains(git2::Status::WT_RENAMED) {
-            let path = entry
-                .path()
-                .ok_or_else(|| AppError::other("non-UTF-8 path in working tree"))?;
-            index.add_path(std::path::Path::new(path))?;
-            touched = true;
-            continue;
-        }
         if flags.contains(git2::Status::WT_MODIFIED) || flags.contains(git2::Status::WT_TYPECHANGE)
         {
             let path = entry
@@ -160,11 +153,29 @@ fn untracked_overwritten_by_commit(repo: &Repository, tip: Oid) -> AppResult<Vec
         let Some(path) = entry.path() else {
             continue;
         };
-        if tree.get_path(std::path::Path::new(path)).is_ok() {
-            blocked.push(path.to_string());
+        let path = std::path::Path::new(path);
+        if untracked_path_blocked_by_tree(&tree, path) {
+            blocked.push(path.display().to_string());
         }
     }
     Ok(blocked)
+}
+
+fn untracked_path_blocked_by_tree(tree: &git2::Tree, path: &std::path::Path) -> bool {
+    if tree.get_path(path).is_ok() {
+        return true;
+    }
+    let mut prefix = std::path::PathBuf::new();
+    for component in path.components() {
+        prefix.push(component.as_os_str());
+        let Ok(entry) = tree.get_path(&prefix) else {
+            break;
+        };
+        if entry.kind() != Some(ObjectType::Tree) {
+            return true;
+        }
+    }
+    false
 }
 
 fn ensure_no_untracked_overwritten(repo: &Repository, tip: Oid) -> AppResult<()> {
@@ -214,9 +225,13 @@ fn apply_replay_tip_after_pause_write(
     ensure_no_untracked_overwritten(repo, tip)?;
     let head_before = repo.head()?.peel_to_commit()?.id();
     if let Err(error) = apply_replay_tip(repo, tip, head_ref) {
-        let _ = apply_replay_tip(repo, head_before, head_ref);
-        if let Some(start) = rollback_start {
-            let _ = restore_start_tip(repo, start, head_ref);
+        let rolled_branch = apply_replay_tip(repo, head_before, head_ref).is_ok();
+        let restored_start = match rollback_start {
+            Some(start) => restore_start_tip(repo, start, head_ref).is_ok(),
+            None => rolled_branch,
+        };
+        if rolled_branch && restored_start {
+            let _ = clear_interactive_rebase_state(repo);
         }
         return Err(error);
     }
@@ -333,14 +348,24 @@ fn replay_interactive_todo(
 }
 
 fn apply_replay_tip(repo: &Repository, tip: Oid, head_ref: &Option<String>) -> AppResult<()> {
+    let rollback = repo.head()?.peel_to_commit()?.id();
     if let Some(name) = head_ref {
         let refname = format!("refs/heads/{name}");
         repo.reference(&refname, tip, true, "interactive rebase")?;
         repo.set_head(&refname)?;
     }
     let commit = repo.find_commit(tip)?;
-    repo.reset(commit.as_object(), ResetType::Hard, None)?;
-    sync_workdir_to_head(repo)
+    match repo.reset(commit.as_object(), ResetType::Hard, None) {
+        Ok(()) => sync_workdir_to_head(repo),
+        Err(error) => {
+            if let Some(name) = head_ref {
+                let refname = format!("refs/heads/{name}");
+                let _ = repo.reference(&refname, rollback, true, "interactive rebase rollback");
+                let _ = repo.set_head(&refname);
+            }
+            Err(error.into())
+        }
+    }
 }
 
 fn restore_interactive_rebase_start(
@@ -627,6 +652,7 @@ pub fn checkout_branch(path: &str, name: &str) -> AppResult<()> {
 
 fn checkout_branch_impl(path: &str, name: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
+    clear_stale_squash_session(&repo);
 
     if let Ok(remote_branch) = repo.find_branch(name, BranchType::Remote) {
         let local_name = local_name_of(name);
@@ -737,6 +763,7 @@ pub fn checkout_detached(path: &str, rev: &str) -> AppResult<()> {
 
 fn checkout_detached_impl(path: &str, rev: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
+    clear_stale_squash_session(&repo);
     let previous = super::hooks::head(&repo);
     let obj = repo.revparse_single(rev)?;
     let commit = obj.peel(git2::ObjectType::Commit)?;
@@ -773,6 +800,46 @@ fn tracked_worktree_paths_differing_from_index(repo: &Repository) -> AppResult<V
     Ok(paths)
 }
 
+const SQUASH_PENDING_FILE: &str = "gitmoire-squash-pending.json";
+
+#[derive(Clone, Serialize, Deserialize)]
+struct SquashPending {
+    head_oid: String,
+    branch: Option<String>,
+    undo_token: String,
+}
+
+fn squash_pending_path(repo: &Repository) -> std::path::PathBuf {
+    repo.path().join(SQUASH_PENDING_FILE)
+}
+
+fn read_squash_pending(repo: &Repository) -> Option<SquashPending> {
+    let text = std::fs::read_to_string(squash_pending_path(repo)).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn write_squash_pending(repo: &Repository, pending: &SquashPending) -> AppResult<()> {
+    std::fs::write(
+        squash_pending_path(repo),
+        serde_json::to_string(pending).map_err(|e| AppError::other(e.to_string()))?,
+    )?;
+    Ok(())
+}
+
+fn clear_squash_pending_file(repo: &Repository) {
+    let path = squash_pending_path(repo);
+    if path.exists() {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+fn clear_squash_message(repo: &Repository) {
+    let squash_msg = repo.path().join("SQUASH_MSG");
+    if squash_msg.exists() {
+        let _ = std::fs::remove_file(squash_msg);
+    }
+}
+
 pub fn delete_squash_undo_token(repo: &Repository, undo_token: &str) -> AppResult<()> {
     if !undo_token.starts_with("refs/gitmoire/squash-undo/")
         || !git2::Reference::is_valid_name(undo_token)
@@ -788,8 +855,104 @@ pub fn delete_squash_undo_token(repo: &Repository, undo_token: &str) -> AppResul
     Ok(())
 }
 
+fn squash_session_still_active(repo: &Repository, pending: &SquashPending) -> bool {
+    let Ok(head) = repo.head().and_then(|h| h.peel_to_commit()) else {
+        return false;
+    };
+    if head.id().to_string() != pending.head_oid {
+        return false;
+    }
+    if pending.branch.as_deref() != head_branch_name(repo).as_deref() {
+        return false;
+    }
+    let Ok(mut index) = repo.index() else {
+        return false;
+    };
+    if index.has_conflicts() {
+        return true;
+    }
+    let Ok(head_tree) = head.tree() else {
+        return false;
+    };
+    index.write_tree().ok() != Some(head_tree.id())
+}
+
 pub fn squash_merge_pending(repo: &Repository) -> bool {
-    repo.path().join("SQUASH_MSG").exists()
+    read_squash_pending(repo).is_some_and(|pending| squash_session_still_active(repo, &pending))
+}
+
+fn clear_stale_squash_session(repo: &Repository) {
+    let Some(pending) = read_squash_pending(repo) else {
+        return;
+    };
+    if squash_session_still_active(repo, &pending) {
+        return;
+    }
+    let _ = delete_squash_undo_token(repo, &pending.undo_token);
+    clear_squash_pending_file(repo);
+    clear_squash_message(repo);
+}
+
+pub fn finalize_squash_after_commit(repo: &Repository) {
+    let Some(pending) = read_squash_pending(repo) else {
+        clear_squash_message(repo);
+        return;
+    };
+    let _ = delete_squash_undo_token(repo, &pending.undo_token);
+    clear_squash_pending_file(repo);
+    clear_squash_message(repo);
+}
+
+pub fn squash_merge_message(path: &str) -> AppResult<Option<String>> {
+    let repo = super::repo::open(path)?;
+    if !squash_merge_pending(&repo) {
+        return Ok(None);
+    }
+    let squash = repo.path().join("SQUASH_MSG");
+    if !squash.exists() {
+        return Ok(None);
+    }
+    let raw = std::fs::read_to_string(squash)?;
+    let message = raw
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string();
+    Ok((!message.is_empty()).then_some(message))
+}
+
+fn tracked_paths_with_tree_changes(repo: &Repository) -> AppResult<Vec<String>> {
+    let mut opts = git2::StatusOptions::new();
+    opts.include_untracked(false).include_ignored(false);
+    let statuses = repo.statuses(Some(&mut opts))?;
+    let mut paths = Vec::new();
+    for entry in statuses.iter() {
+        if entry.status().is_empty() {
+            continue;
+        }
+        if let Some(path) = entry.path() {
+            paths.push(path.to_string());
+        }
+    }
+    Ok(paths)
+}
+
+fn ensure_tracked_clean_for_squash(repo: &Repository) -> AppResult<()> {
+    let paths = tracked_paths_with_tree_changes(repo)?;
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let listed = paths.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+    let extra = if paths.len() > 3 {
+        format!(" +{} more", paths.len() - 3)
+    } else {
+        String::new()
+    };
+    Err(AppError::other(format!(
+        "commit or stash your changes before squash merge — tracked files have local changes: {listed}{extra}"
+    )))
 }
 
 pub fn merge_squash_undo(path: &str, undo_token: &str) -> AppResult<()> {
@@ -845,15 +1008,9 @@ pub fn merge_squash_undo(path: &str, undo_token: &str) -> AppResult<()> {
     builder.force();
     repo.checkout_index(Some(&mut idx), Some(&mut builder))?;
     delete_squash_undo_token(&repo, undo_token)?;
+    clear_squash_pending_file(&repo);
     clear_squash_message(&repo);
     Ok(())
-}
-
-fn clear_squash_message(repo: &Repository) {
-    let squash_msg = repo.path().join("SQUASH_MSG");
-    if squash_msg.exists() {
-        let _ = std::fs::remove_file(squash_msg);
-    }
 }
 
 fn save_squash_undo(repo: &Repository) -> AppResult<String> {
@@ -911,6 +1068,8 @@ fn squash_messages(
 
 fn merge_squash_impl(path: &str, branch: &str) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
+    clear_stale_squash_session(&repo);
+    ensure_tracked_clean_for_squash(&repo)?;
     let reference = resolve_branch_ref(&repo, branch)?;
     let annotated = repo.reference_to_annotated_commit(&reference)?;
     let (analysis, _pref) = repo.merge_analysis(&[&annotated])?;
@@ -928,8 +1087,15 @@ fn merge_squash_impl(path: &str, branch: &str) -> AppResult<OpOutcome> {
     let message = squash_messages(&repo, &head, &theirs)?;
     std::fs::write(repo.path().join("SQUASH_MSG"), format!("{message}\n"))?;
     repo.cleanup_state()?;
+    write_squash_pending(
+        &repo,
+        &SquashPending {
+            head_oid: repo.head()?.peel_to_commit()?.id().to_string(),
+            branch: head_branch_name(&repo),
+            undo_token: undo_token.clone(),
+        },
+    )?;
     if had_conflicts {
-        delete_squash_undo_token(&repo, &undo_token)?;
         return Ok(OpOutcome {
             status: "conflicts".into(),
             message: format!("Squash merge of {branch} has conflicts to resolve"),
@@ -1015,12 +1181,29 @@ fn merge_impl(path: &str, branch: &str, no_ff: bool, squash: bool) -> AppResult<
 
 pub fn abort_merge(path: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
-    clear_squash_message(&repo);
-    for mut reference in repo
-        .references_glob("refs/gitmoire/squash-undo/*")?
-        .flatten()
-    {
-        let _ = reference.delete();
+    if let Some(pending) = read_squash_pending(&repo) {
+        if squash_merge_pending(&repo) {
+            let paths = tracked_paths_with_tree_changes(&repo)?;
+            let undo_token = pending.undo_token.clone();
+            let abort_body = || {
+                delete_squash_undo_token(&repo, &undo_token)?;
+                clear_squash_pending_file(&repo);
+                clear_squash_message(&repo);
+                repo.cleanup_state()?;
+                let head = repo.head()?.peel(git2::ObjectType::Commit)?;
+                repo.reset(&head, ResetType::Hard, None)?;
+                clear_pick_queue(&repo)?;
+                Ok(())
+            };
+            if paths.is_empty() {
+                abort_body()?;
+            } else {
+                let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+                super::discard::record(&repo, &refs, false, abort_body)?;
+            }
+            return Ok(());
+        }
+        clear_stale_squash_session(&repo);
     }
     let head = repo.head()?.peel(git2::ObjectType::Commit)?;
     repo.reset(&head, ResetType::Hard, None)?;
@@ -1370,6 +1553,7 @@ fn rebase_interactive_start(
     let replay =
         replay_interactive_todo(&repo, todo, base_oid, false, RebaseReplayContext::Initial)?;
     if let Some(pause) = replay.pause_at {
+        ensure_no_untracked_overwritten(&repo, pause.tip)?;
         write_pause_state(&repo, base, &start_oid, &head_ref, &pause)?;
         apply_replay_tip_after_pause_write(&repo, pause.tip, &head_ref, Some(&start_oid))?;
         return Ok(OpOutcome::status_message(
@@ -1411,6 +1595,7 @@ fn rebase_interactive_continue_impl(path: &str) -> AppResult<OpOutcome> {
     match replay {
         Ok(outcome) => {
             if let Some(pause) = outcome.pause_at {
+                ensure_no_untracked_overwritten(&repo, pause.tip)?;
                 let backup = state.clone();
                 write_pause_state(
                     &repo,
@@ -1434,7 +1619,11 @@ fn rebase_interactive_continue_impl(path: &str) -> AppResult<OpOutcome> {
                 ));
             }
             ensure_no_untracked_overwritten(&repo, outcome.tip)?;
-            apply_replay_tip(&repo, outcome.tip, &state.head_ref)?;
+            let head_before = repo.head()?.peel_to_commit()?.id();
+            if let Err(error) = apply_replay_tip(&repo, outcome.tip, &state.head_ref) {
+                let _ = apply_replay_tip(&repo, head_before, &state.head_ref);
+                return Err(error);
+            }
             clear_interactive_rebase_state(&repo)?;
             Ok(OpOutcome {
                 status: "ok".into(),
@@ -1700,6 +1889,7 @@ pub fn reset(path: &str, oid: &str, mode: &str) -> AppResult<()> {
 
 fn reset_impl(path: &str, oid: &str, mode: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
+    clear_stale_squash_session(&repo);
     let obj = repo.find_object(git2::Oid::from_str(oid)?, None)?;
     let kind = match mode {
         "soft" => ResetType::Soft,
