@@ -362,7 +362,8 @@ pub fn ensure_clone(source: &ResolvedSource, branch: Option<&str>) -> AppResult<
                 if let Some(parent) = dest.parent() {
                     std::fs::create_dir_all(parent)?;
                 }
-                let cloned = super::remote::clone(url, &dest.to_string_lossy(), branch, |_| {})?;
+                let cloned =
+                    super::remote::clone(url, &dest.to_string_lossy(), branch, None, false, |_| {})?;
                 let path = PathBuf::from(cloned);
                 return Ok((path.clone(), head_sha(&path).unwrap_or_default()));
             }

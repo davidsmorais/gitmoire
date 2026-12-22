@@ -935,6 +935,61 @@ fn tags_create_list_delete() {
 }
 
 #[test]
+fn tag_list_sorts_semver_tags_descending() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "x\n");
+    commit_all(&repo, "base");
+    for name in [
+        "v0.9",
+        "v0.10",
+        "v1.0.0",
+        "1.0.0",
+        "v1.1.0",
+        "v1.2.0",
+        "v1.2.0-beta",
+        "v1.2.0-rc.1",
+        "banana",
+        "zebra",
+    ] {
+        core::tag_create(repo.path(), name, None, None).unwrap();
+    }
+    let names: Vec<_> = core::tag_list(repo.path())
+        .unwrap()
+        .into_iter()
+        .map(|tag| tag.name)
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "v1.2.0".to_string(),
+            "v1.2.0-rc.1".to_string(),
+            "v1.2.0-beta".to_string(),
+            "v1.1.0".to_string(),
+            "v1.0.0".to_string(),
+            "1.0.0".to_string(),
+            "v0.10".to_string(),
+            "v0.9".to_string(),
+            "zebra".to_string(),
+            "banana".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn remote_delete_tag_removes_tag_from_bare_origin() {
+    let local = TempRepo::new();
+    local.write("a.txt", "one\n");
+    commit_all(&local, "one");
+    core::tag_create(local.path(), "v-remote", None, None).unwrap();
+    let origin = bare_origin(&local);
+    core::push_tag(local.path(), "origin", "v-remote", false).unwrap();
+    let bare = git2::Repository::open_bare(&origin).unwrap();
+    assert!(bare.find_reference("refs/tags/v-remote").is_ok());
+    core::remote_delete_tag(local.path(), "origin", "v-remote").unwrap();
+    assert!(bare.find_reference("refs/tags/v-remote").is_err());
+}
+
+#[test]
 fn cherry_pick_applies_commit() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");
@@ -7969,4 +8024,122 @@ fn amend_can_move_tags_to_the_amended_commit() {
     let annotated = tags.iter().find(|t| t.name == "v1.0.0").unwrap();
     assert!(annotated.is_annotated);
     assert_eq!(annotated.message.as_deref(), Some("release 1.0.0"));
+}
+
+#[test]
+fn clone_respects_shallow_depth() {
+    let origin = TempRepo::new();
+    origin.write("a.txt", "one\n");
+    commit_all(&origin, "one");
+    origin.write("a.txt", "two\n");
+    commit_all(&origin, "two");
+    origin.write("a.txt", "three\n");
+    commit_all(&origin, "three");
+    let bare = bare_origin(&origin);
+    git_out(
+        origin.path(),
+        &["push", "-q", "origin", "master"],
+    );
+    let dest = origin
+        .dir
+        .with_file_name(format!("{}-shallow", origin.dir.file_name().unwrap().to_string_lossy()));
+    let cloned = core::clone(
+        bare.to_str().unwrap(),
+        dest.to_str().unwrap(),
+        Some("master"),
+        Some(1),
+        false,
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(
+        git_out(&cloned, &["rev-parse", "--is-shallow-repository"]),
+        "true"
+    );
+    let count = git_out(&cloned, &["rev-list", "--count", "HEAD"]);
+    assert_eq!(count, "1");
+}
+
+#[test]
+fn clone_initializes_submodules_when_requested() {
+    let fx = submodule_fixture();
+    let bare = bare_origin(&fx.parent);
+    git_out(
+        fx.parent.path(),
+        &["push", "-q", "origin", "master"],
+    );
+    let dest = fx
+        .parent
+        .dir
+        .with_file_name(format!(
+            "{}-with-sub",
+            fx.parent.dir.file_name().unwrap().to_string_lossy()
+        ));
+    let cloned = core::clone(
+        bare.to_str().unwrap(),
+        dest.to_str().unwrap(),
+        Some("master"),
+        None,
+        true,
+        |_| {},
+    )
+    .unwrap();
+    assert!(PathBuf::from(&cloned).join("vendor/lib/lib.txt").exists());
+}
+
+#[test]
+fn submodule_add_init_and_remove_round_trip() {
+    let parent = TempRepo::new();
+    parent.write("p.txt", "p\n");
+    commit_all(&parent, "parent base");
+    let lib = TempRepo::new();
+    lib.write("lib.txt", "lib\n");
+    commit_all(&lib, "lib base");
+    core::submodule_add(parent.path(), &format!("file://{}", lib.dir.display()), "vendor/lib")
+        .unwrap();
+    assert!(parent.dir.join("vendor/lib/lib.txt").exists());
+    assert!(parent.dir.join(".gitmodules").exists());
+    let modules = core::submodule_list(parent.path()).unwrap();
+    assert_eq!(modules.len(), 1);
+    assert_eq!(modules[0].name, "vendor/lib");
+
+    git_out(parent.path(), &["submodule", "deinit", "-f", "--", "vendor/lib"]);
+    assert!(!parent.dir.join("vendor/lib/.git").exists());
+    git_out(
+        parent.path(),
+        &["config", "protocol.file.allow", "always"],
+    );
+    core::submodule_init(parent.path(), "vendor/lib").unwrap();
+    assert!(parent.dir.join("vendor/lib/lib.txt").exists());
+
+    core::submodule_remove(parent.path(), "vendor/lib").unwrap();
+    assert!(!parent.dir.join("vendor/lib").exists());
+    assert!(!parent.dir.join(".gitmodules").exists());
+    assert!(core::submodule_list(parent.path()).unwrap().is_empty());
+    assert!(
+        git_out(parent.path(), &["ls-files", "--stage"])
+            .lines()
+            .all(|line| !line.ends_with("vendor/lib"))
+    );
+    assert!(!parent.dir.join(".git/modules/vendor/lib").exists());
+}
+
+#[test]
+fn submodule_remove_works_for_uninitialized_submodule() {
+    let parent = TempRepo::new();
+    parent.write("p.txt", "p\n");
+    commit_all(&parent, "parent base");
+    let lib = TempRepo::new();
+    lib.write("lib.txt", "lib\n");
+    commit_all(&lib, "lib base");
+    core::submodule_add(parent.path(), &format!("file://{}", lib.dir.display()), "vendor/lib")
+        .unwrap();
+    git_out(
+        parent.path(),
+        &["submodule", "deinit", "-f", "--", "vendor/lib"],
+    );
+    core::submodule_remove(parent.path(), "vendor/lib").unwrap();
+    assert!(!parent.dir.join("vendor/lib").exists());
+    assert!(!parent.dir.join(".gitmodules").exists());
+    assert!(!parent.dir.join(".git/modules/vendor/lib").exists());
 }

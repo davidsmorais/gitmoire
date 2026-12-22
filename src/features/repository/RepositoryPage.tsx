@@ -34,6 +34,7 @@ const ConflictResolver = lazy(() =>
   import('@/features/conflicts/ConflictResolver').then((m) => ({ default: m.ConflictResolver })),
 );
 import { RepoDialogs } from './RepoDialogs';
+import { AddSubmoduleDialog } from './AddSubmoduleDialog';
 import { CloneDialog } from './CloneDialog';
 const LazyReviewWorkspace = lazy(() =>
   import('@/features/review/ReviewWorkspace').then((m) => ({ default: m.ReviewWorkspace })),
@@ -727,6 +728,7 @@ export function RepositoryPage() {
       <Suspense fallback={null}>
         <LazyReviewStartDialog />
       </Suspense>
+      <AddSubmoduleDialog onDone={refreshAll} />
       <CloneDialog
         onCloned={(path) =>
           void useRepo

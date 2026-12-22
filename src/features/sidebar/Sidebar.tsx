@@ -69,6 +69,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   Hint,
   Input,
@@ -998,7 +1001,7 @@ export function Sidebar() {
         'remotes',
         'tags',
         'stashes',
-        ...(submodules.length > 0 ? (['submodules'] as const) : []),
+        'submodules',
       ] as (typeof SIDEBAR_SECTIONS)[number][]
     ).filter((id) => sidebarElements[id]),
   );
@@ -2503,9 +2506,43 @@ export function Sidebar() {
             {spacerAfter('stashes')}
           </>
         ),
-    submodules: submodules.length > 0 && sidebarElements.submodules && (
+    submodules: sidebarElements.submodules && (
           <>
-            <SidebarSection {...section('submodules')} icon={<Boxes className="size-3.5" />} title="Submodules" count={submodules.length}>
+            <SidebarSection
+              {...section('submodules')}
+              icon={<Boxes className="size-3.5" />}
+              title="Submodules"
+              count={submodules.length}
+              action={
+                <Hint label="Add submodule">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Add submodule"
+                    onClick={() => openDialog('addSubmodule')}
+                  >
+                    <Plus className="size-3.5" />
+                  </Button>
+                </Hint>
+              }
+            >
+              {submodules.length === 0 && !repoRefreshing && (
+                <SidebarEmpty
+                  icon={<Boxes />}
+                  title="No submodules"
+                  description="Nested repositories tracked in .gitmodules appear here."
+                  action={
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="w-full justify-center"
+                      onClick={() => openDialog('addSubmodule')}
+                    >
+                      <Plus className="size-3.5" /> Add submodule
+                    </Button>
+                  }
+                />
+              )}
               {submodules.map((sub) => (
                 <div
                   key={sub.name}
@@ -2686,6 +2723,34 @@ export function Sidebar() {
             >
               <ListRestart /> <ShortcutLabel text="Update" shortcutKey="u" /> (checkout recorded commit)
             </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                const sub = subMenu.sub;
+                void act(`Initialize ${sub.name}`, () => ipc.submoduleInit(path, sub.name));
+              }}
+            >
+              <FolderGit2 /> Initialize submodule
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              destructive
+              onClick={() => {
+                const sub = subMenu.sub;
+                void (async () => {
+                  const ok = await confirmDialog({
+                    title: `Remove submodule ${sub.path}?`,
+                    description:
+                      'Deinitializes the submodule, removes it from .gitmodules and the index, and deletes its directory so you can add it again cleanly.',
+                    confirmLabel: 'Remove submodule',
+                    cancelLabel: 'Cancel',
+                    destructive: true,
+                  });
+                  if (ok) await act(`Remove ${sub.name}`, () => ipc.submoduleRemove(path, sub.name));
+                })();
+              }}
+            >
+              <Trash2 /> Remove submodule
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={() => {
@@ -2848,6 +2913,60 @@ export function Sidebar() {
             >
               <Cloud /> Force push to remote
             </DropdownMenuItem>
+            {remotes.length <= 1 ? (
+              <DropdownMenuItem
+                destructive
+                onClick={() => {
+                  const tag = tagMenu.tag;
+                  const remote = remotes[0]?.name ?? 'origin';
+                  void (async () => {
+                    const ok = await confirmDialog({
+                      title: `Delete tag ${tag.name} from ${remote}?`,
+                      description: `Removes ${tag.name} on ${remote}. Your local tag is kept unless you delete it separately.`,
+                      confirmLabel: 'Delete from remote',
+                      cancelLabel: 'Cancel',
+                      destructive: true,
+                    });
+                    if (ok) await act(`Delete tag ${tag.name} on ${remote}`, () => ipc.deleteTagRemote(path, remote, tag.name));
+                  })();
+                }}
+              >
+                <Trash2 /> Delete from remote
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="text-danger focus:text-danger">
+                  <Trash2 /> Delete from remote
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  {remotes.map((remote) => (
+                    <DropdownMenuItem
+                      key={remote.name}
+                      destructive
+                      onClick={() => {
+                        const tag = tagMenu.tag;
+                        void (async () => {
+                          const ok = await confirmDialog({
+                            title: `Delete tag ${tag.name} from ${remote.name}?`,
+                            description: `Removes ${tag.name} on ${remote.name}. Your local tag is kept unless you delete it separately.`,
+                            confirmLabel: 'Delete from remote',
+                            cancelLabel: 'Cancel',
+                            destructive: true,
+                          });
+                          if (ok) {
+                            await act(`Delete tag ${tag.name} on ${remote.name}`, () =>
+                              ipc.deleteTagRemote(path, remote.name, tag.name),
+                            );
+                          }
+                        })();
+                      }}
+                    >
+                      {remote.name}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               destructive
@@ -2856,7 +2975,7 @@ export function Sidebar() {
                 void act(`Delete tag ${tag.name}`, () => ipc.tagDelete(path, tag.name));
               }}
             >
-              <Trash2 /> <ShortcutLabel text="Delete" shortcutKey="d" />
+              <Trash2 /> <ShortcutLabel text="Delete local tag" shortcutKey="d" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
