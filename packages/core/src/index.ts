@@ -31,6 +31,7 @@ export * from './forge/webUrl';
 export * from './forge/links';
 export * from './forge/remote';
 export * from './forge/shared';
+export * from './forge/branchPullRequest';
 export * from './forge/types';
 export * from './forge/provider';
 export * from './forge/prompt';

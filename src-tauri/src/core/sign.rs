@@ -266,6 +266,61 @@ fn sign_with_gpg(config: &SigningConfig, content: &str) -> AppResult<String> {
     Ok(captured.stdout)
 }
 
+pub(crate) fn commit_has_signature(commit: &git2::Commit) -> bool {
+    commit.header_field_bytes("gpgsig").is_ok() || commit.header_field_bytes("gpgsig-sha256").is_ok()
+}
+
+pub fn verify_commit(path: &str, oid: &str) -> AppResult<crate::core::types::CommitSignatureStatus> {
+    use crate::core::types::CommitSignatureStatus;
+    use git2::Oid;
+
+    let repo = super::repo::open(path)?;
+    let commit = repo.find_commit(Oid::from_str(oid)?)?;
+    if !commit_has_signature(&commit) {
+        return Ok(CommitSignatureStatus {
+            status: "unsigned".into(),
+        });
+    }
+    match super::patch::run_git_within(
+        path,
+        &["verify-commit", oid],
+        None,
+        Some(SIGN_TIMEOUT),
+    ) {
+        Ok(_) => Ok(CommitSignatureStatus {
+            status: "verified".into(),
+        }),
+        Err(error) => {
+            let detail = error.to_string().to_lowercase();
+            let status = if detail.contains("bad signature")
+                || detail.contains("invalid signature")
+                || detail.contains("incorrect signature")
+            {
+                "invalid"
+            } else if detail.contains("no signature") || detail.contains("not signed") {
+                "unsigned"
+            } else if detail.contains("cannot run")
+                || detail.contains("not found")
+                || detail.contains("no such file")
+                || detail.contains("gpg:")
+                || detail.contains("no public key")
+                || detail.contains("no principal matched")
+                || detail.contains("allowedsignersfile")
+                || detail.contains("do not trust")
+                || detail.contains("untrusted")
+                || detail.contains("verification failed")
+            {
+                "unknown"
+            } else {
+                "unknown"
+            };
+            Ok(CommitSignatureStatus {
+                status: status.into(),
+            })
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

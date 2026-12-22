@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::core::types::*;
 use crate::core::{
     atomic, bisect, branch, commit, conflict, diff, history, hooks, lfs, misc, projects, reflog,
-    remote, repo, stage, working_stat, worktree,
+    remote, repo, sign, stage, working_stat, worktree,
 };
 use crate::error::{AppError, AppResult};
 use crate::terminal::TerminalState;
@@ -521,6 +521,11 @@ pub async fn history_replay(path: String, query: ReplayQuery) -> AppResult<Vec<R
 #[tauri::command]
 pub async fn history_search(path: String, query: HistorySearchQuery) -> AppResult<HistorySearch> {
     blocking(move || history::search(&path, query)).await
+}
+
+#[tauri::command]
+pub async fn commit_verify_signature(path: String, oid: String) -> AppResult<CommitSignatureStatus> {
+    blocking(move || sign::verify_commit(&path, &oid)).await
 }
 
 #[tauri::command]

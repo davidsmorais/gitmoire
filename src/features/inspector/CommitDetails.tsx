@@ -66,6 +66,7 @@ import {
 } from '@/components/FileTree';
 import { basename, dirname, formatDate, isMac, timeAgo } from '@/shared/utils';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
+import { CommitSignatureBadge } from '@/features/inspector/CommitSignatureBadge';
 
 const diffPath = (diff: CommitFileInfo) => diff.path;
 
@@ -532,6 +533,7 @@ export function CommitDetails({
                 {commit.committer.email !== commit.author.email && ` · committed by ${commit.committer.name}`}
               </span>
             </span>
+            <CommitSignatureBadge repoPath={repoPath} commit={commit} />
             <Hint label="Copy full hash">
               <button
                 className="flex h-6 shrink-0 items-center gap-1 rounded-md border border-border bg-surface px-1.5 font-mono text-[11px] text-muted hover:text-foreground"

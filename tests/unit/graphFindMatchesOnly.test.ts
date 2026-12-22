@@ -31,7 +31,15 @@ describe('graph find with matchesOnly', () => {
     await useGraph.getState().reload('/repo');
     useGraph.setState({ filters: { branch: '', matchesOnly: true } });
     history.mockClear();
-    await useGraph.getState().setFind('/repo', { text: 'fix', author: '' });
+    await useGraph.getState().setFind('/repo', {
+      text: 'fix',
+      author: '',
+      path: '',
+      content: '',
+      contentRegex: false,
+      since: '',
+      until: '',
+    });
     expect(history).toHaveBeenCalledTimes(1);
     expect(historySearch).not.toHaveBeenCalled();
     const find = useGraph.getState().find;
@@ -43,7 +51,15 @@ describe('graph find with matchesOnly', () => {
   it('still uses the history search when matchesOnly is off', async () => {
     const { useGraph, historySearch } = await setup();
     await useGraph.getState().reload('/repo');
-    await useGraph.getState().setFind('/repo', { text: 'fix', author: '' });
+    await useGraph.getState().setFind('/repo', {
+      text: 'fix',
+      author: '',
+      path: '',
+      content: '',
+      contentRegex: false,
+      since: '',
+      until: '',
+    });
     expect(historySearch).toHaveBeenCalledTimes(1);
   });
 });
