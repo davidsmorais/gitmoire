@@ -467,7 +467,7 @@ pub fn add(path: &str, name: &str, url: &str) -> AppResult<()> {
     let name = normalize_remote_name(name)?;
     let url = normalize_remote_url(url)?;
     let repo = super::repo::open(path)?;
-    repo.remote(name, url)?;
+    repo.remote(name, url.as_str())?;
     Ok(())
 }
 
