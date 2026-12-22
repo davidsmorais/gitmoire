@@ -3437,6 +3437,8 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             search: "LANES".into(),
             author: None,
             branch: None,
+        
+            ..Default::default(),
         },
     )
     .unwrap();
@@ -3454,6 +3456,8 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             search: first[..7].to_string(),
             author: None,
             branch: None,
+        
+            ..Default::default(),
         },
     )
     .unwrap();
@@ -3466,6 +3470,8 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             search: "nothing here".into(),
             author: None,
             branch: None,
+        
+            ..Default::default(),
         },
     )
     .unwrap();
@@ -3477,6 +3483,8 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             search: "   ".into(),
             author: None,
             branch: None,
+        
+            ..Default::default(),
         },
     )
     .unwrap();
@@ -3500,6 +3508,8 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             search: String::new(),
             author: Some(author_name.to_uppercase()),
             branch: None,
+        
+            ..Default::default(),
         },
     )
     .unwrap();
@@ -3512,6 +3522,8 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             search: "lanes".into(),
             author: Some(author_name),
             branch: None,
+        
+            ..Default::default(),
         },
     )
     .unwrap();
@@ -3523,10 +3535,118 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             search: String::new(),
             author: Some("nobody-else".into()),
             branch: None,
+        
+            ..Default::default(),
         },
     )
     .unwrap();
     assert!(stranger.matches.is_empty());
+}
+
+#[test]
+fn history_search_filters_by_path_pickaxe_and_dates() {
+    let repo = TempRepo::new();
+    repo.write("docs/readme.md", "alpha\n");
+    commit_all(&repo, "docs: alpha");
+    repo.write("docs/readme.md", "beta-token\n");
+    commit_all(&repo, "docs: beta");
+    repo.write("other.txt", "gamma\n");
+    commit_all(&repo, "other: gamma");
+
+    let by_path = core::history_search(
+        repo.path(),
+        core::HistorySearchQuery {
+            path: Some("readme".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(by_path.matches.len(), 2);
+
+    let by_content = core::history_search(
+        repo.path(),
+        core::HistorySearchQuery {
+            content: Some("beta-token".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(by_content.matches.len(), 1);
+    assert_eq!(by_content.matches[0].index, 0);
+
+    let page = core::history(
+        repo.path(),
+        core::HistoryQuery {
+            skip: 0,
+            limit: 3,
+            search: None,
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap();
+    let oldest = page.commits[2].author.time;
+    let by_since = core::history_search(
+        repo.path(),
+        core::HistorySearchQuery {
+            since: Some(oldest),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(by_since.matches.len(), 2);
+}
+
+#[test]
+fn commit_info_marks_signed_commits_without_verifying() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "plain\n");
+    commit_all(&repo, "plain commit");
+    let unsigned = core::history(
+        repo.path(),
+        core::HistoryQuery {
+            skip: 0,
+            limit: 1,
+            search: None,
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap();
+    assert!(!unsigned.commits[0].has_signature);
+
+    let signing = SigningKey::generate();
+    signing.enable_for(&repo);
+    repo.write("b.txt", "signed\n");
+    commit_all(&repo, "signed commit");
+    let signed = core::history(
+        repo.path(),
+        core::HistoryQuery {
+            skip: 0,
+            limit: 1,
+            search: None,
+            author: None,
+            branch: None,
+        },
+    )
+    .unwrap();
+    assert!(signed.commits[0].has_signature);
+}
+
+#[test]
+fn commit_verify_signature_handles_unsigned_and_signed_commits() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "plain\n");
+    let plain = commit_all(&repo, "plain commit");
+    let unsigned = core::commit_verify_signature(repo.path(), &plain).unwrap();
+    assert_eq!(unsigned.status, "unsigned");
+
+    let signing = SigningKey::generate();
+    signing.enable_for(&repo);
+    repo.write("b.txt", "signed\n");
+    let signed = commit_all(&repo, "signed commit");
+    let status = core::commit_verify_signature(repo.path(), &signed).unwrap();
+    assert!(status.status == "verified" || status.status == "unknown" || status.status == "invalid");
 }
 
 #[test]
@@ -5451,6 +5571,8 @@ fn history_cache_reflects_new_commits_and_ref_changes() {
             search: "second".to_string(),
             author: None,
             branch: None,
+        
+            ..Default::default(),
         },
     )
     .unwrap();

@@ -14,6 +14,7 @@ import type {
   CliRunResult,
   CommitFileInfo,
   CommitInfo,
+  CommitSignatureStatus,
   CreatedCommit,
   DiscoveredRepo,
   FileDiff,
@@ -107,6 +108,7 @@ function makeCommits(count: number): CommitInfo[] {
                 : [],
       isHead: i === 0,
       onRemote: i >= 2,
+      hasSignature: i % 50 === 0,
     });
   }
   return commits;
@@ -324,15 +326,37 @@ export function demoHistory(query: HistoryQuery): HistoryPage {
 export function demoHistorySearch(query: HistorySearchQuery): HistorySearch {
   const q = query.search.trim().toLowerCase();
   const author = query.author?.trim().toLowerCase() ?? '';
+  const path = query.path?.trim().toLowerCase() ?? '';
+  const content = query.content?.trim().toLowerCase() ?? '';
+  const since = query.since;
+  const until = query.until;
   const matches: HistoryPosition[] = [];
-  if (q || author) {
+  const active =
+    q.length > 0 ||
+    author.length > 0 ||
+    path.length > 0 ||
+    content.length > 0 ||
+    since !== undefined ||
+    until !== undefined;
+  if (active) {
     ALL_COMMITS.forEach((c, index) => {
       const textOk = !q || c.summary.toLowerCase().includes(q) || c.oid.includes(q);
       const authorOk = !author || c.author.name.toLowerCase().includes(author);
-      if (textOk && authorOk) matches.push({ index, oid: c.oid });
+      const timeOk =
+        (since === undefined || c.author.time >= since) && (until === undefined || c.author.time <= until);
+      const pathOk = !path || DEMO_STAT_FILES.some((file) => file.toLowerCase().includes(path));
+      const contentOk = !content || c.summary.toLowerCase().includes(content);
+      if (textOk && authorOk && timeOk && pathOk && contentOk) matches.push({ index, oid: c.oid });
     });
   }
-  return { matches, truncated: false };
+  const truncated = matches.length > 1000;
+  return { matches: truncated ? matches.slice(0, 1000) : matches, truncated };
+}
+
+export function demoCommitVerifySignature(oid: string): CommitSignatureStatus {
+  const commit = ALL_COMMITS.find((c) => c.oid === oid);
+  if (!commit?.hasSignature) return { status: 'unsigned' };
+  return { status: 'verified' };
 }
 
 export function demoHistoryPosition(rev: string): { index: number; oid: string } | null {

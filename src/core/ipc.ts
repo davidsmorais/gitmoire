@@ -11,6 +11,7 @@ import type {
   CliSessionInfo,
   CommitFileInfo,
   CommitInfo,
+  CommitSignatureStatus,
   ConflictFile,
   CreatedCommit,
   DiscoveredRepo,
@@ -520,6 +521,10 @@ Subject: [PATCH] demo
       return demo.demoHistorySearch(query);
     }
     return invoke('history_search', { path, query });
+  },
+  async commitVerifySignature(path: string, oid: string): Promise<CommitSignatureStatus> {
+    if (!isTauri()) return demo.demoCommitVerifySignature(oid);
+    return invoke('commit_verify_signature', { path, oid });
   },
   async commitInfo(path: string, oid: string): Promise<CommitInfo> {
     if (!isTauri()) return demo.demoCommitInfo(oid);

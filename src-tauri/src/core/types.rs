@@ -87,6 +87,13 @@ pub struct CommitInfo {
     pub refs: Vec<RefInfo>,
     pub is_head: bool,
     pub on_remote: bool,
+    pub has_signature: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitSignatureStatus {
+    pub status: String,
 }
 
 #[derive(Serialize)]
@@ -111,14 +118,27 @@ pub struct HistorySearch {
     pub truncated: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct HistorySearchQuery {
+    #[serde(default)]
     pub search: String,
     #[serde(default)]
     pub author: Option<String>,
     #[serde(default)]
     pub branch: Option<String>,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub content: Option<String>,
+    #[serde(default)]
+    pub content_regex: Option<bool>,
+    #[serde(default)]
+    pub since: Option<i64>,
+    #[serde(default)]
+    pub until: Option<i64>,
+    #[serde(default)]
+    pub seq: u64,
 }
 
 #[derive(Deserialize)]

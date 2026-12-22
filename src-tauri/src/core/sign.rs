@@ -266,6 +266,59 @@ fn sign_with_gpg(config: &SigningConfig, content: &str) -> AppResult<String> {
     Ok(captured.stdout)
 }
 
+pub(crate) fn commit_has_signature(commit: &git2::Commit) -> bool {
+    commit.header_field_bytes("gpgsig").is_some()
+}
+
+pub fn verify_commit(path: &str, oid: &str) -> AppResult<crate::core::types::CommitSignatureStatus> {
+    use crate::core::types::CommitSignatureStatus;
+    use git2::Oid;
+    use std::str::FromStr;
+
+    let repo = super::repo::open(path)?;
+    let commit = repo.find_commit(Oid::from_str(oid)?)?;
+    if !commit_has_signature(&commit) {
+        return Ok(CommitSignatureStatus {
+            status: "unsigned".into(),
+        });
+    }
+    match super::patch::run_git_within(
+        path,
+        &["verify-commit", oid],
+        None,
+        Some(SIGN_TIMEOUT),
+    ) {
+        Ok(_) => Ok(CommitSignatureStatus {
+            status: "verified".into(),
+        }),
+        Err(error) => {
+            let detail = error.to_string().to_lowercase();
+            let status = if detail.contains("bad signature")
+                || detail.contains("invalid signature")
+                || detail.contains("verification failed")
+                || detail.contains("do not trust")
+            {
+                "invalid"
+            } else if detail.contains("no signature")
+                || detail.contains("not signed")
+            {
+                "unsigned"
+            } else if detail.contains("cannot run")
+                || detail.contains("not found")
+                || detail.contains("no such file")
+                || detail.contains("gpg:")
+            {
+                "unknown"
+            } else {
+                "invalid"
+            };
+            Ok(CommitSignatureStatus {
+                status: status.into(),
+            })
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

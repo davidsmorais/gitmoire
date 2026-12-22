@@ -84,7 +84,15 @@ describe('graph horizontal pan', () => {
 });
 
 describe('graph match filter', () => {
-  const find = { text: 'fix', author: 'ana' };
+  const find = {
+    text: 'fix',
+    author: 'ana',
+    path: '',
+    content: '',
+    contentRegex: false,
+    since: '',
+    until: '',
+  };
 
   it('narrows the history only when the filter is on and a query exists', () => {
     expect(matchFilterOf({ branch: '', matchesOnly: true }, find)).toEqual({ search: 'fix', author: 'ana' });
@@ -93,7 +101,9 @@ describe('graph match filter', () => {
   });
 
   it('drops empty halves of the query', () => {
-    expect(matchFilterOf({ branch: '', matchesOnly: true }, { text: 'fix', author: '' })).toEqual({
+    expect(
+      matchFilterOf({ branch: '', matchesOnly: true }, { ...find, author: '' }),
+    ).toEqual({
       search: 'fix',
       author: undefined,
     });
