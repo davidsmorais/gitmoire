@@ -15,11 +15,7 @@ fn sync_worktree_after_libgit2_checkout(path: &str, repo: &Repository) -> AppRes
     if !worktree_needs_git_autocrlf_sync(repo) {
         return Ok(());
     }
-    super::patch::run_git(
-        path,
-        &["restore", "--worktree", "--source=HEAD", "--", "."],
-        None,
-    )?;
+    super::patch::run_git(path, &["restore", "--worktree", "--", "."], None)?;
     Ok(())
 }
 

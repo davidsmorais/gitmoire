@@ -1240,11 +1240,21 @@ fn shell_crlf(text: &str) -> String {
     out.replace('\n', "\r\n")
 }
 
+fn ensure_trailing_lf(text: &str) -> String {
+    let mut out = shell_lf(text);
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out
+}
+
 fn unix_shim(app: &Path, kind: &str) -> String {
-    shell_lf(include_str!("../cli/gitmoire.sh"))
-        .replace("@APP@", &sh_quote(&app.to_string_lossy()))
-        .replace("@KIND@", kind)
-        .replace("@HELP@", &shell_lf(HELP.trim_end()))
+    ensure_trailing_lf(
+        &include_str!("../cli/gitmoire.sh")
+            .replace("@APP@", &sh_quote(&app.to_string_lossy()))
+            .replace("@KIND@", kind)
+            .replace("@HELP@", &shell_lf(HELP.trim_end())),
+    )
 }
 
 fn windows_sh_shim(exe: &Path) -> String {
