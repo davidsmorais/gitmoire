@@ -58,6 +58,10 @@ pub fn cleanup_state(path: &str) -> AppResult<()> {
 
 pub fn info(path: &str) -> AppResult<RepositoryInfo> {
     let repo = open(path)?;
+    let mut state = state_name(repo.state()).to_string();
+    if state == "clean" && super::branch::interactive_rebase_paused(path) {
+        state = "rebase".into();
+    }
     let (head_branch, head_oid, is_detached) = match repo.head() {
         Ok(head) => {
             let oid = head.target().map(|o| o.to_string());
@@ -79,7 +83,8 @@ pub fn info(path: &str) -> AppResult<RepositoryInfo> {
         head_oid,
         is_detached,
         is_bare: repo.is_bare(),
-        state: state_name(repo.state()).to_string(),
+        state,
+        squash_pending: super::branch::squash_merge_pending(&repo),
         is_worktree,
         main_path: if is_worktree {
             super::worktree::main_workdir(&repo)

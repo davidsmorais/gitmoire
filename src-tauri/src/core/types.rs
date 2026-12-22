@@ -10,6 +10,7 @@ pub struct RepositoryInfo {
     pub is_detached: bool,
     pub is_bare: bool,
     pub state: String,
+    pub squash_pending: bool,
     pub is_worktree: bool,
     pub main_path: Option<String>,
 }
@@ -121,13 +122,24 @@ pub struct HistorySearchQuery {
     pub branch: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RebaseTodoEntry {
     pub oid: String,
     pub action: String,
     #[serde(default)]
     pub message: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct InteractiveRebaseState {
+    pub base_oid: String,
+    pub start_oid: String,
+    pub head_ref: Option<String>,
+    pub parent_oid: String,
+    pub remaining: Vec<RebaseTodoEntry>,
+    pub built_any: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -305,6 +317,12 @@ pub struct ConflictFile {
     pub incoming_image: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_content: Option<String>,
+    #[serde(default)]
+    pub base_unavailable: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_unavailable_reason: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -319,11 +337,23 @@ pub struct PullPreview {
     pub dirty_files: Vec<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpOutcome {
     pub status: String, // "ok" | "conflicts" | "up_to_date" | "fast_forward"
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undo_token: Option<String>,
+}
+
+impl OpOutcome {
+    pub fn status_message(status: &str, message: impl Into<String>) -> Self {
+        Self {
+            status: status.into(),
+            message: message.into(),
+            undo_token: None,
+        }
+    }
 }
 
 #[derive(Serialize, Clone)]

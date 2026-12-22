@@ -97,6 +97,7 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
   const [mergeBranch, setMergeBranch] = useState('');
   const [mergeFilter, setMergeFilter] = useState('');
   const [alwaysMerge, setAlwaysMerge] = useState(true);
+  const [squashMerge, setSquashMerge] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -236,12 +237,12 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
     const picked = mergeBranch;
     const source = mergeDirection === 'intoCurrent' ? picked : headBranch;
     const target = mergeDirection === 'intoCurrent' ? headBranch : picked;
-    const noFf = alwaysMerge;
+    const noFf = alwaysMerge && !squashMerge;
     setBusy(true);
     closeDialog();
     void (async () => {
       try {
-        if (await runMergeSequence(source, target, noFf)) await onDone();
+        if (await runMergeSequence(source, target, noFf, squashMerge)) await onDone();
       } finally {
         setBusy(false);
       }
@@ -595,7 +596,22 @@ export function RepoDialogs({ onDone }: { onDone: () => Promise<void> }) {
               )}
             </div>
             <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
-              <Checkbox checked={alwaysMerge} onCheckedChange={(v) => setAlwaysMerge(v === true)} />
+              <Checkbox
+                checked={squashMerge}
+                onCheckedChange={(v) => {
+                  const on = v === true;
+                  setSquashMerge(on);
+                  if (on) setAlwaysMerge(false);
+                }}
+              />
+              Squash merge — stage one commit with a combined message
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
+              <Checkbox
+                checked={alwaysMerge}
+                disabled={squashMerge}
+                onCheckedChange={(v) => setAlwaysMerge(v === true)}
+              />
               Always create a merge commit
             </label>
           </div>

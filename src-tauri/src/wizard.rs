@@ -2124,7 +2124,7 @@ mod tests {
         crate::test_api::stage_all(&path).unwrap();
         crate::test_api::commit(&path, "feature work", false).unwrap();
         crate::test_api::checkout_branch(&path, &default).unwrap();
-        crate::test_api::merge(&path, "merged-feature", false).unwrap();
+        crate::test_api::merge(&path, "merged-feature", false, false).unwrap();
         (repo, default)
     }
 

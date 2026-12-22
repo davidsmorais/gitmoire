@@ -34,7 +34,7 @@ import { useAiWork } from '@/features/ai/workStore';
 import { useSettings } from '@/features/settings/store';
 import { ensureRepoProfile } from '@/features/settings/profiles';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
-import { useUndo } from '@/features/history/undoStore';
+import { captureDiscardUndo, useUndo } from '@/features/history/undoStore';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { useCommitDraft } from './draftStore';
 import { CommitPrefixPicker, type CommitPrefixPickerHandle } from './CommitPrefixPicker';
@@ -489,7 +489,10 @@ export function WorkingCopyPanel() {
   const discardOne = useCallback(
     async (file: string, staged = false) => {
       try {
-        const clean = staged ? await ipc.discardStagedFile(path, file) : await ipc.discardFile(path, file);
+        let clean = false;
+        await captureDiscardUndo(path, staged ? `Discard staged ${file}` : `Discard ${file}`, async () => {
+          clean = staged ? await ipc.discardStagedFile(path, file) : await ipc.discardFile(path, file);
+        });
         await refreshStatus();
         await refreshLfs();
         if (!clean) {
@@ -537,7 +540,9 @@ export function WorkingCopyPanel() {
     let leftovers: string[] = [];
     let failed = false;
     try {
-      leftovers = staged ? await ipc.discardStagedFiles(path, paths) : await ipc.discardFiles(path, paths);
+      await captureDiscardUndo(path, `Discard ${paths.length} files`, async () => {
+        leftovers = staged ? await ipc.discardStagedFiles(path, paths) : await ipc.discardFiles(path, paths);
+      });
     } catch (error) {
       failed = true;
       failToast('Discard', error);
@@ -561,8 +566,8 @@ export function WorkingCopyPanel() {
     void confirmDialog({
       title: `Discard changes in ${paths.length} files?`,
       description: staged
-        ? 'These files go back to the last commit — staged and unstaged changes alike. New files are deleted. This cannot be undone.'
-        : 'All changes in these files will be reverted. Untracked files among them are deleted. This cannot be undone.',
+        ? `These files go back to the last commit — staged and unstaged changes alike. New files are removed from the index and disk. Use ${modKey()}+Z to undo.`
+        : `Tracked changes in these files will be reverted. Untracked files are removed from the working tree. Use ${modKey()}+Z to undo and restore what the snapshot captured.`,
       confirmLabel: 'Discard',
       destructive: true,
     }).then((ok) => {
@@ -573,7 +578,10 @@ export function WorkingCopyPanel() {
   const discardAllStaged = async () => {
     const before = allStaged.length;
     try {
-      const remaining = await ipc.discardStagedAll(path);
+      let remaining: string[] = [];
+      await captureDiscardUndo(path, 'Discard all staged', async () => {
+        remaining = await ipc.discardStagedAll(path);
+      });
       await refreshStatus();
       await refreshLfs();
       if (remaining.length > 0) {
@@ -608,11 +616,11 @@ export function WorkingCopyPanel() {
         title: 'Discard changes?',
         description: staged
           ? file.staged === 'new'
-            ? 'This file is new — discarding removes it from the index and deletes the file. This cannot be undone.'
-            : 'The file goes back to the last commit — its staged and unstaged changes are both reverted. This cannot be undone.'
+            ? `This file is new — discarding removes it from the index and deletes the file. Use ${modKey()}+Z to restore it.`
+            : `The file goes back to the last commit — its staged and unstaged changes are both reverted. Use ${modKey()}+Z to undo.`
           : file.unstaged === 'untracked'
-            ? 'This file is new — discarding reverts it and deletes the file. This cannot be undone.'
-            : 'All changes in this file will be reverted. This cannot be undone.',
+            ? `This file is new — discarding removes it from the working tree. Use ${modKey()}+Z to restore it.`
+            : `All tracked changes in this file will be reverted. Use ${modKey()}+Z to undo.`,
         path: file.path,
         confirmLabel: 'Discard',
         destructive: true,
@@ -1399,8 +1407,7 @@ export function WorkingCopyPanel() {
                   onClick={() => {
                     void confirmDialog({
                       title: `Discard all ${allStaged.length} staged change${allStaged.length === 1 ? '' : 's'}?`,
-                      description:
-                        'Every staged file goes back to the last commit, unstaged edits to those files included, and new files are deleted. This cannot be undone — not even with ⌘Z.',
+                      description: `Every staged file goes back to the last commit, unstaged edits to those files included, and new files are removed from the index and disk. Use ${modKey()}+Z to undo.`,
                       confirmLabel: 'Discard all',
                       destructive: true,
                     }).then((ok) => {
@@ -1945,15 +1952,21 @@ export function WorkingCopyPanel() {
                 Save quick commit
               </Button>
             </Hint>
-            {repo?.state === 'merge' && (
-              <Hint label="Reset the working copy to the state before the merge started">
+            {(repo?.state === 'merge' || repo?.squashPending) && (
+              <Hint
+                label={
+                  repo?.squashPending
+                    ? 'Reset the working copy to the state before the squash merge started'
+                    : 'Reset the working copy to the state before the merge started'
+                }
+              >
                 <Button
                   variant="outline"
                   size="sm"
                   className="text-danger hover:text-danger"
                   onClick={() => void abortMergeFlow(path)}
                 >
-                  Abort merge
+                  {repo?.squashPending ? 'Abort squash merge' : 'Abort merge'}
                 </Button>
               </Hint>
             )}

@@ -10,6 +10,7 @@ const repo = (state: RepositoryInfo['state'] = 'clean'): RepositoryInfo => ({
   isDetached: false,
   isBare: false,
   state,
+  squashPending: false,
   isWorktree: false,
   mainPath: null,
 });

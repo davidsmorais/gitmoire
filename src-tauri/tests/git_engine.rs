@@ -196,7 +196,7 @@ fn branch_create_checkout_merge_ff_and_normal() {
     commit_all(&repo, "feature work");
 
     core::checkout_branch(repo.path(), "master").unwrap();
-    let outcome = core::merge(repo.path(), "feature", false).unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, false).unwrap();
     assert_eq!(outcome.status, "fast_forward");
     assert!(repo.dir.join("b.txt").exists());
 
@@ -206,7 +206,7 @@ fn branch_create_checkout_merge_ff_and_normal() {
     core::checkout_branch(repo.path(), "master").unwrap();
     repo.write("d.txt", "master\n");
     commit_all(&repo, "master work");
-    let outcome = core::merge(repo.path(), "topic", false).unwrap();
+    let outcome = core::merge(repo.path(), "topic", false, false).unwrap();
     assert_eq!(outcome.status, "ok");
 }
 
@@ -225,7 +225,7 @@ fn merge_image_conflict_read_and_resolve() {
     std::fs::write(repo.dir.join("imgs/logo.webp"), b"webp-bytes-master").unwrap();
     commit_all(&repo, "master");
 
-    let outcome = core::merge(repo.path(), "other", false).unwrap();
+    let outcome = core::merge(repo.path(), "other", false, false).unwrap();
     assert_eq!(outcome.status, "conflicts");
 
     let file = core::conflict_read(repo.path(), "imgs/logo.webp").unwrap();
@@ -262,13 +262,15 @@ fn merge_conflict_detect_and_resolve() {
     repo.write("a.txt", "master change\n");
     commit_all(&repo, "master");
 
-    let outcome = core::merge(repo.path(), "other", false).unwrap();
+    let outcome = core::merge(repo.path(), "other", false, false).unwrap();
     assert_eq!(outcome.status, "conflicts");
 
     let conflicts = core::conflict_list(repo.path()).unwrap();
     assert_eq!(conflicts, vec!["a.txt".to_string()]);
     let file = core::conflict_read(repo.path(), "a.txt").unwrap();
     assert!(file.has_markers);
+    assert_eq!(file.base_content.as_deref(), Some("line\n"));
+    assert!(!file.base_unavailable);
 
     core::conflict_resolve(repo.path(), "a.txt", "resolved content\n").unwrap();
     assert_eq!(core::conflict_list(repo.path()).unwrap().len(), 0);
@@ -338,7 +340,7 @@ fn merge_message_includes_into_branch() {
     repo.write("m.txt", "master\n");
     commit_all(&repo, "master work");
 
-    let outcome = core::merge(repo.path(), "topic", false).unwrap();
+    let outcome = core::merge(repo.path(), "topic", false, false).unwrap();
     assert_eq!(outcome.status, "ok");
     let page = core::history(
         repo.path(),
@@ -1713,6 +1715,578 @@ fn interactive_rebase_rejects_invalid_plans() {
 }
 
 #[test]
+fn squash_merge_stages_with_message_and_undo_restores() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
+    assert_eq!(outcome.status, "squash");
+    let token = outcome.undo_token.expect("undo token");
+    let message = core::merge_message(repo.path()).unwrap().unwrap();
+    assert!(message.contains("feature work"));
+    assert!(!core::status(repo.path()).unwrap().files.is_empty());
+    core::merge_squash_undo(repo.path(), &token).unwrap();
+    assert!(core::merge_message(repo.path()).unwrap().is_none());
+    assert!(core::status(repo.path()).unwrap().files.is_empty());
+}
+
+#[test]
+fn interactive_rebase_edit_pauses_and_continue_applies_edits() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("f1.txt", "1\n");
+    let c1 = commit_all(&repo, "one");
+    repo.write("f2.txt", "2\n");
+    let c2 = commit_all(&repo, "two");
+    let paused = core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[todo_entry(&c1, "edit", None), todo_entry(&c2, "pick", None)],
+    )
+    .unwrap();
+    assert_eq!(paused.status, "paused");
+    repo.write("f1.txt", "edited\n");
+    core::stage_file(repo.path(), "f1.txt").unwrap();
+    let done = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(done.status, "ok");
+    assert_eq!(repo.read("f1.txt"), "edited\n");
+    assert_eq!(repo.read("f2.txt"), "2\n");
+}
+
+#[test]
+fn interactive_rebase_continue_stages_unstaged_edits_at_edit_stop() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("f1.txt", "1\n");
+    let c1 = commit_all(&repo, "one");
+    repo.write("f2.txt", "2\n");
+    let _c2 = commit_all(&repo, "two");
+    let paused =
+        core::rebase_interactive(repo.path(), &base, &[todo_entry(&c1, "edit", None)]).unwrap();
+    assert_eq!(paused.status, "paused");
+    repo.write("f1.txt", "edited unstaged\n");
+    let done = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(done.status, "ok");
+    assert_eq!(repo.read("f1.txt"), "edited unstaged\n");
+}
+
+#[test]
+fn interactive_rebase_continue_conflict_keeps_paused_edit() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("g.txt", "one\n");
+    let c1 = commit_all(&repo, "one");
+    repo.write("g.txt", "two\n");
+    let c2 = commit_all(&repo, "two");
+    core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[todo_entry(&c1, "edit", None), todo_entry(&c2, "pick", None)],
+    )
+    .unwrap();
+    repo.write("g.txt", "edited at stop\n");
+    core::stage_file(repo.path(), "g.txt").unwrap();
+    let err = core::rebase_continue(repo.path()).unwrap_err();
+    assert!(err.to_string().contains("conflict") || err.to_string().contains("Conflict"));
+    assert_eq!(repo.read("g.txt"), "edited at stop\n");
+    assert!(core::interactive_rebase_paused_state(repo.path())
+        .unwrap()
+        .is_some());
+}
+
+#[test]
+fn interactive_rebase_continue_refuses_wrong_branch() {
+    let repo = TempRepo::new();
+    repo.write("f.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("f.txt", "1\n");
+    let c1 = commit_all(&repo, "one");
+    core::rebase_interactive(repo.path(), &base, &[todo_entry(&c1, "edit", None)]).unwrap();
+    core::branch_create(repo.path(), "other", None, true).unwrap();
+    assert!(core::rebase_continue(repo.path()).is_err());
+}
+
+#[test]
+fn interactive_rebase_finish_after_edit_returns_undo_to_start_tip() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("f1.txt", "1\n");
+    let c1 = commit_all(&repo, "one");
+    repo.write("f2.txt", "2\n");
+    let _c2 = commit_all(&repo, "two");
+    let start = core::repo_info(repo.path()).unwrap().head_oid.unwrap();
+    core::rebase_interactive(repo.path(), &base, &[todo_entry(&c1, "edit", None)]).unwrap();
+    repo.write("f1.txt", "edited\n");
+    let done = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(done.status, "ok");
+    assert_eq!(done.undo_token.as_deref(), Some(start.as_str()));
+    let after = core::repo_info(repo.path()).unwrap().head_oid.unwrap();
+    assert_ne!(after, start);
+}
+
+#[test]
+fn squash_merge_refuses_tracked_worktree_edits() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("a.txt", "local edit\n");
+    let err = core::merge(repo.path(), "feature", false, true).unwrap_err();
+    assert!(err.to_string().contains("commit or stash"));
+}
+
+#[test]
+fn squash_pending_cleared_after_reset_and_branch_switch() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    core::merge(repo.path(), "feature", false, true).unwrap();
+    assert!(core::repo_info(repo.path()).unwrap().squash_pending);
+    let head = core::repo_info(repo.path()).unwrap().head_oid.unwrap();
+    core::reset(repo.path(), &head, "hard").unwrap();
+    assert!(!core::repo_info(repo.path()).unwrap().squash_pending);
+    assert!(core::merge_message(repo.path()).unwrap().is_none());
+    core::merge(repo.path(), "feature", false, true).unwrap();
+    core::branch_create(repo.path(), "other", None, true).unwrap();
+    assert!(!core::repo_info(repo.path()).unwrap().squash_pending);
+}
+
+#[test]
+fn squash_abort_preserves_post_squash_edits_in_discard_snapshot() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    core::merge(repo.path(), "feature", false, true).unwrap();
+    repo.write("a.txt", "edited after squash\n");
+    core::abort_merge(repo.path()).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(repo.dir.join("a.txt")).unwrap(),
+        "base\n"
+    );
+    let snapshots = core::discard_snapshots(repo.path()).unwrap();
+    assert_eq!(snapshots.len(), 1);
+    core::discard_snapshot_restore(repo.path(), &snapshots[0].id).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(repo.dir.join("a.txt")).unwrap(),
+        "edited after squash\n"
+    );
+}
+
+#[test]
+fn squash_merge_commit_removes_undo_refs() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
+    let token = outcome.undo_token.clone().unwrap();
+    core::commit(repo.path(), "squashed", false).unwrap();
+    let git = git2::Repository::open(repo.path()).unwrap();
+    for suffix in ["work", "index", "staged"] {
+        assert!(git.find_reference(&format!("{token}/{suffix}")).is_err());
+    }
+}
+
+#[test]
+fn squash_merge_commit_has_single_parent() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
+    assert_eq!(outcome.status, "squash");
+    let oid = core::commit(repo.path(), "squashed", false).unwrap();
+    let parents = git2::Repository::open(repo.path())
+        .unwrap()
+        .find_commit(git2::Oid::from_str(&oid).unwrap())
+        .unwrap()
+        .parent_count();
+    assert_eq!(parents, 1);
+    assert!(core::merge_message(repo.path()).unwrap().is_none());
+}
+
+#[test]
+fn squash_merge_conflict_keeps_message_and_single_parent_after_commit() {
+    let repo = TempRepo::new();
+    repo.write("f.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("f.txt", "feature\n");
+    commit_all(&repo, "feature side");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("f.txt", "master\n");
+    commit_all(&repo, "master side");
+    let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
+    assert_eq!(outcome.status, "conflicts");
+    assert!(outcome.undo_token.is_none());
+    assert!(core::merge_message(repo.path()).unwrap().is_some());
+    assert!(core::repo_info(repo.path()).unwrap().squash_pending);
+    core::abort_merge(repo.path()).unwrap();
+    assert!(core::merge_message(repo.path()).unwrap().is_none());
+    assert!(!core::repo_info(repo.path()).unwrap().squash_pending);
+    core::merge(repo.path(), "feature", false, true).unwrap();
+    core::conflict_resolve(repo.path(), "f.txt", "resolved\n").unwrap();
+    let message = core::merge_message(repo.path())
+        .unwrap()
+        .expect("squash message");
+    assert!(message.contains("feature side"));
+    let oid = core::commit(repo.path(), "squashed", false).unwrap();
+    assert_eq!(
+        git2::Repository::open(repo.path())
+            .unwrap()
+            .find_commit(git2::Oid::from_str(&oid).unwrap())
+            .unwrap()
+            .parent_count(),
+        1
+    );
+    assert!(core::merge_message(repo.path()).unwrap().is_none());
+}
+
+#[test]
+fn squash_messages_lists_feature_commits_not_on_master() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature one\n");
+    commit_all(&repo, "feature one");
+    repo.write("c.txt", "feature two\n");
+    commit_all(&repo, "feature two");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
+    assert_eq!(outcome.status, "squash");
+    assert!(outcome.message.contains("feature one"));
+    assert!(outcome.message.contains("feature two"));
+}
+
+#[test]
+fn merge_squash_undo_refuses_after_extra_commit() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
+    let token = outcome.undo_token.unwrap();
+    commit_all(&repo, "extra after squash");
+    assert!(core::merge_squash_undo(repo.path(), &token).is_err());
+}
+
+#[test]
+fn conflict_read_keeps_working_file_and_allows_empty_base() {
+    let repo = TempRepo::new();
+    repo.write("f.txt", "");
+    commit_all(&repo, "empty base");
+    core::branch_create(repo.path(), "side", None, true).unwrap();
+    repo.write("f.txt", "side\n");
+    commit_all(&repo, "side change");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("f.txt", "master\n");
+    commit_all(&repo, "master change");
+    core::merge(repo.path(), "side", false, false).unwrap();
+    repo.write(
+        "f.txt",
+        "<<<<<<< master\nmaster\n=======\nside\n>>>>>>> side\n",
+    );
+    let read = core::conflict_read(repo.path(), "f.txt").unwrap();
+    assert!(read.has_markers);
+    assert_eq!(read.base_content.as_deref(), Some(""));
+    assert!(!read.base_unavailable);
+    assert!(read.content.contains("master"));
+}
+
+#[test]
+fn conflict_read_keeps_working_file_when_base_is_too_large() {
+    let repo = TempRepo::new();
+    let large = format!("{}\n", "x".repeat(512_001));
+    repo.write("a.txt", &large);
+    commit_all(&repo, "large base");
+    core::branch_create(repo.path(), "side", None, true).unwrap();
+    repo.write("a.txt", "side\n");
+    commit_all(&repo, "side");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("a.txt", "master\n");
+    commit_all(&repo, "master");
+    core::merge(repo.path(), "side", false, false).unwrap();
+    let marked = "<<<<<<< master\nmaster\n=======\nside\n>>>>>>> side\n";
+    repo.write("a.txt", marked);
+    let read = core::conflict_read(repo.path(), "a.txt").unwrap();
+    assert_eq!(read.base_unavailable_reason.as_deref(), Some("too_large"));
+    assert_eq!(read.content, marked);
+}
+
+#[test]
+fn interactive_rebase_continue_after_unstaged_deletion_at_edit_stop() {
+    let repo = TempRepo::new();
+    repo.write("keep.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("drop.txt", "gone\n");
+    let c1 = commit_all(&repo, "add file");
+    core::rebase_interactive(repo.path(), &base, &[todo_entry(&c1, "edit", None)]).unwrap();
+    std::fs::remove_file(repo.dir.join("drop.txt")).unwrap();
+    let done = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(done.status, "ok");
+    assert!(!repo.dir.join("drop.txt").exists());
+}
+
+#[test]
+fn interactive_rebase_start_untracked_collision_leaves_repo_unchanged() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("x.txt", "from a\n");
+    let a = commit_all(&repo, "add x");
+    std::fs::remove_file(repo.dir.join("x.txt")).unwrap();
+    let b = commit_all(&repo, "remove x");
+    repo.write("c.txt", "c\n");
+    let head_before = commit_all(&repo, "add c");
+    repo.write("x.txt", "untracked local\n");
+    let err = core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[
+            todo_entry(&a, "edit", None),
+            todo_entry(&b, "pick", None),
+            todo_entry(&head_before, "pick", None),
+        ],
+    )
+    .unwrap_err();
+    let message = err.to_string();
+    assert!(message.contains("untracked"), "unexpected error: {message}");
+    assert!(
+        core::interactive_rebase_paused_state(repo.path())
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        core::repo_info(repo.path()).unwrap().head_oid.unwrap(),
+        head_before
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.dir.join("x.txt")).unwrap(),
+        "untracked local\n"
+    );
+    std::fs::remove_file(repo.dir.join("x.txt")).unwrap();
+    assert!(core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[todo_entry(&a, "edit", None)],
+    )
+    .is_ok());
+}
+
+#[test]
+fn interactive_rebase_refuses_untracked_directory_under_file() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("step.txt", "one\n");
+    let c1 = commit_all(&repo, "step one");
+    repo.write("foo", "file content\n");
+    let c2 = commit_all(&repo, "add foo file");
+    core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[todo_entry(&c1, "edit", None), todo_entry(&c2, "pick", None)],
+    )
+    .unwrap();
+    std::fs::create_dir_all(repo.dir.join("foo")).unwrap();
+    repo.write("foo/mine.txt", "keep me\n");
+    let err = core::rebase_continue(repo.path()).unwrap_err();
+    let message = err.to_string();
+    assert!(message.contains("untracked"), "unexpected error: {message}");
+    assert!(repo.dir.join("foo/mine.txt").exists());
+}
+
+#[test]
+fn interactive_rebase_refuses_untracked_overwrite_before_start() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("mid.txt", "mid\n");
+    let mid = commit_all(&repo, "mid");
+    repo.write("collision.txt", "in commit\n");
+    let tip = commit_all(&repo, "add collision");
+    core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[
+            todo_entry(&mid, "edit", None),
+            todo_entry(&tip, "pick", None),
+        ],
+    )
+    .unwrap();
+    repo.write("collision.txt", "untracked local\n");
+    let err = core::rebase_continue(repo.path()).unwrap_err();
+    let message = err.to_string();
+    assert!(message.contains("untracked"), "unexpected error: {message}");
+    assert!(core::interactive_rebase_paused_state(repo.path())
+        .unwrap()
+        .is_some());
+}
+
+#[test]
+fn interactive_rebase_continue_conflict_keeps_paused_without_nothing_changed_message() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("g.txt", "one\n");
+    let c1 = commit_all(&repo, "one");
+    repo.write("g.txt", "two\n");
+    let c2 = commit_all(&repo, "two");
+    core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[todo_entry(&c1, "edit", None), todo_entry(&c2, "pick", None)],
+    )
+    .unwrap();
+    repo.write("g.txt", "edited at stop\n");
+    core::stage_file(repo.path(), "g.txt").unwrap();
+    let err = core::rebase_continue(repo.path()).unwrap_err();
+    let message = err.to_string();
+    assert!(!message.contains("nothing was changed"));
+    assert!(message.contains("resolve at this stop") || message.contains("Conflict"));
+}
+
+#[test]
+fn merge_squash_undo_refuses_unstaged_worktree_changes() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
+    let token = outcome.undo_token.unwrap();
+    repo.write("b.txt", "unstaged edit\n");
+    let err = core::merge_squash_undo(repo.path(), &token).unwrap_err();
+    assert!(err.to_string().contains("unstaged"));
+    core::discard_file(repo.path(), "b.txt").unwrap();
+    core::merge_squash_undo(repo.path(), &token).unwrap();
+}
+
+#[test]
+fn discard_untracked_file_snapshot_restores_on_undo() {
+    let repo = TempRepo::new();
+    repo.write("tracked.txt", "start\n");
+    commit_all(&repo, "base");
+    repo.write("fresh.txt", "unique content\n");
+    core::discard_file(repo.path(), "fresh.txt").unwrap();
+    assert!(!repo.dir.join("fresh.txt").exists());
+    let snapshots = core::discard_snapshots(repo.path()).unwrap();
+    assert_eq!(snapshots.len(), 1);
+    core::discard_snapshot_restore(repo.path(), &snapshots[0].id).unwrap();
+    assert_eq!(repo.read("fresh.txt"), "unique content\n");
+}
+
+#[test]
+fn interactive_rebase_signing_failure_leaves_tip_and_pause_state_intact() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("a.txt", "two\n");
+    let c1 = commit_all(&repo, "one");
+    let start = core::repo_info(repo.path()).unwrap().head_oid.unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let gpg = repo.dir.join("fail-gpg.sh");
+        std::fs::write(&gpg, "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(&gpg, std::fs::Permissions::from_mode(0o755)).unwrap();
+        core::set_config(Some(repo.path()), "commit.gpgsign", "true", false).unwrap();
+        core::set_config(Some(repo.path()), "gpg.format", "gpg", false).unwrap();
+        core::set_config(
+            Some(repo.path()),
+            "gpg.program",
+            gpg.to_str().unwrap(),
+            false,
+        )
+        .unwrap();
+    }
+    #[cfg(not(unix))]
+    {
+        return;
+    }
+    assert!(core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[todo_entry(&c1, "reword", Some("signed"))]
+    )
+    .is_err());
+    assert_eq!(
+        core::repo_info(repo.path()).unwrap().head_oid.as_deref(),
+        Some(start.as_str())
+    );
+    let head = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(&repo.dir)
+        .output()
+        .expect("git CLI available");
+    assert_eq!(String::from_utf8_lossy(&head.stdout).trim(), start);
+    let worktree = Command::new("git")
+        .args(["diff", "--name-only"])
+        .current_dir(&repo.dir)
+        .output()
+        .expect("git CLI available");
+    assert!(worktree.stdout.is_empty());
+    let index = Command::new("git")
+        .args(["diff", "--cached", "--name-only"])
+        .current_dir(&repo.dir)
+        .output()
+        .expect("git CLI available");
+    assert!(index.stdout.is_empty());
+    assert!(core::interactive_rebase_paused_state(repo.path())
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn discard_hunks_single_snapshot_restores_all() {
+    let repo = TempRepo::new();
+    let base: String = (1..=20).map(|i| format!("line {i}\n")).collect();
+    repo.write("a.txt", &base);
+    commit_all(&repo, "base");
+    let mut lines: Vec<String> = (1..=20).map(|i| format!("line {i}")).collect();
+    lines[2] = "changed line 3".to_string();
+    lines[15] = "changed line 16".to_string();
+    repo.write("a.txt", &(lines.join("\n") + "\n"));
+    let before = repo.read("a.txt");
+    core::discard_hunks(repo.path(), "a.txt", &[0, 1]).unwrap();
+    let snapshots = core::discard_snapshots(repo.path()).unwrap();
+    assert_eq!(snapshots.len(), 1);
+    core::discard_snapshot_restore(repo.path(), &snapshots[0].id).unwrap();
+    assert_eq!(repo.read("a.txt"), before);
+}
+
+#[test]
 fn cleanup_state_clears_a_stale_rebase_without_touching_files() {
     let repo = TempRepo::new();
     repo.write("f.txt", "base\n");
@@ -1884,7 +2458,7 @@ fn merge_prefers_branch_over_same_named_tag() {
     core::tag_create(repo.path(), "demo", Some(&base), None).unwrap();
 
     core::checkout_branch(repo.path(), "production").unwrap();
-    let outcome = core::merge(repo.path(), "demo", false).unwrap();
+    let outcome = core::merge(repo.path(), "demo", false, false).unwrap();
     assert_eq!(outcome.status, "fast_forward");
     assert!(repo.dir.join("demo.txt").exists());
     assert_eq!(repo.read("demo.txt"), "demo work\n");
@@ -1952,7 +2526,7 @@ fn merge_fast_forward_preserves_uncommitted_changes() {
     repo.write("a.txt", "local edit\n");
     repo.write("wip.txt", "untracked\n");
 
-    let outcome = core::merge(repo.path(), "feature", false).unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, false).unwrap();
     assert_eq!(outcome.status, "fast_forward");
     assert!(repo.dir.join("b.txt").exists());
     assert_eq!(repo.read("a.txt"), "local edit\n");
@@ -1976,7 +2550,7 @@ fn drag_merge_sequence_checkout_target_then_merge_source() {
     core::checkout_branch(repo.path(), "master").unwrap();
 
     core::checkout_branch(repo.path(), "production").unwrap();
-    let outcome = core::merge(repo.path(), "demo", false).unwrap();
+    let outcome = core::merge(repo.path(), "demo", false, false).unwrap();
     assert_eq!(outcome.status, "ok");
     assert_eq!(repo.read("feature.txt"), "demo change\n");
     assert_eq!(repo.read("prod.txt"), "production change\n");
@@ -2010,7 +2584,7 @@ fn merge_no_ff_creates_merge_commit_when_fast_forward_possible() {
     commit_all(&repo, "release work");
 
     core::checkout_branch(repo.path(), "master").unwrap();
-    let outcome = core::merge(repo.path(), "production", true).unwrap();
+    let outcome = core::merge(repo.path(), "production", true, false).unwrap();
     assert_eq!(outcome.status, "ok");
     assert_eq!(repo.read("prod.txt"), "released\n");
 
@@ -2031,7 +2605,7 @@ fn merge_no_ff_creates_merge_commit_when_fast_forward_possible() {
     );
     assert_eq!(page.commits[0].parents.len(), 2);
 
-    let outcome = core::merge(repo.path(), "production", true).unwrap();
+    let outcome = core::merge(repo.path(), "production", true, false).unwrap();
     assert_eq!(outcome.status, "up_to_date");
 }
 
@@ -2050,7 +2624,7 @@ fn merge_message_available_during_conflicted_merge_only() {
     repo.write("a.txt", "master change\n");
     commit_all(&repo, "master");
 
-    let outcome = core::merge(repo.path(), "other", false).unwrap();
+    let outcome = core::merge(repo.path(), "other", false, false).unwrap();
     assert_eq!(outcome.status, "conflicts");
 
     let message = core::merge_message(repo.path()).unwrap().unwrap();
@@ -2243,7 +2817,7 @@ fn hook_push_fixture() -> (TempRepo, TempRepo, String, String) {
 fn operation_hooks_pre_push_contract_failure_and_toggle() {
     let (repo, remote, branch, oid) = hook_push_fixture();
     install_hook(&repo, "pre-push", "printf '%s\\n' \"$@\" > .git/hook-args; cat > .git/hook-input; echo blocked-out; echo blocked-err >&2; exit 1");
-    let error = core::push(repo.path(), "origin", None, false, false, false)
+    let error = core::push(repo.path(), "origin", None, false, false, false, false)
         .err()
         .unwrap();
     let serialized = serde_json::to_value(&error).unwrap();
@@ -2266,7 +2840,7 @@ fn operation_hooks_pre_push_contract_failure_and_toggle() {
         .find_reference(&format!("refs/heads/{branch}"))
         .is_err());
     core::hook_set_enabled(repo.path(), "pre-push", false).unwrap();
-    core::push(repo.path(), "origin", None, false, false, true).unwrap();
+    core::push(repo.path(), "origin", None, false, false, true, false).unwrap();
     assert_eq!(
         bare.refname_to_id(&format!("refs/heads/{branch}"))
             .unwrap()
@@ -2278,11 +2852,11 @@ fn operation_hooks_pre_push_contract_failure_and_toggle() {
 #[test]
 fn operation_hooks_pre_push_updates_tags_and_deletion() {
     let (repo, remote, branch, first) = hook_push_fixture();
-    core::push(repo.path(), "origin", None, false, false, false).unwrap();
+    core::push(repo.path(), "origin", None, false, false, false, false).unwrap();
     install_hook(&repo, "pre-push", "cat > .git/hook-input");
     repo.write("a.txt", "two\n");
     let second = commit_all(&repo, "second");
-    core::push(repo.path(), "origin", None, false, false, false).unwrap();
+    core::push(repo.path(), "origin", None, false, false, false, false).unwrap();
     assert_eq!(
         repo.read(".git/hook-input"),
         format!("refs/heads/{branch} {second} refs/heads/{branch} {first}\n")
@@ -2328,7 +2902,7 @@ fn operation_hooks_pre_push_with_tags_and_push_url() {
         "pre-push",
         "printf '%s\\n' \"$@\" > .git/hook-args; cat > .git/hook-input",
     );
-    core::push(repo.path(), "origin", None, false, true, false).unwrap();
+    core::push(repo.path(), "origin", None, false, true, false, false).unwrap();
     assert_eq!(
         repo.read(".git/hook-args"),
         format!("origin\n{}\n", url.display())
@@ -2361,9 +2935,9 @@ fn operation_hooks_pre_push_custom_path_empty_input_and_nonexecutable() {
         false,
     )
     .unwrap();
-    core::push(repo.path(), "origin", None, false, false, false).unwrap();
+    core::push(repo.path(), "origin", None, false, false, false, false).unwrap();
     assert!(!repo.read(".git/hook-input").is_empty());
-    core::push(repo.path(), "origin", None, false, false, false).unwrap();
+    core::push(repo.path(), "origin", None, false, false, false, false).unwrap();
     assert_eq!(repo.read(".git/hook-input"), "");
     #[cfg(unix)]
     {
@@ -2371,7 +2945,7 @@ fn operation_hooks_pre_push_custom_path_empty_input_and_nonexecutable() {
         let hook = repo.dir.join(".git/custom-hooks/pre-push");
         std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
         std::fs::set_permissions(hook, std::fs::Permissions::from_mode(0o644)).unwrap();
-        core::push(repo.path(), "origin", None, false, false, false).unwrap();
+        core::push(repo.path(), "origin", None, false, false, false, false).unwrap();
     }
 }
 
@@ -2441,11 +3015,13 @@ fn operation_hooks_merge_fast_forward_normal_and_up_to_date() {
             "post-merge",
             "printf '%s\\n' \"$@\" >> .git/hook-args; echo merge-failed >&2; exit 1",
         );
-        let result = core::merge(repo.path(), "feature", no_ff).unwrap();
+        let result = core::merge(repo.path(), "feature", no_ff, false).unwrap();
         assert_eq!(result.status, if no_ff { "ok" } else { "fast_forward" });
         assert_eq!(repo.read(".git/hook-args"), "0\n");
         assert_eq!(
-            core::merge(repo.path(), "feature", no_ff).unwrap().status,
+            core::merge(repo.path(), "feature", no_ff, false)
+                .unwrap()
+                .status,
             "up_to_date"
         );
         assert_eq!(repo.read(".git/hook-args"), "0\n");
@@ -2455,12 +3031,21 @@ fn operation_hooks_merge_fast_forward_normal_and_up_to_date() {
 #[test]
 fn operation_hooks_pull_merge_and_remote_checkout() {
     let (repo, _remote, branch, first) = hook_push_fixture();
-    core::push(repo.path(), "origin", None, false, false, true).unwrap();
+    core::push(repo.path(), "origin", None, false, false, true, false).unwrap();
     repo.write("a.txt", "two\n");
     let second = commit_all(&repo, "second");
     core::branch_create(repo.path(), "feature", None, false).unwrap();
-    core::push(repo.path(), "origin", Some("feature"), false, false, false).unwrap();
-    core::push(repo.path(), "origin", None, false, false, false).unwrap();
+    core::push(
+        repo.path(),
+        "origin",
+        Some("feature"),
+        false,
+        false,
+        false,
+        false,
+    )
+    .unwrap();
+    core::push(repo.path(), "origin", None, false, false, false, false).unwrap();
     core::reset(repo.path(), &first, "hard").unwrap();
     install_hook(&repo, "post-merge", "echo \"$1\" >> .git/merge-args");
     assert_eq!(
@@ -2486,10 +3071,10 @@ fn operation_hooks_pull_merge_and_remote_checkout() {
 #[test]
 fn operation_hooks_remote_branch_fast_forward_and_checkout_failure() {
     let (repo, _remote, branch, first) = hook_push_fixture();
-    core::push(repo.path(), "origin", None, false, false, true).unwrap();
+    core::push(repo.path(), "origin", None, false, false, true, false).unwrap();
     repo.write("a.txt", "two\n");
     let second = commit_all(&repo, "second");
-    core::push(repo.path(), "origin", None, false, false, false).unwrap();
+    core::push(repo.path(), "origin", None, false, false, false, false).unwrap();
     core::reset(repo.path(), &first, "hard").unwrap();
     install_hook(
         &repo,
@@ -2544,7 +3129,9 @@ fn operation_hooks_conflicted_merge_waits_until_continue() {
     commit_all(&repo, "base change");
     install_hook(&repo, "post-merge", "echo \"$1\" >> .git/hook-args; exit 1");
     assert_eq!(
-        core::merge(repo.path(), "feature", false).unwrap().status,
+        core::merge(repo.path(), "feature", false, false)
+            .unwrap()
+            .status,
         "conflicts"
     );
     assert!(!repo.dir.join(".git/hook-args").exists());
@@ -2780,7 +3367,7 @@ fn merge_commit_is_signed_when_signing_enabled() {
     repo.write("c.txt", "master\n");
     commit_all(&repo, "master work");
 
-    let outcome = core::merge(repo.path(), "feature", false).unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, false).unwrap();
     assert_eq!(outcome.status, "ok");
 
     let header = commit_header(&repo, "HEAD");
@@ -3060,7 +3647,7 @@ fn on_remote_flags_commits_reachable_from_a_remote_tracking_ref() {
     local.write("a.txt", "base\n");
     commit_all(&local, "base");
     let origin = bare_origin(&local);
-    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
 
     local.write("b.txt", "next\n");
     let unpushed = commit_all(&local, "unpushed work");
@@ -3112,7 +3699,7 @@ fn on_remote_flags_published_and_unpushed_commits_across_a_multi_commit_page() {
     local.write("a.txt", "three\n");
     commit_all(&local, "published three");
     let origin = bare_origin(&local);
-    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
 
     local.write("b.txt", "next\n");
     commit_all(&local, "unpushed one");
@@ -4017,7 +4604,7 @@ fn worktree_list_reports_merged_once_the_branch_tip_is_contained() {
     assert!(!merged("feature"));
     assert!(!merged("wip"));
 
-    core::merge(repo.path(), "feature", false).unwrap();
+    core::merge(repo.path(), "feature", false, false).unwrap();
     assert!(merged("feature"));
     assert!(!merged("wip"));
 
@@ -4128,7 +4715,7 @@ fn push_reports_up_to_date_instead_of_pushing_again() {
     let first_tip = commit_all(&local, "one");
     let origin = bare_origin(&local);
 
-    let first = core::push(local.path(), "origin", None, false, false, true).unwrap();
+    let first = core::push(local.path(), "origin", None, false, false, true, false).unwrap();
     assert_eq!(first.status, "ok");
     let remote_tip = |name: &str| {
         let out = Command::new("git")
@@ -4140,7 +4727,7 @@ fn push_reports_up_to_date_instead_of_pushing_again() {
     };
     assert_eq!(remote_tip("master"), first_tip);
 
-    let again = core::push(local.path(), "origin", None, false, false, true).unwrap();
+    let again = core::push(local.path(), "origin", None, false, false, true, false).unwrap();
     assert_eq!(again.status, "up_to_date", "{}", again.message);
     assert!(
         again.message.contains("already up to date"),
@@ -4161,10 +4748,148 @@ fn push_reports_up_to_date_instead_of_pushing_again() {
 
     local.write("a.txt", "two\n");
     let second_tip = commit_all(&local, "two");
-    let moved = core::push(local.path(), "origin", None, false, false, true).unwrap();
+    let moved = core::push(local.path(), "origin", None, false, false, true, false).unwrap();
     assert_eq!(moved.status, "ok");
     assert_eq!(remote_tip("master"), second_tip);
 
+    let _ = std::fs::remove_dir_all(&origin);
+}
+
+#[test]
+fn force_push_with_lease_refuses_when_remote_moved_and_keeps_tracking_ref() {
+    let local = TempRepo::new();
+    local.write("a.txt", "one\n");
+    let _ = commit_all(&local, "one");
+    let origin = bare_origin(&local);
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
+    let other = clone_of(&origin, &local, "lease");
+    other.write("a.txt", "other\n");
+    commit_all(&other, "other push");
+    core::push(other.path(), "origin", None, false, false, true, false).unwrap();
+    local.write("a.txt", "rewrite\n");
+    commit_all(&local, "rewrite local");
+    let tracked_before = git2::Repository::open(local.path())
+        .unwrap()
+        .find_reference("refs/remotes/origin/master")
+        .unwrap()
+        .target()
+        .unwrap();
+    let err = core::push(local.path(), "origin", None, true, false, true, false).unwrap_err();
+    assert!(err.to_string().contains("force push refused"));
+    let tracked_after = git2::Repository::open(local.path())
+        .unwrap()
+        .find_reference("refs/remotes/origin/master")
+        .unwrap()
+        .target()
+        .unwrap();
+    assert_eq!(tracked_before, tracked_after);
+    core::push(local.path(), "origin", None, true, false, true, true).unwrap();
+    let _ = std::fs::remove_dir_all(&origin);
+}
+
+#[test]
+fn force_push_lease_uses_pushurl_when_querying_remote_tip() {
+    let local = TempRepo::new();
+    local.write("a.txt", "one\n");
+    commit_all(&local, "one");
+    let fetch_bare = bare_origin(&local);
+    let push_dir = local.dir.with_file_name(format!(
+        "{}-push-origin",
+        local.dir.file_name().unwrap().to_string_lossy()
+    ));
+    git2::Repository::init_bare(&push_dir).unwrap();
+    core::set_config(
+        Some(local.path()),
+        "remote.origin.url",
+        &format!("file://{}", fetch_bare.display()),
+        false,
+    )
+    .unwrap();
+    core::set_config(
+        Some(local.path()),
+        "remote.origin.pushurl",
+        &format!("file://{}", push_dir.display()),
+        false,
+    )
+    .unwrap();
+    core::push(local.path(), "origin", None, false, false, false, false).unwrap();
+    let other_dir = local.dir.with_file_name(format!(
+        "{}-pusher",
+        local.dir.file_name().unwrap().to_string_lossy()
+    ));
+    let status = Command::new("git")
+        .args([
+            "-c",
+            "core.autocrlf=false",
+            "clone",
+            "-q",
+            push_dir.to_str().unwrap(),
+            other_dir.to_str().unwrap(),
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let other = TempRepo { dir: other_dir };
+    core::set_config(Some(other.path()), "user.name", "Other User", false).unwrap();
+    core::set_config(
+        Some(other.path()),
+        "user.email",
+        "other@gitmoire.dev",
+        false,
+    )
+    .unwrap();
+    core::set_config(Some(other.path()), "core.autocrlf", "false", false).unwrap();
+    other.write("a.txt", "on push remote\n");
+    commit_all(&other, "on push remote");
+    core::push(other.path(), "origin", None, false, false, true, false).unwrap();
+    let drop_tracking = Command::new("git")
+        .args(["update-ref", "-d", "refs/remotes/origin/master"])
+        .current_dir(&local.dir)
+        .status()
+        .expect("git CLI available");
+    assert!(drop_tracking.success());
+    local.write("a.txt", "rewrite\n");
+    commit_all(&local, "rewrite local");
+    let push_out = core::push(local.path(), "origin", None, true, false, false, false);
+    let err = push_out.expect_err("expected force push refusal from pushurl remote");
+    let message = err.to_string();
+    assert!(
+        message.contains("no tracking ref"),
+        "unexpected error: {message}"
+    );
+    let _ = std::fs::remove_dir_all(&fetch_bare);
+    let _ = std::fs::remove_dir_all(&push_dir);
+}
+
+#[test]
+fn force_push_lease_allows_missing_remote_branch_and_no_tracking_ref() {
+    let local = TempRepo::new();
+    local.write("a.txt", "one\n");
+    commit_all(&local, "one");
+    let origin = bare_origin(&local);
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
+    core::branch_create(local.path(), "fresh", None, true).unwrap();
+    core::push(
+        local.path(),
+        "origin",
+        Some("fresh"),
+        true,
+        false,
+        true,
+        false,
+    )
+    .unwrap();
+    core::remote_delete_branch(local.path(), "origin", "fresh").unwrap();
+    core::push(
+        local.path(),
+        "origin",
+        Some("fresh"),
+        true,
+        false,
+        true,
+        false,
+    )
+    .unwrap();
     let _ = std::fs::remove_dir_all(&origin);
 }
 
@@ -4220,7 +4945,7 @@ fn pull_with_skip_fetch_does_not_touch_the_network() {
     );
     commit_all(&local, "base");
     let origin = bare_origin(&local);
-    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
     let other = clone_of(&origin, &local, "other");
 
     local.write(
@@ -4228,7 +4953,7 @@ fn pull_with_skip_fetch_does_not_touch_the_network() {
 ",
     );
     commit_all(&local, "two");
-    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
 
     core::pull_with(other.path(), "origin", None, true).unwrap();
     assert_eq!(
@@ -4251,12 +4976,12 @@ fn pull_rebases_when_asked_or_configured_and_merges_otherwise() {
     local.write("a.txt", "base\n");
     commit_all(&local, "base");
     let origin = bare_origin(&local);
-    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
     let other = clone_of(&origin, &local, "other");
 
     local.write("a.txt", "two\n");
     commit_all(&local, "two");
-    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
     other.write("b.txt", "mine\n");
     commit_all(&other, "mine");
     let outcome = core::pull(other.path(), "origin", Some("rebase")).unwrap();
@@ -4266,7 +4991,7 @@ fn pull_rebases_when_asked_or_configured_and_merges_otherwise() {
 
     local.write("a.txt", "three\n");
     commit_all(&local, "three");
-    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
     other.write("c.txt", "again\n");
     commit_all(&other, "again");
     core::set_config(Some(other.path()), "pull.rebase", "true", false).unwrap();
@@ -4276,7 +5001,7 @@ fn pull_rebases_when_asked_or_configured_and_merges_otherwise() {
 
     local.write("a.txt", "four\n");
     commit_all(&local, "four");
-    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
     other.write("d.txt", "merge me\n");
     commit_all(&other, "merge me");
     let outcome = core::pull(other.path(), "origin", Some("merge")).unwrap();
@@ -5529,7 +6254,7 @@ fn on_remote_handles_many_remote_branches_and_partially_published_branches() {
     local.write("a.txt", "base\n");
     let base = commit_all(&local, "base");
     let origin = bare_origin(&local);
-    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
 
     for i in 0..5 {
         core::branch_create(
@@ -5548,6 +6273,7 @@ fn on_remote_handles_many_remote_branches_and_partially_published_branches() {
             false,
             false,
             true,
+            false,
         )
         .unwrap();
         local.write(&format!("t{i}.txt"), "y\n");
@@ -6037,7 +6763,7 @@ fn diverged_pair() -> (TempRepo, TempRepo, PathBuf) {
     );
     commit_all(&local, "base");
     let origin = bare_origin(&local);
-    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
     let other = clone_of(&origin, &local, "other");
     (local, other, origin)
 }
@@ -6053,7 +6779,7 @@ fn pull_preview_reports_up_to_date_and_fast_forward() {
 ",
     );
     commit_all(&local, "two");
-    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
     other.write(
         "b.txt", "dirty
 ",
@@ -6084,7 +6810,7 @@ fn pull_preview_names_merge_conflicts_without_touching_the_tree() {
 ",
     );
     commit_all(&local, "theirs");
-    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
     other.write(
         "a.txt", "mine
 ",
@@ -6117,7 +6843,7 @@ fn pull_preview_is_clean_for_independent_changes_and_lists_dirty_files_for_rebas
 ",
     );
     commit_all(&local, "theirs");
-    core::push(local.path(), "origin", None, false, false, true).unwrap();
+    core::push(local.path(), "origin", None, false, false, true, false).unwrap();
     other.write(
         "b.txt", "mine
 ",
@@ -7212,7 +7938,10 @@ fn amend_can_move_tags_to_the_amended_commit() {
     let original = commit_all(&repo, "feat: original");
     core::tag_create(repo.path(), "v1.0.0", None, Some("release 1.0.0")).unwrap();
     core::tag_create(repo.path(), "light", None, None).unwrap();
-    assert_eq!(core::head_tags(repo.path()).unwrap(), vec!["light", "v1.0.0"]);
+    assert_eq!(
+        core::head_tags(repo.path()).unwrap(),
+        vec!["light", "v1.0.0"]
+    );
 
     let kept = core::with_retag(repo.path(), false, || {
         core::amend_message(repo.path(), "feat: reworded")
@@ -7220,7 +7949,10 @@ fn amend_can_move_tags_to_the_amended_commit() {
     .unwrap();
     assert_ne!(kept, original);
     let tags = core::tag_list(repo.path()).unwrap();
-    assert!(tags.iter().all(|t| t.target_oid == original), "tags stay put without retag");
+    assert!(
+        tags.iter().all(|t| t.target_oid == original),
+        "tags stay put without retag"
+    );
 
     core::tag_delete(repo.path(), "v1.0.0").unwrap();
     core::tag_delete(repo.path(), "light").unwrap();

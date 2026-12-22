@@ -8,7 +8,8 @@ import { useAiWork } from '@/features/ai/workStore';
 import { useSettings } from '@/features/settings/store';
 import { ensureRepoProfile } from '@/features/settings/profiles';
 import { useUi } from '@/features/ui/store';
-import { useUndo } from '@/features/history/undoStore';
+import { captureDiscardUndo, useUndo } from '@/features/history/undoStore';
+import { modKey } from '@/shared/utils';
 import { useCommitDraft } from '@/features/commit/draftStore';
 import { amendWithLfsGuard, commitWithLfsGuard } from '@/features/commit/lfsGuard';
 
@@ -37,7 +38,10 @@ async function discardAllUnstaged(path: string): Promise<void> {
   const isSubmodule = (file: string) => submodules.some((s) => s.path === file);
   const before = unstagedCount();
   try {
-    const remaining = await ipc.discardAll(path);
+    let remaining: string[] = [];
+    await captureDiscardUndo(path, 'Discard all unstaged', async () => {
+      remaining = await ipc.discardAll(path);
+    });
     if (useRepo.getState().repo?.path !== path) return;
     await useRepo.getState().refreshStatus();
     await useRepo.getState().refreshLfs();
@@ -69,7 +73,7 @@ export function requestDiscardAllUnstaged(): Promise<void> {
     {
       title: `Discard all ${count} change${count === 1 ? '' : 's'}?`,
       description:
-        'Every unstaged change will be reverted and untracked files will be deleted. This cannot be undone — not even with ⌘Z.',
+        `Every unstaged change will be reverted and untracked files will be removed. Use ${modKey()}+Z to restore what the snapshot captured.`,
       confirmLabel: 'Discard all',
       destructive: true,
     },

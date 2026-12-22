@@ -21,7 +21,8 @@ import { aiConfigured, getAiProvider } from '@/features/ai/client';
 import { useAiWork } from '@/features/ai/workStore';
 import { useSettings } from '@/features/settings/store';
 import { ensureRepoProfile } from '@/features/settings/profiles';
-import { useUndo } from '@/features/history/undoStore';
+import { captureDiscardUndo, useUndo } from '@/features/history/undoStore';
+import { modKey } from '@/shared/utils';
 import { celebrateCommit } from '@/shared/easterEggs';
 import { DONE, failToast } from '@/shared/copy';
 import { useCommitDraft } from '@/features/commit/draftStore';
@@ -93,13 +94,16 @@ export function AgentsCommitPanel({ repoPath, files }: { repoPath: string; files
     const ok = await confirmDialog({
       title: `Discard ${unstagedCount} unstaged change${unstagedCount === 1 ? '' : 's'}?`,
       description:
-        'Unstaged changes in these files are reverted, and untracked files are deleted. This cannot be undone.',
+        `Unstaged changes are reverted and untracked files are removed. Use ${modKey()}+Z to restore what the snapshot captured.`,
       confirmLabel: 'Discard',
       destructive: true,
     });
     if (!ok) return;
     try {
-      const remaining = await ipc.discardAll(repoPath);
+      let remaining: string[] = [];
+      await captureDiscardUndo(repoPath, 'Discard all unstaged', async () => {
+        remaining = await ipc.discardAll(repoPath);
+      });
       await refreshAgentGit(repoPath);
       if (remaining.length > 0) {
         const listed =
