@@ -3,21 +3,24 @@ import {
   OpenCodeOutputTail,
   OPENCODE_OUTPUT_TAIL_CHARS,
   blockOpenCodeRestartLoop,
-  epilogueScanText,
   freshOpenCodeRestartState,
   opencodeSelfUpdateExitSignal,
   planOpenCodeAutoRestart,
   stripTerminalAnsi,
 } from '@/features/agents/opencodeSelfUpdate';
 
+const ALT_ENTER = '\x1b[?1049h';
+
 const ALT_EXIT = '\x1b[?1049l';
 
 describe('opencode self-update detection', () => {
   it('matches OpenCode epilogue wording with ANSI styling after alternate-screen exit', () => {
-    const raw =
-      `${ALT_EXIT}  \x1b[90mRun \x1b[0m\x1b[1mopencode\x1b[0m\x1b[90m to use \x1b[0m\x1b[1m2.0.21\x1b[0m\n`;
-    expect(stripTerminalAnsi(epilogueScanText(raw))).toBe('Run opencode to use 2.0.21');
-    expect(opencodeSelfUpdateExitSignal(epilogueScanText(raw))).toBe(true);
+    const tail = new OpenCodeOutputTail();
+    tail.append(
+      `${ALT_EXIT}  \x1b[90mRun \x1b[0m\x1b[1mopencode\x1b[0m\x1b[90m to use \x1b[0m\x1b[1m2.0.21\x1b[0m\n`,
+    );
+    expect(stripTerminalAnsi(tail.snapshotForSignal())).toBe('Run opencode to use 2.0.21');
+    expect(opencodeSelfUpdateExitSignal(tail.snapshotForSignal())).toBe(true);
   });
 
   it('detects the signal when the line is split across PTY chunks', () => {
@@ -43,8 +46,9 @@ describe('opencode self-update detection', () => {
   });
 
   it('does not treat a partial line in chat as the epilogue', () => {
-    const scan = `${ALT_EXIT}please Run opencode to use 9.9.9 thanks\n`;
-    expect(opencodeSelfUpdateExitSignal(scan)).toBe(false);
+    const tail = new OpenCodeOutputTail();
+    tail.append(`${ALT_EXIT}please Run opencode to use 9.9.9 thanks\n`);
+    expect(opencodeSelfUpdateExitSignal(tail.snapshotForSignal())).toBe(false);
   });
 
   it('keeps post-alternate-screen text when the 8 KiB tail drops the marker', () => {
@@ -55,9 +59,20 @@ describe('opencode self-update detection', () => {
     expect(opencodeSelfUpdateExitSignal(tail.snapshotForSignal())).toBe(true);
   });
 
-  it('fails closed when no alternate-screen exit was ever seen', () => {
+  it('matches the epilogue in the last lines when no alternate-screen sequences were seen', () => {
     const tail = new OpenCodeOutputTail();
+    tail.append('noise\n');
     tail.append('Run opencode to use 8.8.8\n');
+    expect(tail.hasAlternateScreenEnter()).toBe(false);
+    expect(tail.hasAlternateScreenExit()).toBe(false);
+    expect(opencodeSelfUpdateExitSignal(tail.snapshotForSignal())).toBe(true);
+  });
+
+  it('fails closed when alternate-screen enter was seen without exit', () => {
+    const tail = new OpenCodeOutputTail();
+    tail.append(`${ALT_ENTER}Run opencode to use 8.8.8\n`);
+    expect(tail.hasAlternateScreenEnter()).toBe(true);
+    expect(tail.hasAlternateScreenExit()).toBe(false);
     expect(tail.snapshotForSignal()).toBe('');
     expect(opencodeSelfUpdateExitSignal(tail.snapshotForSignal())).toBe(false);
   });

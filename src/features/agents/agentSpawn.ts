@@ -1,4 +1,4 @@
-import { agentSpawnBridge } from './agentSpawnBridge';
+import { ipc, isTauri, listen } from '@/core/ipc';
 import { flushTerminalInput } from '@/features/terminal/inputBuffer';
 import { hookFamily, notifyArgsFor } from './notifyHooks';
 import { raiseAgentAttention } from './notify';
@@ -63,8 +63,8 @@ function cleanTitle(raw: string, program: string): string | null {
 async function agentEnvForSpawn(
   env?: Record<string, string>,
 ): Promise<Record<string, string> | undefined> {
-  if (!env?.GITMOIRE_AGENT || env.GITMOIRE_CLI || !agentSpawnBridge.isTauri()) return env;
-  const cli = await agentSpawnBridge.ipc.orchestraCliEnv().catch(() => null);
+  if (!env?.GITMOIRE_AGENT || env.GITMOIRE_CLI || !isTauri()) return env;
+  const cli = await ipc.orchestraCliEnv().catch(() => null);
   if (!cli) return env;
   return { ...env, GITMOIRE_CLI: cli.exe, GITMOIRE_PATH_PREPEND: cli.dir };
 }
@@ -91,13 +91,13 @@ async function detachAgentTerm(session: AgentSession): Promise<void> {
   if (session.termId !== null) {
     const id = session.termId;
     session.termId = null;
-    await agentSpawnBridge.ipc.termKill(id).catch(() => null);
+    await ipc.termKill(id).catch(() => null);
   }
   session.send = null;
 }
 
 function ensureAgentTerminalHooks(session: AgentSession, tab: AgentSpawnSpec): void {
-  if (!agentSpawnBridge.isTauri() || terminalHooksInstalled.has(session)) return;
+  if (!isTauri() || terminalHooksInstalled.has(session)) return;
   terminalHooksInstalled.add(session);
   const { terminal } = session;
   terminal.onBell(() => {
@@ -110,7 +110,7 @@ function ensureAgentTerminalHooks(session: AgentSession, tab: AgentSpawnSpec): v
   });
   terminal.onResize(({ cols, rows }) => {
     const id = session.termId;
-    if (id !== null) void agentSpawnBridge.ipc.termResize(id, cols, rows);
+    if (id !== null) void ipc.termResize(id, cols, rows);
   });
 }
 
@@ -124,28 +124,23 @@ async function finishAgentExit(
   repoPath: string,
   tab: AgentSpawnSpec,
   termId: number,
-  opencode: OpenCodeSessionMeta | null,
+  opencode: OpenCodeSessionMeta,
 ): Promise<void> {
   if (session.killed || session.termId !== termId) return;
   clearOpenCodeGrace(opencode);
 
-  let restart = false;
-  if (opencode && isOpenCodeProgram(tab.program)) {
-    const signal = opencodeSelfUpdateExitSignal(opencode.tail.snapshotForSignal());
-    const now = Date.now();
-    const plan = planOpenCodeAutoRestart(opencode.restart, signal, now);
-    opencode.restart = plan.state;
-    restart = plan.restart;
-  }
+  const signal = opencodeSelfUpdateExitSignal(opencode.tail.snapshotForSignal());
+  const now = Date.now();
+  const plan = planOpenCodeAutoRestart(opencode.restart, signal, now);
+  opencode.restart = plan.state;
 
-  if (restart) {
+  if (plan.restart) {
     session.terminal.writeln('\r\n[OpenCode updated, restarting]\r\n');
     await detachAgentTerm(session);
     await startAgentProcess(session, repoPath, tab, { deliverInitialPrompt: false });
     return;
   }
 
-  await detachAgentTerm(session);
   markAgentExited(tab);
 }
 
@@ -194,23 +189,13 @@ async function handleAgentExit(
 ): Promise<void> {
   if (session.killed || session.termId !== termId) return;
 
-  if (opencode && isOpenCodeProgram(tab.program)) {
-    await waitForOpenCodeEpilogue(session, termId, opencode);
-    await finishAgentExit(session, repoPath, tab, termId, opencode);
+  if (!opencode) {
+    markAgentExited(tab);
     return;
   }
 
+  await waitForOpenCodeEpilogue(session, termId, opencode);
   await finishAgentExit(session, repoPath, tab, termId, opencode);
-}
-
-export async function startAgentProcessForTest(
-  session: AgentSession,
-  repoPath: string,
-  tab: AgentSpawnSpec,
-  opts: { deliverInitialPrompt: boolean },
-): Promise<void> {
-  ensureAgentTerminalHooks(session, tab);
-  await startAgentProcess(session, repoPath, tab, opts);
 }
 
 async function startAgentProcess(
@@ -232,7 +217,7 @@ async function startAgentProcess(
     opts.deliverInitialPrompt && tab.initialPrompt ? tab.initialPrompt : null;
   if (pendingPrompt) useAgents.getState().consumeInitialPrompt(tab.tabId, tab.paneId);
 
-  if (!agentSpawnBridge.isTauri()) {
+  if (!isTauri()) {
     terminal.writeln(`gitmoire demo — ${tab.name} agent terminal.`);
     if (pendingPrompt) terminal.writeln(pendingPrompt);
     terminal.write('$ ');
@@ -247,31 +232,24 @@ async function startAgentProcess(
 
   try {
     if (isOpenCodeProgram(tab.program)) {
-      await agentSpawnBridge.ipc.orchestraInstallOpenCodePlugin().catch(() => null);
+      await ipc.orchestraInstallOpenCodePlugin().catch(() => null);
     }
     const env = await agentEnvForSpawn(tab.env);
     if (hookFamily(tab.program) === 'cursor') {
-      await agentSpawnBridge.ipc.orchestraInstallCursorHooks().catch(() => null);
+      await ipc.orchestraInstallCursorHooks().catch(() => null);
     }
     const args = [...(tab.args ?? []), ...notifyArgsFor(tab.program, tab.args ?? [], env)];
-    const id = await agentSpawnBridge.ipc.termCreate(
-      repoPath,
-      terminal.cols,
-      terminal.rows,
-      tab.program,
-      args,
-      env,
-    );
+    const id = await ipc.termCreate(repoPath, terminal.cols, terminal.rows, tab.program, args, env);
     if (session.killed) {
-      void agentSpawnBridge.ipc.termKill(id);
+      void ipc.termKill(id);
       return;
     }
     session.termId = id;
     session.exited = false;
-    session.send = (data) => void agentSpawnBridge.ipc.termWrite(id, data);
+    session.send = (data) => void ipc.termWrite(id, data);
     flushTerminalInput(session);
 
-    const dataUnlisten = await agentSpawnBridge.listen(`term-data-${id}`, (payload) => {
+    const dataUnlisten = await listen(`term-data-${id}`, (payload) => {
       const data = (payload as { data: string }).data;
       opencode?.tail.append(data);
       opencode?.onGraceData?.();
@@ -288,9 +266,9 @@ async function startAgentProcess(
       const pastePrompt = () => {
         if (pasted || session.killed || session.termId !== id) return;
         pasted = true;
-        void agentSpawnBridge.ipc.termWrite(id, pendingPrompt);
+        void ipc.termWrite(id, pendingPrompt);
       };
-      const firstOutputUnlisten = await agentSpawnBridge.listen(`term-data-${id}`, () => {
+      const firstOutputUnlisten = await listen(`term-data-${id}`, () => {
         firstOutputUnlisten();
         window.setTimeout(pastePrompt, 1200);
       });
@@ -302,7 +280,7 @@ async function startAgentProcess(
       window.setTimeout(pastePrompt, 5000);
     }
 
-    const exitUnlisten = await agentSpawnBridge.listen(`term-exit-${id}`, () => {
+    const exitUnlisten = await listen(`term-exit-${id}`, () => {
       void handleAgentExit(session, repoPath, tab, id, opencode);
     });
     if (session.killed) {
