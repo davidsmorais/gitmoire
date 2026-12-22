@@ -2,7 +2,6 @@ use std::path::Path;
 
 use git2::{ApplyLocation, DiffFormat, DiffOptions, Repository};
 
-#[cfg(windows)]
 fn worktree_needs_git_autocrlf_sync(repo: &Repository) -> bool {
     repo.config()
         .ok()
@@ -10,7 +9,6 @@ fn worktree_needs_git_autocrlf_sync(repo: &Repository) -> bool {
         .is_some_and(|value| value != "false")
 }
 
-#[cfg(windows)]
 fn sync_worktree_after_libgit2_checkout(path: &str, repo: &Repository) -> AppResult<()> {
     if !worktree_needs_git_autocrlf_sync(repo) {
         return Ok(());
@@ -284,7 +282,6 @@ pub fn discard_all(path: &str) -> AppResult<Vec<String>> {
         let mut builder = git2::build::CheckoutBuilder::new();
         builder.force().update_index(false);
         repo.checkout_index(None, Some(&mut builder))?;
-        #[cfg(windows)]
         sync_worktree_after_libgit2_checkout(path, &repo)?;
 
         let _ = super::lfs::smudge_repo(&repo);
