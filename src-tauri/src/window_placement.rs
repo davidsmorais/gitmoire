@@ -87,7 +87,10 @@ pub fn apply_clamped_saved_state(window: &tauri::WebviewWindow) -> Result<(), St
         })
         .collect();
     let scale_factor = window.scale_factor().map_err(|e| e.to_string())?;
-    let maximized = window.is_maximized().map_err(|e| e.to_string())?;
+    let was_maximized = window.is_maximized().map_err(|e| e.to_string())?;
+    if was_maximized {
+        window.unmaximize().map_err(|e| e.to_string())?;
+    }
     let pos = window.outer_position().map_err(|e| e.to_string())?;
     let inner = window.inner_size().map_err(|e| e.to_string())?;
     let saved = SavedWindow {
@@ -95,9 +98,8 @@ pub fn apply_clamped_saved_state(window: &tauri::WebviewWindow) -> Result<(), St
         y: pos.y,
         width: inner.width,
         height: inner.height,
-        maximized,
+        maximized: was_maximized,
     };
-    let was_maximized = maximized;
     let visible = titlebar_visible_on_any_monitor(
         saved.x,
         saved.y,
@@ -106,13 +108,10 @@ pub fn apply_clamped_saved_state(window: &tauri::WebviewWindow) -> Result<(), St
         scale_factor,
         &monitors,
     );
-    if was_maximized && visible {
-        return Ok(());
-    }
-    if was_maximized {
-        window.unmaximize().map_err(|e| e.to_string())?;
-    }
-    if !was_maximized && visible {
+    if visible {
+        if was_maximized {
+            let _ = window.maximize();
+        }
         return Ok(());
     }
     let min_w = logical_min_physical(DEFAULT_MIN_WIDTH, scale_factor);

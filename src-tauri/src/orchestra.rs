@@ -18,7 +18,6 @@ use crate::error::{AppError, AppResult};
 use crate::orchestra_log;
 
 pub const EVENT: &str = "orchestra-message";
-pub(crate) const LOG_FILE: &str = "messages.jsonl";
 const HEARTBEAT_FILE: &str = "app.alive";
 const APP_CURSOR_FILE: &str = "app.cursor";
 const REPLAY_WINDOW_MS: u64 = 10 * 60 * 1000;
@@ -193,10 +192,6 @@ impl Bus {
             .or_else(crate::wizard::default_config_dir)
             .ok_or("could not locate the gitmoire config directory")?;
         Ok(Self::new(base.join("orchestration")))
-    }
-
-    pub(crate) fn log_path(&self) -> PathBuf {
-        self.dir.join(LOG_FILE)
     }
 
     pub fn new_id() -> String {
@@ -1319,7 +1314,7 @@ name: gitmoire-orchestration
         assert_eq!(first.len(), 1);
         let mut file = OpenOptions::new()
             .append(true)
-            .open(bus.log_path())
+            .open(bus.dir.join("messages.jsonl"))
             .unwrap();
         file.write_all(b"{\"id\":\"x\"").unwrap();
         let (second, same) = bus.read_from(offset);
