@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🐛 Fixes
+
+- **Linux releases build again, and the AppImage runs for every user.** The release workflow's AppImage permission check measured directories after extracting with the AppImage's own runtime, which masks them to `0700` no matter what modes are stored in the image — so healthy builds failed verification and no Linux release could ship. The check now reads the stored squashfs modes directly. The one real defect it was masking is fixed at the source: `AppRun.wrapped` was packed with mode `0770` (copied from the bundler's downloaded runtime), so unprivileged users got "Permission denied" launching the AppImage; the build now pre-seeds that runtime with world-executable permissions.
 
 ## [1.2.1] — 2026-12-21
 

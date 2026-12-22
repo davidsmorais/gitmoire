@@ -629,6 +629,25 @@
   `failed to run linuxdeploy` (runs 50871601558, 50871629868, after a5f5a290).
   Use `if ...; fi` and finish with `true`.
 
+- **G48c — AppImage permission checks must read stored squashfs modes, not
+  `--appimage-extract` output**: the continuous type2 runtime prepended to
+  release AppImages masks extracted directory modes to `0700` regardless of
+  the modes stored in the squashfs (verified against the shipped v1.1.1
+  AppImage: stored dirs are `0755`, extracted dirs are `0700`), so the CI
+  verify step false-failed every directory and killed the Linux release
+  (run 50908303912, v1.2.1). The one real stored defect is `AppRun.wrapped`
+  at `0770`: Tauri downloads `AppRun-<arch>` into its cache with mode `0770`
+  and the appimage plugin copies it into the AppDir after the GTK plugin
+  runs, so no plugin-tail chmod can fix it. `scripts/tauri-build.mjs`
+  pre-seeds the cache file from the `apprun-old` binary release and chmods
+  it `0755` before bundling (the bundler reuses the cache), forces umask
+  `022`, and the workflow now verifies stored modes by scanning the
+  AppImage for the squashfs payload and parsing `unsquashfs -ll` instead of
+  extracting. Repacking the finished AppImage was rejected: `appimagetool`
+  versions and runtime flavours (Tauri's 31 KB `apprun-old` vs the 944 KB
+  continuous runtime) only pair up in the exact combination the plugin
+  already uses, and a mismatch produces images the runtime cannot extract.
+
 - **G49 — Linear rides the existing secret and HTTP plumbing, and agent prompts
   are pasted, never submitted**: the Linear personal API key reuses the AI-key
   keyring namespace (`ai:linear` via `ipc.aiKeyGet/aiKeySet`) so no new Rust

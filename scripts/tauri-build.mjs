@@ -24,6 +24,7 @@ if (!env.TAURI_SIGNING_PRIVATE_KEY) {
 }
 
 if (isLinux) {
+  process.umask(0o022);
   env.NO_STRIP = '1';
   const patch = spawnSync('bash', [path.join(scriptDir, 'patch-linuxdeploy-gtk.sh')], {
     cwd: rootDir,
@@ -35,6 +36,42 @@ if (isLinux) {
         'cannot fail AppImage bundling later with a cryptic `failed to run linuxdeploy`.',
     );
     process.exit(patch.status ?? 1);
+  }
+  const cacheDir = path.join(os.homedir(), '.cache', 'tauri');
+  const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
+  const appRun = path.join(cacheDir, `AppRun-${arch}`);
+  if (!fs.existsSync(appRun)) {
+    fs.mkdirSync(cacheDir, { recursive: true });
+    const download = spawnSync(
+      'curl',
+      [
+        '-fsSL',
+        `https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-${arch}`,
+        '-o',
+        appRun,
+      ],
+      { cwd: rootDir, stdio: 'inherit' },
+    );
+    if (download.status !== 0) {
+      fs.rmSync(appRun, { force: true });
+      console.warn(
+        'warning: could not pre-seed the AppRun runtime in the tauri cache; the bundler will download it itself',
+      );
+    }
+  }
+  for (const name of [
+    `AppRun-${arch}`,
+    'linuxdeploy-x86_64.AppImage',
+    'linuxdeploy-plugin-appimage.AppImage',
+    'linuxdeploy-plugin-appimage-x86_64.AppImage',
+    'linuxdeploy-plugin-appimage-aarch64.AppImage',
+  ]) {
+    const cached = path.join(cacheDir, name);
+    try {
+      fs.chmodSync(cached, fs.statSync(cached).mode | 0o555);
+    } catch {
+      continue;
+    }
   }
 }
 

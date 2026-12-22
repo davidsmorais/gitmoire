@@ -237,25 +237,48 @@ jobs:
             exit 1
           fi
 
+      # Stored squashfs modes are what mounted AppImages enforce. Checking them
+      # via --appimage-extract is unreliable: the continuous runtime masks
+      # extracted directory modes to 0700, failing healthy images (run
+      # 50908303912), while the one real defect (AppRun.wrapped stored 0770)
+      # must still be caught. Parse the squashfs listing instead.
       - name: Verify AppImage files are world-readable and launchers executable
         if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
+          sudo apt-get install -y -qq squashfs-tools >/dev/null
           img="$(find src-tauri/target -type f -name '*.AppImage' -path '*/release/bundle/appimage/*' | head -n1)"
           [ -n "$img" ] || { echo "::error::no AppImage found"; exit 1; }
-          work="$(mktemp -d)"
-          cp "$img" "$work/app.AppImage"
-          chmod +x "$work/app.AppImage"
-          (cd "$work" && ./app.AppImage --appimage-extract >/dev/null)
-          root="$work/squashfs-root"
-          bad="$(find "$root" ! -type l ! -perm -o+r -print; find "$root" -type d ! -type l ! -perm -o+x -print)"
-          for f in AppRun AppRun.wrapped; do
-            if [ -e "$root/$f" ] && [ -z "$(find "$root/$f" -perm -o+x)" ]; then bad="$bad $root/$f"; fi
-          done
-          if [ -n "$(printf '%s' "$bad" | tr -d '[:space:]')" ]; then
+          offset="$(IMG="$img" python3 - <<'PY'
+          import os, subprocess
+          with open(os.environ["IMG"], "rb") as f:
+              head = f.read(4 * 1024 * 1024)
+          start = 0
+          while True:
+              i = head.find(b"hsqs", start)
+              if i < 0:
+                  break
+              r = subprocess.run(
+                  ["unsquashfs", "-offset", str(i), "-s", os.environ["IMG"]],
+                  capture_output=True,
+              )
+              if r.returncode == 0:
+                  print(i)
+                  break
+              start = i + 1
+          PY
+          )"
+          [ -n "$offset" ] || { echo "::error::no valid squashfs payload found in $img"; exit 1; }
+          listing="$(unsquashfs -offset "$offset" -ll "$img")"
+          bad="$(printf '%s\n' "$listing" | awk '
+            $1 ~ /^d/ && substr($1, 10, 1) != "x" { print }
+            $1 ~ /^-/ && substr($1, 8, 1) != "r" { print }
+            /\/AppRun(\.wrapped)?$/ && $1 ~ /^-/ && substr($1, 10, 1) != "x" { print }
+          ')"
+          if [ -n "$bad" ]; then
             printf '%s\n' "$bad"
-            echo "::error::AppImage has files not readable/executable by everyone (AppRun.wrapped: Permission denied for unprivileged users)"
+            echo "::error::AppImage has files not readable/executable by everyone (stored modes deny unprivileged users, e.g. AppRun.wrapped)"
             exit 1
           fi
 

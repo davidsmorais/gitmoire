@@ -100,10 +100,15 @@ old_strip = (
     'rm -f "$APPDIR"/usr/lib*/libwayland-*.so* "$APPDIR"/usr/lib/*-linux-gnu/libwayland-*.so*\n'
 )
 src = src.replace(old_strip, '')
-if 'gitmoire: strip bundled libwayland v2' not in src:
+old_strip_v2 = (
+    '\n# gitmoire: strip bundled libwayland v2 (use the host\'s, see DECISIONS.md G47)\n'
+    'find "$APPDIR" \\( -type f -o -type l \\) -name \'libwayland-*.so*\' -print -delete\n'
+)
+src = src.replace(old_strip_v2, '')
+if 'gitmoire: strip bundled libwayland v3' not in src:
     src += '''
-# gitmoire: strip bundled libwayland v2 (use the host's, see DECISIONS.md G47)
-find "$APPDIR" \\( -type f -o -type l \\) -name 'libwayland-*.so*' -print -delete
+# gitmoire: strip bundled libwayland v3 (use the host's, see DECISIONS.md G47)
+find "$APPDIR" \\( -type f -o -type l \\) -name 'libwayland-*.so*' -print -delete || true
 '''
 # Catalog testers run the AppImage as an unprivileged user: a launcher cached
 # with mode 0770 (or root-owned files) fails with "AppRun.wrapped: Permission
@@ -121,10 +126,20 @@ old_perm = (
     'done\n'
 )
 src = src.replace(old_perm, '')
-if 'gitmoire: world-readable AppDir v2' not in src:
+old_perm_v2 = (
+    '\n# gitmoire: world-readable AppDir v2 (AppRun.wrapped must be executable for everyone)\n'
+    'chmod -R a+rX "$APPDIR" || true\n'
+    'for launcher in "$APPDIR/AppRun" "$APPDIR/AppRun.wrapped"; do\n'
+    '    if [ -e "$launcher" ]; then chmod a+rx "$launcher" || true; fi\n'
+    'done\n'
+    'true\n'
+)
+src = src.replace(old_perm_v2, '')
+if 'gitmoire: world-readable AppDir v3' not in src:
     src += '''
-# gitmoire: world-readable AppDir v2 (AppRun.wrapped must be executable for everyone)
-chmod -R a+rX "$APPDIR" || true
+# gitmoire: world-readable AppDir v3 (AppRun.wrapped must be executable for everyone)
+find "$APPDIR" -type d -exec chmod a+rx {} + 2>/dev/null || true
+find "$APPDIR" -type f -exec chmod a+r {} + 2>/dev/null || true
 for launcher in "$APPDIR/AppRun" "$APPDIR/AppRun.wrapped"; do
     if [ -e "$launcher" ]; then chmod a+rx "$launcher" || true; fi
 done
