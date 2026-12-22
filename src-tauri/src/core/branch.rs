@@ -1034,7 +1034,7 @@ fn run_interactive_rebase_entries(
             let parent_refs: Vec<&git2::Commit> = grandparents.iter().collect();
             let oid = super::sign::create_commit(
                 &repo,
-                Some("HEAD"),
+                None,
                 &parent.author(),
                 &sig,
                 &message,
@@ -1042,7 +1042,11 @@ fn run_interactive_rebase_entries(
                 &parent_refs,
             )?;
             parent_oid = oid;
-            sync_workdir_to_head(&repo)?;
+            repo.reset(
+                repo.find_commit(oid)?.as_object(),
+                ResetType::Hard,
+                None,
+            )?;
         } else {
             let message = match entry.message.as_deref().map(str::trim) {
                 Some(m) if entry.action == "reword" && !m.is_empty() => m.to_string(),
