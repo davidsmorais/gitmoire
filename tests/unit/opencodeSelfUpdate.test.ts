@@ -76,6 +76,25 @@ describe('opencode self-update detection', () => {
     expect(tail.snapshotForSignal()).toBe('');
     expect(opencodeSelfUpdateExitSignal(tail.snapshotForSignal())).toBe(false);
   });
+
+  it('matches when alternate-screen exit is split across PTY chunks', () => {
+    const tail = new OpenCodeOutputTail();
+    tail.append(ALT_ENTER);
+    tail.append('\x1b[?10');
+    tail.append(`49lRun opencode to use 2.0.21\n`);
+    expect(tail.hasAlternateScreenEnter()).toBe(true);
+    expect(tail.hasAlternateScreenExit()).toBe(true);
+    expect(opencodeSelfUpdateExitSignal(tail.snapshotForSignal())).toBe(true);
+  });
+
+  it('fails closed when alternate-screen enter is split and exit never arrives', () => {
+    const tail = new OpenCodeOutputTail();
+    tail.append('\x1b[?10');
+    tail.append('49hRun opencode to use 2.0\n');
+    expect(tail.hasAlternateScreenEnter()).toBe(true);
+    expect(tail.hasAlternateScreenExit()).toBe(false);
+    expect(opencodeSelfUpdateExitSignal(tail.snapshotForSignal())).toBe(false);
+  });
 });
 
 describe('opencode auto-restart guard', () => {
