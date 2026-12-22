@@ -1,7 +1,7 @@
 import { Copy, Minus, Plus, Square, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { Button, Hint, cn } from '@darkmagicstudios/design-system';
 import { hideWindow, isTauri, minimizeWindow, toggleMaximizeWindow } from '@/core/ipc';
+import { useWindowMaximized } from '@/hooks/useWindowMaximized';
 import { isLinux, isMac } from '@/shared/utils';
 
 function WindowsControls({
@@ -11,28 +11,7 @@ function WindowsControls({
   size: 'icon' | 'icon-sm';
   className?: string;
 }) {
-  const [maximized, setMaximized] = useState(false);
-  useEffect(() => {
-    if (!isTauri()) return;
-    let unlisten: (() => void) | undefined;
-    let cancelled = false;
-    void (async () => {
-      const { getCurrentWindow } = await import('@tauri-apps/api/window');
-      const window = getCurrentWindow();
-      const sync = async () => {
-        if (!cancelled) setMaximized(await window.isMaximized());
-      };
-      await sync();
-      unlisten = await window.onResized(() => {
-        void sync();
-      });
-    })();
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, []);
-
+  const maximized = useWindowMaximized(isTauri());
   return (
     <div className={cn('flex items-center', className)}>
       <Hint label="Minimize">
@@ -74,28 +53,7 @@ const macButtonClass =
   'flex size-3 items-center justify-center rounded-full transition hover:brightness-90';
 
 function MacControls({ className }: { className?: string }) {
-  const [maximized, setMaximized] = useState(false);
-  useEffect(() => {
-    if (!isTauri()) return;
-    let unlisten: (() => void) | undefined;
-    let cancelled = false;
-    void (async () => {
-      const { getCurrentWindow } = await import('@tauri-apps/api/window');
-      const window = getCurrentWindow();
-      const sync = async () => {
-        if (!cancelled) setMaximized(await window.isMaximized());
-      };
-      await sync();
-      unlisten = await window.onResized(() => {
-        void sync();
-      });
-    })();
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, []);
-
+  const maximized = useWindowMaximized(isTauri());
   return (
     <div className={cn('group flex items-center gap-2', className)}>
       <Hint label="Close">

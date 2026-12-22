@@ -16,9 +16,35 @@ pub struct SavedWindow {
     pub maximized: bool,
 }
 
-const VISIBLE_MARGIN: i32 = 48;
+const TITLEBAR_WIDTH: i32 = 100;
+const TITLEBAR_HEIGHT: i32 = 48;
 const DEFAULT_MIN_WIDTH: u32 = 960;
 const DEFAULT_MIN_HEIGHT: u32 = 600;
+
+pub fn titlebar_visible_on_any_monitor(
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    monitors: &[MonitorRect],
+) -> bool {
+    if monitors.is_empty() {
+        return false;
+    }
+    let bar_w = TITLEBAR_WIDTH.min(width as i32);
+    let bar_h = TITLEBAR_HEIGHT.min(height as i32);
+    monitors
+        .iter()
+        .any(|m| rects_intersect(x, y, bar_w, bar_h, m.x, m.y, m.width, m.height))
+}
+
+fn rects_intersect(ax: i32, ay: i32, aw: i32, ah: i32, bx: i32, by: i32, bw: u32, bh: u32) -> bool {
+    let ar = ax.saturating_add(aw);
+    let ab = ay.saturating_add(ah);
+    let br = bx + bw as i32;
+    let bb = by + bh as i32;
+    ax < br && ar > bx && ay < bb && ab > by
+}
 
 pub fn apply_clamped_saved_state(window: &tauri::WebviewWindow) -> Result<(), String> {
     use tauri::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -34,31 +60,29 @@ pub fn apply_clamped_saved_state(window: &tauri::WebviewWindow) -> Result<(), St
             scale_factor: m.scale_factor(),
         })
         .collect();
+    let scale_factor = window.scale_factor().map_err(|e| e.to_string())?;
     let maximized = window.is_maximized().map_err(|e| e.to_string())?;
     let pos = window.outer_position().map_err(|e| e.to_string())?;
-    let size = window.outer_size().map_err(|e| e.to_string())?;
+    let inner = window.inner_size().map_err(|e| e.to_string())?;
     let saved = SavedWindow {
         x: pos.x,
         y: pos.y,
-        width: size.width,
-        height: size.height,
+        width: inner.width,
+        height: inner.height,
         maximized,
     };
-    let clamped = clamp_window_placement(
-        saved,
-        &monitors,
-        DEFAULT_MIN_WIDTH,
-        DEFAULT_MIN_HEIGHT,
-    );
-    if clamped.maximized {
-        if !maximized {
-            window.maximize().map_err(|e| e.to_string())?;
+    if maximized {
+        if titlebar_visible_on_any_monitor(saved.x, saved.y, saved.width, saved.height, &monitors) {
+            return Ok(());
         }
+        let _ = window.unmaximize();
+    }
+    let min_w = logical_min_physical(DEFAULT_MIN_WIDTH, scale_factor);
+    let min_h = logical_min_physical(DEFAULT_MIN_HEIGHT, scale_factor);
+    if titlebar_visible_on_any_monitor(saved.x, saved.y, saved.width, saved.height, &monitors) {
         return Ok(());
     }
-    if maximized {
-        window.unmaximize().map_err(|e| e.to_string())?;
-    }
+    let clamped = clamp_window_placement(saved, &monitors, min_w, min_h);
     window
         .set_size(PhysicalSize::new(clamped.width, clamped.height))
         .map_err(|e| e.to_string())?;
@@ -72,11 +96,11 @@ pub fn apply_clamped_saved_state(window: &tauri::WebviewWindow) -> Result<(), St
             let _ = window.set_position(PhysicalPosition::new(clamped.x, clamped.y));
         }
     }
-    let _ = window.set_min_size(Some(LogicalSize::new(
-        DEFAULT_MIN_WIDTH,
-        DEFAULT_MIN_HEIGHT,
-    )));
     Ok(())
+}
+
+fn logical_min_physical(logical: u32, scale_factor: f64) -> u32 {
+    (logical as f64 * scale_factor).round() as u32
 }
 
 pub fn clamp_window_placement(
@@ -85,19 +109,17 @@ pub fn clamp_window_placement(
     min_width: u32,
     min_height: u32,
 ) -> SavedWindow {
-    if saved.maximized {
-        if monitors.is_empty() {
-            return SavedWindow {
-                width: min_width,
-                height: min_height,
-                maximized: true,
-                ..saved
-            };
-        }
+    if monitors.is_empty() {
         return SavedWindow {
-            maximized: true,
-            ..saved
+            x: 0,
+            y: 0,
+            width: saved.width.max(min_width),
+            height: saved.height.max(min_height),
+            maximized: false,
         };
+    }
+    if titlebar_visible_on_any_monitor(saved.x, saved.y, saved.width, saved.height, monitors) {
+        return saved;
     }
     let mut width = saved.width.max(min_width);
     let mut height = saved.height.max(min_height);
@@ -105,50 +127,17 @@ pub fn clamp_window_placement(
         width = min_width;
         height = min_height;
     }
-    if monitors.is_empty() {
-        return SavedWindow {
-            x: 0,
-            y: 0,
-            width,
-            height,
-            maximized: false,
-        };
-    }
-    let target = pick_monitor(saved.x, saved.y, width, height, monitors);
-    let max_w = target.width;
-    let max_h = target.height;
-    width = width.min(max_w).max(min_width);
-    height = height.min(max_h).max(min_height);
+    let target = pick_nearest_monitor(
+        saved.x + width as i32 / 2,
+        saved.y + height as i32 / 2,
+        monitors,
+    );
+    width = width.min(target.width).max(min_width);
+    height = height.min(target.height).max(min_height);
     let mut x = saved.x;
     let mut y = saved.y;
-    let right = x + width as i32;
-    let bottom = y + height as i32;
     let mon_right = target.x + target.width as i32;
     let mon_bottom = target.y + target.height as i32;
-    if right - target.x < VISIBLE_MARGIN {
-        x = target.x + VISIBLE_MARGIN - width as i32;
-    }
-    if mon_right - x < VISIBLE_MARGIN {
-        x = mon_right - VISIBLE_MARGIN;
-    }
-    if bottom - target.y < VISIBLE_MARGIN {
-        y = target.y + VISIBLE_MARGIN - height as i32;
-    }
-    if mon_bottom - y < VISIBLE_MARGIN {
-        y = mon_bottom - VISIBLE_MARGIN;
-    }
-    if x + width as i32 <= target.x {
-        x = target.x;
-    }
-    if y + height as i32 <= target.y {
-        y = target.y;
-    }
-    if x >= mon_right {
-        x = mon_right.saturating_sub(width as i32).max(target.x);
-    }
-    if y >= mon_bottom {
-        y = mon_bottom.saturating_sub(height as i32).max(target.y);
-    }
     if x + width as i32 > mon_right {
         x = mon_right.saturating_sub(width as i32);
     }
@@ -170,39 +159,21 @@ pub fn clamp_window_placement(
     }
 }
 
-fn pick_monitor(x: i32, y: i32, width: u32, height: u32, monitors: &[MonitorRect]) -> MonitorRect {
-    let center_x = x + width as i32 / 2;
-    let center_y = y + height as i32 / 2;
+fn pick_nearest_monitor(cx: i32, cy: i32, monitors: &[MonitorRect]) -> MonitorRect {
+    let mut best = monitors[0];
+    let mut best_dist = i128::MAX;
     for m in monitors {
-        if point_in_monitor(center_x, center_y, m) {
-            return *m;
+        let nx = cx.clamp(m.x, m.x + m.width as i32);
+        let ny = cy.clamp(m.y, m.y + m.height as i32);
+        let dx = (cx - nx) as i128;
+        let dy = (cy - ny) as i128;
+        let dist = dx * dx + dy * dy;
+        if dist < best_dist {
+            best_dist = dist;
+            best = *m;
         }
     }
-    for m in monitors {
-        if monitors_intersect_saved(x, y, width, height, m) {
-            return *m;
-        }
-    }
-    monitors[0]
-}
-
-fn point_in_monitor(px: i32, py: i32, m: &MonitorRect) -> bool {
-    px >= m.x
-        && py >= m.y
-        && px < m.x + m.width as i32
-        && py < m.y + m.height as i32
-}
-
-fn monitors_intersect_saved(x: i32, y: i32, width: u32, height: u32, m: &MonitorRect) -> bool {
-    let left = x;
-    let right = x + width as i32;
-    let top = y;
-    let bottom = y + height as i32;
-    let ml = m.x;
-    let mr = m.x + m.width as i32;
-    let mt = m.y;
-    let mb = m.y + m.height as i32;
-    left < mr && right > ml && top < mb && bottom > mt
+    best
 }
 
 #[cfg(test)]
@@ -220,10 +191,10 @@ mod tests {
     }
 
     #[test]
-    fn clamp_same_monitor() {
+    fn partly_off_edge_stays_put() {
         let saved = SavedWindow {
-            x: 100,
-            y: 80,
+            x: 1820,
+            y: 40,
             width: 1200,
             height: 800,
             maximized: false,
@@ -233,7 +204,45 @@ mod tests {
     }
 
     #[test]
-    fn clamp_unplugged_monitor_moves_to_nearest() {
+    fn across_two_monitors_stays_put() {
+        let saved = SavedWindow {
+            x: 1800,
+            y: 200,
+            width: 800,
+            height: 600,
+            maximized: false,
+        };
+        let out = clamp_window_placement(
+            saved,
+            &[mon(0, 0, 1920, 1080), mon(1920, 0, 1920, 1080)],
+            960,
+            600,
+        );
+        assert_eq!(out, saved);
+    }
+
+    #[test]
+    fn titlebar_above_top_edge_moves_onto_monitor() {
+        let saved = SavedWindow {
+            x: 200,
+            y: -60,
+            width: 1100,
+            height: 700,
+            maximized: false,
+        };
+        let out = clamp_window_placement(saved, &[mon(0, 0, 1920, 1080)], 960, 600);
+        assert!(titlebar_visible_on_any_monitor(
+            out.x,
+            out.y,
+            out.width,
+            out.height,
+            &[mon(0, 0, 1920, 1080)]
+        ));
+        assert!(out.y >= 0);
+    }
+
+    #[test]
+    fn unplugged_monitor_moves_to_nearest() {
         let saved = SavedWindow {
             x: 5000,
             y: 200,
@@ -241,37 +250,29 @@ mod tests {
             height: 700,
             maximized: false,
         };
-        let out = clamp_window_placement(saved, &[mon(0, 0, 1920, 1080)], 960, 600);
-        assert!(out.x >= 0 && out.x + out.width as i32 <= 1920);
-        assert!(out.y >= 0 && out.y + out.height as i32 <= 1080);
+        let monitors = [mon(0, 0, 1920, 1080)];
+        let out = clamp_window_placement(saved, &monitors, 960, 600);
+        assert!(titlebar_visible_on_any_monitor(
+            out.x, out.y, out.width, out.height, &monitors
+        ));
     }
 
     #[test]
-    fn clamp_negative_coords_left_monitor() {
+    fn pick_nearest_not_first_monitor() {
         let saved = SavedWindow {
-            x: -1700,
-            y: 120,
-            width: 1200,
-            height: 800,
+            x: 2500,
+            y: 400,
+            width: 800,
+            height: 600,
             maximized: false,
         };
-        let out = clamp_window_placement(saved, &[mon(-1920, 0, 1920, 1080)], 960, 600);
-        assert!(out.x >= -1920 && out.x + out.width as i32 <= 0);
-        assert_eq!(out.height, 800);
-    }
-
-    #[test]
-    fn clamp_smaller_resolution_shrinks_window() {
-        let saved = SavedWindow {
-            x: 0,
-            y: 0,
-            width: 1800,
-            height: 1200,
-            maximized: false,
-        };
-        let out = clamp_window_placement(saved, &[mon(0, 0, 1280, 720)], 960, 600);
-        assert_eq!(out.width, 1280);
-        assert_eq!(out.height, 720);
+        let out = clamp_window_placement(
+            saved,
+            &[mon(0, 0, 1920, 1080), mon(1920, 0, 1920, 1080)],
+            960,
+            600,
+        );
+        assert!(out.x >= 1920);
     }
 
     #[test]
@@ -284,43 +285,7 @@ mod tests {
             maximized: false,
         };
         let out = clamp_window_placement(saved, &[], 960, 600);
-        assert_eq!(out.width, 960);
-        assert_eq!(out.height, 600);
-        assert_eq!(out.x, 0);
-        assert_eq!(out.y, 0);
-    }
-
-    #[test]
-    fn clamp_respects_scale_factor_monitor_bounds() {
-        let hi_dpi = MonitorRect {
-            x: 0,
-            y: 0,
-            width: 2560,
-            height: 1440,
-            scale_factor: 2.0,
-        };
-        let saved = SavedWindow {
-            x: 50,
-            y: 50,
-            width: 3000,
-            height: 2000,
-            maximized: false,
-        };
-        let out = clamp_window_placement(saved, &[hi_dpi], 960, 600);
-        assert_eq!(out.width, 2560);
-        assert_eq!(out.height, 1440);
-    }
-
-    #[test]
-    fn maximized_preserved_without_monitors_still_enforces_min_on_fallback() {
-        let saved = SavedWindow {
-            x: 0,
-            y: 0,
-            width: 400,
-            height: 300,
-            maximized: true,
-        };
-        let out = clamp_window_placement(saved, &[], 960, 600);
-        assert!(out.maximized);
+        assert_eq!(out.width, 400.max(960));
+        assert_eq!(out.height, 300.max(600));
     }
 }

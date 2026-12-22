@@ -196,20 +196,9 @@ impl Bus {
     }
 
     pub fn append(&self, message: &Message) -> Result<(), String> {
-        fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-        let _ = orchestra_log::migrate_legacy_log(&self.dir);
         let mut line = serde_json::to_string(message).map_err(|e| e.to_string())?;
         line.push('\n');
-        let bytes = line.as_bytes();
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(self.log_path())
-            .map_err(|e| e.to_string())?;
-        file.write_all(bytes).map_err(|e| e.to_string())?;
-        orchestra_log::mirror_append(&self.dir, &message.run, bytes)?;
-        let _ = orchestra_log::maybe_rotate_live_log(&self.dir);
-        Ok(())
+        orchestra_log::append_line(&self.dir, &message.run, line.as_bytes())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -239,28 +228,7 @@ impl Bus {
     }
 
     pub fn read_from(&self, offset: u64) -> (Vec<Message>, u64) {
-        let Ok(mut file) = fs::File::open(self.log_path()) else {
-            return (Vec::new(), offset);
-        };
-        let len = file.metadata().map(|m| m.len()).unwrap_or(0);
-        let start = orchestra_log::read_from_adjusted_offset(len, offset);
-        if file.seek(SeekFrom::Start(start)).is_err() {
-            return (Vec::new(), start);
-        }
-        let mut buf = Vec::new();
-        if file.read_to_end(&mut buf).is_err() {
-            return (Vec::new(), start);
-        }
-        let mut messages = Vec::new();
-        let mut consumed = 0usize;
-        while let Some(pos) = buf[consumed..].iter().position(|b| *b == b'\n') {
-            let line = &buf[consumed..consumed + pos];
-            consumed += pos + 1;
-            if let Ok(message) = serde_json::from_slice::<Message>(line) {
-                messages.push(message);
-            }
-        }
-        (messages, start + consumed as u64)
+        orchestra_log::read_from(&self.dir, offset)
     }
 
     pub fn read_run(&self, run: &str) -> Vec<Message> {
