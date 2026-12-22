@@ -1,6 +1,7 @@
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use git2::{Oid, Repository, StashApplyOptions, StashFlags, Tree};
+use semver::Version;
 
 use crate::error::{AppError, AppResult};
 
@@ -507,8 +508,41 @@ pub fn tag_list(path: &str) -> AppResult<Vec<TagInfo>> {
         }
         true
     })?;
-    result.sort_by(|a, b| b.name.cmp(&a.name));
+    result.sort_by(|a, b| compare_tag_names_desc(&a.name, &b.name));
     Ok(result)
+}
+
+enum TagSortKey {
+    Semver(Version),
+    Raw(String),
+}
+
+fn parse_tag_sort_key(name: &str) -> TagSortKey {
+    let trimmed = name.trim();
+    if let Some(stripped) = trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .filter(|rest| !rest.is_empty() && rest.chars().next().is_some_and(|c| c.is_ascii_digit()))
+    {
+        if let Ok(version) = Version::parse(stripped) {
+            return TagSortKey::Semver(version);
+        }
+    }
+    if let Ok(version) = Version::parse(trimmed) {
+        return TagSortKey::Semver(version);
+    }
+    TagSortKey::Raw(trimmed.to_ascii_lowercase())
+}
+
+fn compare_tag_names_desc(left: &str, right: &str) -> std::cmp::Ordering {
+    match (parse_tag_sort_key(left), parse_tag_sort_key(right)) {
+        (TagSortKey::Semver(left_version), TagSortKey::Semver(right_version)) => {
+            right_version.cmp(&left_version)
+        }
+        (TagSortKey::Semver(_), TagSortKey::Raw(_)) => std::cmp::Ordering::Less,
+        (TagSortKey::Raw(_), TagSortKey::Semver(_)) => std::cmp::Ordering::Greater,
+        (TagSortKey::Raw(left_raw), TagSortKey::Raw(right_raw)) => right_raw.cmp(&left_raw),
+    }
 }
 
 pub fn tag_create(
@@ -565,6 +599,88 @@ pub fn submodule_update(path: &str, name: &str) -> AppResult<()> {
     let mut opts = git2::SubmoduleUpdateOptions::new();
     opts.fetch(fetch);
     sub.update(true, Some(&mut opts))?;
+    Ok(())
+}
+
+fn submodule_git(path: &str, args: &[&str]) -> AppResult<()> {
+    let output = crate::proc::hidden("git")
+        .arg("-C")
+        .arg(path)
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let mut message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if message.is_empty() {
+        message = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    }
+    if message.is_empty() {
+        message = format!("git {} failed", args.join(" "));
+    }
+    if message.len() > 600 {
+        message.truncate(600);
+    }
+    Err(AppError::other(message))
+}
+
+fn validate_submodule_path(rel_path: &str) -> AppResult<()> {
+    let trimmed = rel_path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::other("submodule path is required"));
+    }
+    let path = Path::new(trimmed);
+    if path.is_absolute() {
+        return Err(AppError::other("submodule path must be relative to the repository"));
+    }
+    for component in path.components() {
+        match component {
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(AppError::other("submodule path cannot traverse above the repository"));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+pub fn submodule_init(path: &str, name: &str) -> AppResult<()> {
+    let repo = super::repo::open(path)?;
+    let mut sub = repo.find_submodule(name)?;
+    if !sub.is_initialized() {
+        sub.init(false)?;
+    }
+    let mut fetch = git2::FetchOptions::new();
+    fetch.remote_callbacks(super::remote::make_callbacks());
+    let mut opts = git2::SubmoduleUpdateOptions::new();
+    opts.fetch(fetch);
+    sub.update(true, Some(&mut opts))?;
+    Ok(())
+}
+
+pub fn submodule_add(path: &str, url: &str, rel_path: &str) -> AppResult<()> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err(AppError::other("submodule URL is required"));
+    }
+    validate_submodule_path(rel_path)?;
+    submodule_git(path, &["submodule", "add", url, rel_path.trim()])?;
+    Ok(())
+}
+
+pub fn submodule_remove(path: &str, name: &str) -> AppResult<()> {
+    let repo = super::repo::open(path)?;
+    let sub = repo.find_submodule(name)?;
+    let rel_path = sub.path().to_string_lossy().to_string();
+    if sub.is_initialized() {
+        submodule_git(path, &["submodule", "deinit", "-f", rel_path.as_str()])?;
+    }
+    submodule_git(path, &["rm", "-f", rel_path.as_str()])?;
+    let module_dir: PathBuf = repo.path().join("modules").join(name);
+    if module_dir.exists() {
+        std::fs::remove_dir_all(&module_dir)?;
+    }
     Ok(())
 }
 

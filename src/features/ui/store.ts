@@ -104,6 +104,7 @@ export type DialogKind =
   | 'clone'
   | 'createBranch'
   | 'createTag'
+  | 'addSubmodule'
   | 'createStash'
   | 'stashBranch'
   | 'stashRename'

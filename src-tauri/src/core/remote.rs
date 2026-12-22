@@ -1229,6 +1229,46 @@ pub fn delete_branch(path: &str, remote_name: &str, branch_name: &str) -> AppRes
     })
 }
 
+pub fn delete_tag(path: &str, remote_name: &str, tag: &str) -> AppResult<OpOutcome> {
+    if tag.is_empty()
+        || tag.contains("..")
+        || tag.starts_with('/')
+        || tag.ends_with('/')
+        || tag.contains(' ')
+    {
+        return Err(crate::error::AppError::other(format!(
+            "'{tag}' is not a deletable remote tag"
+        )));
+    }
+    let repo = super::repo::open(path)?;
+    prime_account_bindings(Some(&repo));
+    let mut remote = repo.find_remote(remote_name)?;
+    let rejected: std::sync::Arc<Mutex<Vec<(String, String)>>> = Default::default();
+    let configure = |callbacks: &mut RemoteCallbacks<'_>| {
+        let rejected = std::sync::Arc::clone(&rejected);
+        callbacks.push_update_reference(move |refname, status| {
+            if let Some(reason) = status {
+                rejected
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push((refname.to_string(), reason.to_string()));
+            }
+            Ok(())
+        });
+    };
+    let spec = format!(":refs/tags/{tag}");
+    push_with_hooks(&repo, &mut remote, &[spec.as_str()], None, configure)?;
+    let rejected = std::mem::take(&mut *rejected.lock().unwrap_or_else(PoisonError::into_inner));
+    if !rejected.is_empty() {
+        return Err(rejection_error(remote_name, &rejected));
+    }
+    Ok(OpOutcome {
+        status: "ok".into(),
+        message: format!("Deleted tag {tag} from {remote_name}"),
+        undo_token: None,
+    })
+}
+
 pub fn push_tag(path: &str, remote_name: &str, tag: &str, force: bool) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
     prime_account_bindings(Some(&repo));
@@ -1248,12 +1288,49 @@ pub fn push_tag(path: &str, remote_name: &str, tag: &str, force: bool) -> AppRes
     })
 }
 
+fn clone_submodule_git(repo_path: &str, depth: Option<u32>) -> AppResult<()> {
+    let depth_string;
+    let mut args = vec!["submodule", "update", "--init", "--recursive"];
+    if let Some(depth) = depth.filter(|value| *value > 0) {
+        depth_string = depth.to_string();
+        args.push("--depth");
+        args.push(&depth_string);
+    }
+    let output = crate::proc::hidden("git")
+        .arg("-C")
+        .arg(repo_path)
+        .args(&args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let mut message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if message.is_empty() {
+        message = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    }
+    if message.is_empty() {
+        message = "submodule update failed".into();
+    }
+    if message.len() > 600 {
+        message.truncate(600);
+    }
+    Err(crate::error::AppError::other(message))
+}
+
 pub fn clone(
     url: &str,
     into: &str,
     branch: Option<&str>,
+    depth: Option<u32>,
+    init_submodules: bool,
     on_progress: impl Fn(u32) + Send,
 ) -> AppResult<String> {
+    if depth == Some(0) {
+        return Err(crate::error::AppError::other(
+            "clone depth must be a positive integer",
+        ));
+    }
     prime_account_bindings(None);
     let mut callbacks = make_callbacks();
     let mut last_pct: Option<u32> = None;
@@ -1268,6 +1345,9 @@ pub fn clone(
     });
     let mut opts = FetchOptions::new();
     opts.remote_callbacks(callbacks);
+    if let Some(depth) = depth.filter(|value| *value > 0) {
+        opts.depth(depth);
+    }
     let mut builder = git2::build::RepoBuilder::new();
     builder.fetch_options(opts);
     if let Some(branch) = branch {
@@ -1284,6 +1364,9 @@ pub fn clone(
         .to_string_lossy()
         .trim_end_matches('/')
         .to_string();
+    if init_submodules {
+        clone_submodule_git(&root, depth)?;
+    }
     Ok(root)
 }
 

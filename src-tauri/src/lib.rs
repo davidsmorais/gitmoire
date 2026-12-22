@@ -78,7 +78,8 @@ pub mod test_api {
     };
     pub use crate::core::misc::{
         stash_create, stash_files, stash_list, stash_pop, stash_rename, stash_restore_files,
-        submodule_autosync, tag_create, tag_delete, tag_list,
+        submodule_add, submodule_autosync, submodule_init, submodule_remove, tag_create,
+        tag_delete, tag_list,
     };
     pub use crate::core::omarchy::{
         is_available as omarchy_is_available, read as omarchy_read,
@@ -101,7 +102,7 @@ pub mod test_api {
     pub use crate::core::remote::{
         add as remote_add, checkout_remote_ref, delete_branch as remote_delete_branch, fetch,
         fetch_remote_ref_branch, list as remote_list, pull, pull_branch, pull_preview, pull_with,
-        push, push_tag,
+        clone, delete_tag as remote_delete_tag, push, push_tag,
     };
     pub use crate::core::repo::{
         cleanup_state, discover, info as repo_info, init, list_dir_entries, list_ignored_dirs,
@@ -323,6 +324,7 @@ pub fn run() {
             commands::remote_pull_preview,
             commands::remote_pull_branch,
             commands::remote_push,
+            commands::remote_delete_tag,
             commands::remote_push_tag,
             commands::stash_list,
             commands::stash_create,
@@ -337,6 +339,9 @@ pub fn run() {
             commands::tag_delete,
             commands::submodule_list,
             commands::submodule_update,
+            commands::submodule_init,
+            commands::submodule_add,
+            commands::submodule_remove,
             commands::worktree_list,
             commands::worktree_add,
             commands::worktree_remove,
