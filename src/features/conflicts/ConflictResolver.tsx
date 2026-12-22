@@ -265,6 +265,9 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
   const [findQuery, setFindQuery] = useState('');
   const [findCase, setFindCase] = useState(false);
   const [findCurrent, setFindCurrent] = useState(0);
+  const [baseText, setBaseText] = useState<string | null>(null);
+  const [baseUnavailable, setBaseUnavailable] = useState(false);
+  const [showBase, setShowBase] = useState(false);
 
   const path = repo?.path ?? '';
   const repoState = repo?.state;
@@ -288,6 +291,9 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
           return;
         }
         setImageConflict(null);
+        setBaseText(cf.baseContent ?? null);
+        setBaseUnavailable(cf.baseUnavailable ?? false);
+        setShowBase(Boolean(cf.baseContent));
         setBlocks(parseConflicts(cf.content));
         setPicks(new Map());
         setManualText(null);
@@ -1707,6 +1713,19 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
               </Button>
             </span>
           </Hint>
+          {!imageConflict && (
+            <Hint label={baseUnavailable ? 'No common ancestor for this file' : 'Show or hide the merge base'}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={baseUnavailable && !baseText}
+                aria-pressed={showBase}
+                onClick={() => setShowBase((value) => !value)}
+              >
+                {showBase ? 'Hide base' : 'Show base'}
+              </Button>
+            </Hint>
+          )}
           <Hint label="Close">
             <Button variant="ghost" size="icon" aria-label="Close" onClick={() => void requestClose()}>
               <X />
@@ -1747,6 +1766,21 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
         <PanelGroup direction="vertical" autoSaveId="gitmoire-conflict" className="min-h-0 flex-1">
           <Panel defaultSize={60} minSize={25} className="relative">
             <div ref={topScrollRef} className="relative h-full overflow-y-auto pb-6">
+              {showBase && baseText && (
+                <motion.section
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  className="overflow-hidden border-b border-border-subtle bg-surface-raised"
+                >
+                  <div className="flex items-center gap-2 border-b border-border-subtle px-3 py-1.5">
+                    <Badge tone="neutral">Base</Badge>
+                    <span className="text-xs text-muted">Common ancestor</span>
+                  </div>
+                  <pre className="max-h-40 overflow-auto px-3 py-2 font-mono text-xs text-muted [overflow-wrap:anywhere]">
+                    {baseText}
+                  </pre>
+                </motion.section>
+              )}
               <div className="sticky top-0 z-10 grid grid-cols-2 border-b border-border-subtle bg-surface">
                 <label className="flex cursor-pointer items-center gap-2 border-r border-t-2 border-border-subtle border-t-info/60 px-3 py-1.5">
                   <Checkbox

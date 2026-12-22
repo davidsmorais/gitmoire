@@ -934,6 +934,8 @@ export function demoConflictRead(file: string): ConflictFile {
     content,
     hasMarkers: content.includes('<<<<<<<'),
     isImage: false,
+    baseContent: 'ancestor line\n',
+    baseUnavailable: false,
   };
 }
 

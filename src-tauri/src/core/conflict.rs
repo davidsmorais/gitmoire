@@ -9,6 +9,7 @@ use super::diff;
 use super::types::ConflictFile;
 
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+const MAX_BASE_TEXT_BYTES: usize = 512_000;
 
 pub fn list(path: &str) -> AppResult<Vec<String>> {
     let repo = super::repo::open(path)?;
@@ -48,6 +49,50 @@ fn file_base64(path: &Path) -> Option<String> {
     std::fs::read(path)
         .ok()
         .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+fn blob_text(repo: &Repository, oid: git2::Oid) -> Option<String> {
+    if oid.is_zero() {
+        return None;
+    }
+    let blob = repo.find_blob(oid).ok()?;
+    if blob.is_binary() || blob.content().len() > MAX_BASE_TEXT_BYTES {
+        return None;
+    }
+    String::from_utf8(blob.content().to_vec()).ok()
+}
+
+fn index_base_for_file(repo: &Repository, file: &str) -> (Option<String>, bool) {
+    let Ok(index) = repo.index() else {
+        return (None, false);
+    };
+    let Ok(conflicts) = index.conflicts() else {
+        return (None, false);
+    };
+    for conflict in conflicts {
+        let Ok(conflict) = conflict else {
+            continue;
+        };
+        let marker = conflict
+            .our
+            .as_ref()
+            .or(conflict.their.as_ref())
+            .or(conflict.ancestor.as_ref());
+        let Some(marker) = marker else {
+            continue;
+        };
+        if entry_path(marker) != file {
+            continue;
+        }
+        let Some(ancestor) = conflict.ancestor else {
+            return (None, false);
+        };
+        if repo.find_blob(ancestor.id).ok().is_some_and(|b| b.is_binary()) {
+            return (None, true);
+        }
+        return (blob_text(repo, ancestor.id), false);
+    }
+    (None, false)
 }
 
 fn read_image_conflict(repo: &Repository, file: &str) -> AppResult<ConflictFile> {
@@ -91,6 +136,8 @@ fn read_image_conflict(repo: &Repository, file: &str) -> AppResult<ConflictFile>
             "could not load image versions for conflict",
         ));
     }
+    let base_unavailable =
+        base_image.is_none() && current_image.is_some() && incoming_image.is_some();
     Ok(ConflictFile {
         path: file.to_string(),
         content: String::new(),
@@ -99,6 +146,8 @@ fn read_image_conflict(repo: &Repository, file: &str) -> AppResult<ConflictFile>
         current_image,
         incoming_image,
         base_image,
+        base_content: None,
+        base_unavailable,
     })
 }
 
@@ -107,11 +156,18 @@ pub fn read(path: &str, file: &str) -> AppResult<ConflictFile> {
     if diff::is_image_path(file) {
         return read_image_conflict(&repo, file);
     }
+    let (base_content, base_unavailable) = index_base_for_file(&repo, file);
     let workdir = repo
         .workdir()
         .ok_or_else(|| AppError::other("bare repository"))?;
-    let content = std::fs::read_to_string(workdir.join(file))?;
+    let work_path = workdir.join(file);
+    let content = if work_path.metadata().map(|m| m.len()).unwrap_or(0) > MAX_BASE_TEXT_BYTES as u64 {
+        String::new()
+    } else {
+        std::fs::read_to_string(work_path).unwrap_or_default()
+    };
     let has_markers = content.contains("<<<<<<<");
+    let oversized = content.is_empty() && work_path.exists();
     Ok(ConflictFile {
         path: file.to_string(),
         content,
@@ -120,6 +176,8 @@ pub fn read(path: &str, file: &str) -> AppResult<ConflictFile> {
         current_image: None,
         incoming_image: None,
         base_image: None,
+        base_content,
+        base_unavailable: base_unavailable || oversized,
     })
 }
 

@@ -230,6 +230,8 @@ export interface ConflictFile {
   currentImage?: string | null;
   incomingImage?: string | null;
   baseImage?: string | null;
+  baseContent?: string | null;
+  baseUnavailable?: boolean;
 }
 
 export interface HistoryQuery {
@@ -262,7 +264,7 @@ export interface HistorySearch {
   truncated: boolean;
 }
 
-export type RebaseTodoAction = 'pick' | 'reword' | 'squash' | 'fixup' | 'drop';
+export type RebaseTodoAction = 'pick' | 'reword' | 'squash' | 'fixup' | 'drop' | 'edit';
 
 export interface RebaseTodoEntry {
   oid: string;
