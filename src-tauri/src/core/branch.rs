@@ -680,7 +680,7 @@ pub fn merge_squash_undo(path: &str, undo_token: &str) -> AppResult<()> {
     }
     let work_commit = repo.find_commit(work_oid)?;
     let index_tree = repo.find_tree(index_oid)?;
-    repo.reset(work_commit.as_object(), git2::ResetType::Mixed, None)?;
+    repo.reset(work_commit.as_object(), ResetType::Hard, None)?;
     let mut idx = repo.index()?;
     idx.read_tree(&index_tree)?;
     idx.write()?;
@@ -770,7 +770,6 @@ fn merge_squash_impl(path: &str, branch: &str) -> AppResult<OpOutcome> {
     std::fs::write(repo.path().join("SQUASH_MSG"), format!("{message}\n"))?;
     repo.cleanup_state()?;
     if had_conflicts {
-        record_squash_staged(&repo, &undo_token)?;
         return Ok(OpOutcome {
             status: "conflicts".into(),
             message: format!("Squash merge of {branch} has conflicts to resolve"),
