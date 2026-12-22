@@ -431,31 +431,12 @@ fn valid_remote_url(url: &str) -> bool {
     }
 }
 
-pub fn file_remote_url(path: &Path) -> String {
-    let normalized = path.to_string_lossy().replace('\\', "/");
-    if normalized.starts_with('/') {
-        format!("file://{normalized}")
-    } else {
-        format!("file:///{normalized}")
-    }
-}
-
-fn normalize_remote_url(url: &str) -> AppResult<String> {
+fn normalize_remote_url(url: &str) -> AppResult<&str> {
     let url = url.trim();
     if url.is_empty() {
         return Err(AppError::other("remote name and URL are both required"));
     }
-    let url = if url.starts_with("file://") {
-        let rest = url.trim_start_matches("file://").replace('\\', "/");
-        if rest.starts_with('/') {
-            format!("file://{rest}")
-        } else {
-            format!("file:///{rest}")
-        }
-    } else {
-        url.to_string()
-    };
-    if !valid_remote_url(&url) {
+    if !valid_remote_url(url) {
         return Err(AppError::other(format!(
             "'{url}' does not look like a git remote URL"
         )));
@@ -467,7 +448,7 @@ pub fn add(path: &str, name: &str, url: &str) -> AppResult<()> {
     let name = normalize_remote_name(name)?;
     let url = normalize_remote_url(url)?;
     let repo = super::repo::open(path)?;
-    repo.remote(name, url.as_str())?;
+    repo.remote(name, url)?;
     Ok(())
 }
 
@@ -480,7 +461,7 @@ pub fn edit(path: &str, name: &str, new_name: &str, url: &str) -> AppResult<()> 
         let _ = repo.remote_rename(name, new_name)?;
         current = new_name.to_string();
     }
-    repo.remote_set_url(&current, url.as_str())?;
+    repo.remote_set_url(&current, url)?;
     Ok(())
 }
 

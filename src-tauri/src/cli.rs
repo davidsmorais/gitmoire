@@ -818,9 +818,6 @@ pub fn resolve_path(path: &str, cwd: Option<&str>) -> String {
             })
             .unwrap_or_else(|| path.to_string());
     }
-    if path.starts_with('/') && !path.starts_with("//") {
-        return path.to_string();
-    }
     let p = Path::new(path);
     if p.is_absolute() {
         return path.to_string();
@@ -1235,6 +1232,14 @@ fn shell_lf(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
+fn shell_crlf(text: &str) -> String {
+    let mut out = shell_lf(text);
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out.replace('\n', "\r\n")
+}
+
 fn unix_shim(app: &Path, kind: &str) -> String {
     shell_lf(include_str!("../cli/gitmoire.sh"))
         .replace("@APP@", &sh_quote(&app.to_string_lossy()))
@@ -1298,7 +1303,9 @@ mod console {
 }
 
 fn windows_shim(exe: &Path) -> String {
-    include_str!("../cli/gitmoire.cmd").replace("@APP@", &exe.to_string_lossy().replace('"', ""))
+    shell_crlf(
+        &include_str!("../cli/gitmoire.cmd").replace("@APP@", &exe.to_string_lossy().replace('"', "")),
+    )
 }
 
 #[cfg(test)]
@@ -1309,6 +1316,10 @@ mod tests {
         std::iter::once("gitmoire".to_string())
             .chain(parts.iter().map(|s| (*s).to_string()))
             .collect()
+    }
+
+    fn gui_open_path(fixture: &str) -> String {
+        resolve_path(fixture, None)
     }
 
     #[test]
@@ -2332,7 +2343,7 @@ mod tests {
         assert_eq!(
             take_pending(),
             Some(CliRequest::Open {
-                path: "/tmp/repo".into()
+                path: gui_open_path("/tmp/repo")
             })
         );
     }
@@ -2349,7 +2360,7 @@ mod tests {
         assert_eq!(
             take_pending(),
             Some(CliRequest::Open {
-                path: "/tmp/repo".into()
+                path: gui_open_path("/tmp/repo")
             })
         );
     }
@@ -2366,7 +2377,7 @@ mod tests {
         assert_eq!(
             take_pending(),
             Some(CliRequest::Open {
-                path: "/tmp/repo".into()
+                path: gui_open_path("/tmp/repo")
             })
         );
     }
@@ -2383,7 +2394,7 @@ mod tests {
         assert_eq!(
             take_pending(),
             Some(CliRequest::Open {
-                path: "/tmp/repo".into()
+                path: gui_open_path("/tmp/repo")
             })
         );
     }
@@ -2544,11 +2555,51 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    fn assert_lf_only(body: &str) {
+        assert!(!body.is_empty());
+        assert!(!body.contains('\r'));
+        assert!(body.ends_with('\n'));
+        for line in body.split_inclusive('\n') {
+            assert!(!line.is_empty());
+            assert!(line.ends_with('\n'));
+        }
+    }
+
+    fn assert_crlf_only(body: &str) {
+        assert!(!body.is_empty());
+        assert!(body.ends_with("\r\n"));
+        for (index, byte) in body.bytes().enumerate() {
+            if byte == b'\r' {
+                assert!(
+                    index + 1 < body.len() && body.as_bytes()[index + 1] == b'\n',
+                    "CR without LF at byte {index}"
+                );
+            } else if byte == b'\n' {
+                assert!(
+                    index > 0 && body.as_bytes()[index - 1] == b'\r',
+                    "LF without CR at byte {index}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn unix_shim_and_help_use_lf_line_endings() {
+        let body = unix_shim(Path::new("/Applications/gitmoire.app"), "app");
+        assert_lf_only(&body);
+        assert_lf_only(&shell_lf(HELP.trim_end()));
+    }
+
+    #[test]
+    fn windows_cmd_shim_uses_crlf_line_endings() {
+        assert_crlf_only(&windows_shim(Path::new(WIN_EXE)));
+    }
+
     #[test]
     fn windows_sh_shim_routes_agent_to_the_exe() {
         let body = windows_sh_shim(Path::new(r"C:\Users\me\gitmoire\gitmoire.exe"));
         assert!(body.starts_with("#!/bin/sh"));
-        assert!(!body.contains('\r'));
+        assert_lf_only(&body);
         assert!(body.contains(SHIM_MARK));
         assert!(body.contains("APP='C:/Users/me/gitmoire/gitmoire.exe'"));
         assert!(body.contains("KIND=exe"));

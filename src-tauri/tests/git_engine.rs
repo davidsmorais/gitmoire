@@ -326,6 +326,43 @@ fn unstage_all_and_discard_all() {
 }
 
 #[test]
+fn discard_all_with_autocrlf_true_leaves_no_leftovers() {
+    let repo = TempRepo::new();
+    core::set_config(Some(repo.path()), "core.autocrlf", "true", false).unwrap();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "base");
+    repo.write("a.txt", "changed\n");
+    repo.write("wild.txt", "wild\n");
+    let remaining = core::discard_all(repo.path()).unwrap();
+    assert!(remaining.is_empty(), "leftovers: {remaining:?}");
+    assert_eq!(core::status(repo.path()).unwrap().files.len(), 0);
+    assert_eq!(repo.read("a.txt"), "one\n");
+    assert!(!repo.dir.join("wild.txt").exists());
+}
+
+#[test]
+fn perform_discard_unstaged_only_with_autocrlf_true_leaves_no_leftovers() {
+    let repo = TempRepo::new();
+    core::set_config(Some(repo.path()), "core.autocrlf", "true", false).unwrap();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "base");
+    repo.write("a.txt", "two\n");
+    core::stage_file(repo.path(), "a.txt").unwrap();
+    repo.write("a.txt", "three\n");
+    let options = core::DiscardOptions {
+        unstaged_only: true,
+        ..core::DiscardOptions::default()
+    };
+    let (leftovers, _) = core::perform_discard(repo.path(), &options).unwrap();
+    assert!(leftovers.is_empty(), "leftovers: {leftovers:?}");
+    let status = core::status(repo.path()).unwrap();
+    assert_eq!(status.files.len(), 1);
+    assert_eq!(status.files[0].staged.as_deref(), Some("modified"));
+    assert_eq!(status.files[0].unstaged, None);
+    assert_eq!(repo.read("a.txt"), "two\n");
+}
+
+#[test]
 fn merge_message_includes_into_branch() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");
@@ -2209,6 +2246,15 @@ fn message_body(repo: &TempRepo) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
+fn file_remote_url(path: &std::path::Path) -> String {
+    let normalized = path.to_string_lossy().replace('\\', "/");
+    if normalized.starts_with('/') {
+        format!("file://{normalized}")
+    } else {
+        format!("file:///{normalized}")
+    }
+}
+
 fn install_hook(repo: &TempRepo, name: &str, body: &str) {
     let hooks = repo.dir.join(".git/hooks");
     std::fs::create_dir_all(&hooks).unwrap();
@@ -2226,12 +2272,7 @@ fn hook_push_fixture() -> (TempRepo, TempRepo, String, String) {
     let remote = TempRepo::new();
     let bare = remote.dir.join("remote.git");
     git2::Repository::init_bare(&bare).unwrap();
-    core::remote_add(
-        repo.path(),
-        "origin",
-        &core::file_remote_url(&bare),
-    )
-    .unwrap();
+    core::remote_add(repo.path(), "origin", &file_remote_url(&bare)).unwrap();
     repo.write("a.txt", "one\n");
     let oid = commit_all(&repo, "initial");
     let branch = git2::Repository::open(repo.path())
@@ -2259,7 +2300,7 @@ fn operation_hooks_pre_push_contract_failure_and_toggle() {
         repo.read(".git/hook-args"),
         format!(
             "origin\n{}\n",
-            core::file_remote_url(&remote.dir.join("remote.git"))
+            file_remote_url(&remote.dir.join("remote.git"))
         )
     );
     assert_eq!(

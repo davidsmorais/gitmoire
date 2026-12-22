@@ -1504,7 +1504,6 @@ mod tests {
         crate::test_api::init(&path).unwrap();
         crate::test_api::set_config(Some(&path), "user.name", "Test User", false).unwrap();
         crate::test_api::set_config(Some(&path), "user.email", "test@gitmoire.dev", false).unwrap();
-        crate::test_api::set_config(Some(&path), "core.autocrlf", "false", false).unwrap();
         dir
     }
 

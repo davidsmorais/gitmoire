@@ -2,6 +2,27 @@ use std::path::Path;
 
 use git2::{ApplyLocation, DiffFormat, DiffOptions, Repository};
 
+#[cfg(windows)]
+fn worktree_needs_git_autocrlf_sync(repo: &Repository) -> bool {
+    repo.config()
+        .ok()
+        .and_then(|cfg| cfg.get_string("core.autocrlf").ok())
+        .is_some_and(|value| value != "false")
+}
+
+#[cfg(windows)]
+fn sync_worktree_after_libgit2_checkout(path: &str, repo: &Repository) -> AppResult<()> {
+    if !worktree_needs_git_autocrlf_sync(repo) {
+        return Ok(());
+    }
+    super::patch::run_git(
+        path,
+        &["restore", "--worktree", "--source=HEAD", "--", "."],
+        None,
+    )?;
+    Ok(())
+}
+
 use crate::error::{AppError, AppResult};
 
 pub fn stage_file(path: &str, file: &str) -> AppResult<()> {
@@ -267,9 +288,8 @@ pub fn discard_all(path: &str) -> AppResult<Vec<String>> {
         let mut builder = git2::build::CheckoutBuilder::new();
         builder.force().update_index(false);
         repo.checkout_index(None, Some(&mut builder))?;
-        let mut index = repo.index()?;
-        index.read(true)?;
-        index.write()?;
+        #[cfg(windows)]
+        sync_worktree_after_libgit2_checkout(path, &repo)?;
 
         let _ = super::lfs::smudge_repo(&repo);
         unstaged_paths(&repo)

@@ -1,4 +1,4 @@
 src-tauri/cli/*.sh text eol=lf
 src-tauri/cli/*.txt text eol=lf
-src-tauri/cli/*.cmd text eol=lf
+src-tauri/cli/*.cmd text eol=crlf
 src-tauri/skills/** text eol=lf
