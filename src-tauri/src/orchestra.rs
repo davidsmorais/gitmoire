@@ -1,6 +1,10 @@
 use std::collections::HashSet;
-use std::fs::{self, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::fs;
+#[cfg(test)]
+use std::fs::OpenOptions;
+use std::io::Read;
+#[cfg(test)]
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -161,13 +165,22 @@ pub fn validate_plan(plan: &Plan) -> Result<(), String> {
 
 pub struct Bus {
     pub(crate) dir: PathBuf,
+    limits: orchestra_log::LogLimits,
 }
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 impl Bus {
     pub fn new(dir: PathBuf) -> Self {
-        Self { dir }
+        Self {
+            dir,
+            limits: orchestra_log::LogLimits::default(),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn with_limits(dir: PathBuf, limits: orchestra_log::LogLimits) -> Self {
+        Self { dir, limits }
     }
 
     pub fn default() -> Result<Self, String> {
@@ -198,7 +211,12 @@ impl Bus {
     pub fn append(&self, message: &Message) -> Result<(), String> {
         let mut line = serde_json::to_string(message).map_err(|e| e.to_string())?;
         line.push('\n');
-        orchestra_log::append_line(&self.dir, &message.run, line.as_bytes())
+        orchestra_log::append_line(
+            &self.dir,
+            self.limits,
+            &message.run,
+            line.as_bytes(),
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -228,13 +246,11 @@ impl Bus {
     }
 
     pub fn read_from(&self, offset: u64) -> (Vec<Message>, u64) {
-        orchestra_log::read_from(&self.dir, offset)
+        orchestra_log::read_from(&self.dir, self.limits, offset)
     }
 
     pub fn read_run(&self, run: &str) -> Vec<Message> {
-        let _ = orchestra_log::migrate_legacy_log(&self.dir);
-        let path = orchestra_log::run_log_path(&self.dir, run);
-        orchestra_log::read_run_file(&path)
+        orchestra_log::read_run_messages(&self.dir, run, self.limits)
     }
 
     fn read_offset(&self, file: &str) -> u64 {

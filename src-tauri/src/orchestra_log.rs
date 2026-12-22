@@ -1,20 +1,25 @@
-use fs4::FileExt;
+use fs4::fs_std::FileExt;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::time::SystemTime;
 
 use crate::orchestra::{now_ms, slugify, Message};
 
 pub const LIVE_BASE_FILE: &str = "live.base";
+const LIVE_BASE_PENDING: &str = "live.base.pending";
 const LIVE_ROTATE_STATE: &str = "live.rotate.json";
+const LIVE_ROTATE_TMP: &str = "messages.jsonl.rotate";
 const BUS_LOCK_FILE: &str = ".bus.lock";
 const MIGRATION_MARKER: &str = "migration-v1.done";
 const MIGRATION_PROGRESS: &str = "migration-v1.progress";
+const PURGE_LAST_FILE: &str = "purge.last";
 const LOG_FILE: &str = "messages.jsonl";
-const APP_CURSOR_FILE: &str = "app.cursor";
+pub const APP_CURSOR_FILE: &str = "app.cursor";
+const PURGE_INTERVAL_MS: u64 = 60 * 60 * 1000;
+const MIGRATION_PROGRESS_BATCH: u64 = 64;
 
 #[derive(Clone, Copy, Debug)]
 pub struct LogLimits {
@@ -36,26 +41,6 @@ impl Default for LogLimits {
             finished_archive_age_ms: 30 * 24 * 60 * 60 * 1000,
             run_active_ms: 60 * 60 * 1000,
         }
-    }
-}
-
-static LIMITS: RwLock<LogLimits> = RwLock::new(LogLimits {
-    live_max_bytes: 4 * 1024 * 1024,
-    run_max_bytes: 1024 * 1024,
-    rotation_growth_bytes: 64 * 1024,
-    replay_window_ms: 10 * 60 * 1000,
-    finished_archive_age_ms: 30 * 24 * 60 * 60 * 1000,
-    run_active_ms: 60 * 60 * 1000,
-});
-
-fn limits() -> LogLimits {
-    LIMITS.read().map(|g| *g).unwrap_or_default()
-}
-
-#[cfg(test)]
-pub fn set_log_limits(limits: LogLimits) {
-    if let Ok(mut g) = LIMITS.write() {
-        *g = limits;
     }
 }
 
@@ -89,11 +74,13 @@ fn open_bus_lock(bus_dir: &Path) -> Result<fs::File, String> {
 
 fn with_write_lock<T>(
     bus_dir: &Path,
-    work: impl FnOnce() -> Result<T, String>,
+    limits: LogLimits,
+    work: impl FnOnce(LogLimits) -> Result<T, String>,
 ) -> Result<T, String> {
     let file = open_bus_lock(bus_dir)?;
     file.lock_exclusive().map_err(|e| e.to_string())?;
-    let out = work();
+    recover_rotation(bus_dir)?;
+    let out = work(limits);
     let _ = file.unlock();
     out
 }
@@ -143,19 +130,15 @@ pub fn read_from_adjusted_offset(physical_len: u64, logical_offset: u64, base: u
 
 pub fn run_log_path(bus_dir: &Path, run: &str) -> PathBuf {
     let slug = slugify(run);
-    let base = bus_dir.join("runs").join(&slug);
-    if let Ok(existing) = fs::read_to_string(base.join("run-id")) {
-        let existing = existing.trim();
-        if existing == run {
-            return base.join("messages.jsonl");
-        }
+    if slug == run {
+        bus_dir.join("runs").join(slug).join(LOG_FILE)
+    } else {
         let hash = fnv1a(run);
-        return bus_dir
+        bus_dir
             .join("runs")
             .join(format!("{slug}-{hash:08x}"))
-            .join("messages.jsonl");
+            .join(LOG_FILE)
     }
-    base.join("messages.jsonl")
 }
 
 fn run_log_dir_for_path(path: &Path) -> PathBuf {
@@ -215,13 +198,16 @@ fn preserved_run_kind(kind: &str) -> bool {
     )
 }
 
-fn run_finished(messages: &[Message]) -> bool {
-    let lim = limits();
+pub fn run_finished_messages(messages: &[Message], limits: LogLimits) -> bool {
     if messages.is_empty() {
         return true;
     }
     let last_ts = messages.iter().map(|m| m.ts).max().unwrap_or(0);
-    if now_ms().saturating_sub(last_ts) < lim.run_active_ms {
+    let age = now_ms().saturating_sub(last_ts);
+    if age >= limits.finished_archive_age_ms {
+        return true;
+    }
+    if age < limits.run_active_ms {
         return false;
     }
     let mut starters: HashSet<String> = HashSet::new();
@@ -251,12 +237,11 @@ fn run_finished(messages: &[Message]) -> bool {
     true
 }
 
-fn trim_finished_run_log(path: &Path) -> Result<(), String> {
+fn trim_finished_run_log(path: &Path, limits: LogLimits) -> Result<(), String> {
     let messages = read_run_file(path);
-    if !run_finished(&messages) {
+    if !run_finished_messages(&messages, limits) {
         return Ok(());
     }
-    let lim = limits();
     let encoded: Vec<Vec<u8>> = messages
         .iter()
         .filter_map(|m| {
@@ -267,12 +252,12 @@ fn trim_finished_run_log(path: &Path) -> Result<(), String> {
         })
         .collect();
     let mut total: u64 = encoded.iter().map(|b| b.len() as u64).sum();
-    if total <= lim.run_max_bytes {
+    if total <= limits.run_max_bytes {
         return Ok(());
     }
     let mut drop_mask = vec![false; messages.len()];
     for (i, m) in messages.iter().enumerate() {
-        if !preserved_run_kind(&m.kind) && total > lim.run_max_bytes {
+        if !preserved_run_kind(&m.kind) && total > limits.run_max_bytes {
             drop_mask[i] = true;
             total = total.saturating_sub(encoded[i].len() as u64);
         }
@@ -288,8 +273,26 @@ fn trim_finished_run_log(path: &Path) -> Result<(), String> {
     fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
-pub(crate) fn purge_finished_runs(bus_dir: &Path) -> Result<(), String> {
-    let lim = limits();
+fn file_mtime_ms(meta: &fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn read_purge_last(bus_dir: &Path) -> u64 {
+    fs::read_to_string(bus_dir.join(PURGE_LAST_FILE))
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(0)
+}
+
+fn write_purge_last(bus_dir: &Path) -> Result<(), String> {
+    fs::write(bus_dir.join(PURGE_LAST_FILE), now_ms().to_string()).map_err(|e| e.to_string())
+}
+
+pub(crate) fn purge_finished_runs(bus_dir: &Path, limits: LogLimits) -> Result<(), String> {
     let runs_dir = bus_dir.join("runs");
     let Ok(entries) = fs::read_dir(&runs_dir) else {
         return Ok(());
@@ -300,17 +303,23 @@ pub(crate) fn purge_finished_runs(bus_dir: &Path) -> Result<(), String> {
         if !path.is_dir() {
             continue;
         }
-        let run_file = path.join("messages.jsonl");
+        let run_file = path.join(LOG_FILE);
         if !run_file.exists() {
             continue;
         }
+        let Ok(meta) = fs::metadata(&run_file) else {
+            continue;
+        };
+        if now.saturating_sub(file_mtime_ms(&meta)) < limits.finished_archive_age_ms {
+            continue;
+        }
         let messages = read_run_file(&run_file);
-        if !run_finished(&messages) {
+        if !run_finished_messages(&messages, limits) {
             continue;
         }
         let last_ts = messages.iter().map(|m| m.ts).max().unwrap_or(0);
-        if now.saturating_sub(last_ts) < lim.finished_archive_age_ms {
-            let _ = trim_finished_run_log(&run_file);
+        if now.saturating_sub(last_ts) < limits.finished_archive_age_ms {
+            let _ = trim_finished_run_log(&run_file, limits);
             continue;
         }
         let run_id = fs::read_to_string(path.join("run-id"))
@@ -321,6 +330,20 @@ pub(crate) fn purge_finished_runs(bus_dir: &Path) -> Result<(), String> {
             remove_run_cursors(bus_dir, &run_id);
         }
         let _ = fs::remove_dir_all(&path);
+    }
+    Ok(())
+}
+
+fn maybe_purge(bus_dir: &Path, limits: LogLimits, rotated: bool) -> Result<(), String> {
+    if rotated {
+        purge_finished_runs(bus_dir, limits)?;
+        write_purge_last(bus_dir)?;
+        return Ok(());
+    }
+    let last = read_purge_last(bus_dir);
+    if now_ms().saturating_sub(last) >= PURGE_INTERVAL_MS {
+        purge_finished_runs(bus_dir, limits)?;
+        write_purge_last(bus_dir)?;
     }
     Ok(())
 }
@@ -354,7 +377,6 @@ struct IndexedLine {
     physical_start: u64,
     physical_end: u64,
     logical_start: u64,
-    logical_end: u64,
     run: String,
     ts: u64,
 }
@@ -372,7 +394,6 @@ fn index_physical_lines(data: &[u8], base: u64) -> (Vec<IndexedLine>, u64) {
                 physical_start,
                 physical_end,
                 logical_start: base + physical_start,
-                logical_end: base + physical_end,
                 run: message.run,
                 ts: message.ts,
             });
@@ -382,7 +403,13 @@ fn index_physical_lines(data: &[u8], base: u64) -> (Vec<IndexedLine>, u64) {
     (lines, physical_start)
 }
 
-fn active_runs_from_lines(lines: &[IndexedLine], data: &[u8]) -> HashSet<String> {
+fn active_runs_for_rotation(
+    bus_dir: &Path,
+    lines: &[IndexedLine],
+    data: &[u8],
+    limits: LogLimits,
+) -> HashSet<String> {
+    let mut active: HashSet<String> = HashSet::new();
     let mut by_run: HashMap<String, Vec<Message>> = HashMap::new();
     for line in lines {
         let slice = &data[line.physical_start as usize..line.physical_end as usize - 1];
@@ -390,23 +417,41 @@ fn active_runs_from_lines(lines: &[IndexedLine], data: &[u8]) -> HashSet<String>
             by_run.entry(line.run.clone()).or_default().push(message);
         }
     }
-    by_run
-        .into_iter()
-        .filter_map(
-            |(run, msgs)| {
-                if run_finished(&msgs) {
-                    None
-                } else {
-                    Some(run)
-                }
-            },
-        )
-        .collect()
+    for (run, msgs) in by_run {
+        if !run_finished_messages(&msgs, limits) {
+            active.insert(run);
+        }
+    }
+    let runs_dir = bus_dir.join("runs");
+    let Ok(entries) = fs::read_dir(&runs_dir) else {
+        return active;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let run_file = path.join(LOG_FILE);
+        if !run_file.exists() {
+            continue;
+        }
+        let run_id = fs::read_to_string(path.join("run-id"))
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        if run_id.is_empty() || active.contains(&run_id) {
+            continue;
+        }
+        let messages = read_run_file(&run_file);
+        if !run_finished_messages(&messages, limits) {
+            active.insert(run_id);
+        }
+    }
+    active
 }
 
-fn replay_keep_from_logical(lines: &[IndexedLine]) -> u64 {
-    let lim = limits();
-    let cutoff = now_ms().saturating_sub(lim.replay_window_ms);
+fn replay_keep_from_logical(lines: &[IndexedLine], limits: LogLimits) -> u64 {
+    let cutoff = now_ms().saturating_sub(limits.replay_window_ms);
     lines
         .iter()
         .find(|l| l.ts >= cutoff)
@@ -454,25 +499,51 @@ fn store_rotate_state(bus_dir: &Path, physical_len: u64) -> Result<(), String> {
     fs::rename(&tmp, bus_dir.join(LIVE_ROTATE_STATE)).map_err(|e| e.to_string())
 }
 
-fn maybe_rotate_live_log_inner(bus_dir: &Path) -> Result<(), String> {
-    let lim = limits();
+pub fn recover_rotation(bus_dir: &Path) -> Result<(), String> {
+    let pending_path = bus_dir.join(LIVE_BASE_PENDING);
+    let rotate_tmp = bus_dir.join(LIVE_ROTATE_TMP);
+    let live = live_path(bus_dir);
+
+    if rotate_tmp.exists() {
+        if pending_path.exists() {
+            fs::rename(&rotate_tmp, &live).map_err(|e| e.to_string())?;
+        } else {
+            let _ = fs::remove_file(&rotate_tmp);
+        }
+    }
+
+    if pending_path.exists() {
+        let pending_base = fs::read_to_string(&pending_path)
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(0);
+        let current_base = read_base(bus_dir);
+        if pending_base > current_base {
+            write_base_atomic(bus_dir, pending_base)?;
+        }
+        let _ = fs::remove_file(&pending_path);
+    }
+    Ok(())
+}
+
+fn maybe_rotate_live_log_inner(bus_dir: &Path, limits: LogLimits) -> Result<bool, String> {
     let path = live_path(bus_dir);
     let physical_len = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     let state = load_rotate_state(bus_dir);
-    if physical_len <= lim.live_max_bytes
-        && physical_len < state.physical_len.saturating_add(lim.rotation_growth_bytes)
+    if physical_len <= limits.live_max_bytes
+        || physical_len < state.physical_len.saturating_add(limits.rotation_growth_bytes)
     {
-        return Ok(());
+        return Ok(false);
     }
     let base = read_base(bus_dir);
     let data = fs::read(&path).map_err(|e| e.to_string())?;
     let (lines, partial_start) = index_physical_lines(&data, base);
     if lines.is_empty() && partial_start == 0 {
         let _ = store_rotate_state(bus_dir, physical_len);
-        return Ok(());
+        return Ok(false);
     }
-    let active = active_runs_from_lines(&lines, &data);
-    let mut keep_from = replay_keep_from_logical(&lines);
+    let active = active_runs_for_rotation(bus_dir, &lines, &data, limits);
+    let mut keep_from = replay_keep_from_logical(&lines, limits);
     if let Some(app) = read_logical_offset(bus_dir, APP_CURSOR_FILE) {
         keep_from = keep_from.min(app);
     }
@@ -493,27 +564,46 @@ fn maybe_rotate_live_log_inner(bus_dir: &Path) -> Result<(), String> {
     };
     if cut_physical == 0 || cut_physical >= data.len() as u64 {
         let _ = store_rotate_state(bus_dir, physical_len);
-        return Ok(());
+        return Ok(false);
     }
     let tail = &data[cut_physical as usize..];
-    let tmp = path.with_extension("jsonl.rotate");
+    let new_base = base.saturating_add(cut_physical);
+    fs::write(bus_dir.join(LIVE_BASE_PENDING), new_base.to_string()).map_err(|e| e.to_string())?;
+    let tmp = bus_dir.join(LIVE_ROTATE_TMP);
     fs::write(&tmp, tail).map_err(|e| e.to_string())?;
     fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
-    write_base_atomic(bus_dir, base + cut_physical)?;
+    write_base_atomic(bus_dir, new_base)?;
+    let _ = fs::remove_file(bus_dir.join(LIVE_BASE_PENDING));
     let new_len = tail.len() as u64;
     let _ = store_rotate_state(bus_dir, new_len);
-    Ok(())
+    Ok(true)
 }
 
-pub fn maybe_rotate_live_log(bus_dir: &Path) -> Result<(), String> {
-    with_write_lock(bus_dir, || maybe_rotate_live_log_inner(bus_dir))
+pub fn maybe_rotate_live_log(bus_dir: &Path, limits: LogLimits) -> Result<(), String> {
+    with_write_lock(bus_dir, limits, |lim| {
+        let _ = maybe_rotate_live_log_inner(bus_dir, lim)?;
+        Ok(())
+    })
 }
 
-pub fn migrate_legacy_log(bus_dir: &Path) -> Result<(), String> {
-    with_write_lock(bus_dir, || migrate_legacy_log_inner(bus_dir))
+pub fn migrate_legacy_log(bus_dir: &Path, limits: LogLimits) -> Result<(), String> {
+    with_write_lock(bus_dir, limits, |lim| migrate_legacy_log_inner(bus_dir, lim))
 }
 
-fn migrate_legacy_log_inner(bus_dir: &Path) -> Result<(), String> {
+fn ensure_run_ids_loaded(
+    seen_ids: &mut HashMap<String, HashSet<String>>,
+    bus_dir: &Path,
+    run: &str,
+) {
+    if seen_ids.contains_key(run) {
+        return;
+    }
+    let path = run_log_path(bus_dir, run);
+    let ids: HashSet<String> = read_run_file(&path).into_iter().map(|m| m.id).collect();
+    seen_ids.insert(run.to_string(), ids);
+}
+
+fn migrate_legacy_log_inner(bus_dir: &Path, _limits: LogLimits) -> Result<(), String> {
     if bus_dir.join(MIGRATION_MARKER).exists() {
         return Ok(());
     }
@@ -534,23 +624,19 @@ fn migrate_legacy_log_inner(bus_dir: &Path) -> Result<(), String> {
     file.read_to_end(&mut buf).map_err(|e| e.to_string())?;
     let mut seen_ids: HashMap<String, HashSet<String>> = HashMap::new();
     let mut consumed = 0usize;
+    let mut lines_since_progress = 0u64;
     while let Some(pos) = buf[consumed..].iter().position(|b| *b == b'\n') {
         let line = &buf[consumed..consumed + pos + 1];
         consumed += pos + 1;
         if let Ok(message) =
             serde_json::from_slice::<Message>(&line[..line.len().saturating_sub(1)])
         {
-            let ids = seen_ids.entry(message.run.clone()).or_default();
+            ensure_run_ids_loaded(&mut seen_ids, bus_dir, &message.run);
+            let ids = seen_ids.get_mut(&message.run).expect("run ids");
             if !ids.insert(message.id.clone()) {
                 continue;
             }
             let path = ensure_run_log(bus_dir, &message.run)?;
-            if read_run_file(&path)
-                .iter()
-                .any(|existing| existing.id == message.id)
-            {
-                continue;
-            }
             let mut out = OpenOptions::new()
                 .create(true)
                 .append(true)
@@ -558,11 +644,15 @@ fn migrate_legacy_log_inner(bus_dir: &Path) -> Result<(), String> {
                 .map_err(|e| e.to_string())?;
             out.write_all(line).map_err(|e| e.to_string())?;
         }
-        let progress = offset + consumed as u64;
-        let _ = fs::write(
-            bus_dir.join(MIGRATION_PROGRESS),
-            serde_json::to_string(&MigrationProgress { offset: progress }).unwrap_or_default(),
-        );
+        lines_since_progress += 1;
+        if lines_since_progress >= MIGRATION_PROGRESS_BATCH {
+            lines_since_progress = 0;
+            let progress = offset + consumed as u64;
+            let _ = fs::write(
+                bus_dir.join(MIGRATION_PROGRESS),
+                serde_json::to_string(&MigrationProgress { offset: progress }).unwrap_or_default(),
+            );
+        }
     }
     fs::write(bus_dir.join(MIGRATION_MARKER), "ok").map_err(|e| e.to_string())?;
     let _ = fs::remove_file(bus_dir.join(MIGRATION_PROGRESS));
@@ -577,12 +667,22 @@ fn load_migration_offset(dir: &Path) -> u64 {
         .unwrap_or(0)
 }
 
-pub fn append_line(bus_dir: &Path, run: &str, line: &[u8]) -> Result<(), String> {
-    with_write_lock(bus_dir, || append_line_inner(bus_dir, run, line))
+pub fn append_line(
+    bus_dir: &Path,
+    limits: LogLimits,
+    run: &str,
+    line: &[u8],
+) -> Result<(), String> {
+    with_write_lock(bus_dir, limits, |lim| append_line_inner(bus_dir, lim, run, line))
 }
 
-fn append_line_inner(bus_dir: &Path, run: &str, line: &[u8]) -> Result<(), String> {
-    migrate_legacy_log_inner(bus_dir)?;
+fn append_line_inner(
+    bus_dir: &Path,
+    limits: LogLimits,
+    run: &str,
+    line: &[u8],
+) -> Result<(), String> {
+    migrate_legacy_log_inner(bus_dir, limits)?;
     let path = live_path(bus_dir);
     let before = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     let mut file = OpenOptions::new()
@@ -592,31 +692,42 @@ fn append_line_inner(bus_dir: &Path, run: &str, line: &[u8]) -> Result<(), Strin
         .map_err(|e| e.to_string())?;
     file.write_all(line).map_err(|e| e.to_string())?;
     if let Err(error) = mirror_line(bus_dir, run, line) {
-        let _ = file.set_len(before);
+        OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .map_err(|e| e.to_string())?
+            .set_len(before)
+            .map_err(|e| e.to_string())?;
         return Err(error);
     }
-    let _ = maybe_rotate_live_log_inner(bus_dir);
-    let _ = purge_finished_runs(bus_dir);
+    let rotated = maybe_rotate_live_log_inner(bus_dir, limits)?;
+    maybe_purge(bus_dir, limits, rotated)?;
     Ok(())
 }
 
-pub fn read_from(bus_dir: &Path, logical_offset: u64) -> (Vec<Message>, u64) {
+pub fn read_from(bus_dir: &Path, limits: LogLimits, logical_offset: u64) -> (Vec<Message>, u64) {
+    if bus_dir.join(LIVE_BASE_PENDING).exists() {
+        let _ = with_write_lock(bus_dir, limits, |_lim| {
+            recover_rotation(bus_dir)?;
+            Ok::<(), String>(())
+        });
+    }
     with_read_lock(bus_dir, || read_from_inner(bus_dir, logical_offset))
         .unwrap_or((Vec::new(), logical_offset))
 }
 
 fn read_from_inner(bus_dir: &Path, logical_offset: u64) -> Result<(Vec<Message>, u64), String> {
     let path = live_path(bus_dir);
+    let base = read_base(bus_dir);
     let Ok(mut file) = fs::File::open(&path) else {
-        return Ok((Vec::new(), logical_offset));
+        return Ok((Vec::new(), base));
     };
     let physical_len = file.metadata().map(|m| m.len()).unwrap_or(0);
-    let base = read_base(bus_dir);
-    let start = read_from_adjusted_offset(physical_len, logical_offset, base);
     let end_logical = base + physical_len;
-    if logical_offset >= end_logical && physical_len > 0 {
-        return Ok((Vec::new(), logical_offset));
+    if logical_offset >= end_logical {
+        return Ok((Vec::new(), end_logical));
     }
+    let start = read_from_adjusted_offset(physical_len, logical_offset, base);
     if file.seek(SeekFrom::Start(start)).is_err() {
         return Ok((Vec::new(), logical_offset.max(base)));
     }
@@ -641,8 +752,20 @@ fn read_from_inner(bus_dir: &Path, logical_offset: u64) -> Result<(Vec<Message>,
     Ok((messages, next))
 }
 
+pub fn read_run_messages(bus_dir: &Path, run: &str, limits: LogLimits) -> Vec<Message> {
+    if !bus_dir.join(MIGRATION_MARKER).exists() {
+        let _ = migrate_legacy_log(bus_dir, limits);
+    }
+    with_read_lock(bus_dir, || {
+        let path = run_log_path(bus_dir, run);
+        Ok(read_run_file(&path))
+    })
+    .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
+    use std::process::Command;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
     use std::thread;
@@ -652,7 +775,11 @@ mod tests {
     use crate::orchestra::{Bus, Message};
     use serde_json::{json, Value};
 
-    static TS: AtomicU64 = AtomicU64::new(1_700_000_000_000);
+    static TS: AtomicU64 = AtomicU64::new(0);
+
+    fn next_ts() -> u64 {
+        now_ms().saturating_sub(TS.fetch_add(50, Ordering::SeqCst))
+    }
 
     fn tiny_limits() -> LogLimits {
         LogLimits {
@@ -665,20 +792,23 @@ mod tests {
         }
     }
 
-    fn setup_limits() {
-        set_log_limits(tiny_limits());
+    fn high_live_limits() -> LogLimits {
+        LogLimits {
+            live_max_bytes: 8 * 1024 * 1024,
+            ..tiny_limits()
+        }
     }
 
-    fn next_ts() -> u64 {
-        TS.fetch_add(50, Ordering::SeqCst)
-    }
-
-    fn temp_bus(name: &str) -> Bus {
+    fn temp_bus(name: &str, limits: LogLimits) -> Bus {
         let dir =
             std::env::temp_dir().join(format!("gitmoire-log-test-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        setup_limits();
-        Bus::new(dir)
+        fs::create_dir_all(&dir).unwrap();
+        Bus::with_limits(dir, limits)
+    }
+
+    fn stale_ts() -> u64 {
+        now_ms().saturating_sub(3_600_000)
     }
 
     fn line_message(id: &str, run: &str, text: &str, ts: u64) -> Message {
@@ -700,9 +830,42 @@ mod tests {
     }
 
     #[test]
+    fn lock_child_worker_holds() {
+        if std::env::var("GITMOIRE_LOG_LOCK_CHILD").ok().as_deref() != Some("1") {
+            return;
+        }
+        let dir = PathBuf::from(std::env::var("GITMOIRE_LOG_LOCK_DIR").unwrap());
+        let file = open_bus_lock(&dir).unwrap();
+        file.lock_exclusive().unwrap();
+        thread::sleep(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn lock_second_process() {
+        let dir = std::env::temp_dir().join(format!("gitmoire-lock-proc-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let mut child = Command::new(exe)
+            .env("GITMOIRE_LOG_LOCK_CHILD", "1")
+            .env("GITMOIRE_LOG_LOCK_DIR", dir.to_string_lossy().as_ref())
+            .arg("orchestra_log::tests::lock_child_worker_holds")
+            .arg("--exact")
+            .spawn()
+            .unwrap();
+        thread::sleep(Duration::from_millis(150));
+        let file = open_bus_lock(&dir).unwrap();
+        assert!(file.try_lock_exclusive().is_err());
+        let _ = child.wait().unwrap();
+        assert!(file.try_lock_exclusive().is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn rotation_delivers_unread_behind_cursor_once() {
-        let bus = temp_bus("cursor");
-        let old = next_ts().saturating_sub(120_000);
+        let lim = high_live_limits();
+        let bus = temp_bus("cursor", lim);
+        let old = stale_ts();
         for i in 0..30 {
             bus.append(&line_message(
                 &format!("old{i}"),
@@ -729,36 +892,54 @@ mod tests {
         bus.append(&line_message("tail", "done-run", "after", next_ts()))
             .unwrap();
         let before = fs::metadata(live_path(&bus.dir)).unwrap().len();
-        maybe_rotate_live_log(&bus.dir).unwrap();
+        maybe_rotate_live_log(&bus.dir, tiny_limits()).unwrap();
         let after = fs::metadata(live_path(&bus.dir)).unwrap().len();
         assert!(after < before);
         let (messages, _) = bus.read_from(cursor_at.saturating_sub(400));
         let ids: Vec<_> = messages.iter().map(|m| m.id.as_str()).collect();
-        assert!(ids.contains("tail"));
+        assert!(ids.contains(&"tail"));
         assert_eq!(ids.iter().filter(|id| **id == "tail").count(), 1);
         let _ = fs::remove_dir_all(&bus.dir);
     }
 
     #[test]
     fn in_memory_offset_survives_two_rotations() {
-        let bus = temp_bus("mem");
-        let old = next_ts().saturating_sub(120_000);
+        let bus = temp_bus("mem", tiny_limits());
+        let old = stale_ts();
         for i in 0..40 {
             bus.append(&line_message(&format!("f{i}"), "fin", &"y".repeat(50), old))
                 .unwrap();
         }
-        bus.send("fin", "a", "b", "done", "", false, Value::Null)
-            .unwrap();
+        bus.append(&Message {
+            id: "fin-done-k".into(),
+            ts: old,
+            run: "fin".into(),
+            from: "a".into(),
+            to: "b".into(),
+            kind: "done".into(),
+            text: String::new(),
+            wake: false,
+            data: Value::Null,
+        })
+        .unwrap();
         let mut offset = 0;
         let (first, next) = bus.read_from(offset);
         offset = next;
         assert!(!first.is_empty());
-        for _ in 0..2 {
+        write_cursor(&bus, APP_CURSOR_FILE, offset);
+        let mut last_base = read_base(&bus.dir);
+        for round in 0..2 {
             for i in 0..20 {
-                bus.append(&line_message(&format!("n{i}"), "fin", &"z".repeat(50), old))
+                bus.append(&line_message(&format!("n{round}{i}"), "fin", &"z".repeat(50), old))
                     .unwrap();
             }
-            maybe_rotate_live_log(&bus.dir).unwrap();
+            maybe_rotate_live_log(&bus.dir, tiny_limits()).unwrap();
+            let base = read_base(&bus.dir);
+            assert!(base > last_base);
+            last_base = base;
+            let (_, next) = bus.read_from(offset);
+            offset = next;
+            write_cursor(&bus, APP_CURSOR_FILE, offset);
         }
         for i in 0..5 {
             bus.append(&line_message(&format!("live{i}"), "fin", "live", next_ts()))
@@ -776,7 +957,14 @@ mod tests {
 
     #[test]
     fn concurrent_writers_tail_reader_exactly_once() {
-        let bus = Arc::new(temp_bus("conc"));
+        let mut lim = tiny_limits();
+        lim.replay_window_ms = 0;
+        let bus = Arc::new(temp_bus("conc", lim));
+        let stale = stale_ts();
+        for i in 0..24 {
+            bus.append(&line_message(&format!("seed{i}"), "live", &"k".repeat(48), stale))
+                .unwrap();
+        }
         bus.send(
             "live",
             "gitmoire",
@@ -787,23 +975,27 @@ mod tests {
             json!({"name": "w"}),
         )
         .unwrap();
+        let (_, seed_end) = bus.read_from(0);
+        write_cursor(&bus, APP_CURSOR_FILE, seed_end);
         let reader_dir = bus.dir.clone();
+        let reader_lim = lim;
+        let reader_start = seed_end;
         let reader = thread::spawn(move || {
-            let bus = Bus::new(reader_dir);
-            let mut offset = 0u64;
-            let mut seen = HashSet::new();
+            let bus = Bus::with_limits(reader_dir, reader_lim);
+            let mut offset = reader_start;
+            let mut seen: Vec<String> = Vec::new();
             for _ in 0..400 {
                 let (batch, next) = bus.read_from(offset);
                 offset = next;
                 for m in batch {
-                    seen.insert(m.id);
+                    seen.push(m.id);
                 }
                 thread::sleep(Duration::from_millis(2));
             }
             seen
         });
         let bus2 = bus.clone();
-        thread::spawn(move || {
+        let writer = thread::spawn(move || {
             for i in 0..60 {
                 let _ = bus2.send(
                     "live",
@@ -817,7 +1009,7 @@ mod tests {
             }
         });
         for i in 0..60 {
-            let _ = maybe_rotate_live_log(&bus.dir);
+            let _ = maybe_rotate_live_log(&bus.dir, lim);
             let _ = bus.send(
                 "live",
                 "m",
@@ -828,13 +1020,87 @@ mod tests {
                 Value::Null,
             );
         }
-        let seen = reader.join().unwrap();
+        writer.join().unwrap();
+        let mut seen = reader.join().unwrap();
+        assert!(read_base(&bus.dir) >= 2);
         let run_msgs = bus.read_run("live");
-        assert_eq!(run_msgs.len(), seen.len());
-        for m in &run_msgs {
-            assert!(seen.contains(&m.id));
-        }
+        seen.sort();
+        seen.dedup();
+        let mut run_ids: Vec<String> = run_msgs
+            .iter()
+            .filter(|m| !m.id.starts_with("seed") && m.kind != "start")
+            .map(|m| m.id.clone())
+            .collect();
+        run_ids.sort();
+        run_ids.dedup();
+        assert_eq!(run_ids, seen);
         let _ = fs::remove_dir_all(&bus.dir);
+    }
+
+    #[test]
+    fn throttle_no_rescan() {
+        let dir = std::env::temp_dir().join(format!("gitmoire-throttle-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let lim = LogLimits {
+            live_max_bytes: 10_000,
+            rotation_growth_bytes: 5000,
+            replay_window_ms: 0,
+            ..tiny_limits()
+        };
+        let ts = stale_ts();
+        let mut body = Vec::new();
+        for i in 0..120 {
+            let line = format!(
+                "{{\"id\":\"t{i}\",\"ts\":{ts},\"run\":\"r\",\"from\":\"a\",\"to\":\"b\",\"kind\":\"info\",\"text\":\"x\",\"wake\":false,\"data\":null}}\n"
+            );
+            body.extend_from_slice(line.as_bytes());
+        }
+        let logical_mid = (body.len() as u64) / 2;
+        fs::write(live_path(&dir), &body).unwrap();
+        write_cursor(
+            &Bus::with_limits(dir.clone(), lim),
+            APP_CURSOR_FILE,
+            logical_mid,
+        );
+        let state_before = load_rotate_state(&dir).physical_len;
+        let cut = maybe_rotate_live_log_inner(&dir, lim).unwrap();
+        assert!(cut);
+        let state_after = load_rotate_state(&dir).physical_len;
+        let cut2 = maybe_rotate_live_log_inner(&dir, lim).unwrap();
+        assert!(!cut2);
+        assert_eq!(load_rotate_state(&dir).physical_len, state_after);
+        assert_ne!(state_before, state_after);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rotation_recovery_pending_after_tmp() {
+        let dir = std::env::temp_dir().join(format!("gitmoire-recov-tmp-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let live = live_path(&dir);
+        fs::write(&live, b"tail\n").unwrap();
+        fs::write(dir.join(LIVE_BASE_PENDING), "100").unwrap();
+        fs::write(dir.join(LIVE_ROTATE_TMP), b"tail\n").unwrap();
+        recover_rotation(&dir).unwrap();
+        assert!(!dir.join(LIVE_BASE_PENDING).exists());
+        assert!(!dir.join(LIVE_ROTATE_TMP).exists());
+        assert!(live.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rotation_recovery_pending_only() {
+        let dir = std::env::temp_dir().join(format!("gitmoire-recov-pend-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(LIVE_BASE_FILE), "50").unwrap();
+        fs::write(dir.join(LIVE_BASE_PENDING), "150").unwrap();
+        recover_rotation(&dir).unwrap();
+        assert_eq!(read_base(&dir), 150);
+        assert!(!dir.join(LIVE_BASE_PENDING).exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -858,8 +1124,135 @@ mod tests {
     }
 
     #[test]
+    fn active_from_per_run_file() {
+        let lim = LogLimits {
+            finished_archive_age_ms: 900_000,
+            run_active_ms: 900_000,
+            ..tiny_limits()
+        };
+        let bus = temp_bus("per-run", lim);
+        let ts = next_ts();
+        bus.append(&Message {
+            id: "only-run".into(),
+            ts,
+            run: "only-run".into(),
+            from: "gitmoire".into(),
+            to: "boss".into(),
+            kind: "start".into(),
+            text: String::new(),
+            wake: false,
+            data: json!({"name": "w"}),
+        })
+        .unwrap();
+        let path = run_log_path(&bus.dir, "only-run");
+        let data = fs::read(&path).unwrap();
+        let (lines, _) = index_physical_lines(&data, 0);
+        let active = active_runs_for_rotation(&bus.dir, &lines, &data, lim);
+        assert!(active.contains("only-run"));
+        let _ = fs::remove_dir_all(&bus.dir);
+    }
+
+    #[test]
+    fn stale_run_without_done() {
+        let lim = LogLimits {
+            finished_archive_age_ms: 100,
+            run_active_ms: 1,
+            ..tiny_limits()
+        };
+        let ancient = now_ms().saturating_sub(50_000);
+        let msgs = vec![Message {
+            id: "s".into(),
+            ts: ancient,
+            run: "r".into(),
+            from: "gitmoire".into(),
+            to: "boss".into(),
+            kind: "start".into(),
+            text: String::new(),
+            wake: false,
+            data: json!({"name": "w"}),
+        }];
+        assert!(run_finished_messages(&msgs, lim));
+        let msgs2 = vec![Message {
+            id: "s2".into(),
+            ts: now_ms(),
+            run: "r".into(),
+            from: "gitmoire".into(),
+            to: "boss".into(),
+            kind: "start".into(),
+            text: String::new(),
+            wake: false,
+            data: json!({"name": "w"}),
+        }];
+        assert!(!run_finished_messages(&msgs2, lim));
+    }
+
+    #[test]
+    fn mirror_append_rollback() {
+        let bus = temp_bus("mirror", tiny_limits());
+        fs::create_dir_all(&bus.dir).unwrap();
+        fs::write(bus.dir.join("runs"), b"x").unwrap();
+        let msg = line_message("mr", "r", "t", next_ts());
+        let mut line = serde_json::to_string(&msg).unwrap();
+        line.push('\n');
+        let err = append_line(&bus.dir, tiny_limits(), "r", line.as_bytes());
+        assert!(err.is_err());
+        let len = fs::metadata(live_path(&bus.dir))
+            .map(|m| m.len())
+            .unwrap_or(0);
+        assert_eq!(len, 0);
+        let _ = fs::remove_dir_all(&bus.dir);
+    }
+
+    #[test]
+    fn migration_interrupted() {
+        let bus = temp_bus("mig-int", tiny_limits());
+        bus.send("r", "a", "b", "info", "one", false, Value::Null)
+            .unwrap();
+        bus.send("r", "a", "b", "info", "two", false, Value::Null)
+            .unwrap();
+        let live_bytes = fs::read(live_path(&bus.dir)).unwrap();
+        let first_line_end = live_bytes
+            .iter()
+            .position(|b| *b == b'\n')
+            .map(|p| p + 1)
+            .unwrap_or(live_bytes.len());
+        let first_line = &live_bytes[..first_line_end];
+        let _ = fs::remove_dir_all(bus.dir.join("runs"));
+        let path = ensure_run_log(&bus.dir, "r").unwrap();
+        fs::write(&path, first_line).unwrap();
+        let _ = fs::remove_file(bus.dir.join(MIGRATION_MARKER));
+        fs::write(
+            bus.dir.join(MIGRATION_PROGRESS),
+            serde_json::to_string(&MigrationProgress {
+                offset: first_line_end as u64,
+            })
+            .unwrap(),
+        )
+        .unwrap();
+        migrate_legacy_log(&bus.dir, tiny_limits()).unwrap();
+        let msgs = read_run_messages(&bus.dir, "r", tiny_limits());
+        assert_eq!(msgs.len(), 2);
+        let _ = fs::remove_dir_all(&bus.dir);
+    }
+
+    #[test]
+    fn read_from_past_end_returns_logical_end() {
+        let bus = temp_bus("past-end", tiny_limits());
+        bus.send("r", "a", "b", "info", "x", false, Value::Null)
+            .unwrap();
+        let end = logical_len_snapshot(&bus.dir).unwrap();
+        let (msgs, next) = bus.read_from(end + 100);
+        assert!(msgs.is_empty());
+        assert_eq!(next, end);
+        let (msgs2, next2) = read_from(&bus.dir, tiny_limits(), end + 50);
+        assert!(msgs2.is_empty());
+        assert_eq!(next2, end);
+        let _ = fs::remove_dir_all(&bus.dir);
+    }
+
+    #[test]
     fn active_run_file_keeps_all_finished_trims_info() {
-        let bus = temp_bus("trim");
+        let bus = temp_bus("trim", tiny_limits());
         let ts = next_ts().saturating_sub(120_000);
         bus.append(&Message {
             id: "a-start".into(),
@@ -929,7 +1322,7 @@ mod tests {
             data: Value::Null,
         })
         .unwrap();
-        let _ = purge_finished_runs(&bus.dir);
+        let _ = purge_finished_runs(&bus.dir, tiny_limits());
         let done_msgs = read_run_file(&run_log_path(&bus.dir, "done-run"));
         assert!(done_msgs.iter().any(|m| m.kind == "done"));
         assert!(done_msgs.iter().any(|m| m.kind == "plan-decision"));
@@ -940,8 +1333,9 @@ mod tests {
 
     #[test]
     fn stale_finished_cursor_does_not_block_rotation() {
-        let bus = temp_bus("stale");
-        let old = next_ts().saturating_sub(120_000);
+        let lim = high_live_limits();
+        let bus = temp_bus("stale", lim);
+        let old = stale_ts();
         for i in 0..40 {
             bus.append(&line_message(&format!("s{i}"), "old", &"q".repeat(55), old))
                 .unwrap();
@@ -950,7 +1344,7 @@ mod tests {
         bus.send("old", "a", "b", "done", "", false, Value::Null)
             .unwrap();
         let before = fs::metadata(live_path(&bus.dir)).unwrap().len();
-        maybe_rotate_live_log(&bus.dir).unwrap();
+        maybe_rotate_live_log(&bus.dir, tiny_limits()).unwrap();
         let after = fs::metadata(live_path(&bus.dir)).unwrap().len();
         assert!(after < before);
         let _ = fs::remove_dir_all(&bus.dir);
@@ -958,15 +1352,16 @@ mod tests {
 
     #[test]
     fn migration_once_after_parallel_start() {
-        let bus = temp_bus("mig");
+        let bus = temp_bus("mig", tiny_limits());
         bus.send("r", "a", "b", "info", "one", false, Value::Null)
             .unwrap();
         let _ = fs::remove_dir_all(bus.dir.join("runs"));
         let _ = fs::remove_file(bus.dir.join(MIGRATION_MARKER));
         let dir = bus.dir.clone();
-        let a = thread::spawn(move || migrate_legacy_log(&dir));
+        let lim = tiny_limits();
+        let a = thread::spawn(move || migrate_legacy_log(&dir, lim));
         let dir2 = bus.dir.clone();
-        let b = thread::spawn(move || migrate_legacy_log(&dir2));
+        let b = thread::spawn(move || migrate_legacy_log(&dir2, lim));
         a.join().unwrap().unwrap();
         b.join().unwrap().unwrap();
         let msgs = read_run_file(&run_log_path(&bus.dir, "r"));
@@ -976,13 +1371,13 @@ mod tests {
 
     #[test]
     fn archive_removes_old_finished_not_active() {
-        let bus = temp_bus("arc");
-        set_log_limits(LogLimits {
-            finished_archive_age_ms: 1,
-            run_active_ms: 1,
+        let lim = LogLimits {
+            finished_archive_age_ms: 100,
+            run_active_ms: 60_000,
             ..tiny_limits()
-        });
-        let ancient = next_ts().saturating_sub(90_000);
+        };
+        let bus = temp_bus("arc", lim);
+        let ancient = stale_ts();
         bus.append(&Message {
             id: "gone".into(),
             ts: ancient,
@@ -995,6 +1390,7 @@ mod tests {
             data: Value::Null,
         })
         .unwrap();
+        thread::sleep(Duration::from_millis(150));
         bus.send(
             "stay",
             "gitmoire",
@@ -1005,10 +1401,25 @@ mod tests {
             json!({"name": "w"}),
         )
         .unwrap();
-        thread::sleep(Duration::from_millis(10));
-        let _ = purge_finished_runs(&bus.dir);
+        let _ = purge_finished_runs(&bus.dir, lim);
         assert!(!run_log_path(&bus.dir, "gone").exists());
         assert!(run_log_path(&bus.dir, "stay").exists());
         let _ = fs::remove_dir_all(&bus.dir);
+    }
+
+    #[test]
+    fn run_log_path_slug_vs_hash() {
+        let dir = PathBuf::from("/tmp/x");
+        assert_eq!(
+            run_log_path(&dir, "my-run"),
+            dir.join("runs").join("my-run").join(LOG_FILE)
+        );
+        assert_eq!(
+            run_log_path(&dir, "My Run"),
+            dir
+                .join("runs")
+                .join(format!("my-run-{:08x}", fnv1a("My Run")))
+                .join(LOG_FILE)
+        );
     }
 }
