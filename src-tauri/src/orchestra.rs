@@ -11,9 +11,10 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter};
 
 use crate::error::{AppError, AppResult};
+use crate::orchestra_log;
 
 pub const EVENT: &str = "orchestra-message";
-const LOG_FILE: &str = "messages.jsonl";
+pub(crate) const LOG_FILE: &str = "messages.jsonl";
 const HEARTBEAT_FILE: &str = "app.alive";
 const APP_CURSOR_FILE: &str = "app.cursor";
 const REPLAY_WINDOW_MS: u64 = 10 * 60 * 1000;
@@ -159,7 +160,7 @@ pub fn validate_plan(plan: &Plan) -> Result<(), String> {
 }
 
 pub struct Bus {
-    dir: PathBuf,
+    pub(crate) dir: PathBuf,
 }
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -181,7 +182,7 @@ impl Bus {
         Ok(Self::new(base.join("orchestration")))
     }
 
-    fn log_path(&self) -> PathBuf {
+    pub(crate) fn log_path(&self) -> PathBuf {
         self.dir.join(LOG_FILE)
     }
 
@@ -196,14 +197,19 @@ impl Bus {
 
     pub fn append(&self, message: &Message) -> Result<(), String> {
         fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        let _ = orchestra_log::migrate_legacy_log(&self.dir);
         let mut line = serde_json::to_string(message).map_err(|e| e.to_string())?;
         line.push('\n');
+        let bytes = line.as_bytes();
         let mut file = OpenOptions::new()
             .create(true)
             .append(true)
             .open(self.log_path())
             .map_err(|e| e.to_string())?;
-        file.write_all(line.as_bytes()).map_err(|e| e.to_string())
+        file.write_all(bytes).map_err(|e| e.to_string())?;
+        orchestra_log::mirror_append(&self.dir, &message.run, bytes)?;
+        let _ = orchestra_log::maybe_rotate_live_log(&self.dir);
+        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -237,7 +243,7 @@ impl Bus {
             return (Vec::new(), offset);
         };
         let len = file.metadata().map(|m| m.len()).unwrap_or(0);
-        let start = if offset > len { 0 } else { offset };
+        let start = orchestra_log::read_from_adjusted_offset(len, offset);
         if file.seek(SeekFrom::Start(start)).is_err() {
             return (Vec::new(), start);
         }
@@ -258,11 +264,9 @@ impl Bus {
     }
 
     pub fn read_run(&self, run: &str) -> Vec<Message> {
-        self.read_from(0)
-            .0
-            .into_iter()
-            .filter(|m| m.run == run)
-            .collect()
+        let _ = orchestra_log::migrate_legacy_log(&self.dir);
+        let path = orchestra_log::run_log_path(&self.dir, run);
+        orchestra_log::read_run_file(&path)
     }
 
     fn read_offset(&self, file: &str) -> u64 {
