@@ -118,7 +118,6 @@ import { applyProfileToRepo } from './profiles';
 import { installCliTool } from './cliTool';
 import { useEditors } from './editors';
 import { AccountsTab, providerIcon } from './AccountsTab';
-import { HerdrLayoutsCard } from './HerdrLayoutsCard';
 import { OmarchyThemeOption } from './OmarchyThemeOption';
 import { OmarchyAccentOption } from './OmarchyAccentOption';
 import { useOmarchyAvailable } from './useOmarchySync';
@@ -3542,7 +3541,6 @@ export function SettingsDialog() {
                   <AgentCommandsCard />
                   <BuiltinAgentsCard />
                   <OrchestrationRolesCard />
-                  <HerdrLayoutsCard />
                   <ReviewStyleCard />
                   <ReviewPresetsCard />
                   <AtomicCommitsCard />

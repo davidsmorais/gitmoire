@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### 🗑 Removed
+
+- **Herdr layouts left Settings.** The Herdr layouts card is gone from Settings → AI Assistant, along with its commands. Layouts installed from the terminal are unaffected — manage them with `gitmoire add layout` and `gitmoire layout list|switch|update|remove`.
 
 ## [1.2.2] — 2026-12-22
 

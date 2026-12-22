@@ -408,23 +408,6 @@ pub struct InstalledHerdrLayout {
     pub check_failed: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct HerdrLayoutPreview {
-    pub ok: bool,
-    pub output: String,
-    pub layouts: Vec<String>,
-    pub commit: String,
-    pub clone_path: String,
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct HerdrLayoutRun {
-    pub code: i32,
-    pub output: String,
-}
-
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectsState {

@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use crate::error::{AppError, AppResult};
 
 use super::projects;
-use super::types::{HerdrLayoutPreview, InstalledHerdrLayout};
+use super::types::InstalledHerdrLayout;
 
 #[derive(Debug, Clone, Default)]
 pub struct AddLayoutOptions {
@@ -1836,44 +1836,6 @@ fn confirm_install(yes: bool, out: &mut dyn Write) -> bool {
     prompt_yes("Install this layout into the Herdr app home?", out)
 }
 
-pub fn preview_add_layout(
-    source: &str,
-    layout: Option<&str>,
-    branch: Option<&str>,
-    into: Option<&str>,
-    config_dir: &Path,
-    herdr_home: &Path,
-) -> AppResult<HerdrLayoutPreview> {
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let resolved = resolve_source(source, &cwd, &managed_root(config_dir), into)?;
-    let wanted_branch = resolved.branch(branch);
-    let (clone_path, commit) = ensure_clone(&resolved, wanted_branch.as_deref())?;
-    let layouts = discover_layouts(&clone_path, resolved.subdir().as_deref())?
-        .into_iter()
-        .map(|info| info.name)
-        .collect();
-    let opts = AddLayoutOptions {
-        source: source.to_string(),
-        layout: layout.map(str::to_string),
-        branch: wanted_branch,
-        into: into.map(str::to_string),
-        subdir: resolved.subdir(),
-        dry_run: true,
-        yes: true,
-        no_switch: true,
-        force: false,
-    };
-    let mut out: Vec<u8> = Vec::new();
-    let code = run_add_layout_inner(&opts, config_dir, herdr_home, &mut out, None);
-    Ok(HerdrLayoutPreview {
-        ok: code == 0,
-        output: String::from_utf8_lossy(&out).into_owned(),
-        layouts,
-        commit,
-        clone_path: clone_path.to_string_lossy().into_owned(),
-    })
-}
-
 pub fn run_add_layout(
     opts: &AddLayoutOptions,
     config_dir: &Path,
@@ -2729,7 +2691,7 @@ mod tests {
     }
 
     #[test]
-    fn preview_reports_audit_plan_layouts_and_clone() {
+    fn dry_run_reports_audit_plan_without_installing() {
         let base = temp_dir("preview");
         let config_dir = base.join("config");
         let repo = base.join("repo");
@@ -2737,20 +2699,23 @@ mod tests {
         fixture_repo(&repo);
         std::fs::create_dir_all(&config_dir).unwrap();
         std::fs::create_dir_all(herdr_home.join("mods").join("changes")).unwrap();
-        let preview = preview_add_layout(
-            repo.to_str().unwrap(),
-            None,
-            None,
-            None,
-            &config_dir,
-            &herdr_home,
-        )
-        .unwrap();
-        assert!(preview.ok, "{}", preview.output);
-        assert_eq!(preview.layouts, vec!["Test".to_string()]);
-        assert!(preview.output.contains("install plan:"));
-        assert!(preview.output.contains("dry run: nothing was changed"));
-        assert!(Path::new(&preview.clone_path).ends_with("repo"));
+        let opts = AddLayoutOptions {
+            source: repo.to_str().unwrap().to_string(),
+            dry_run: true,
+            ..Default::default()
+        };
+        let mut out: Vec<u8> = Vec::new();
+        assert_eq!(
+            run_add_layout(&opts, &config_dir, &herdr_home, &mut out),
+            0,
+            "{}",
+            String::from_utf8_lossy(&out)
+        );
+        let output = String::from_utf8_lossy(&out).into_owned();
+        assert!(output.contains("install plan:"), "{output}");
+        assert!(output.contains("dry run: nothing was changed"), "{output}");
+        assert!(output.contains("Test"), "{output}");
+        assert!(!herdr_home.join("layouts").join("Test.json").exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 
