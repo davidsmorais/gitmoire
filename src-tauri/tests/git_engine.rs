@@ -363,6 +363,76 @@ fn perform_discard_unstaged_only_with_autocrlf_true_leaves_no_leftovers() {
 }
 
 #[test]
+fn discard_all_untracked_only_autocrlf_true_succeeds() {
+    let repo = TempRepo::new();
+    core::set_config(Some(repo.path()), "core.autocrlf", "true", false).unwrap();
+    repo.write("orphan.txt", "data\n");
+    let remaining = core::discard_all(repo.path()).unwrap();
+    assert!(remaining.is_empty());
+    assert!(!repo.dir.join("orphan.txt").exists());
+}
+
+fn discard_all_merge_conflict_with_dirty_clean_file(autocrlf: &str) -> (Vec<String>, Vec<String>, String) {
+    let repo = TempRepo::new();
+    core::set_config(Some(repo.path()), "core.autocrlf", autocrlf, false).unwrap();
+    repo.write("a.txt", "base a\n");
+    repo.write("b.txt", "base b\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "other", None, true).unwrap();
+    repo.write("a.txt", "other a\n");
+    commit_all(&repo, "other");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("a.txt", "master a\n");
+    commit_all(&repo, "master");
+    let outcome = core::merge(repo.path(), "other", false).unwrap();
+    assert_eq!(outcome.status, "conflicts");
+    repo.write("b.txt", "dirty b\n");
+    let remaining = core::discard_all(repo.path()).unwrap();
+    let mut status_paths: Vec<String> = core::status(repo.path())
+        .unwrap()
+        .files
+        .into_iter()
+        .map(|file| file.path)
+        .collect();
+    status_paths.sort();
+    let mut leftovers = remaining;
+    leftovers.sort();
+    let b = repo.read("b.txt").replace("\r\n", "\n");
+    (leftovers, status_paths, b)
+}
+
+#[test]
+fn discard_all_merge_conflict_with_dirty_clean_file_autocrlf_true_matches_false() {
+    let (left_true, status_true, b_true) = discard_all_merge_conflict_with_dirty_clean_file("true");
+    let (left_false, status_false, b_false) =
+        discard_all_merge_conflict_with_dirty_clean_file("false");
+    assert_eq!(left_true, left_false);
+    assert_eq!(status_true, status_false);
+    assert_eq!(b_true, b_false);
+    assert_eq!(b_true, "base b\n");
+}
+
+#[test]
+fn discard_all_from_subdirectory_autocrlf_true_cleans_repo_wide() {
+    let repo = TempRepo::new();
+    core::set_config(Some(repo.path()), "core.autocrlf", "true", false).unwrap();
+    repo.write("nested/a.txt", "one\n");
+    repo.write("top.txt", "top\n");
+    commit_all(&repo, "base");
+    repo.write("nested/a.txt", "changed\n");
+    repo.write("top.txt", "dirty top\n");
+    let sub = repo.dir.join("nested").to_string_lossy().into_owned();
+    if git2::Repository::open(&sub).is_err() {
+        return;
+    }
+    let remaining = core::discard_all(&sub).unwrap();
+    assert!(remaining.is_empty(), "leftovers: {remaining:?}");
+    assert_eq!(core::status(repo.path()).unwrap().files.len(), 0);
+    assert_eq!(repo.read("nested/a.txt").replace("\r\n", "\n"), "one\n");
+    assert_eq!(repo.read("top.txt").replace("\r\n", "\n"), "top\n");
+}
+
+#[test]
 fn merge_message_includes_into_branch() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");

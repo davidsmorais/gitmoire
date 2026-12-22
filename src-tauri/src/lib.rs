@@ -99,8 +99,8 @@ pub mod test_api {
     };
     pub use crate::core::remote::{
         add as remote_add, checkout_remote_ref, delete_branch as remote_delete_branch, fetch,
-        fetch_remote_ref_branch, list as remote_list, pull, pull_branch,
-        pull_preview, pull_with, push, push_tag,
+        fetch_remote_ref_branch, list as remote_list, pull, pull_branch, pull_preview, pull_with,
+        push, push_tag,
     };
     pub use crate::core::repo::{
         cleanup_state, discover, info as repo_info, init, list_dir_entries, list_ignored_dirs,
@@ -124,13 +124,13 @@ pub mod test_api {
     pub use crate::core::types::WorktreeAddRequest;
     pub use crate::core::types::{HistoryPage, HistoryQuery, ReplayQuery};
     pub use crate::core::working_stat::{working_stat, WorkingStat, WorkingStatFile};
-    pub use crate::cli::DiscardOptions;
-    pub use crate::wizard::perform_discard;
     pub use crate::core::worktree::{
         add as worktree_add, copy_env_files as worktree_copy_env, env_files as worktree_env_files,
         list as worktree_list, list_with as worktree_list_with, prune as worktree_prune,
         remove as worktree_remove, rename as worktree_rename, run_setup as worktree_run_setup,
     };
+    pub use crate::cli::DiscardOptions;
+    pub use crate::wizard::perform_discard;
 }
 
 pub fn run() {

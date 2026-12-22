@@ -1,6 +1,9 @@
+use std::collections::HashSet;
 use std::path::Path;
 
 use git2::{ApplyLocation, DiffFormat, DiffOptions, Repository};
+
+use crate::error::{AppError, AppResult};
 
 fn worktree_needs_git_autocrlf_sync(repo: &Repository) -> bool {
     repo.config()
@@ -9,15 +12,55 @@ fn worktree_needs_git_autocrlf_sync(repo: &Repository) -> bool {
         .is_some_and(|value| value != "false")
 }
 
-fn sync_worktree_after_libgit2_checkout(path: &str, repo: &Repository) -> AppResult<()> {
-    if !worktree_needs_git_autocrlf_sync(repo) {
-        return Ok(());
+fn index_worktree_sync_paths(index: &git2::Index) -> Vec<String> {
+    let mut paths = Vec::new();
+    let mut seen = HashSet::new();
+    for entry in index.iter() {
+        let path = String::from_utf8_lossy(&entry.path).into_owned();
+        if index.conflict_get(Path::new(&path)).is_ok() {
+            continue;
+        }
+        if index.get_path(Path::new(&path), 0).is_none() {
+            continue;
+        }
+        if seen.insert(path.clone()) {
+            paths.push(path);
+        }
     }
-    super::patch::run_git(path, &["restore", "--worktree", "--", "."], None)?;
-    Ok(())
+    paths
 }
 
-use crate::error::{AppError, AppResult};
+fn sync_worktree_after_libgit2_checkout(repo: &Repository) {
+    if !worktree_needs_git_autocrlf_sync(repo) {
+        return;
+    }
+    let Some(workdir) = repo.workdir() else {
+        return;
+    };
+    let git_root = workdir.to_string_lossy().into_owned();
+    let Ok(index) = repo.index() else {
+        return;
+    };
+    if index.is_empty() {
+        return;
+    }
+    let paths = index_worktree_sync_paths(&index);
+    if paths.is_empty() {
+        return;
+    }
+    let index_has_unmerged = index.has_conflicts();
+    if index_has_unmerged {
+        for path in paths {
+            let _ = super::patch::run_git(
+                &git_root,
+                &["checkout", "HEAD", "--", &path],
+                None,
+            );
+        }
+    } else {
+        let _ = super::patch::run_git(&git_root, &["restore", "--worktree", "--", "."], None);
+    }
+}
 
 pub fn stage_file(path: &str, file: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
@@ -282,7 +325,7 @@ pub fn discard_all(path: &str) -> AppResult<Vec<String>> {
         let mut builder = git2::build::CheckoutBuilder::new();
         builder.force().update_index(false);
         repo.checkout_index(None, Some(&mut builder))?;
-        sync_worktree_after_libgit2_checkout(path, &repo)?;
+        sync_worktree_after_libgit2_checkout(&repo);
 
         let _ = super::lfs::smudge_repo(&repo);
         unstaged_paths(&repo)
