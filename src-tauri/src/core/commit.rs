@@ -218,6 +218,18 @@ pub fn commit(path: &str, message: &str, run_hooks: bool) -> AppResult<String> {
 
 pub fn merge_message(path: &str) -> AppResult<Option<String>> {
     let repo = super::repo::open(path)?;
+    let squash = repo.path().join("SQUASH_MSG");
+    if squash.exists() {
+        let raw = std::fs::read_to_string(squash)?;
+        let message = raw
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .trim()
+            .to_string();
+        return Ok((!message.is_empty()).then_some(message));
+    }
     if repo.state() != git2::RepositoryState::Merge {
         return Ok(None);
     }
@@ -253,6 +265,7 @@ fn revert_impl(path: &str, oid: &str) -> AppResult<OpOutcome> {
         return Ok(OpOutcome {
             status: "conflicts".into(),
             message: "Revert has conflicts to resolve".into(),
+        undo_token: None,
         });
     }
 

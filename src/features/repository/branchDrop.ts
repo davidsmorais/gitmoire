@@ -9,6 +9,7 @@ export type BranchDragOrigin = 'sidebar' | 'graph';
 
 export type BranchDropActionKind =
   | 'mergeSourceIntoTarget'
+  | 'squashMergeSourceIntoTarget'
   | 'mergeTargetIntoSource'
   | 'fastForwardTargetToSource'
   | 'rebaseSourceOntoTarget';

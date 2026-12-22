@@ -11,14 +11,24 @@ import {
 
 const outcomeOk = (result: unknown) => {
   const status = (result as { status?: string } | undefined)?.status;
-  return status === undefined || status === 'ok' || status === 'fast_forward';
+  return (
+    status === undefined ||
+    status === 'ok' ||
+    status === 'fast_forward' ||
+    status === 'squash'
+  );
 };
 
 export function mergeDirtyAbort(): boolean {
   return (useRepo.getState().status?.files.length ?? 0) > 0;
 }
 
-export async function runMergeSequence(source: string, target: string, noFf: boolean): Promise<boolean> {
+export async function runMergeSequence(
+  source: string,
+  target: string,
+  noFf: boolean,
+  squash = false,
+): Promise<boolean> {
   const path = useRepo.getState().repo?.path;
   if (!path) return false;
   try {
@@ -38,11 +48,20 @@ export async function runMergeSequence(source: string, target: string, noFf: boo
   try {
     const result = (await useUndo.getState().tracked({
       path,
-      kind: 'merge',
-      label: `Merge ${source} into ${target}`,
-      action: () => ipc.merge(path, source, noFf),
+      kind: squash ? 'squashMerge' : 'merge',
+      label: squash ? `Squash merge ${source} into ${target}` : `Merge ${source} into ${target}`,
+      action: () => ipc.merge(path, source, noFf, squash),
       shouldRecord: outcomeOk,
     })) as OpOutcome | undefined;
+    if (squash && result?.undoToken) {
+      useUndo.setState((s) => {
+        const stack = [...s.undoStack];
+        const last = stack[stack.length - 1];
+        if (last?.kind !== 'squashMerge') return s;
+        stack[stack.length - 1] = { ...last, extra: { undoToken: result.undoToken! } };
+        return { ...s, undoStack: stack };
+      });
+    }
     toastOutcome(result, `Merge ${source} into ${target} done`);
   } catch (error) {
     failToast(`Merge ${source} into ${target}`, error);
@@ -108,6 +127,8 @@ export async function executeBranchDropAction(
   let ok = false;
   if (action === 'mergeSourceIntoTarget') {
     ok = await runMergeSequence(source, target, true);
+  } else if (action === 'squashMergeSourceIntoTarget') {
+    ok = await runMergeSequence(source, target, false, true);
   } else if (action === 'mergeTargetIntoSource') {
     ok = await runMergeSequence(target, source, true);
   } else if (action === 'fastForwardTargetToSource') {

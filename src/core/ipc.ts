@@ -69,8 +69,9 @@ import type {
 let demo = null as unknown as typeof import('./demo');
 
 export interface OpOutcome {
-  status: 'ok' | 'conflicts' | 'up_to_date' | 'fast_forward';
+  status: 'ok' | 'conflicts' | 'up_to_date' | 'fast_forward' | 'squash' | 'paused';
   message: string;
+  undoToken?: string | null;
 }
 
 export interface PullPreview {
@@ -635,9 +636,13 @@ Subject: [PATCH] demo
     if (!isTauri()) return;
     return invoke('checkout_detached', { path, rev });
   },
-  async merge(path: string, name: string, noFf = false): Promise<OpOutcome> {
-    if (!isTauri()) return { status: 'ok', message: `Merged ${name} (demo)` };
-    return invoke('branch_merge', { path, name, noFf });
+  async merge(path: string, name: string, noFf = false, squash = false): Promise<OpOutcome> {
+    if (!isTauri()) return { status: squash ? 'squash' : 'ok', message: `Merged ${name} (demo)` };
+    return invoke('branch_merge', { path, name, noFf, squash });
+  },
+  async mergeSquashUndo(path: string, undoToken: string): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('merge_squash_undo', { path, undoToken });
   },
   async mergeAbort(path: string): Promise<void> {
     if (!isTauri()) { demo.demoCherryPickAbort(); return; }
@@ -680,11 +685,11 @@ Subject: [PATCH] demo
     path: string,
     baseOid: string,
     todo: RebaseTodoEntry[],
-  ): Promise<string> {
+  ): Promise<OpOutcome> {
     if (!isTauri()) {
       await delay(200);
       demo.demoApplyRewords(todo);
-      return baseOid;
+      return { status: 'ok', message: baseOid };
     }
     return invoke('rebase_interactive', { path, baseOid, todo });
   },
@@ -803,12 +808,21 @@ Subject: [PATCH] demo
     withTags: boolean,
     setUpstream: boolean,
     branch?: string,
+    forceAnyway = false,
   ): Promise<OpOutcome> {
     if (!isTauri()) {
       await delay(400);
       return { status: 'ok', message: `Pushed to ${remote} (demo)` };
     }
-    return invoke('remote_push', { path, remote, branch: branch ?? null, force, withTags, setUpstream });
+    return invoke('remote_push', {
+      path,
+      remote,
+      branch: branch ?? null,
+      force,
+      withTags,
+      setUpstream,
+      forceAnyway,
+    });
   },
   async pullBranch(path: string, branch: string): Promise<OpOutcome> {
     if (!isTauri()) return { status: 'ok', message: `Pulled ${branch} (demo)` };

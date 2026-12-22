@@ -121,13 +121,23 @@ pub struct HistorySearchQuery {
     pub branch: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RebaseTodoEntry {
     pub oid: String,
     pub action: String,
     #[serde(default)]
     pub message: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InteractiveRebaseState {
+    pub base_oid: String,
+    pub start_oid: String,
+    pub parent_oid: String,
+    pub remaining: Vec<RebaseTodoEntry>,
+    pub built_any: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -305,6 +315,10 @@ pub struct ConflictFile {
     pub incoming_image: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_content: Option<String>,
+    #[serde(default)]
+    pub base_unavailable: bool,
 }
 
 #[derive(Serialize, Debug)]
@@ -324,6 +338,8 @@ pub struct PullPreview {
 pub struct OpOutcome {
     pub status: String, // "ok" | "conflicts" | "up_to_date" | "fast_forward"
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undo_token: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
