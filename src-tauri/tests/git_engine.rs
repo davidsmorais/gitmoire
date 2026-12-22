@@ -25,6 +25,7 @@ impl TempRepo {
         core::set_config(Some(path), "user.name", "Test User", false).unwrap();
         core::set_config(Some(path), "user.email", "test@gitmoire.dev", false).unwrap();
         core::set_config(Some(path), "core.autocrlf", "false", false).unwrap();
+        core::set_config(Some(path), "protocol.file.allow", "always", false).unwrap();
         Self { dir }
     }
 
@@ -1084,6 +1085,8 @@ fn tag_list_sorts_semver_tags_descending() {
     for name in [
         "v0.9",
         "v0.10",
+        "v1.0.0",
+        "1.0.0",
         "v1.1.0",
         "v1.2.0",
         "v1.2.0-beta",
@@ -1105,6 +1108,8 @@ fn tag_list_sorts_semver_tags_descending() {
             "v1.2.0-rc.1".to_string(),
             "v1.2.0-beta".to_string(),
             "v1.1.0".to_string(),
+            "v1.0.0".to_string(),
+            "1.0.0".to_string(),
             "v0.10".to_string(),
             "v0.9".to_string(),
             "zebra".to_string(),
@@ -8190,7 +8195,7 @@ fn clone_respects_shallow_depth() {
         .dir
         .with_file_name(format!("{}-shallow", origin.dir.file_name().unwrap().to_string_lossy()));
     let cloned = core::clone(
-        &format!("file://{}", bare.display()),
+        bare.to_str().unwrap(),
         dest.to_str().unwrap(),
         Some("master"),
         Some(1),
@@ -8198,7 +8203,10 @@ fn clone_respects_shallow_depth() {
         |_| {},
     )
     .unwrap();
-    assert!(PathBuf::from(&cloned).join(".git/shallow").exists());
+    assert_eq!(
+        git_out(&cloned, &["rev-parse", "--is-shallow-repository"]),
+        "true"
+    );
     let count = git_out(&cloned, &["rev-list", "--count", "HEAD"]);
     assert_eq!(count, "1");
 }
@@ -8219,7 +8227,7 @@ fn clone_initializes_submodules_when_requested() {
             fx.parent.dir.file_name().unwrap().to_string_lossy()
         ));
     let cloned = core::clone(
-        &format!("file://{}", bare.display()),
+        bare.to_str().unwrap(),
         dest.to_str().unwrap(),
         Some("master"),
         None,
@@ -8260,5 +8268,25 @@ fn submodule_add_init_and_remove_round_trip() {
             .lines()
             .all(|line| !line.ends_with("vendor/lib"))
     );
+    assert!(!parent.dir.join(".git/modules/vendor/lib").exists());
+}
+
+#[test]
+fn submodule_remove_works_for_uninitialized_submodule() {
+    let parent = TempRepo::new();
+    parent.write("p.txt", "p\n");
+    commit_all(&parent, "parent base");
+    let lib = TempRepo::new();
+    lib.write("lib.txt", "lib\n");
+    commit_all(&lib, "lib base");
+    core::submodule_add(parent.path(), &format!("file://{}", lib.dir.display()), "vendor/lib")
+        .unwrap();
+    git_out(
+        parent.path(),
+        &["submodule", "deinit", "-f", "--", "vendor/lib"],
+    );
+    core::submodule_remove(parent.path(), "vendor/lib").unwrap();
+    assert!(!parent.dir.join("vendor/lib").exists());
+    assert!(!parent.dir.join(".gitmodules").exists());
     assert!(!parent.dir.join(".git/modules/vendor/lib").exists());
 }

@@ -1230,12 +1230,7 @@ pub fn delete_branch(path: &str, remote_name: &str, branch_name: &str) -> AppRes
 }
 
 pub fn delete_tag(path: &str, remote_name: &str, tag: &str) -> AppResult<OpOutcome> {
-    if tag.is_empty()
-        || tag.contains("..")
-        || tag.starts_with('/')
-        || tag.ends_with('/')
-        || tag.contains(' ')
-    {
+    if tag.is_empty() || !git2::Reference::is_valid_name(&format!("refs/tags/{tag}")) {
         return Err(crate::error::AppError::other(format!(
             "'{tag}' is not a deletable remote tag"
         )));
@@ -1288,6 +1283,57 @@ pub fn push_tag(path: &str, remote_name: &str, tag: &str, force: bool) -> AppRes
     })
 }
 
+fn looks_local_clone_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    trimmed.starts_with('/')
+        || trimmed.starts_with("./")
+        || trimmed.starts_with("../")
+        || (!trimmed.contains("://") && std::path::Path::new(trimmed).exists())
+}
+
+fn clone_via_git_cli(
+    url: &str,
+    into: &str,
+    branch: Option<&str>,
+    depth: u32,
+    init_submodules: bool,
+    on_progress: &(dyn Fn(u32) + Send),
+) -> AppResult<()> {
+    on_progress(0);
+    let depth_string = depth.to_string();
+    let mut args: Vec<&str> = vec!["-c", "protocol.file.allow=always", "clone", "--depth"];
+    args.push(&depth_string);
+    if let Some(branch) = branch {
+        args.push("-b");
+        args.push(branch);
+    }
+    if init_submodules {
+        args.push("--recurse-submodules");
+    }
+    args.push("--");
+    args.push(url);
+    args.push(into);
+    let output = crate::proc::hidden("git")
+        .args(&args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()?;
+    if !output.status.success() {
+        let mut message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        if message.is_empty() {
+            message = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        }
+        if message.is_empty() {
+            message = "git clone failed".into();
+        }
+        if message.chars().count() > 600 {
+            message = message.chars().take(600).collect();
+        }
+        return Err(crate::error::AppError::other(message));
+    }
+    on_progress(100);
+    Ok(())
+}
+
 fn clone_submodule_git(repo_path: &str, depth: Option<u32>) -> AppResult<()> {
     let depth_string;
     let mut args = vec!["submodule", "update", "--init", "--recursive"];
@@ -1299,6 +1345,8 @@ fn clone_submodule_git(repo_path: &str, depth: Option<u32>) -> AppResult<()> {
     let output = crate::proc::hidden("git")
         .arg("-C")
         .arg(repo_path)
+        .arg("-c")
+        .arg("protocol.file.allow=always")
         .args(&args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()?;
@@ -1312,8 +1360,8 @@ fn clone_submodule_git(repo_path: &str, depth: Option<u32>) -> AppResult<()> {
     if message.is_empty() {
         message = "submodule update failed".into();
     }
-    if message.len() > 600 {
-        message.truncate(600);
+    if message.chars().count() > 600 {
+        message = message.chars().take(600).collect();
     }
     Err(crate::error::AppError::other(message))
 }
@@ -1332,6 +1380,28 @@ pub fn clone(
         ));
     }
     prime_account_bindings(None);
+    let depth_value = depth.filter(|value| *value > 0);
+    if let Some(depth) = depth_value {
+        if looks_local_clone_url(url) {
+            let local_url = if url.contains("://") {
+                url.to_string()
+            } else {
+                let canonical = std::path::Path::new(url)
+                    .canonicalize()
+                    .map_err(|error| crate::error::AppError::from(error))?;
+                format!("file://{}", canonical.display())
+            };
+            clone_via_git_cli(&local_url, into, branch, depth, init_submodules, &on_progress)?;
+            let repo = git2::Repository::open(into)?;
+            let root = repo
+                .workdir()
+                .unwrap_or_else(|| repo.path())
+                .to_string_lossy()
+                .trim_end_matches('/')
+                .to_string();
+            return Ok(root);
+        }
+    }
     let mut callbacks = make_callbacks();
     let mut last_pct: Option<u32> = None;
     callbacks.transfer_progress(move |stats| {
@@ -1346,6 +1416,8 @@ pub fn clone(
     let mut opts = FetchOptions::new();
     opts.remote_callbacks(callbacks);
     if let Some(depth) = depth.filter(|value| *value > 0) {
+        let depth = i32::try_from(depth)
+            .map_err(|_| crate::error::AppError::other("clone depth is out of range"))?;
         opts.depth(depth);
     }
     let mut builder = git2::build::RepoBuilder::new();

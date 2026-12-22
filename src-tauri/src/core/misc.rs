@@ -1,4 +1,4 @@
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 
 use git2::{Oid, Repository, StashApplyOptions, StashFlags, Tree};
 use semver::Version;
@@ -517,6 +517,22 @@ enum TagSortKey {
     Raw(String),
 }
 
+fn digits_dot_only(segment: &str) -> bool {
+    !segment.is_empty() && segment.chars().all(|c| c.is_ascii_digit())
+}
+
+fn parse_loose_semver(core: &str) -> Option<Version> {
+    if let Ok(version) = Version::parse(core) {
+        return Some(version);
+    }
+    let head = core.split(['-', '+']).next().unwrap_or(core);
+    let parts: Vec<&str> = head.split('.').collect();
+    if parts.len() == 2 && digits_dot_only(parts[0]) && digits_dot_only(parts[1]) {
+        return Version::parse(&format!("{}.{}.0", parts[0], parts[1])).ok();
+    }
+    None
+}
+
 fn parse_tag_sort_key(name: &str) -> TagSortKey {
     let trimmed = name.trim();
     if let Some(stripped) = trimmed
@@ -524,11 +540,11 @@ fn parse_tag_sort_key(name: &str) -> TagSortKey {
         .or_else(|| trimmed.strip_prefix('V'))
         .filter(|rest| !rest.is_empty() && rest.chars().next().is_some_and(|c| c.is_ascii_digit()))
     {
-        if let Ok(version) = Version::parse(stripped) {
+        if let Some(version) = parse_loose_semver(stripped) {
             return TagSortKey::Semver(version);
         }
     }
-    if let Ok(version) = Version::parse(trimmed) {
+    if let Some(version) = parse_loose_semver(trimmed) {
         return TagSortKey::Semver(version);
     }
     TagSortKey::Raw(trimmed.to_ascii_lowercase())
@@ -537,7 +553,10 @@ fn parse_tag_sort_key(name: &str) -> TagSortKey {
 fn compare_tag_names_desc(left: &str, right: &str) -> std::cmp::Ordering {
     match (parse_tag_sort_key(left), parse_tag_sort_key(right)) {
         (TagSortKey::Semver(left_version), TagSortKey::Semver(right_version)) => {
-            right_version.cmp(&left_version)
+            match right_version.cmp(&left_version) {
+                std::cmp::Ordering::Equal => right.cmp(left),
+                ord => ord,
+            }
         }
         (TagSortKey::Semver(_), TagSortKey::Raw(_)) => std::cmp::Ordering::Less,
         (TagSortKey::Raw(_), TagSortKey::Semver(_)) => std::cmp::Ordering::Greater,
@@ -602,10 +621,19 @@ pub fn submodule_update(path: &str, name: &str) -> AppResult<()> {
     Ok(())
 }
 
+fn limit_git_cli_message(mut message: String) -> String {
+    if message.chars().count() > 600 {
+        message = message.chars().take(600).collect();
+    }
+    message
+}
+
 fn submodule_git(path: &str, args: &[&str]) -> AppResult<()> {
     let output = crate::proc::hidden("git")
         .arg("-C")
         .arg(path)
+        .arg("-c")
+        .arg("protocol.file.allow=always")
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()?;
@@ -619,10 +647,7 @@ fn submodule_git(path: &str, args: &[&str]) -> AppResult<()> {
     if message.is_empty() {
         message = format!("git {} failed", args.join(" "));
     }
-    if message.len() > 600 {
-        message.truncate(600);
-    }
-    Err(AppError::other(message))
+    Err(AppError::other(limit_git_cli_message(message)))
 }
 
 fn validate_submodule_path(rel_path: &str) -> AppResult<()> {
@@ -647,15 +672,12 @@ fn validate_submodule_path(rel_path: &str) -> AppResult<()> {
 
 pub fn submodule_init(path: &str, name: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
-    let mut sub = repo.find_submodule(name)?;
-    if !sub.is_initialized() {
-        sub.init(false)?;
-    }
-    let mut fetch = git2::FetchOptions::new();
-    fetch.remote_callbacks(super::remote::make_callbacks());
-    let mut opts = git2::SubmoduleUpdateOptions::new();
-    opts.fetch(fetch);
-    sub.update(true, Some(&mut opts))?;
+    let sub = repo.find_submodule(name)?;
+    let rel_path = sub.path().to_string_lossy().to_string();
+    submodule_git(
+        path,
+        &["submodule", "update", "--init", "--", rel_path.as_str()],
+    )?;
     Ok(())
 }
 
@@ -665,7 +687,25 @@ pub fn submodule_add(path: &str, url: &str, rel_path: &str) -> AppResult<()> {
         return Err(AppError::other("submodule URL is required"));
     }
     validate_submodule_path(rel_path)?;
-    submodule_git(path, &["submodule", "add", url, rel_path.trim()])?;
+    let rel = rel_path.trim();
+    submodule_git(path, &["submodule", "add", "--", url, rel])?;
+    Ok(())
+}
+
+fn remove_submodule_module_dir(repo: &Repository, name: &str) -> AppResult<()> {
+    let modules_root = repo.commondir().join("modules");
+    let module_dir = modules_root.join(name);
+    if !module_dir.exists() {
+        return Ok(());
+    }
+    let canonical_root = std::fs::canonicalize(&modules_root).map_err(AppError::from)?;
+    let canonical_module = std::fs::canonicalize(&module_dir).map_err(AppError::from)?;
+    if !canonical_module.starts_with(&canonical_root) {
+        return Err(AppError::other(
+            "refusing to remove submodule metadata outside the modules directory",
+        ));
+    }
+    std::fs::remove_dir_all(&module_dir).map_err(AppError::from)?;
     Ok(())
 }
 
@@ -673,13 +713,17 @@ pub fn submodule_remove(path: &str, name: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
     let sub = repo.find_submodule(name)?;
     let rel_path = sub.path().to_string_lossy().to_string();
-    if sub.is_initialized() {
-        submodule_git(path, &["submodule", "deinit", "-f", rel_path.as_str()])?;
-    }
-    submodule_git(path, &["rm", "-f", rel_path.as_str()])?;
-    let module_dir: PathBuf = repo.path().join("modules").join(name);
-    if module_dir.exists() {
-        std::fs::remove_dir_all(&module_dir)?;
+    submodule_git(path, &["submodule", "deinit", "-f", "--", rel_path.as_str()])?;
+    submodule_git(path, &["rm", "-f", "--", rel_path.as_str()])?;
+    remove_submodule_module_dir(&repo, name)?;
+    if let Some(workdir) = repo.workdir() {
+        let gitmodules = workdir.join(".gitmodules");
+        if gitmodules.exists() {
+            let content = std::fs::read_to_string(&gitmodules).unwrap_or_default();
+            if !content.contains("[submodule") {
+                let _ = std::fs::remove_file(gitmodules);
+            }
+        }
     }
     Ok(())
 }
