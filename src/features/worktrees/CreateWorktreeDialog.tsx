@@ -38,7 +38,7 @@ import { useAgents } from '@/features/agents/store';
 import { launchWithPrompt } from '@/features/agents/agentLaunch';
 import { resolveAgentStyle } from '@/features/agents/agentStyle';
 import { useLinear } from '@/features/linear/store';
-import { notifyLinearWorkStarted } from '@/features/linear/writebackActions';
+import { clearLinearBranchMapping, notifyLinearWorkStarted } from '@/features/linear/writebackActions';
 import { useForge } from '@/features/forge/store';
 import { useUi, type CreateWorktreePreset } from '@/features/ui/store';
 import { basename } from '@/shared/utils';
@@ -269,7 +269,9 @@ export function CreateWorktreeDialog() {
         });
       }
       if (linearIssue) {
-        notifyLinearWorkStarted(linearIssue, mainPath, branch);
+        notifyLinearWorkStarted(linearIssue, mainPath, effectiveBranch);
+      } else if (mode === 'new' && effectiveBranch) {
+        clearLinearBranchMapping(mainPath, effectiveBranch);
       }
       closeDialog();
       if (openAfter) {

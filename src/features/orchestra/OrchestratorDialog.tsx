@@ -35,7 +35,7 @@ import { useAgents } from '@/features/agents/store';
 import { useSettings } from '@/features/settings/store';
 import { useForge, forgeProviderFor } from '@/features/forge/store';
 import { useLinear } from '@/features/linear/store';
-import { notifyLinearWorkStarted } from '@/features/linear/writebackActions';
+import { isLikelyDefaultBranch, notifyLinearWorkStarted } from '@/features/linear/writebackActions';
 import { WorktreeOption } from '@/features/worktrees/WorktreeOption';
 import { useWorktreeOption } from '@/features/worktrees/useWorktreeOption';
 import { useRepoBranches } from '@/features/worktrees/useRepoBranches';
@@ -250,7 +250,10 @@ export function OrchestratorDialog() {
       });
       if (selectedLinear && linearRepoPath) {
         const trackBranch = useWorktree ? branch.trim() : (repo?.headBranch ?? '');
-        if (trackBranch) notifyLinearWorkStarted(selectedLinear, linearRepoPath, trackBranch);
+        const recordBranchMapping = Boolean(
+          trackBranch && (useWorktree || !isLikelyDefaultBranch(trackBranch)),
+        );
+        notifyLinearWorkStarted(selectedLinear, linearRepoPath, trackBranch, { recordBranchMapping });
       }
       setTask('');
       setIssueChoice('__none');

@@ -27,9 +27,23 @@ export function linearBranchTrackingKey(mainRepoPath: string, branch: string): s
   return `${normalizeRepoPath(mainRepoPath)}\0${branch.trim()}`;
 }
 
+export function isLikelyDefaultBranch(branch: string): boolean {
+  const name = branch.trim().toLowerCase();
+  return name === 'main' || name === 'master';
+}
+
 export function recordLinearIssueBranch(mainRepoPath: string, branch: string, issue: Pick<LinearIssue, 'id' | 'identifier'>) {
   const key = linearBranchTrackingKey(mainRepoPath, branch);
-  useSettings.getState().setLinearIssueForBranch(key, { issueId: issue.id, identifier: issue.identifier });
+  useSettings.getState().setLinearIssueForBranch(key, {
+    issueId: issue.id,
+    identifier: issue.identifier,
+    linkedAt: Date.now(),
+  });
+}
+
+export function clearLinearBranchMapping(mainRepoPath: string, branch: string) {
+  const key = linearBranchTrackingKey(mainRepoPath, branch);
+  useSettings.getState().setLinearIssueForBranch(key, null);
 }
 
 function linearWritebackFailure(label: string, error: unknown) {
@@ -37,10 +51,21 @@ function linearWritebackFailure(label: string, error: unknown) {
   toast.error(`${label} — ${message}`);
 }
 
-export function notifyLinearWorkStarted(issue: LinearIssue, mainRepoPath: string, branch: string) {
+export type NotifyLinearWorkStartedOptions = {
+  recordBranchMapping?: boolean;
+};
+
+export function notifyLinearWorkStarted(
+  issue: LinearIssue,
+  mainRepoPath: string,
+  branch: string,
+  options?: NotifyLinearWorkStartedOptions,
+) {
   const trimmedBranch = branch.trim();
-  if (!mainRepoPath || !trimmedBranch) return;
-  recordLinearIssueBranch(mainRepoPath, trimmedBranch, issue);
+  const recordMapping = options?.recordBranchMapping !== false;
+  if (recordMapping && mainRepoPath && trimmedBranch) {
+    recordLinearIssueBranch(mainRepoPath, trimmedBranch, issue);
+  }
   if (!linearWritebackEnabled()) return;
   void (async () => {
     try {
@@ -49,7 +74,7 @@ export function notifyLinearWorkStarted(issue: LinearIssue, mainRepoPath: string
         linearWritebackFailure('Linear update', new Error('No API key saved — add one in Settings → Issues.'));
         return;
       }
-      await advanceLinearIssueToStarted(linearHttp(), apiKey, issue.id, issue.stateType);
+      await advanceLinearIssueToStarted(linearHttp(), apiKey, issue.id);
     } catch (error) {
       linearWritebackFailure('Linear update', error);
     }

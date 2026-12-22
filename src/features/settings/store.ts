@@ -439,6 +439,23 @@ export interface LinearProjectRef {
 export interface LinearBranchIssueRef {
   issueId: string;
   identifier: string;
+  linkedAt: number;
+}
+
+export const LINEAR_BRANCH_MAPPING_MAX = 200;
+
+export function pruneLinearBranchMappings(
+  map: Record<string, LinearBranchIssueRef>,
+): Record<string, LinearBranchIssueRef> {
+  const keys = Object.keys(map);
+  if (keys.length <= LINEAR_BRANCH_MAPPING_MAX) return map;
+  const drop = keys.length - LINEAR_BRANCH_MAPPING_MAX;
+  const sorted = keys.sort((a, b) => (map[a]?.linkedAt ?? 0) - (map[b]?.linkedAt ?? 0));
+  const next = { ...map };
+  for (let i = 0; i < drop; i++) {
+    delete next[sorted[i]];
+  }
+  return next;
 }
 
 export function sanitizeLinearBranchIssues(value: unknown): Record<string, LinearBranchIssueRef> {
@@ -448,10 +465,11 @@ export function sanitizeLinearBranchIssues(value: unknown): Record<string, Linea
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
     const rec = entry as Record<string, unknown>;
     if (typeof rec.issueId === 'string' && rec.issueId.trim() && typeof rec.identifier === 'string' && rec.identifier.trim()) {
-      refs[key] = { issueId: rec.issueId.trim(), identifier: rec.identifier.trim() };
+      const linkedAt = typeof rec.linkedAt === 'number' && Number.isFinite(rec.linkedAt) ? rec.linkedAt : 0;
+      refs[key] = { issueId: rec.issueId.trim(), identifier: rec.identifier.trim(), linkedAt };
     }
   }
-  return refs;
+  return pruneLinearBranchMappings(refs);
 }
 
 export function sanitizeLinearProjects(value: unknown): Record<string, LinearProjectRef> {
@@ -1382,9 +1400,14 @@ export const useSettings = create<SettingsState>()(
       },
       setLinearWritebackEnabled: (value) => set({ linearWritebackEnabled: value }),
       setLinearIssueForBranch: (key, ref) => {
-        const linearIssueByBranchKey = { ...get().linearIssueByBranchKey };
+        let linearIssueByBranchKey = { ...get().linearIssueByBranchKey };
         if (ref === null) delete linearIssueByBranchKey[key];
-        else linearIssueByBranchKey[key] = ref;
+        else
+          linearIssueByBranchKey[key] = {
+            ...ref,
+            linkedAt: ref.linkedAt > 0 ? ref.linkedAt : Date.now(),
+          };
+        linearIssueByBranchKey = pruneLinearBranchMappings(linearIssueByBranchKey);
         set({ linearIssueByBranchKey });
       },
       linearIssueForBranch: (key) => get().linearIssueByBranchKey[key] ?? null,
