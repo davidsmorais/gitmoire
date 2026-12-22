@@ -2226,7 +2226,12 @@ fn hook_push_fixture() -> (TempRepo, TempRepo, String, String) {
     let remote = TempRepo::new();
     let bare = remote.dir.join("remote.git");
     git2::Repository::init_bare(&bare).unwrap();
-    core::remote_add(repo.path(), "origin", &format!("file://{}", bare.display())).unwrap();
+    core::remote_add(
+        repo.path(),
+        "origin",
+        &core::file_remote_url(&bare),
+    )
+    .unwrap();
     repo.write("a.txt", "one\n");
     let oid = commit_all(&repo, "initial");
     let branch = git2::Repository::open(repo.path())
@@ -2252,7 +2257,10 @@ fn operation_hooks_pre_push_contract_failure_and_toggle() {
     assert!(error.to_string().contains("blocked-err"));
     assert_eq!(
         repo.read(".git/hook-args"),
-        format!("origin\nfile://{}/remote.git\n", remote.path())
+        format!(
+            "origin\n{}\n",
+            core::file_remote_url(&remote.dir.join("remote.git"))
+        )
     );
     assert_eq!(
         repo.read(".git/hook-input"),
@@ -2575,11 +2583,7 @@ fn amend_runs_hooks_only_when_enabled() {
     repo.write("a.txt", "one\n");
     commit_all(&repo, "hooked");
     install_hook(&repo, "pre-commit", "exit 1");
-    install_hook(
-        &repo,
-        "post-commit",
-        &format!("touch {}", repo.dir.join("post-commit-ran").display()),
-    );
+    install_hook(&repo, "post-commit", "touch post-commit-ran");
 
     let probe = Command::new("git")
         .args(["commit", "--allow-empty", "-m", "cli probe"])

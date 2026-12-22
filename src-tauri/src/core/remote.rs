@@ -431,12 +431,31 @@ fn valid_remote_url(url: &str) -> bool {
     }
 }
 
-fn normalize_remote_url(url: &str) -> AppResult<&str> {
+pub fn file_remote_url(path: &Path) -> String {
+    let normalized = path.to_string_lossy().replace('\\', "/");
+    if normalized.starts_with('/') {
+        format!("file://{normalized}")
+    } else {
+        format!("file:///{normalized}")
+    }
+}
+
+fn normalize_remote_url(url: &str) -> AppResult<String> {
     let url = url.trim();
     if url.is_empty() {
         return Err(AppError::other("remote name and URL are both required"));
     }
-    if !valid_remote_url(url) {
+    let url = if url.starts_with("file://") {
+        let rest = url.trim_start_matches("file://").replace('\\', "/");
+        if rest.starts_with('/') {
+            format!("file://{rest}")
+        } else {
+            format!("file:///{rest}")
+        }
+    } else {
+        url.to_string()
+    };
+    if !valid_remote_url(&url) {
         return Err(AppError::other(format!(
             "'{url}' does not look like a git remote URL"
         )));

@@ -99,8 +99,8 @@ pub mod test_api {
     };
     pub use crate::core::remote::{
         add as remote_add, checkout_remote_ref, delete_branch as remote_delete_branch, fetch,
-        fetch_remote_ref_branch, list as remote_list, pull, pull_branch, pull_preview, pull_with,
-        push, push_tag,
+        fetch_remote_ref_branch, file_remote_url, list as remote_list, pull, pull_branch,
+        pull_preview, pull_with, push, push_tag,
     };
     pub use crate::core::repo::{
         cleanup_state, discover, info as repo_info, init, list_dir_entries, list_ignored_dirs,
