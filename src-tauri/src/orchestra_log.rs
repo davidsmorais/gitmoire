@@ -24,7 +24,7 @@ struct MigrationProgress {
 
 pub fn run_log_path(bus_dir: &Path, run: &str) -> PathBuf {
     let slug = slugify(run);
-    let base = bus_dir.join("runs").join(slug);
+    let base = bus_dir.join("runs").join(&slug);
     if let Ok(existing) = fs::read_to_string(base.join("run-id")) {
         let existing = existing.trim();
         if existing == run {
@@ -363,7 +363,8 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::*;
-    use crate::orchestra::{Bus, Message, Value};
+    use crate::orchestra::{Bus, Message};
+    use serde_json::{json, Value};
     use serde_json::json;
 
     static TS: AtomicU64 = AtomicU64::new(1_700_000_000_000);
@@ -515,7 +516,8 @@ mod tests {
         use std::thread;
         let bus = Arc::new(temp_bus("concurrent"));
         let dir = bus.dir.clone();
-        seed_active(&bus, "live");
+        bus.send("live", "gitmoire", "boss", "start", "", false, json!({"name": "worker"}))
+            .unwrap();
         let bus2 = bus.clone();
         let writer = thread::spawn(move || {
             for i in 0..200 {

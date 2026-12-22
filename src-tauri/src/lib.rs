@@ -133,6 +133,8 @@ pub mod test_api {
     };
 }
 
+use tauri::Manager;
+
 pub fn run() {
     let wizard_argv: Vec<String> = std::env::args().collect();
     if let Some(code) = cli::dispatch_headless(&wizard_argv) {
