@@ -461,7 +461,7 @@ mod tests {
     #[test]
     fn offset_past_end_does_not_restart_at_zero() {
         assert_eq!(read_from_adjusted_offset(100, 150), 100);
-        let (_, next) = {
+        let (_, _next) = {
             let bus = temp_bus("offset");
             bus.send("r", "a", "b", "info", "one", false, Value::Null)
                 .unwrap();
@@ -485,6 +485,7 @@ mod tests {
             .unwrap();
         bus.send("run-b", "a", "b", "info", "b", false, Value::Null)
             .unwrap();
+        let _ = fs::remove_dir_all(bus.dir.join("runs"));
         let _ = fs::remove_file(bus.dir.join(MIGRATION_MARKER));
         migrate_legacy_log(&bus.dir).unwrap();
         assert!(run_log_path(&bus.dir, "run-a").exists());

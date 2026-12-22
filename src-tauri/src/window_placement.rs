@@ -107,8 +107,8 @@ pub fn clamp_window_placement(
     }
     if monitors.is_empty() {
         return SavedWindow {
-            x: saved.x.max(0),
-            y: saved.y.max(0),
+            x: 0,
+            y: 0,
             width,
             height,
             maximized: false,
@@ -148,6 +148,18 @@ pub fn clamp_window_placement(
     }
     if y >= mon_bottom {
         y = mon_bottom.saturating_sub(height as i32).max(target.y);
+    }
+    if x + width as i32 > mon_right {
+        x = mon_right.saturating_sub(width as i32);
+    }
+    if y + height as i32 > mon_bottom {
+        y = mon_bottom.saturating_sub(height as i32);
+    }
+    if x < target.x {
+        x = target.x;
+    }
+    if y < target.y {
+        y = target.y;
     }
     SavedWindow {
         x,
