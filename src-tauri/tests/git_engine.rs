@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 use std::process::Command;
-use std::str::FromStr;
 
 use gitmoire_lib::test_api as core;
 
@@ -1867,9 +1866,18 @@ fn squash_merge_conflict_keeps_message_and_single_parent_after_commit() {
     commit_all(&repo, "master side");
     let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
     assert_eq!(outcome.status, "conflicts");
-    let token = outcome.undo_token.expect("undo token");
+    assert!(outcome.undo_token.is_none());
     assert!(core::merge_message(repo.path()).unwrap().is_some());
+    assert!(core::repo_info(repo.path()).unwrap().squash_pending);
+    core::abort_merge(repo.path()).unwrap();
+    assert!(core::merge_message(repo.path()).unwrap().is_none());
+    assert!(!core::repo_info(repo.path()).unwrap().squash_pending);
+    core::merge(repo.path(), "feature", false, true).unwrap();
     core::conflict_resolve(repo.path(), "f.txt", "resolved\n").unwrap();
+    let message = core::merge_message(repo.path())
+        .unwrap()
+        .expect("squash message");
+    assert!(message.contains("feature side"));
     let oid = core::commit(repo.path(), "squashed", false).unwrap();
     assert_eq!(
         git2::Repository::open(repo.path())
@@ -1880,7 +1888,6 @@ fn squash_merge_conflict_keeps_message_and_single_parent_after_commit() {
         1
     );
     assert!(core::merge_message(repo.path()).unwrap().is_none());
-    assert!(core::merge_squash_undo(repo.path(), &token).is_err());
 }
 
 #[test]
@@ -1918,20 +1925,201 @@ fn merge_squash_undo_refuses_after_extra_commit() {
 #[test]
 fn conflict_read_keeps_working_file_and_allows_empty_base() {
     let repo = TempRepo::new();
-    repo.write("f.txt", "base\n");
-    commit_all(&repo, "base");
-    core::branch_create(repo.path(), "side", None, true).unwrap();
     repo.write("f.txt", "");
-    commit_all(&repo, "empty on side");
+    commit_all(&repo, "empty base");
+    core::branch_create(repo.path(), "side", None, true).unwrap();
+    repo.write("f.txt", "side\n");
+    commit_all(&repo, "side change");
     core::checkout_branch(repo.path(), "master").unwrap();
     repo.write("f.txt", "master\n");
     commit_all(&repo, "master change");
     core::merge(repo.path(), "side", false, false).unwrap();
-    repo.write("f.txt", "<<<<<<< master\nmaster\n=======\n\n>>>>>>> side\n");
+    repo.write(
+        "f.txt",
+        "<<<<<<< master\nmaster\n=======\nside\n>>>>>>> side\n",
+    );
     let read = core::conflict_read(repo.path(), "f.txt").unwrap();
     assert!(read.has_markers);
-    assert_eq!(read.base_content.as_deref(), Some("base\n"));
+    assert_eq!(read.base_content.as_deref(), Some(""));
     assert!(!read.base_unavailable);
+    assert!(read.content.contains("master"));
+}
+
+#[test]
+fn conflict_read_keeps_working_file_when_base_is_too_large() {
+    let repo = TempRepo::new();
+    let large = format!("{}\n", "x".repeat(512_001));
+    repo.write("a.txt", &large);
+    commit_all(&repo, "large base");
+    core::branch_create(repo.path(), "side", None, true).unwrap();
+    repo.write("a.txt", "side\n");
+    commit_all(&repo, "side");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("a.txt", "master\n");
+    commit_all(&repo, "master");
+    core::merge(repo.path(), "side", false, false).unwrap();
+    let marked = "<<<<<<< master\nmaster\n=======\nside\n>>>>>>> side\n";
+    repo.write("a.txt", marked);
+    let read = core::conflict_read(repo.path(), "a.txt").unwrap();
+    assert_eq!(read.base_unavailable_reason.as_deref(), Some("too_large"));
+    assert_eq!(read.content, marked);
+}
+
+#[test]
+fn interactive_rebase_continue_after_unstaged_deletion_at_edit_stop() {
+    let repo = TempRepo::new();
+    repo.write("keep.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("drop.txt", "gone\n");
+    let c1 = commit_all(&repo, "add file");
+    core::rebase_interactive(repo.path(), &base, &[todo_entry(&c1, "edit", None)]).unwrap();
+    std::fs::remove_file(repo.dir.join("drop.txt")).unwrap();
+    let done = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(done.status, "ok");
+    assert!(!repo.dir.join("drop.txt").exists());
+}
+
+#[test]
+fn interactive_rebase_refuses_untracked_overwrite_before_start() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("mid.txt", "mid\n");
+    let mid = commit_all(&repo, "mid");
+    repo.write("collision.txt", "in commit\n");
+    let tip = commit_all(&repo, "add collision");
+    core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[
+            todo_entry(&mid, "edit", None),
+            todo_entry(&tip, "pick", None),
+        ],
+    )
+    .unwrap();
+    repo.write("collision.txt", "untracked local\n");
+    let err = core::rebase_continue(repo.path()).unwrap_err();
+    let message = err.to_string();
+    assert!(message.contains("untracked"), "unexpected error: {message}");
+    assert!(core::interactive_rebase_paused_state(repo.path())
+        .unwrap()
+        .is_some());
+}
+
+#[test]
+fn interactive_rebase_continue_conflict_keeps_paused_without_nothing_changed_message() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("g.txt", "one\n");
+    let c1 = commit_all(&repo, "one");
+    repo.write("g.txt", "two\n");
+    let c2 = commit_all(&repo, "two");
+    core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[todo_entry(&c1, "edit", None), todo_entry(&c2, "pick", None)],
+    )
+    .unwrap();
+    repo.write("g.txt", "edited at stop\n");
+    core::stage_file(repo.path(), "g.txt").unwrap();
+    let err = core::rebase_continue(repo.path()).unwrap_err();
+    let message = err.to_string();
+    assert!(!message.contains("nothing was changed"));
+    assert!(message.contains("resolve at this stop") || message.contains("Conflict"));
+}
+
+#[test]
+fn merge_squash_undo_refuses_unstaged_worktree_changes() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
+    let token = outcome.undo_token.unwrap();
+    repo.write("b.txt", "unstaged edit\n");
+    let err = core::merge_squash_undo(repo.path(), &token).unwrap_err();
+    assert!(err.to_string().contains("unstaged"));
+    core::discard_file(repo.path(), "b.txt").unwrap();
+    core::merge_squash_undo(repo.path(), &token).unwrap();
+}
+
+#[test]
+fn discard_untracked_file_snapshot_restores_on_undo() {
+    let repo = TempRepo::new();
+    repo.write("tracked.txt", "start\n");
+    commit_all(&repo, "base");
+    repo.write("fresh.txt", "unique content\n");
+    core::discard_file(repo.path(), "fresh.txt").unwrap();
+    assert!(!repo.dir.join("fresh.txt").exists());
+    let snapshots = core::discard_snapshots(repo.path()).unwrap();
+    assert_eq!(snapshots.len(), 1);
+    core::discard_snapshot_restore(repo.path(), &snapshots[0].id).unwrap();
+    assert_eq!(repo.read("fresh.txt"), "unique content\n");
+}
+
+#[test]
+fn interactive_rebase_signing_failure_leaves_tip_and_pause_state_intact() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("a.txt", "two\n");
+    let c1 = commit_all(&repo, "one");
+    let start = core::repo_info(repo.path()).unwrap().head_oid.unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let gpg = repo.dir.join("fail-gpg.sh");
+        std::fs::write(&gpg, "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(&gpg, std::fs::Permissions::from_mode(0o755)).unwrap();
+        core::set_config(Some(repo.path()), "commit.gpgsign", "true", false).unwrap();
+        core::set_config(Some(repo.path()), "gpg.format", "gpg", false).unwrap();
+        core::set_config(
+            Some(repo.path()),
+            "gpg.program",
+            gpg.to_str().unwrap(),
+            false,
+        )
+        .unwrap();
+    }
+    #[cfg(not(unix))]
+    {
+        return;
+    }
+    assert!(core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[todo_entry(&c1, "reword", Some("signed"))]
+    )
+    .is_err());
+    assert_eq!(
+        core::repo_info(repo.path()).unwrap().head_oid.as_deref(),
+        Some(start.as_str())
+    );
+    let head = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(&repo.dir)
+        .output()
+        .expect("git CLI available");
+    assert_eq!(String::from_utf8_lossy(&head.stdout).trim(), start);
+    let worktree = Command::new("git")
+        .args(["diff", "--name-only"])
+        .current_dir(&repo.dir)
+        .output()
+        .expect("git CLI available");
+    assert!(worktree.stdout.is_empty());
+    let index = Command::new("git")
+        .args(["diff", "--cached", "--name-only"])
+        .current_dir(&repo.dir)
+        .output()
+        .expect("git CLI available");
+    assert!(index.stdout.is_empty());
+    assert!(core::interactive_rebase_paused_state(repo.path())
+        .unwrap()
+        .is_none());
 }
 
 #[test]
@@ -4451,6 +4639,80 @@ fn force_push_with_lease_refuses_when_remote_moved_and_keeps_tracking_ref() {
     assert_eq!(tracked_before, tracked_after);
     core::push(local.path(), "origin", None, true, false, true, true).unwrap();
     let _ = std::fs::remove_dir_all(&origin);
+}
+
+#[test]
+fn force_push_lease_uses_pushurl_when_querying_remote_tip() {
+    let local = TempRepo::new();
+    local.write("a.txt", "one\n");
+    commit_all(&local, "one");
+    let fetch_bare = bare_origin(&local);
+    let push_dir = local.dir.with_file_name(format!(
+        "{}-push-origin",
+        local.dir.file_name().unwrap().to_string_lossy()
+    ));
+    git2::Repository::init_bare(&push_dir).unwrap();
+    core::set_config(
+        Some(local.path()),
+        "remote.origin.url",
+        &format!("file://{}", fetch_bare.display()),
+        false,
+    )
+    .unwrap();
+    core::set_config(
+        Some(local.path()),
+        "remote.origin.pushurl",
+        &format!("file://{}", push_dir.display()),
+        false,
+    )
+    .unwrap();
+    core::push(local.path(), "origin", None, false, false, false, false).unwrap();
+    let other_dir = local.dir.with_file_name(format!(
+        "{}-pusher",
+        local.dir.file_name().unwrap().to_string_lossy()
+    ));
+    let status = Command::new("git")
+        .args([
+            "-c",
+            "core.autocrlf=false",
+            "clone",
+            "-q",
+            push_dir.to_str().unwrap(),
+            other_dir.to_str().unwrap(),
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let other = TempRepo { dir: other_dir };
+    core::set_config(Some(other.path()), "user.name", "Other User", false).unwrap();
+    core::set_config(
+        Some(other.path()),
+        "user.email",
+        "other@gitmoire.dev",
+        false,
+    )
+    .unwrap();
+    core::set_config(Some(other.path()), "core.autocrlf", "false", false).unwrap();
+    other.write("a.txt", "on push remote\n");
+    commit_all(&other, "on push remote");
+    core::push(other.path(), "origin", None, false, false, true, false).unwrap();
+    let drop_tracking = Command::new("git")
+        .args(["update-ref", "-d", "refs/remotes/origin/master"])
+        .current_dir(&local.dir)
+        .status()
+        .expect("git CLI available");
+    assert!(drop_tracking.success());
+    local.write("a.txt", "rewrite\n");
+    commit_all(&local, "rewrite local");
+    let push_out = core::push(local.path(), "origin", None, true, false, false, false);
+    let err = push_out.expect_err("expected force push refusal from pushurl remote");
+    let message = err.to_string();
+    assert!(
+        message.contains("no tracking ref"),
+        "unexpected error: {message}"
+    );
+    let _ = std::fs::remove_dir_all(&fetch_bare);
+    let _ = std::fs::remove_dir_all(&push_dir);
 }
 
 #[test]

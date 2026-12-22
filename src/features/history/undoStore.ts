@@ -288,14 +288,29 @@ export const useUndo = create<UndoState>((set, get) => ({
 }));
 
 export async function captureDiscardUndo(path: string, label: string, action: () => Promise<void>): Promise<void> {
-  let known: Set<string>;
+  let known: Set<string> | null = null;
   try {
     known = new Set((await ipc.discardSnapshots(path)).map((row) => row.id));
   } catch {
-    known = new Set();
+    known = null;
   }
   const before = await snapshot(path);
-  await action();
+  try {
+    await action();
+  } catch (error) {
+    if (known !== null) {
+      try {
+        const snapshotRow = (await ipc.discardSnapshots(path)).find(
+          (row) => !known.has(row.id) && !row.isRestore,
+        );
+        if (snapshotRow) useUndo.getState().recordDiscard(path, label, snapshotRow.id, before);
+      } catch {
+        return Promise.reject(error);
+      }
+    }
+    return Promise.reject(error);
+  }
+  if (known === null) return;
   let snapshotRow: { id: string } | undefined;
   try {
     snapshotRow = (await ipc.discardSnapshots(path)).find((row) => !known.has(row.id) && !row.isRestore);

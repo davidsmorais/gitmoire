@@ -84,6 +84,7 @@ pub fn info(path: &str) -> AppResult<RepositoryInfo> {
         is_detached,
         is_bare: repo.is_bare(),
         state,
+        squash_pending: super::branch::squash_merge_pending(&repo),
         is_worktree,
         main_path: if is_worktree {
             super::worktree::main_workdir(&repo)

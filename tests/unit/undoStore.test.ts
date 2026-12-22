@@ -27,7 +27,7 @@ vi.mock('@/shared/copy', () => ({
 }));
 
 import { ipc } from '@/core/ipc';
-import { useUndo } from '@/features/history/undoStore';
+import { captureDiscardUndo, useUndo } from '@/features/history/undoStore';
 
 const snap = (headOid: string) => ({
   headRef: 'main' as string | null,
@@ -85,5 +85,54 @@ describe('undoStore', () => {
     const ok = await useUndo.getState().undo('/repo');
     expect(ok).toBe(true);
     expect(useUndo.getState().redoStack).toHaveLength(0);
+  });
+
+  it('captureDiscardUndo records nothing when the initial snapshot listing fails', async () => {
+    vi.mocked(ipc.discardSnapshots).mockRejectedValueOnce(new Error('disk'));
+    vi.mocked(ipc.repoInfo).mockResolvedValue({
+      headBranch: 'main',
+      headOid: 'aaa',
+      isDetached: false,
+      state: 'clean',
+    } as Awaited<ReturnType<typeof ipc.repoInfo>>);
+    vi.mocked(ipc.status).mockResolvedValue({
+      branch: 'main',
+      ahead: 0,
+      behind: 0,
+      files: [],
+    });
+
+    await captureDiscardUndo('/repo', 'Discard file', async () => {
+      await Promise.resolve();
+    });
+
+    expect(useUndo.getState().undoStack).toHaveLength(0);
+  });
+
+  it('captureDiscardUndo records a snapshot when the discard action throws', async () => {
+    vi.mocked(ipc.discardSnapshots)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 'partial', time: 0, files: ['a.txt'], isRestore: false }]);
+    vi.mocked(ipc.repoInfo).mockResolvedValue({
+      headBranch: 'main',
+      headOid: 'aaa',
+      isDetached: false,
+      state: 'clean',
+    } as Awaited<ReturnType<typeof ipc.repoInfo>>);
+    vi.mocked(ipc.status).mockResolvedValue({
+      branch: 'main',
+      ahead: 0,
+      behind: 0,
+      files: [],
+    });
+
+    await expect(
+      captureDiscardUndo('/repo', 'Discard file', async () => {
+        throw new Error('engine saved partial');
+      }),
+    ).rejects.toThrow('engine saved partial');
+
+    expect(useUndo.getState().undoStack).toHaveLength(1);
+    expect(useUndo.getState().undoStack[0]?.extra.snapshotId).toBe('partial');
   });
 });

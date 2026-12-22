@@ -567,7 +567,7 @@ export function WorkingCopyPanel() {
       title: `Discard changes in ${paths.length} files?`,
       description: staged
         ? `These files go back to the last commit — staged and unstaged changes alike. New files are removed from the index and disk. Use ${modKey()}+Z to undo.`
-        : `Tracked changes in these files will be reverted. Untracked files among them are deleted and cannot be recovered. Use ${modKey()}+Z to undo tracked discards.`,
+        : `Tracked changes in these files will be reverted. Untracked files are removed from the working tree. Use ${modKey()}+Z to undo and restore what the snapshot captured.`,
       confirmLabel: 'Discard',
       destructive: true,
     }).then((ok) => {
@@ -616,10 +616,10 @@ export function WorkingCopyPanel() {
         title: 'Discard changes?',
         description: staged
           ? file.staged === 'new'
-            ? `This file is new — discarding removes it from the index and deletes the file. Use ${modKey()}+Z to undo.`
+            ? `This file is new — discarding removes it from the index and deletes the file. Use ${modKey()}+Z to restore it.`
             : `The file goes back to the last commit — its staged and unstaged changes are both reverted. Use ${modKey()}+Z to undo.`
           : file.unstaged === 'untracked'
-            ? 'This file is new — discarding deletes it from your working tree and it cannot be recovered.'
+            ? `This file is new — discarding removes it from the working tree. Use ${modKey()}+Z to restore it.`
             : `All tracked changes in this file will be reverted. Use ${modKey()}+Z to undo.`,
         path: file.path,
         confirmLabel: 'Discard',
@@ -1952,15 +1952,21 @@ export function WorkingCopyPanel() {
                 Save quick commit
               </Button>
             </Hint>
-            {repo?.state === 'merge' && (
-              <Hint label="Reset the working copy to the state before the merge started">
+            {(repo?.state === 'merge' || repo?.squashPending) && (
+              <Hint
+                label={
+                  repo?.squashPending
+                    ? 'Reset the working copy to the state before the squash merge started'
+                    : 'Reset the working copy to the state before the merge started'
+                }
+              >
                 <Button
                   variant="outline"
                   size="sm"
                   className="text-danger hover:text-danger"
                   onClick={() => void abortMergeFlow(path)}
                 >
-                  Abort merge
+                  {repo?.squashPending ? 'Abort squash merge' : 'Abort merge'}
                 </Button>
               </Hint>
             )}

@@ -57,6 +57,7 @@ import { useRepo } from '@/features/repository/store';
 import { abortMergeFlow, abortRebaseFlow } from '@/features/repository/merge';
 import { useCommitDraft } from '@/features/commit/draftStore';
 import { sidebarVisible, useUi } from '@/features/ui/store';
+import { continueInteractiveRebase } from '@/features/history/rebaseContinue';
 import { useUndo } from '@/features/history/undoStore';
 import { useBisect } from '@/features/bisect/store';
 import { useReflog } from '@/features/reflog/store';
@@ -210,6 +211,7 @@ function RepoSwitcher() {
 const STATE_LABELS: Record<string, string> = {
   rebase: 'Rebase in progress',
   merge: 'Merge in progress',
+  squash: 'Squash merge in progress',
   cherrypick: 'Cherry-pick in progress',
   revert: 'Revert in progress',
   bisect: 'Bisect in progress',
@@ -217,35 +219,16 @@ const STATE_LABELS: Record<string, string> = {
 
 function StateActions({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const repo = useRepo((s) => s.repo);
-  if (!repo || repo.state === 'clean') return null;
+  if (!repo || (repo.state === 'clean' && !repo.squashPending)) return null;
   const path = repo.path;
-  const state = repo.state;
+  const state = repo.squashPending ? 'squash' : repo.state;
 
   const finish = () => void onRefresh();
 
   const continueRebase = () =>
     void (async () => {
       try {
-        const paused = await ipc.interactiveRebasePausedState(path);
-        const outcome = await ipc.rebaseContinue(path);
-        if (outcome.status === 'ok' && paused) {
-          const afterInfo = await ipc.repoInfo(path);
-          useUndo.getState().recordHeadUndo(
-            path,
-            'rebase',
-            'Rebase',
-            {
-              headRef: afterInfo.headBranch ?? null,
-              headOid: paused.startOid,
-              detached: afterInfo.isDetached,
-            },
-            {
-              headRef: afterInfo.headBranch ?? null,
-              headOid: afterInfo.headOid ?? null,
-              detached: afterInfo.isDetached,
-            },
-          );
-        }
+        const outcome = await continueInteractiveRebase(path);
         toastOutcome(outcome, 'Rebase continued');
       } catch (error) {
         failToast('Continue', error);
@@ -305,9 +288,9 @@ function StateActions({ onRefresh }: { onRefresh: () => Promise<void> }) {
             </DropdownMenuItem>
           </>
         )}
-        {state === 'merge' && (
+        {(state === 'merge' || state === 'squash') && (
           <DropdownMenuItem destructive onClick={abortMerge}>
-            <Undo2 /> Abort <ShortcutLabel text="merge" shortcutKey="m" />
+            <Undo2 /> Abort <ShortcutLabel text={state === 'squash' ? 'squash merge' : 'merge'} shortcutKey="m" />
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />

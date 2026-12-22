@@ -1720,17 +1720,21 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
               label={
                 baseUnavailableReason === 'too_large'
                   ? 'Merge base is too large to preview'
-                  : baseUnavailableReason === 'binary'
-                    ? 'Merge base is binary'
-                    : baseUnavailable
-                      ? 'No merge base version for this file'
-                      : 'Show or hide the merge base'
+                  : baseUnavailableReason === 'not_utf8'
+                    ? 'Merge base is not UTF-8 text'
+                    : baseUnavailableReason === 'index_error'
+                      ? 'Could not read the merge base from the index'
+                      : baseUnavailableReason === 'binary'
+                        ? 'Merge base is binary'
+                        : baseUnavailable
+                          ? 'No merge base version for this file'
+                          : 'Show or hide the merge base'
               }
             >
               <Button
                 variant="ghost"
                 size="sm"
-                disabled={baseUnavailable && !baseText}
+                disabled={baseUnavailable}
                 aria-pressed={showBase}
                 onClick={() => setShowBase((value) => !value)}
               >
@@ -1778,7 +1782,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
         <PanelGroup direction="vertical" autoSaveId="gitmoire-conflict" className="min-h-0 flex-1">
           <Panel defaultSize={60} minSize={25} className="relative">
             <div ref={topScrollRef} className="relative h-full overflow-y-auto pb-6">
-              {showBase && baseText && (
+              {showBase && !baseUnavailable && baseText !== null && (
                 <motion.section
                   initial={{ height: 0, opacity: 0 }}
                   animate={{ height: 'auto', opacity: 1 }}
@@ -1788,9 +1792,13 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
                     <Badge tone="neutral">Base</Badge>
                     <span className="text-xs text-muted">Common ancestor</span>
                   </div>
-                  <pre className="max-h-40 overflow-auto px-3 py-2 font-mono text-xs text-muted [overflow-wrap:anywhere]">
-                    {baseText}
-                  </pre>
+                  {baseText.length === 0 ? (
+                    <p className="px-3 py-2 text-xs text-muted">Base file is empty.</p>
+                  ) : (
+                    <pre className="max-h-40 overflow-auto px-3 py-2 font-mono text-xs text-muted [overflow-wrap:anywhere]">
+                      {baseText}
+                    </pre>
+                  )}
                 </motion.section>
               )}
               <div className="sticky top-0 z-10 grid grid-cols-2 border-b border-border-subtle bg-surface">

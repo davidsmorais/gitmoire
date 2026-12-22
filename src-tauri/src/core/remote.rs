@@ -715,22 +715,22 @@ struct ForcePushLease {
     tracked: Option<git2::Oid>,
 }
 
-thread_local! {
-    static FORCE_PUSH_LEASE: RefCell<Option<ForcePushLease>> = RefCell::new(None);
-}
-
-fn negotiate_force_push_lease(updates: &[git2::PushUpdate]) -> Result<(), git2::Error> {
-    let check = FORCE_PUSH_LEASE.with(|slot| slot.borrow().clone());
-    let Some(check) = check else {
-        return Ok(());
-    };
+fn negotiate_force_push_lease(
+    check: &ForcePushLease,
+    updates: &[git2::PushUpdate],
+) -> Result<(), git2::Error> {
     let wanted = format!("refs/heads/{}", check.branch_name);
     for update in updates {
         if update.dst_refname().unwrap_or("") != wanted {
             continue;
         }
-        if update.dst().is_zero() || check.tracked.is_none() {
+        if update.dst().is_zero() {
             continue;
+        }
+        if check.tracked.is_none() {
+            return Err(git2::Error::from_str(
+                "force push refused during push negotiation — the remote branch exists but you have no tracking ref; fetch first",
+            ));
         }
         let remote_tip = update.dst();
         if check.tracked != Some(remote_tip) {
@@ -746,6 +746,7 @@ fn push_with_hooks(
     repo: &Repository,
     remote: &mut git2::Remote<'_>,
     specs: &[&str],
+    force_lease: Option<ForcePushLease>,
     configure: impl FnOnce(&mut RemoteCallbacks<'_>),
 ) -> AppResult<()> {
     let remote_name = remote.name().unwrap_or("").to_string();
@@ -754,12 +755,16 @@ fn push_with_hooks(
         .or_else(|| remote.url())
         .unwrap_or("")
         .to_string();
-    let mut hook_error = None;
+    let hook_error: std::sync::Arc<Mutex<Option<AppError>>> = Default::default();
     let result = {
         let mut callbacks = make_callbacks();
         configure(&mut callbacks);
-        callbacks.push_negotiation(|updates| {
-            negotiate_force_push_lease(updates)?;
+        let lease = force_lease.clone();
+        let hook_slot = std::sync::Arc::clone(&hook_error);
+        callbacks.push_negotiation(move |updates| {
+            if let Some(check) = lease.as_ref() {
+                negotiate_force_push_lease(check, updates)?;
+            }
             let mut input = String::new();
             for update in updates {
                 if update.src() == update.dst() {
@@ -778,7 +783,7 @@ fn push_with_hooks(
                 ));
             }
             if let Err(error) = super::hooks::run(repo, "pre-push", &[&remote_name, &url], &input) {
-                hook_error = Some(error);
+                *hook_slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
                 return Err(git2::Error::from_str("pre-push hook failed"));
             }
             Ok(())
@@ -787,7 +792,11 @@ fn push_with_hooks(
         opts.remote_callbacks(callbacks);
         remote.push(specs, Some(&mut opts))
     };
-    if let Some(error) = hook_error {
+    if let Some(error) = hook_error
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
+    {
         return Err(error);
     }
     result?;
@@ -800,20 +809,21 @@ fn remote_branch_oid(
     branch_name: &str,
 ) -> AppResult<Option<git2::Oid>> {
     prime_account_bindings(Some(repo));
-    let mut remote = repo.find_remote(remote_name)?;
-    remote
+    let remote = repo.find_remote(remote_name)?;
+    let url = remote
         .pushurl()
         .or_else(|| remote.url())
         .ok_or_else(|| AppError::other(format!("remote {remote_name} has no URL")))?;
+    let mut probe = repo.remote_anonymous(url)?;
     let callbacks = make_callbacks();
-    remote.connect_auth(Direction::Fetch, Some(callbacks), None)?;
+    probe.connect_auth(Direction::Fetch, Some(callbacks), None)?;
     let wanted = format!("refs/heads/{branch_name}");
-    let oid = remote
+    let oid = probe
         .list()?
-        .into_iter()
+        .iter()
         .find(|head| head.name() == wanted)
         .map(|head| head.oid());
-    remote.disconnect()?;
+    probe.disconnect()?;
     Ok(oid)
 }
 
@@ -893,22 +903,22 @@ pub fn push(
         });
     }
 
-    let tracked_for_lease = if force && !force_anyway {
+    let force_lease = if force && !force_anyway {
         assert_force_push_lease(&repo, remote_name, &branch_name)?;
-        tracking_branch_oid(&repo, remote_name, &branch_name)
+        let remote_tip = remote_branch_oid(&repo, remote_name, &branch_name)?;
+        if remote_tip.is_some() {
+            Some(ForcePushLease {
+                branch_name: branch_name.clone(),
+                tracked: tracking_branch_oid(&repo, remote_name, &branch_name),
+            })
+        } else {
+            None
+        }
     } else {
         None
     };
 
     prime_account_bindings(Some(&repo));
-    if force && !force_anyway {
-        FORCE_PUSH_LEASE.with(|slot| {
-            *slot.borrow_mut() = Some(ForcePushLease {
-                branch_name: branch_name.clone(),
-                tracked: tracked_for_lease,
-            });
-        });
-    }
     let mut remote = repo.find_remote(remote_name)?;
     let rejected: std::sync::Arc<Mutex<Vec<(String, String)>>> = Default::default();
     let configure = |callbacks: &mut RemoteCallbacks<'_>| {
@@ -924,11 +934,7 @@ pub fn push(
         });
     };
     let specs: Vec<&str> = refspecs.iter().map(String::as_str).collect();
-    let push_result = push_with_hooks(&repo, &mut remote, &specs, configure);
-    if force && !force_anyway {
-        FORCE_PUSH_LEASE.with(|slot| *slot.borrow_mut() = None);
-    }
-    push_result?;
+    push_with_hooks(&repo, &mut remote, &specs, force_lease, configure)?;
     let rejected = std::mem::take(&mut *rejected.lock().unwrap_or_else(PoisonError::into_inner));
     if !rejected.is_empty() {
         return Err(rejection_error(remote_name, &rejected));
@@ -1200,7 +1206,7 @@ pub fn delete_branch(path: &str, remote_name: &str, branch_name: &str) -> AppRes
         });
     };
     let spec = format!(":refs/heads/{short}");
-    push_with_hooks(&repo, &mut remote, &[spec.as_str()], configure)?;
+    push_with_hooks(&repo, &mut remote, &[spec.as_str()], None, configure)?;
     let rejected = std::mem::take(&mut *rejected.lock().unwrap_or_else(PoisonError::into_inner));
     if !rejected.is_empty() {
         return Err(rejection_error(remote_name, &rejected));
@@ -1225,6 +1231,7 @@ pub fn push_tag(path: &str, remote_name: &str, tag: &str, force: bool) -> AppRes
         &repo,
         &mut remote,
         &[&format!("{prefix}refs/tags/{tag}:refs/tags/{tag}")],
+        None,
         |_| {},
     )?;
     Ok(OpOutcome {

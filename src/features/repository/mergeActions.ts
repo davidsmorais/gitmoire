@@ -51,13 +51,13 @@ export async function runMergeSequence(
       kind: squash ? 'squashMerge' : 'merge',
       label: squash ? `Squash merge ${source} into ${target}` : `Merge ${source} into ${target}`,
       action: () => ipc.merge(path, source, noFf, squash),
-      shouldRecord: outcomeOk,
+      shouldRecord: (r) => outcomeOk(r) && (!squash || (r as OpOutcome | undefined)?.status === 'squash'),
     })) as OpOutcome | undefined;
-    if (squash && result?.undoToken) {
+    if (squash && result?.status === 'squash' && result.undoToken) {
       useUndo.setState((s) => {
         const stack = [...s.undoStack];
         const last = stack[stack.length - 1];
-        if (last?.kind !== 'squashMerge') return s;
+        if (last?.kind !== 'squashMerge' || last.repoPath !== path) return s;
         stack[stack.length - 1] = { ...last, extra: { undoToken: result.undoToken! } };
         return { ...s, undoStack: stack };
       });

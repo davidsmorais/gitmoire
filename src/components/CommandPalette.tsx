@@ -83,6 +83,7 @@ import { applyTheme, effectiveActionsFor, repoActionsKey, THEMES, themeBase, use
 import { closeAllReposInGroup, openAllReposInGroup } from '@/features/repository/repoGroups';
 import { installCliTool } from '@/features/settings/cliTool';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
+import { continueInteractiveRebase } from '@/features/history/rebaseContinue';
 import { useUndo } from '@/features/history/undoStore';
 import { useAiWork } from '@/features/ai/workStore';
 import { ensureRepoProfile } from '@/features/settings/profiles';
@@ -149,6 +150,7 @@ export function CommandPalette({
 
   const path = targetPath ?? repo?.path ?? '';
   const repoState = repo?.state ?? 'clean';
+  const squashPending = repo?.squashPending ?? false;
   const fetchLabel = remotes.length > 1 ? 'Fetch all remotes (with tags)' : 'Fetch (with tags)';
   const locals = useMemo(() => branches.filter((b) => !b.isRemote && !b.isHead), [branches]);
   const otherRepos = useMemo(() => recents.filter((r) => r.path !== path).slice(0, 8), [recents, path]);
@@ -542,7 +544,7 @@ export function CommandPalette({
     close();
     void (async () => {
       try {
-        const outcome = await ipc.rebaseContinue(path);
+        const outcome = await continueInteractiveRebase(path);
         toastOutcome(outcome, 'Rebase continued');
       } catch (error) {
         failToast('Continue', error);
@@ -1172,7 +1174,7 @@ export function CommandPalette({
           </Command.Group>
         )}
 
-        {repoState !== 'clean' && (
+        {(repoState !== 'clean' || squashPending) && (
           <Command.Group heading="Repository state">
             {repoState === 'rebase' && (
               <>
@@ -1180,8 +1182,12 @@ export function CommandPalette({
                 <PaletteItem icon={<Undo2 />} label="Abort rebase" onSelect={abortRebase} />
               </>
             )}
-            {repoState === 'merge' && (
-              <PaletteItem icon={<Undo2 />} label="Abort merge" onSelect={abortMerge} />
+            {(repoState === 'merge' || squashPending) && (
+              <PaletteItem
+                icon={<Undo2 />}
+                label={squashPending ? 'Abort squash merge' : 'Abort merge'}
+                onSelect={abortMerge}
+              />
             )}
             {repoState === 'cherrypick' && (
               <>

@@ -94,7 +94,7 @@ export function AgentsCommitPanel({ repoPath, files }: { repoPath: string; files
     const ok = await confirmDialog({
       title: `Discard ${unstagedCount} unstaged change${unstagedCount === 1 ? '' : 's'}?`,
       description:
-        `Unstaged changes are reverted and untracked files are deleted. Use ${modKey()}+Z to undo tracked discards.`,
+        `Unstaged changes are reverted and untracked files are removed. Use ${modKey()}+Z to restore what the snapshot captured.`,
       confirmLabel: 'Discard',
       destructive: true,
     });

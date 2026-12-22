@@ -7,6 +7,7 @@ export interface RepositoryInfo {
   isDetached: boolean;
   isBare: boolean;
   state: RepoState;
+  squashPending: boolean;
   isWorktree: boolean;
   mainPath: string | null;
 }

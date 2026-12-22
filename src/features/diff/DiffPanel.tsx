@@ -329,7 +329,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
     const ok = await confirmDialog({
       title: `Revert ${revertCount} hunk${revertCount === 1 ? '' : 's'}?`,
       description:
-        `Hunks picked as old go back to the indexed version. Hunks picked as new stay in your working tree. Use ${modKey()}+Z to undo a discard.`,
+        `Hunks picked as old go back to the indexed version. Hunks picked as new stay in your working tree. Use ${modKey()}+Z to restore the snapshot.`,
       path: target.path,
       confirmLabel: 'Revert hunks',
       destructive: true,
@@ -794,7 +794,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
                         void confirmDialog({
                           title: 'Discard this line?',
                           description:
-                            `The change on this line will be reverted in your working tree. Use ${modKey()}+Z to undo a discard.`,
+                            `The change on this line will be reverted in your working tree. Use ${modKey()}+Z to restore the snapshot.`,
                           confirmLabel: 'Discard line',
                           destructive: true,
                         }).then((ok) => {

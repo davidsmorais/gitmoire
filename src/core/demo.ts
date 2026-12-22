@@ -150,6 +150,7 @@ export const demoRepo: RepositoryInfo = {
   isDetached: false,
   isBare: false,
   state: 'clean',
+  squashPending: false,
   isWorktree: false,
   mainPath: null,
 };

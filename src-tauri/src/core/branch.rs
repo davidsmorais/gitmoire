@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::str::FromStr;
 use std::sync::{Mutex, OnceLock};
 
 use git2::{build::CheckoutBuilder, BranchType, Oid, Repository, ResetType};
@@ -111,13 +110,26 @@ fn stage_tracked_worktree_changes(repo: &Repository) -> AppResult<()> {
     let mut touched = false;
     for entry in statuses.iter() {
         let flags = entry.status();
-        if flags.is_empty() {
+        if flags.is_empty() || flags.contains(git2::Status::CONFLICTED) {
             continue;
         }
-        if flags.contains(git2::Status::WT_MODIFIED)
-            || flags.contains(git2::Status::WT_DELETED)
-            || flags.contains(git2::Status::WT_RENAMED)
-            || flags.contains(git2::Status::WT_TYPECHANGE)
+        if flags.contains(git2::Status::WT_DELETED) {
+            let path = entry
+                .path()
+                .ok_or_else(|| AppError::other("non-UTF-8 path in working tree"))?;
+            index.remove_path(std::path::Path::new(path))?;
+            touched = true;
+            continue;
+        }
+        if flags.contains(git2::Status::WT_RENAMED) {
+            let path = entry
+                .path()
+                .ok_or_else(|| AppError::other("non-UTF-8 path in working tree"))?;
+            index.add_path(std::path::Path::new(path))?;
+            touched = true;
+            continue;
+        }
+        if flags.contains(git2::Status::WT_MODIFIED) || flags.contains(git2::Status::WT_TYPECHANGE)
         {
             let path = entry
                 .path()
@@ -132,6 +144,85 @@ fn stage_tracked_worktree_changes(repo: &Repository) -> AppResult<()> {
     Ok(())
 }
 
+fn untracked_overwritten_by_commit(repo: &Repository, tip: Oid) -> AppResult<Vec<String>> {
+    let commit = repo.find_commit(tip)?;
+    let tree = commit.tree()?;
+    let mut opts = git2::StatusOptions::new();
+    opts.include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .include_ignored(false);
+    let statuses = repo.statuses(Some(&mut opts))?;
+    let mut blocked = Vec::new();
+    for entry in statuses.iter() {
+        if !entry.status().contains(git2::Status::WT_NEW) {
+            continue;
+        }
+        let Some(path) = entry.path() else {
+            continue;
+        };
+        if tree.get_path(std::path::Path::new(path)).is_ok() {
+            blocked.push(path.to_string());
+        }
+    }
+    Ok(blocked)
+}
+
+fn ensure_no_untracked_overwritten(repo: &Repository, tip: Oid) -> AppResult<()> {
+    let blocked = untracked_overwritten_by_commit(repo, tip)?;
+    if blocked.is_empty() {
+        return Ok(());
+    }
+    let listed = blocked
+        .iter()
+        .take(3)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    let extra = if blocked.len() > 3 {
+        format!(" +{} more", blocked.len() - 3)
+    } else {
+        String::new()
+    };
+    Err(AppError::other(format!(
+        "untracked file{} would be overwritten by the rebase — move or remove: {listed}{extra}",
+        if blocked.len() == 1 { "" } else { "s" }
+    )))
+}
+
+fn restore_start_tip(
+    repo: &Repository,
+    start_oid: &str,
+    head_ref: &Option<String>,
+) -> AppResult<()> {
+    let start = git2::Oid::from_str(start_oid)?;
+    if let Some(name) = head_ref {
+        let refname = format!("refs/heads/{name}");
+        repo.reference(&refname, start, true, "interactive rebase rollback")?;
+        repo.set_head(&refname)?;
+    }
+    let commit = repo.find_commit(start)?;
+    repo.reset(commit.as_object(), ResetType::Hard, None)?;
+    sync_workdir_to_head(repo)
+}
+
+fn apply_replay_tip_after_pause_write(
+    repo: &Repository,
+    tip: Oid,
+    head_ref: &Option<String>,
+    rollback_start: Option<&str>,
+) -> AppResult<()> {
+    ensure_no_untracked_overwritten(repo, tip)?;
+    let head_before = repo.head()?.peel_to_commit()?.id();
+    if let Err(error) = apply_replay_tip(repo, tip, head_ref) {
+        let _ = apply_replay_tip(repo, head_before, head_ref);
+        if let Some(start) = rollback_start {
+            let _ = restore_start_tip(repo, start, head_ref);
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
 struct RebaseReplayPause {
     tip: Oid,
     remaining: Vec<RebaseTodoEntry>,
@@ -141,8 +232,12 @@ struct RebaseReplayPause {
 
 struct RebaseReplayOutcome {
     tip: Oid,
-    built_any: bool,
     pause_at: Option<RebaseReplayPause>,
+}
+
+enum RebaseReplayContext {
+    Initial,
+    ContinuingFromEdit,
 }
 
 fn replay_interactive_todo(
@@ -150,6 +245,7 @@ fn replay_interactive_todo(
     todo: &[RebaseTodoEntry],
     mut parent_oid: Oid,
     mut built_any: bool,
+    context: RebaseReplayContext,
 ) -> AppResult<RebaseReplayOutcome> {
     let sig = super::commit::default_signature(repo)?;
     for (offset, entry) in todo.iter().enumerate() {
@@ -160,10 +256,16 @@ fn replay_interactive_todo(
         let parent = repo.find_commit(parent_oid)?;
         let mut work_index = repo.cherrypick_commit(&commit, &parent, 0, None)?;
         if work_index.has_conflicts() {
-            return Err(AppError::Conflict(format!(
-                "'{}' would conflict at this position — reorder or drop it (nothing was changed)",
-                commit.summary().unwrap_or("")
-            )));
+            let summary = commit.summary().unwrap_or("");
+            let message = match context {
+                RebaseReplayContext::Initial => format!(
+                    "'{summary}' would conflict at this position — reorder or drop it (nothing was changed)"
+                ),
+                RebaseReplayContext::ContinuingFromEdit => format!(
+                    "'{summary}' conflicts with the commit you're replaying — resolve at this stop or abort the rebase"
+                ),
+            };
+            return Err(AppError::Conflict(message));
         }
         let tree = repo.find_tree(work_index.write_tree_to(repo)?)?;
         let squashing = matches!(entry.action.as_str(), "squash" | "fixup");
@@ -214,7 +316,6 @@ fn replay_interactive_todo(
             if entry.action == "edit" {
                 return Ok(RebaseReplayOutcome {
                     tip: parent_oid,
-                    built_any,
                     pause_at: Some(RebaseReplayPause {
                         tip: parent_oid,
                         remaining: todo[offset + 1..].to_vec(),
@@ -227,7 +328,6 @@ fn replay_interactive_todo(
     }
     Ok(RebaseReplayOutcome {
         tip: parent_oid,
-        built_any,
         pause_at: None,
     })
 }
@@ -653,6 +753,45 @@ pub fn merge(path: &str, branch: &str, no_ff: bool, squash: bool) -> AppResult<O
     super::misc::with_submodule_sync(path, || merge_impl(path, branch, no_ff, squash))
 }
 
+fn tracked_worktree_paths_differing_from_index(repo: &Repository) -> AppResult<Vec<String>> {
+    let mut opts = git2::StatusOptions::new();
+    opts.include_untracked(false).include_ignored(false);
+    let statuses = repo.statuses(Some(&mut opts))?;
+    let mut paths = Vec::new();
+    for entry in statuses.iter() {
+        let flags = entry.status();
+        if flags.contains(git2::Status::WT_MODIFIED)
+            || flags.contains(git2::Status::WT_DELETED)
+            || flags.contains(git2::Status::WT_RENAMED)
+            || flags.contains(git2::Status::WT_TYPECHANGE)
+        {
+            if let Some(path) = entry.path() {
+                paths.push(path.to_string());
+            }
+        }
+    }
+    Ok(paths)
+}
+
+pub fn delete_squash_undo_token(repo: &Repository, undo_token: &str) -> AppResult<()> {
+    if !undo_token.starts_with("refs/gitmoire/squash-undo/")
+        || !git2::Reference::is_valid_name(undo_token)
+    {
+        return Ok(());
+    }
+    for suffix in ["work", "index", "staged"] {
+        let name = format!("{undo_token}/{suffix}");
+        if let Ok(mut reference) = repo.find_reference(&name) {
+            let _ = reference.delete();
+        }
+    }
+    Ok(())
+}
+
+pub fn squash_merge_pending(repo: &Repository) -> bool {
+    repo.path().join("SQUASH_MSG").exists()
+}
+
 pub fn merge_squash_undo(path: &str, undo_token: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
     if !undo_token.starts_with("refs/gitmoire/squash-undo/")
@@ -684,6 +823,18 @@ pub fn merge_squash_undo(path: &str, undo_token: &str) -> AppResult<()> {
             "can't undo the squash merge — the index changed since the squash",
         ));
     }
+    let dirty = tracked_worktree_paths_differing_from_index(&repo)?;
+    if !dirty.is_empty() {
+        let listed = dirty.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+        let extra = if dirty.len() > 3 {
+            format!(" +{} more", dirty.len() - 3)
+        } else {
+            String::new()
+        };
+        return Err(AppError::other(format!(
+            "can't undo the squash merge — commit or discard unstaged changes first: {listed}{extra}"
+        )));
+    }
     let work_commit = repo.find_commit(work_oid)?;
     let index_tree = repo.find_tree(index_oid)?;
     repo.reset(work_commit.as_object(), ResetType::Hard, None)?;
@@ -693,13 +844,7 @@ pub fn merge_squash_undo(path: &str, undo_token: &str) -> AppResult<()> {
     let mut builder = git2::build::CheckoutBuilder::new();
     builder.force();
     repo.checkout_index(Some(&mut idx), Some(&mut builder))?;
-    let _ = repo.find_reference(&format!("{undo_token}/work"))?.delete();
-    let _ = repo
-        .find_reference(&format!("{undo_token}/index"))?
-        .delete();
-    let _ = repo
-        .find_reference(&format!("{undo_token}/staged"))?
-        .delete();
+    delete_squash_undo_token(&repo, undo_token)?;
     clear_squash_message(&repo);
     Ok(())
 }
@@ -784,10 +929,11 @@ fn merge_squash_impl(path: &str, branch: &str) -> AppResult<OpOutcome> {
     std::fs::write(repo.path().join("SQUASH_MSG"), format!("{message}\n"))?;
     repo.cleanup_state()?;
     if had_conflicts {
+        delete_squash_undo_token(&repo, &undo_token)?;
         return Ok(OpOutcome {
             status: "conflicts".into(),
             message: format!("Squash merge of {branch} has conflicts to resolve"),
-            undo_token: Some(undo_token),
+            undo_token: None,
         });
     }
     record_squash_staged(&repo, &undo_token)?;
@@ -870,6 +1016,12 @@ fn merge_impl(path: &str, branch: &str, no_ff: bool, squash: bool) -> AppResult<
 pub fn abort_merge(path: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
     clear_squash_message(&repo);
+    for mut reference in repo
+        .references_glob("refs/gitmoire/squash-undo/*")?
+        .flatten()
+    {
+        let _ = reference.delete();
+    }
     let head = repo.head()?.peel(git2::ObjectType::Commit)?;
     repo.reset(&head, ResetType::Hard, None)?;
     repo.cleanup_state()?;
@@ -1215,10 +1367,11 @@ fn rebase_interactive_start(
     let start_oid = repo.head()?.peel_to_commit()?.id().to_string();
     let head_ref = head_branch_name(&repo);
     let base_oid = git2::Oid::from_str(base)?;
-    let replay = replay_interactive_todo(&repo, todo, base_oid, false)?;
+    let replay =
+        replay_interactive_todo(&repo, todo, base_oid, false, RebaseReplayContext::Initial)?;
     if let Some(pause) = replay.pause_at {
-        apply_replay_tip(&repo, pause.tip, &head_ref)?;
         write_pause_state(&repo, base, &start_oid, &head_ref, &pause)?;
+        apply_replay_tip_after_pause_write(&repo, pause.tip, &head_ref, Some(&start_oid))?;
         return Ok(OpOutcome::status_message(
             "paused",
             format!(
@@ -1227,7 +1380,11 @@ fn rebase_interactive_start(
             ),
         ));
     }
-    apply_replay_tip(&repo, replay.tip, &head_ref)?;
+    ensure_no_untracked_overwritten(&repo, replay.tip)?;
+    if let Err(error) = apply_replay_tip(&repo, replay.tip, &head_ref) {
+        let _ = restore_start_tip(&repo, &start_oid, &head_ref);
+        return Err(error);
+    }
     Ok(OpOutcome::status_message("ok", replay.tip.to_string()))
 }
 
@@ -1244,12 +1401,17 @@ fn rebase_interactive_continue_impl(path: &str) -> AppResult<OpOutcome> {
     }
     let repo = super::repo::open(path)?;
     let parent_oid = repo.head()?.peel_to_commit()?.id();
-    let replay = replay_interactive_todo(&repo, &state.remaining, parent_oid, state.built_any);
+    let replay = replay_interactive_todo(
+        &repo,
+        &state.remaining,
+        parent_oid,
+        state.built_any,
+        RebaseReplayContext::ContinuingFromEdit,
+    );
     match replay {
         Ok(outcome) => {
-            clear_interactive_rebase_state(&repo)?;
             if let Some(pause) = outcome.pause_at {
-                apply_replay_tip(&repo, pause.tip, &state.head_ref)?;
+                let backup = state.clone();
                 write_pause_state(
                     &repo,
                     &state.base_oid,
@@ -1257,6 +1419,12 @@ fn rebase_interactive_continue_impl(path: &str) -> AppResult<OpOutcome> {
                     &state.head_ref,
                     &pause,
                 )?;
+                if let Err(error) =
+                    apply_replay_tip_after_pause_write(&repo, pause.tip, &state.head_ref, None)
+                {
+                    let _ = write_interactive_rebase_state(&repo, &backup);
+                    return Err(error);
+                }
                 return Ok(OpOutcome::status_message(
                     "paused",
                     format!(
@@ -1265,7 +1433,9 @@ fn rebase_interactive_continue_impl(path: &str) -> AppResult<OpOutcome> {
                     ),
                 ));
             }
+            ensure_no_untracked_overwritten(&repo, outcome.tip)?;
             apply_replay_tip(&repo, outcome.tip, &state.head_ref)?;
+            clear_interactive_rebase_state(&repo)?;
             Ok(OpOutcome {
                 status: "ok".into(),
                 message: outcome.tip.to_string(),
@@ -1463,8 +1633,8 @@ pub fn cherry_pick_continue(path: &str) -> AppResult<OpOutcome> {
             return Ok(OpOutcome {
                 status: "up_to_date".into(),
                 message: "All conflicts resolved. This cherry-pick was started outside gitmoire; run git cherry-pick --continue to finish it.".into(),
-            undo_token: None,
-        });
+                undo_token: None,
+            });
         }
         if repo.state() != git2::RepositoryState::CherryPick {
             return Err(AppError::other("Not in the middle of a cherry-pick"));

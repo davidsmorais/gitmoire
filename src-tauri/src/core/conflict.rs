@@ -51,15 +51,28 @@ fn file_base64(path: &Path) -> Option<String> {
         .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
-fn blob_text_limited(repo: &Repository, oid: git2::Oid, max_bytes: usize) -> Option<String> {
+enum BaseTextLoad {
+    Text(String),
+    Unavailable(&'static str),
+}
+
+fn blob_text_limited(repo: &Repository, oid: git2::Oid, max_bytes: usize) -> BaseTextLoad {
     if oid.is_zero() {
-        return Some(String::new());
+        return BaseTextLoad::Text(String::new());
     }
-    let blob = repo.find_blob(oid).ok()?;
-    if blob.is_binary() || blob.content().len() > max_bytes {
-        return None;
+    let Some(blob) = repo.find_blob(oid).ok() else {
+        return BaseTextLoad::Unavailable("no_ancestor");
+    };
+    if blob.is_binary() {
+        return BaseTextLoad::Unavailable("binary");
     }
-    String::from_utf8(blob.content().to_vec()).ok()
+    if blob.content().len() > max_bytes {
+        return BaseTextLoad::Unavailable("too_large");
+    }
+    match std::str::from_utf8(blob.content()) {
+        Ok(text) => BaseTextLoad::Text(text.to_string()),
+        Err(_) => BaseTextLoad::Unavailable("not_utf8"),
+    }
 }
 
 struct IndexBase {
@@ -71,13 +84,13 @@ fn index_base_for_file(repo: &Repository, file: &str) -> IndexBase {
     let Ok(index) = repo.index() else {
         return IndexBase {
             content: None,
-            unavailable_reason: Some("no_ancestor"),
+            unavailable_reason: Some("index_error"),
         };
     };
     let Ok(conflicts) = index.conflicts() else {
         return IndexBase {
             content: None,
-            unavailable_reason: Some("no_ancestor"),
+            unavailable_reason: Some("index_error"),
         };
     };
     for conflict in conflicts {
@@ -111,15 +124,15 @@ fn index_base_for_file(repo: &Repository, file: &str) -> IndexBase {
                 unavailable_reason: Some("binary"),
             };
         }
-        if let Some(text) = blob_text_limited(repo, ancestor.id, MAX_BASE_TEXT_BYTES) {
-            return IndexBase {
+        return match blob_text_limited(repo, ancestor.id, MAX_BASE_TEXT_BYTES) {
+            BaseTextLoad::Text(text) => IndexBase {
                 content: Some(text),
                 unavailable_reason: None,
-            };
-        }
-        return IndexBase {
-            content: None,
-            unavailable_reason: Some("too_large"),
+            },
+            BaseTextLoad::Unavailable(reason) => IndexBase {
+                content: None,
+                unavailable_reason: Some(reason),
+            },
         };
     }
     IndexBase {

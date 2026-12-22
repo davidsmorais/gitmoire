@@ -62,8 +62,8 @@ async function discardOne(repoPath: string, file: WorkingStatFile): Promise<void
     description: file.staged
       ? `The file goes back to the last commit — staged and unstaged changes are both reverted. Use ${modKey()}+Z to undo.`
       : file.status === 'new'
-        ? 'This file is new — discarding deletes it from your working tree and it cannot be recovered.'
-        : `All changes in this file will be reverted. Use ${modKey()}+Z to undo tracked discards.`,
+        ? `This file is new — discarding removes it from the working tree. Use ${modKey()}+Z to restore it.`
+        : `All changes in this file will be reverted. Use ${modKey()}+Z to undo and restore from the snapshot.`,
     path: file.path,
     confirmLabel: 'Discard',
     destructive: true,

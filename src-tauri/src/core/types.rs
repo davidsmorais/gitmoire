@@ -10,6 +10,7 @@ pub struct RepositoryInfo {
     pub is_detached: bool,
     pub is_bare: bool,
     pub state: String,
+    pub squash_pending: bool,
     pub is_worktree: bool,
     pub main_path: Option<String>,
 }

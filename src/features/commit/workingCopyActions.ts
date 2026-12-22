@@ -73,7 +73,7 @@ export function requestDiscardAllUnstaged(): Promise<void> {
     {
       title: `Discard all ${count} change${count === 1 ? '' : 's'}?`,
       description:
-        `Every unstaged change will be reverted and untracked files will be deleted. You can undo with ${modKey()}+Z immediately after.`,
+        `Every unstaged change will be reverted and untracked files will be removed. Use ${modKey()}+Z to restore what the snapshot captured.`,
       confirmLabel: 'Discard all',
       destructive: true,
     },
