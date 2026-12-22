@@ -713,35 +713,43 @@ pub(crate) fn push_refspecs(branch: &str, force: bool, with_tags: bool) -> Vec<S
 struct ForcePushLease {
     branch_name: String,
     tracked: Option<git2::Oid>,
-    remote_absent: bool,
+}
+
+fn negotiate_force_push_lease_update(
+    check: &ForcePushLease,
+    dst_refname: &str,
+    current_remote: git2::Oid,
+) -> Result<(), git2::Error> {
+    let wanted = format!("refs/heads/{}", check.branch_name);
+    if dst_refname != wanted {
+        return Ok(());
+    }
+    if current_remote.is_zero() {
+        return Ok(());
+    }
+    if check.tracked.is_none() {
+        return Err(git2::Error::from_str(
+            "force push refused during push negotiation — the remote branch exists but you have no tracking ref; fetch first",
+        ));
+    }
+    if check.tracked != Some(current_remote) {
+        return Err(git2::Error::from_str(
+            "force push refused during push negotiation — the remote branch moved",
+        ));
+    }
+    Ok(())
 }
 
 fn negotiate_force_push_lease(
     check: &ForcePushLease,
     updates: &[git2::PushUpdate],
 ) -> Result<(), git2::Error> {
-    let wanted = format!("refs/heads/{}", check.branch_name);
     for update in updates {
-        if update.dst_refname().unwrap_or("") != wanted {
-            continue;
-        }
-        if check.remote_absent {
-            continue;
-        }
-        if update.dst().is_zero() {
-            continue;
-        }
-        if check.tracked.is_none() {
-            return Err(git2::Error::from_str(
-                "force push refused during push negotiation — the remote branch exists but you have no tracking ref; fetch first",
-            ));
-        }
-        let remote_tip = update.dst();
-        if check.tracked != Some(remote_tip) {
-            return Err(git2::Error::from_str(
-                "force push refused during push negotiation — the remote branch moved",
-            ));
-        }
+        negotiate_force_push_lease_update(
+            check,
+            update.dst_refname().unwrap_or(""),
+            update.src(),
+        )?;
     }
     Ok(())
 }
@@ -908,12 +916,10 @@ pub fn push(
     }
 
     let force_lease = if force && !force_anyway {
-        let remote_tip = remote_branch_oid(&repo, remote_name, &branch_name)?;
         assert_force_push_lease(&repo, remote_name, &branch_name)?;
         Some(ForcePushLease {
             branch_name: branch_name.clone(),
             tracked: tracking_branch_oid(&repo, remote_name, &branch_name),
-            remote_absent: remote_tip.is_none(),
         })
     } else {
         None
@@ -1291,6 +1297,33 @@ pub fn checkout_head_force(repo: &Repository) -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn negotiate_force_push_lease_allows_missing_remote_without_tracking() {
+        let lease = ForcePushLease {
+            branch_name: "fresh".into(),
+            tracked: None,
+        };
+        assert!(negotiate_force_push_lease_update(
+            &lease,
+            "refs/heads/fresh",
+            git2::Oid::zero(),
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn negotiate_force_push_lease_refuses_existing_remote_without_tracking() {
+        let lease = ForcePushLease {
+            branch_name: "fresh".into(),
+            tracked: None,
+        };
+        let appeared =
+            git2::Oid::from_str("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").expect("valid oid");
+        let err = negotiate_force_push_lease_update(&lease, "refs/heads/fresh", appeared)
+            .unwrap_err();
+        assert!(err.message().contains("no tracking ref"));
+    }
+
     #[test]
     fn rejection_message_names_each_ref_like_git_does() {
         let message = super::rejection_message(
