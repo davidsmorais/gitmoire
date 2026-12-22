@@ -68,6 +68,13 @@ export interface CommitInfo {
   refs: RefInfo[];
   isHead: boolean;
   onRemote: boolean;
+  hasSignature: boolean;
+}
+
+export type CommitSignatureStatusKind = 'unsigned' | 'signed' | 'verified' | 'invalid' | 'unknown';
+
+export interface CommitSignatureStatus {
+  status: CommitSignatureStatusKind;
 }
 
 export type RefKind = 'localBranch' | 'remoteBranch' | 'tag' | 'head' | 'stash';
@@ -259,6 +266,12 @@ export interface HistorySearchQuery {
   search: string;
   author?: string;
   branch?: string;
+  path?: string;
+  content?: string;
+  contentRegex?: boolean;
+  since?: number;
+  until?: number;
+  seq?: number;
 }
 
 export interface HistorySearch {

@@ -123,6 +123,7 @@ pub mod test_api {
         IndexOutcome, RepoCommitTotal, RepoRecords, RepoStats, StatsProgress, StatsQuery,
         UserStats,
     };
+    pub use crate::core::sign::verify_commit as commit_verify_signature;
     pub use crate::core::types::HistorySearchQuery;
     pub use crate::core::types::InstalledHerdrLayout as HerdrInstalledLayout;
     pub use crate::core::types::RebaseTodoEntry;
@@ -323,6 +324,7 @@ pub fn run() {
             commands::history_replay,
             commands::history_position,
             commands::history_search,
+            commands::commit_verify_signature,
             commands::history_commit,
             commands::history_file,
             commands::repo_files,

@@ -20,6 +20,7 @@ function commit(oid: string, parents: string[] = [], overrides: Partial<CommitIn
     refs: [],
     isHead: false,
     onRemote: false,
+    hasSignature: false,
     ...overrides,
   };
 }
