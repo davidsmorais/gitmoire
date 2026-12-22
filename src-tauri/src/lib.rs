@@ -78,7 +78,8 @@ pub mod test_api {
     };
     pub use crate::core::misc::{
         stash_create, stash_files, stash_list, stash_pop, stash_rename, stash_restore_files,
-        submodule_add, submodule_autosync, submodule_init, submodule_remove, tag_create,
+        submodule_add, submodule_autosync, submodule_init, submodule_list, submodule_remove,
+        tag_create,
         tag_delete, tag_list,
     };
     pub use crate::core::omarchy::{
