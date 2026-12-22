@@ -48,8 +48,7 @@ export function filtersActive(filters: GraphFindFiltersState): boolean {
     filters.path.trim() ||
       filters.content.trim() ||
       filters.since.trim() ||
-      filters.until.trim() ||
-      filters.contentRegex,
+      filters.until.trim(),
   );
 }
 

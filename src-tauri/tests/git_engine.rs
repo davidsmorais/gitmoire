@@ -3598,6 +3598,26 @@ fn history_search_filters_by_path_pickaxe_and_dates() {
 }
 
 #[test]
+fn history_search_pickaxe_ignores_context_lines() {
+    let repo = TempRepo::new();
+    repo.write("pick.txt", "context-token\n");
+    commit_all(&repo, "add context-token");
+    repo.write("pick.txt", "context-token\nmore-added\n");
+    commit_all(&repo, "append line");
+
+    let found = core::history_search(
+        repo.path(),
+        core::HistorySearchQuery {
+            content: Some("context-token".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(found.matches.len(), 1);
+    assert_eq!(found.matches[0].index, 1);
+}
+
+#[test]
 fn commit_info_marks_signed_commits_without_verifying() {
     let repo = TempRepo::new();
     repo.write("a.txt", "plain\n");

@@ -34,6 +34,14 @@ describe('pullRequestForBranchRef', () => {
     expect(stripRemoteBranchPrefix('origin/feat/ui', 'origin')).toBe('feat/ui');
   });
 
+  it('does not strip slash segments from local branch names', () => {
+    const prs = [pr(9, 'feat/login', 100)];
+    expect(pullRequestForBranchRef(prs, 'feat/login', 'origin')?.number).toBe(9);
+    expect(pullRequestForBranchRef(prs, 'fix/login', 'origin')).toBeUndefined();
+    expect(pullRequestForBranchRef(prs, 'origin/feat/login', 'origin')?.number).toBe(9);
+    expect(stripRemoteBranchPrefix('feat/login', 'origin')).toBe('feat/login');
+  });
+
   it('picks the newest pull request when several share a branch name', () => {
     const prs = [pr(1, 'feat/x', 10), pr(2, 'feat/x', 50)];
     expect(pullRequestForBranchRef(prs, 'feat/x', 'origin')?.number).toBe(2);

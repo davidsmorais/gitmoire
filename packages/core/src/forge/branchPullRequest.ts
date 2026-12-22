@@ -7,9 +7,7 @@ export function stripRemoteBranchPrefix(branchRef: string, remoteName?: string |
     const prefix = `${remoteName}/`;
     if (trimmed.startsWith(prefix)) return trimmed.slice(prefix.length);
   }
-  const slash = trimmed.indexOf('/');
-  if (slash === -1) return trimmed;
-  return trimmed.slice(slash + 1);
+  return trimmed;
 }
 
 export function pullRequestForBranchRef(

@@ -1473,8 +1473,8 @@ export function Sidebar() {
         )}
         {branch.ahead > 0 && <Badge tone="primary">↑{capCount(branch.ahead)}</Badge>}
         {branch.behind > 0 && <Badge tone="info">↓{capCount(branch.behind)}</Badge>}
-        {renderBranchPrBadge(branch.name)}
       </button>
+      {renderBranchPrBadge(branch.name)}
       <Button
         variant="ghost"
         size="icon-sm"
@@ -1523,8 +1523,8 @@ export function Sidebar() {
       >
         <HeadMark active={false} />
         <span className="min-w-0 truncate">{label}</span>
-        {renderBranchPrBadge(branch.name)}
       </button>
+      {renderBranchPrBadge(branch.name)}
       <Button
         variant="ghost"
         size="icon-sm"

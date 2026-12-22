@@ -111,10 +111,11 @@ fn register_search_generation(path: &str, seq: u64) {
     if seq == 0 {
         return;
     }
-    search_generations()
+    let mut guard = search_generations()
         .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(path.to_string(), seq);
+        .unwrap_or_else(PoisonError::into_inner);
+    let entry = guard.entry(path.to_string()).or_insert(0);
+    *entry = (*entry).max(seq);
 }
 
 fn search_generation_stale(path: &str, seq: u64) -> bool {
@@ -125,7 +126,7 @@ fn search_generation_stale(path: &str, seq: u64) -> bool {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(path)
-        .is_some_and(|current| *current != seq)
+        .is_some_and(|current| *current > seq)
 }
 
 fn history_fingerprint(repo: &Repository) -> u64 {
@@ -644,26 +645,21 @@ fn content_matches_diff(
     diff: &git2::Diff,
     needle: &str,
     regex: bool,
+    pattern: Option<&Regex>,
     line_budget: &mut usize,
 ) -> bool {
-    let lowered = if regex {
-        None
-    } else {
-        Some(needle.to_lowercase())
-    };
-    let pattern = if regex {
-        Regex::new(needle).ok()
-    } else {
-        None
-    };
+    let lowered = if regex { None } else { Some(needle.to_lowercase()) };
     let mut matched = false;
     let _ = diff.print(DiffFormat::Patch, |_delta, _hunk, line| {
         if matched || *line_budget == 0 {
             return false;
         }
+        if !matches!(line.origin(), '+' | '-') {
+            return true;
+        }
         *line_budget -= 1;
         let text = std::str::from_utf8(line.content()).unwrap_or("");
-        let hit = if let Some(pattern) = pattern.as_ref() {
+        let hit = if let Some(pattern) = pattern {
             pattern.is_match(text)
         } else if let Some(lowered) = lowered.as_ref() {
             text.to_lowercase().contains(lowered.as_str())
@@ -679,24 +675,34 @@ fn content_matches_diff(
     matched
 }
 
-fn commit_matches_path(repo: &Repository, commit: &git2::Commit, needle: &str) -> bool {
-    let Some(diff) = commit_diff_paths(repo, commit).ok().flatten() else {
-        return false;
-    };
-    path_matches_diff(&diff, needle)
-}
-
-fn commit_matches_content(
+fn commit_matches_path_and_content(
     repo: &Repository,
     commit: &git2::Commit,
-    needle: &str,
-    regex: bool,
-) -> bool {
-    let Some(diff) = commit_diff_paths(repo, commit).ok().flatten() else {
-        return false;
+    path_needle: Option<&str>,
+    content_needle: Option<&str>,
+    content_regex: bool,
+    content_pattern: Option<&Regex>,
+) -> AppResult<bool> {
+    let need_diff = path_needle.is_some() || content_needle.is_some();
+    if !need_diff {
+        return Ok(true);
+    }
+    let Some(diff) = commit_diff_paths(repo, commit)?. else {
+        return Ok(false);
     };
-    let mut line_budget = PICKAXE_PATCH_LINE_CAP;
-    content_matches_diff(&diff, needle, regex, &mut line_budget)
+    if let Some(path_q) = path_needle {
+        if !path_matches_diff(&diff, path_q) {
+            return Ok(false);
+        }
+    }
+    if let Some(content_q) = content_needle {
+        let mut line_budget = PICKAXE_PATCH_LINE_CAP;
+        if !content_matches_diff(&diff, content_q, content_regex, content_pattern, &mut line_budget)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 pub fn list(path: &str, query: HistoryQuery) -> AppResult<HistoryPage> {
@@ -811,6 +817,19 @@ pub fn search(path: &str, query: HistorySearchQuery) -> AppResult<HistorySearch>
     let path_needle = non_empty_lowercase(query.path.as_deref());
     let content_needle = non_empty_trimmed(query.content.as_deref());
     let content_regex = query.content_regex.unwrap_or(false);
+    let expensive_filters = path_needle.is_some() || content_needle.is_some();
+    let content_pattern = if content_regex {
+        let Some(content_q) = content_needle.as_deref() else {
+            None
+        };
+        content_q.map(|pattern| {
+            Regex::new(pattern).map_err(|error| {
+                AppError::other(format!("Invalid content regex: {error}"))
+            })
+        }).transpose()?
+    } else {
+        None
+    };
     let since = query.since;
     let until = query.until;
     let fingerprint = history_fingerprint(&repo);
@@ -822,7 +841,11 @@ pub fn search(path: &str, query: HistorySearchQuery) -> AppResult<HistorySearch>
     )?;
 
     for (index, &oid) in order.oids.iter().enumerate() {
-        if index > 0 && index % SEARCH_CANCEL_CHECK_EVERY == 0 && search_generation_stale(path, query.seq) {
+        if query.seq != 0
+            && (expensive_filters
+                || (index > 0 && index % SEARCH_CANCEL_CHECK_EVERY == 0))
+            && search_generation_stale(path, query.seq)
+        {
             break;
         }
         let Ok(commit) = repo.find_commit(oid) else {
@@ -845,15 +868,15 @@ pub fn search(path: &str, query: HistorySearchQuery) -> AppResult<HistorySearch>
         if !author_ok {
             continue;
         }
-        if let Some(path_q) = &path_needle {
-            if !commit_matches_path(&repo, &commit, path_q) {
-                continue;
-            }
-        }
-        if let Some(content_q) = content_needle.as_deref() {
-            if !commit_matches_content(&repo, &commit, content_q, content_regex) {
-                continue;
-            }
+        if !commit_matches_path_and_content(
+            &repo,
+            &commit,
+            path_needle.as_deref(),
+            content_needle.as_deref(),
+            content_regex,
+            content_pattern.as_ref(),
+        )? {
+            continue;
         }
         if matches.len() >= SEARCH_MATCH_CAP {
             truncated = true;

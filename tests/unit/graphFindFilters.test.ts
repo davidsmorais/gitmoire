@@ -17,5 +17,8 @@ describe('graph find filter helpers', () => {
     expect(
       filtersActive({ path: 'src/', content: '', contentRegex: false, since: '', until: '' }),
     ).toBe(true);
+    expect(
+      filtersActive({ path: '', content: '', contentRegex: true, since: '', until: '' }),
+    ).toBe(false);
   });
 });
