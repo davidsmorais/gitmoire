@@ -112,7 +112,8 @@ const PROVIDERS: Record<ProviderKind, ProviderPreset> = {
     defaultHost: 'codeberg.org',
     hostEditable: false,
     tokenUrl: () => 'https://codeberg.org/user/settings/applications',
-    tokenHint: 'Access token with read and write repository scope',
+    tokenHint:
+      'Access token with read:user, read:repository, write:repository, read:issue, and write:issue scopes',
     usernameHint: 'username (detected from the token)',
   },
   'gitea-self': {
@@ -120,7 +121,8 @@ const PROVIDERS: Record<ProviderKind, ProviderPreset> = {
     defaultHost: '',
     hostEditable: true,
     tokenUrl: (host) => (host ? `https://${host}/user/settings/applications` : null),
-    tokenHint: 'Access token with read and write repository scope',
+    tokenHint:
+      'Access token with read:user, read:repository, write:repository, read:issue, and write:issue scopes',
     usernameHint: 'username (detected from the token)',
   },
   other: {
@@ -245,23 +247,30 @@ async function validateToken(
       return 'unreachable';
     }
     if (provider === 'gitea' || provider === 'gitea-self') {
-      for (const scheme of ['https', 'http']) {
+      const { giteaProbeSchemes } = await import('@darkmagicstudios/core');
+      const schemes = giteaProbeSchemes(host);
+      let transportFailed = true;
+      for (const scheme of schemes) {
+        let res: Awaited<ReturnType<typeof ipc.httpRequest>>;
         try {
-          const res = await ipc.httpRequest({
+          res = await ipc.httpRequest({
             url: `${scheme}://${host}/api/v1/user`,
             method: 'GET',
             headers: { authorization: `token ${token}`, 'user-agent': 'gitmoire' },
           });
-          if (res.status === 200) {
-            return { login: (JSON.parse(res.body) as { login: string }).login };
-          }
-          if (res.status === 401 || res.status === 403) {
-            throw new Error(`Gitea rejected the token (${res.status})`);
-          }
-        } catch (error) {
-          if ((error as Error).message?.includes('rejected')) throw error;
+        } catch {
+          continue;
         }
+        transportFailed = false;
+        if (res.status === 200) {
+          return { login: (JSON.parse(res.body) as { login: string }).login };
+        }
+        if (res.status === 401 || res.status === 403) {
+          throw new Error(`Gitea rejected the token (${res.status})`);
+        }
+        throw new Error(`Gitea rejected the token (${res.status})`);
       }
+      if (transportFailed) return 'unreachable';
       return 'unreachable';
     }
     return null;
