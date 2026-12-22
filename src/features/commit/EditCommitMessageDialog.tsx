@@ -219,6 +219,7 @@ export function EditCommitMessageDialog() {
           kind: 'rebase',
           label,
           action: () => ipc.rebaseInteractive(path, parentOid, todo),
+          shouldRecord: (r) => r.status === 'ok',
         });
       }
       toast.success(
