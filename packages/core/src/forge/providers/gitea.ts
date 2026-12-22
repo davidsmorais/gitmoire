@@ -87,6 +87,21 @@ export interface GiteaCombinedCommitStatus {
   }> | null;
 }
 
+function giteaEmptyPatchFile(input: {
+  path: string;
+  oldPath?: string | null;
+  binary?: boolean;
+}): ReviewDiffFile {
+  const binary = input.binary === true;
+  return {
+    ...makeReviewFile({ path: input.path, oldPath: input.oldPath, patch: ' ', binary }),
+    patch: '',
+    additions: 0,
+    deletions: 0,
+    binary,
+  };
+}
+
 function giteaMessage(body: string): string | null {
   try {
     const parsed = JSON.parse(body) as { message?: string; error?: string };
@@ -144,24 +159,52 @@ export function giteaCheckEntriesFromCombined(data: GiteaCombinedCommitStatus): 
   }));
 }
 
+export async function giteaAccumulatePages<T>(
+  loadPage: (page: number) => Promise<T[]>,
+  maxPages = 20,
+): Promise<T[]> {
+  const out: T[] = [];
+  let firstLen: number | null = null;
+  for (let page = 1; page <= maxPages; page += 1) {
+    const batch = await loadPage(page);
+    if (batch.length === 0) break;
+    if (firstLen === null) firstLen = batch.length;
+    out.push(...batch);
+    if (batch.length < firstLen) break;
+  }
+  return out;
+}
+
+export function giteaStripTrailingNewline(text: string): string {
+  const normalized = text.replace(/\r\n/g, '\n');
+  if (normalized.endsWith('\n')) return normalized.slice(0, -1);
+  return normalized;
+}
+
+export function giteaReviewCommentBody(comment: {
+  body: string;
+  startLine: number | null;
+  endLine: number;
+}): string {
+  const start = comment.startLine && comment.startLine !== comment.endLine ? comment.startLine : null;
+  if (!start) return comment.body;
+  const prefix = `Lines ${start}-${comment.endLine}: `;
+  if (comment.body.startsWith(prefix)) return comment.body;
+  return `${prefix}${comment.body}`;
+}
+
 export function giteaReviewFilesFromPullDiff(text: string): ReviewDiffFile[] {
-  const normalized = text.replace(/\r\n/g, '\n').trim();
+  const normalized = giteaStripTrailingNewline(text);
   if (!normalized) return [];
   const parts = normalized.split(/\n(?=diff --git )/).filter(Boolean);
   const files: ReviewDiffFile[] = [];
   for (const part of parts) {
     const segment = part.startsWith('diff --git') ? part : `diff --git ${part}`;
+    const beforeCount = files.length;
     if (/\nBinary files .+ differ/.test(segment) || /\nGIT binary patch/.test(segment)) {
       const header = segment.match(/^diff --git a\/(.+?) b\/(.+)$/m);
       if (header) {
-        files.push(
-          makeReviewFile({
-            path: header[2],
-            oldPath: header[1],
-            patch: '',
-            binary: true,
-          }),
-        );
+        files.push(giteaEmptyPatchFile({ path: header[2], oldPath: header[1], binary: true }));
       }
       continue;
     }
@@ -172,7 +215,11 @@ export function giteaReviewFilesFromPullDiff(text: string): ReviewDiffFile[] {
     }
     const legacy = parseUnifiedPatch(segment);
     for (const file of legacy) {
-      if (!file.path || file.hunks.length === 0) continue;
+      if (!file.path) continue;
+      if (file.hunks.length === 0) {
+        files.push(giteaEmptyPatchFile({ path: file.path, oldPath: file.oldPath }));
+        continue;
+      }
       const body = file.hunks
         .map((hunk) =>
           [
@@ -191,6 +238,21 @@ export function giteaReviewFilesFromPullDiff(text: string): ReviewDiffFile[] {
           binary: false,
         }),
       );
+    }
+    if (files.length === beforeCount) {
+      const header = segment.match(/^diff --git a\/(.+?) b\/(.+)$/m);
+      if (header) {
+        let path = header[2];
+        let oldPath: string | null = header[1];
+        const renameFrom = segment.match(/^rename from (.+)$/m);
+        const renameTo = segment.match(/^rename to (.+)$/m);
+        if (renameFrom && renameTo) {
+          oldPath = renameFrom[1];
+          path = renameTo[1];
+        }
+        if (oldPath === path) oldPath = null;
+        files.push(giteaEmptyPatchFile({ path, oldPath }));
+      }
     }
   }
   return files;
@@ -246,23 +308,15 @@ export function giteaForgeProvider(remote: ForgeRemote, http: HttpClient): Forge
     throw new ForgeError('Gitea request failed', 'gitea');
   };
 
-  const fetchAllPages = async <T>(
-    pathForPage: (page: number, limit: number) => string,
-  ): Promise<T[]> => {
-    const limit = 50;
-    const maxPages = 20;
-    const out: T[] = [];
-    for (let page = 1; page <= maxPages; page += 1) {
+  const fetchAllPages = async <T>(pathForPage: (page: number, limit: number) => string): Promise<T[]> =>
+    giteaAccumulatePages(async (page) => {
+      const limit = 50;
       const data = (await request('GET', pathForPage(page, limit))) as T[];
       if (!Array.isArray(data)) {
         throw new ForgeError('Gitea returned an unexpected response', 'gitea');
       }
-      if (data.length === 0) break;
-      out.push(...data);
-      if (data.length < limit) break;
-    }
-    return out;
-  };
+      return data;
+    });
 
   const mapPull = (pull: GiteaPull): PullRequestInfo => {
     const headRepo = pull.head?.repo?.full_name ?? null;
@@ -342,33 +396,19 @@ export function giteaForgeProvider(remote: ForgeRemote, http: HttpClient): Forge
       const head = pull.head?.sha ?? '';
       const diffText = await requestText(`/repos/${repoPath}/pulls/${number}.diff`);
       const files = giteaReviewFilesFromPullDiff(diffText);
-      return {
-        headSha: head,
-        files,
-        ...(files.length >= 50 ? { truncatedFiles: 50 } : {}),
-      };
+      return { headSha: head, files };
     },
     async submitReview(input: SubmitReviewInput): Promise<SubmitReviewResult> {
       if (!input.body.trim() && input.comments.length === 0) {
         throw new ForgeError('Nothing to post: add a summary or at least one finding', 'gitea');
       }
       const comments = input.comments.map((comment) => {
+        const body = giteaReviewCommentBody(comment);
         const line = comment.endLine;
-        const start = comment.startLine && comment.startLine !== comment.endLine ? comment.startLine : null;
         if (comment.side === 'new') {
-          return {
-            path: comment.path,
-            body: comment.body,
-            new_position: line,
-            ...(start ? { new_start_position: start } : {}),
-          };
+          return { path: comment.path, body, new_position: line };
         }
-        return {
-          path: comment.path,
-          body: comment.body,
-          old_position: line,
-          ...(start ? { old_start_position: start } : {}),
-        };
+        return { path: comment.path, body, old_position: line };
       });
       await request('POST', `/repos/${repoPath}/pulls/${input.number}/reviews`, {
         event: 'COMMENT',
@@ -389,11 +429,15 @@ export function giteaForgeProvider(remote: ForgeRemote, http: HttpClient): Forge
         const pull = (await request('GET', `/repos/${repoPath}/pulls/${number}`)) as GiteaPull;
         const sha = pull.head?.sha;
         if (!sha) return null;
-        const data = (await request(
-          'GET',
-          `/repos/${repoPath}/commits/${sha}/status`,
-        )) as GiteaCombinedCommitStatus;
-        const entries = giteaCheckEntriesFromCombined(data);
+        const limit = 50;
+        const statusRows = await giteaAccumulatePages(async (page) => {
+          const data = (await request(
+            'GET',
+            `/repos/${repoPath}/commits/${sha}/status?page=${page}&limit=${limit}`,
+          )) as GiteaCombinedCommitStatus;
+          return data.statuses ?? [];
+        });
+        const entries = giteaCheckEntriesFromCombined({ statuses: statusRows });
         if (entries.length === 0) return null;
         return { status: overallCheckStatus(entries), entries };
       } catch {
@@ -438,9 +482,10 @@ export function giteaForgeProvider(remote: ForgeRemote, http: HttpClient): Forge
       }
     },
     async listReviewerCandidates(): Promise<ForgeUser[]> {
-      const data = await fetchAllPages<GiteaUser>((page, limit) =>
-        `/repos/${repoPath}/reviewers?page=${page}&limit=${limit}`,
-      );
+      const data = (await request('GET', `/repos/${repoPath}/reviewers`)) as GiteaUser[];
+      if (!Array.isArray(data)) {
+        throw new ForgeError('Gitea returned an unexpected response', 'gitea');
+      }
       return data
         .filter((user) => user.login)
         .map((user) => ({
