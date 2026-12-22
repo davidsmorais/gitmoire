@@ -480,7 +480,7 @@ pub fn edit(path: &str, name: &str, new_name: &str, url: &str) -> AppResult<()> 
         let _ = repo.remote_rename(name, new_name)?;
         current = new_name.to_string();
     }
-    repo.remote_set_url(&current, url)?;
+    repo.remote_set_url(&current, url.as_str())?;
     Ok(())
 }
 
