@@ -1,9 +1,15 @@
 import { cleanCliOutput } from '@darkmagicstudios/core';
 
-const SELF_UPDATE_LINE =
-  /run\s+opencode\s+to\s+use\s+(?:v)?\d[\d.A-Za-z-]*/i;
+const ALT_SCREEN_EXIT = '\x1b[?1049l';
+
+const SELF_UPDATE_WHOLE_LINE =
+  /^run\s+opencode\s+to\s+use\s+(?:v)?\d[\d.A-Za-z-]*$/i;
 
 export const OPENCODE_OUTPUT_TAIL_CHARS = 8192;
+
+export const OPENCODE_POST_ALT_TAIL_CHARS = 2048;
+
+export const OPENCODE_EXIT_EPILOGUE_GRACE_MS = 400;
 
 export const OPENCODE_QUICK_EXIT_AFTER_RESTART_MS = 4000;
 
@@ -14,32 +20,61 @@ export function stripTerminalAnsi(text: string): string {
 export class OpenCodeOutputTail {
   private text = '';
 
+  private postAlt = '';
+
   constructor(private readonly maxChars = OPENCODE_OUTPUT_TAIL_CHARS) {}
 
   append(chunk: string): void {
     if (!chunk) return;
     this.text += chunk;
+    this.refreshPostAltFromText();
     if (this.text.length > this.maxChars) {
       this.text = this.text.slice(-this.maxChars);
+      this.refreshPostAltFromText();
+    }
+    if (this.postAlt.length > OPENCODE_POST_ALT_TAIL_CHARS) {
+      this.postAlt = this.postAlt.slice(-OPENCODE_POST_ALT_TAIL_CHARS);
     }
   }
 
   snapshot(): string {
     return this.text;
   }
+
+  snapshotForSignal(): string {
+    return this.postAlt;
+  }
+
+  private refreshPostAltFromText(): void {
+    const markerAt = this.text.lastIndexOf(ALT_SCREEN_EXIT);
+    if (markerAt === -1) return;
+    this.postAlt = this.text.slice(markerAt + ALT_SCREEN_EXIT.length);
+  }
 }
 
-export function opencodeSelfUpdateExitSignal(text: string): boolean {
-  return SELF_UPDATE_LINE.test(stripTerminalAnsi(text));
+export function epilogueScanText(rawTail: string): string {
+  const markerAt = rawTail.lastIndexOf(ALT_SCREEN_EXIT);
+  if (markerAt === -1) return '';
+  return rawTail.slice(markerAt + ALT_SCREEN_EXIT.length);
+}
+
+export function opencodeSelfUpdateExitSignal(scanText: string): boolean {
+  if (!scanText) return false;
+  const cleaned = stripTerminalAnsi(scanText);
+  for (const line of cleaned.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (SELF_UPDATE_WHOLE_LINE.test(trimmed)) return true;
+  }
+  return false;
 }
 
 export interface OpenCodeRestartState {
-  consumedAutoRestart: boolean;
   restartedAt: number | null;
 }
 
 export function freshOpenCodeRestartState(): OpenCodeRestartState {
-  return { consumedAutoRestart: false, restartedAt: null };
+  return { restartedAt: null };
 }
 
 export function planOpenCodeAutoRestart(
@@ -48,10 +83,10 @@ export function planOpenCodeAutoRestart(
   now: number,
 ): { restart: boolean; state: OpenCodeRestartState } {
   if (!signal) return { restart: false, state };
-  if (state.consumedAutoRestart) return { restart: false, state };
+  if (blockOpenCodeRestartLoop(state, now)) return { restart: false, state };
   return {
     restart: true,
-    state: { consumedAutoRestart: true, restartedAt: now },
+    state: { restartedAt: now },
   };
 }
 
@@ -60,7 +95,6 @@ export function blockOpenCodeRestartLoop(
   exitedAt: number,
 ): boolean {
   return (
-    state.consumedAutoRestart &&
     state.restartedAt !== null &&
     exitedAt - state.restartedAt < OPENCODE_QUICK_EXIT_AFTER_RESTART_MS
   );

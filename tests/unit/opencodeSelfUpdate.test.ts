@@ -1,47 +1,80 @@
 import { describe, expect, it } from 'vitest';
 import {
   OpenCodeOutputTail,
+  OPENCODE_OUTPUT_TAIL_CHARS,
   blockOpenCodeRestartLoop,
+  epilogueScanText,
   freshOpenCodeRestartState,
   opencodeSelfUpdateExitSignal,
   planOpenCodeAutoRestart,
   stripTerminalAnsi,
 } from '@/features/agents/opencodeSelfUpdate';
 
+const ALT_EXIT = '\x1b[?1049l';
+
 describe('opencode self-update detection', () => {
-  it('matches OpenCode epilogue wording with ANSI styling', () => {
+  it('matches OpenCode epilogue wording with ANSI styling after alternate-screen exit', () => {
     const raw =
-      '  \x1b[90mRun \x1b[0m\x1b[1mopencode\x1b[0m\x1b[90m to use \x1b[0m\x1b[1m2.0.21\x1b[0m\n';
-    expect(stripTerminalAnsi(raw)).toBe('Run opencode to use 2.0.21');
-    expect(opencodeSelfUpdateExitSignal(raw)).toBe(true);
+      `${ALT_EXIT}  \x1b[90mRun \x1b[0m\x1b[1mopencode\x1b[0m\x1b[90m to use \x1b[0m\x1b[1m2.0.21\x1b[0m\n`;
+    expect(stripTerminalAnsi(epilogueScanText(raw))).toBe('Run opencode to use 2.0.21');
+    expect(opencodeSelfUpdateExitSignal(epilogueScanText(raw))).toBe(true);
   });
 
   it('detects the signal when the line is split across PTY chunks', () => {
     const tail = new OpenCodeOutputTail(256);
-    tail.append('noise\n  \x1b[90mRun ');
+    tail.append(`noise\n${ALT_EXIT}  \x1b[90mRun `);
     tail.append('\x1b[0m\x1b[1mopencode');
     tail.append('\x1b[0m\x1b[90m to use \x1b[0m\x1b[1m3.4.5\x1b[0m\n');
-    expect(opencodeSelfUpdateExitSignal(tail.snapshot())).toBe(true);
+    expect(opencodeSelfUpdateExitSignal(tail.snapshotForSignal())).toBe(true);
   });
 
   it('ignores normal exit output without the epilogue', () => {
     const tail = new OpenCodeOutputTail();
-    tail.append('Thanks for using OpenCode\n');
-    tail.append('Session closed\n');
-    expect(opencodeSelfUpdateExitSignal(tail.snapshot())).toBe(false);
+    tail.append(`${ALT_EXIT}Thanks for using OpenCode\nSession closed\n`);
+    expect(opencodeSelfUpdateExitSignal(tail.snapshotForSignal())).toBe(false);
+  });
+
+  it('ignores epilogue wording inside the TUI before alternate-screen exit', () => {
+    const tail = new OpenCodeOutputTail();
+    tail.append('user: Run opencode to use 2.0\n');
+    tail.append('assistant: done\n');
+    tail.append(`${ALT_EXIT}bye\n`);
+    expect(opencodeSelfUpdateExitSignal(tail.snapshotForSignal())).toBe(false);
+  });
+
+  it('does not treat a partial line in chat as the epilogue', () => {
+    const scan = `${ALT_EXIT}please Run opencode to use 9.9.9 thanks\n`;
+    expect(opencodeSelfUpdateExitSignal(scan)).toBe(false);
+  });
+
+  it('keeps post-alternate-screen text when the 8 KiB tail drops the marker', () => {
+    const tail = new OpenCodeOutputTail(64);
+    tail.append(`${'x'.repeat(40)}${ALT_EXIT}Run opencode to use 1.2.3\n`);
+    tail.append('y'.repeat(80));
+    expect(tail.snapshot().includes(ALT_EXIT)).toBe(false);
+    expect(opencodeSelfUpdateExitSignal(tail.snapshotForSignal())).toBe(true);
+  });
+
+  it('fails closed when no alternate-screen exit was ever seen', () => {
+    const tail = new OpenCodeOutputTail();
+    tail.append('Run opencode to use 8.8.8\n');
+    expect(tail.snapshotForSignal()).toBe('');
+    expect(opencodeSelfUpdateExitSignal(tail.snapshotForSignal())).toBe(false);
   });
 });
 
 describe('opencode auto-restart guard', () => {
-  it('allows one automatic restart when the exit signal is present', () => {
-    const start = freshOpenCodeRestartState();
-    const first = planOpenCodeAutoRestart(start, true, 1000);
+  it('allows restart when the exit signal is present and loop guard is clear', () => {
+    const first = planOpenCodeAutoRestart(freshOpenCodeRestartState(), true, 1000);
     expect(first.restart).toBe(true);
-    expect(first.state.consumedAutoRestart).toBe(true);
+    expect(first.state.restartedAt).toBe(1000);
+  });
 
-    const second = planOpenCodeAutoRestart(first.state, true, 1500);
-    expect(second.restart).toBe(false);
-    expect(second.state).toEqual(first.state);
+  it('allows another restart after the quick-exit window', () => {
+    const prior = { restartedAt: 10_000 };
+    const plan = planOpenCodeAutoRestart(prior, true, 20_000);
+    expect(plan.restart).toBe(true);
+    expect(blockOpenCodeRestartLoop(prior, 20_000)).toBe(false);
   });
 
   it('does not restart on a normal quit even after a prior session', () => {
@@ -49,9 +82,18 @@ describe('opencode auto-restart guard', () => {
     expect(plan.restart).toBe(false);
   });
 
-  it('marks a quick re-exit after the auto-restart as a loop guard hit', () => {
-    const restarted = { consumedAutoRestart: true, restartedAt: 10_000 };
+  it('blocks a quick re-exit after the auto-restart', () => {
+    const restarted = { restartedAt: 10_000 };
     expect(blockOpenCodeRestartLoop(restarted, 11_000)).toBe(true);
+    expect(planOpenCodeAutoRestart(restarted, true, 11_000).restart).toBe(false);
     expect(blockOpenCodeRestartLoop(restarted, 20_000)).toBe(false);
+  });
+});
+
+describe('opencode tail sizing', () => {
+  it('caps the rolling tail at 8 KiB', () => {
+    const tail = new OpenCodeOutputTail(OPENCODE_OUTPUT_TAIL_CHARS);
+    tail.append('a'.repeat(OPENCODE_OUTPUT_TAIL_CHARS + 500));
+    expect(tail.snapshot().length).toBe(OPENCODE_OUTPUT_TAIL_CHARS);
   });
 });
