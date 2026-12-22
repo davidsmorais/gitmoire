@@ -267,6 +267,7 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
   const [findCurrent, setFindCurrent] = useState(0);
   const [baseText, setBaseText] = useState<string | null>(null);
   const [baseUnavailable, setBaseUnavailable] = useState(false);
+  const [baseUnavailableReason, setBaseUnavailableReason] = useState<string | null>(null);
   const [showBase, setShowBase] = useState(false);
 
   const path = repo?.path ?? '';
@@ -293,7 +294,8 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
         setImageConflict(null);
         setBaseText(cf.baseContent ?? null);
         setBaseUnavailable(cf.baseUnavailable ?? false);
-        setShowBase(Boolean(cf.baseContent));
+        setBaseUnavailableReason(cf.baseUnavailableReason ?? null);
+        setShowBase(Boolean(cf.baseContent) || cf.baseContent === '');
         setBlocks(parseConflicts(cf.content));
         setPicks(new Map());
         setManualText(null);
@@ -1714,7 +1716,17 @@ export function ConflictResolver({ file, onResolved }: { file: string; onResolve
             </span>
           </Hint>
           {!imageConflict && (
-            <Hint label={baseUnavailable ? 'No common ancestor for this file' : 'Show or hide the merge base'}>
+            <Hint
+              label={
+                baseUnavailableReason === 'too_large'
+                  ? 'Merge base is too large to preview'
+                  : baseUnavailableReason === 'binary'
+                    ? 'Merge base is binary'
+                    : baseUnavailable
+                      ? 'No merge base version for this file'
+                      : 'Show or hide the merge base'
+              }
+            >
               <Button
                 variant="ghost"
                 size="sm"

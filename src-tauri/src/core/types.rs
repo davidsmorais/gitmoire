@@ -130,11 +130,12 @@ pub struct RebaseTodoEntry {
     pub message: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct InteractiveRebaseState {
     pub base_oid: String,
     pub start_oid: String,
+    pub head_ref: Option<String>,
     pub parent_oid: String,
     pub remaining: Vec<RebaseTodoEntry>,
     pub built_any: bool,
@@ -319,6 +320,8 @@ pub struct ConflictFile {
     pub base_content: Option<String>,
     #[serde(default)]
     pub base_unavailable: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_unavailable_reason: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -340,6 +343,16 @@ pub struct OpOutcome {
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub undo_token: Option<String>,
+}
+
+impl OpOutcome {
+    pub fn status_message(status: &str, message: impl Into<String>) -> Self {
+        Self {
+            status: status.into(),
+            message: message.into(),
+            undo_token: None,
+        }
+    }
 }
 
 #[derive(Serialize, Clone)]

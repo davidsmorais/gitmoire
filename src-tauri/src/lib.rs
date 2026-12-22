@@ -39,7 +39,8 @@ pub mod test_api {
         cherry_pick_continue, cherry_pick_many, create as branch_create, details as branch_details,
         list as branches, list_light as branches_light, merge, merge_continue, merge_squash_undo,
         rebase,
-        rebase_commits, rebase_continue, rebase_interactive, reset,
+        interactive_rebase_paused_state, rebase_abort, rebase_commits, rebase_continue,
+        rebase_interactive, rebase_interactive_continue, reset,
     };
     pub use crate::core::commit::{
         amend, amend_checked, amend_message, commit, commit_checked, head_tags, merge_message,
@@ -108,7 +109,8 @@ pub mod test_api {
         list_worktree_files, ref_fingerprint, set_config, status,
     };
     pub use crate::core::stage::{
-        checkout_file, discard_all, discard_file, discard_files, discard_hunk, discard_line,
+        checkout_file, discard_all, discard_file, discard_files, discard_hunk, discard_hunks,
+        discard_line,
         discard_staged_all, discard_staged_file, discard_staged_files, stage_all, stage_file,
         stage_files, stage_hunk, stage_line, unstage_all, unstage_file, unstage_files,
         unstage_hunk, unstage_line,
@@ -248,6 +250,7 @@ pub fn run() {
             commands::unstage_line,
             commands::discard_line,
             commands::discard_hunk,
+            commands::discard_hunks,
             commands::checkout_file,
             commands::open_path,
             commands::read_file,
@@ -302,6 +305,7 @@ pub fn run() {
             commands::rebase_abort,
             commands::rebase_commits,
             commands::rebase_interactive,
+            commands::interactive_rebase_paused_state,
             commands::reflog_list,
             commands::reflog_restore,
             commands::reflog_preview,

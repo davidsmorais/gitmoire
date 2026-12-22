@@ -1762,6 +1762,228 @@ fn interactive_rebase_edit_pauses_and_continue_applies_edits() {
 }
 
 #[test]
+fn interactive_rebase_continue_stages_unstaged_edits_at_edit_stop() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("f1.txt", "1\n");
+    let c1 = commit_all(&repo, "one");
+    repo.write("f2.txt", "2\n");
+    let _c2 = commit_all(&repo, "two");
+    let paused = core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[todo_entry(&c1, "edit", None)],
+    )
+    .unwrap();
+    assert_eq!(paused.status, "paused");
+    repo.write("f1.txt", "edited unstaged\n");
+    let done = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(done.status, "ok");
+    assert_eq!(repo.read("f1.txt"), "edited unstaged\n");
+}
+
+#[test]
+fn interactive_rebase_continue_conflict_keeps_paused_edit() {
+    let repo = TempRepo::new();
+    repo.write("shared.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("shared.txt", "one\n");
+    let c1 = commit_all(&repo, "one");
+    repo.write("shared.txt", "two\n");
+    let c2 = commit_all(&repo, "two");
+    repo.write("shared.txt", "three\n");
+    let _c3 = commit_all(&repo, "three");
+    core::rebase_interactive(
+        repo.path(),
+        &base,
+        &[todo_entry(&c1, "edit", None), todo_entry(&c2, "pick", None)],
+    )
+    .unwrap();
+    repo.write("shared.txt", "edited at stop\n");
+    core::stage_file(repo.path(), "shared.txt").unwrap();
+    let err = core::rebase_continue(repo.path()).unwrap_err();
+    assert!(err.to_string().contains("conflict") || err.to_string().contains("Conflict"));
+    assert_eq!(repo.read("shared.txt"), "edited at stop\n");
+    assert!(core::interactive_rebase_paused_state(repo.path())
+        .unwrap()
+        .is_some());
+}
+
+#[test]
+fn interactive_rebase_continue_refuses_wrong_branch() {
+    let repo = TempRepo::new();
+    repo.write("f.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("f.txt", "1\n");
+    let c1 = commit_all(&repo, "one");
+    core::rebase_interactive(repo.path(), &base, &[todo_entry(&c1, "edit", None)]).unwrap();
+    core::branch_create(repo.path(), "other", None, true).unwrap();
+    assert!(core::rebase_continue(repo.path()).is_err());
+}
+
+#[test]
+fn interactive_rebase_signing_failure_leaves_tip_untouched() {
+    let repo = TempRepo::new();
+    core::set_config(Some(repo.path()), "commit.gpgSign", "true", false).unwrap();
+    core::set_config(Some(repo.path()), "gpg.format", "openpgp", false).unwrap();
+    core::set_config(Some(repo.path()), "user.signingKey", "DEADBEEF", false).unwrap();
+    repo.write("f.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    let start = git2::Repository::open(repo.path())
+        .unwrap()
+        .head()
+        .unwrap()
+        .peel_to_commit()
+        .unwrap()
+        .id()
+        .to_string();
+    repo.write("f.txt", "1\n");
+    let c1 = commit_all(&repo, "one");
+    let result = core::rebase_interactive(repo.path(), &base, &[todo_entry(&c1, "reword", Some("new msg"))]);
+    assert!(result.is_err());
+    let tip = git2::Repository::open(repo.path())
+        .unwrap()
+        .head()
+        .unwrap()
+        .peel_to_commit()
+        .unwrap()
+        .id()
+        .to_string();
+    assert_eq!(tip, start);
+}
+
+#[test]
+fn squash_merge_commit_has_single_parent() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
+    assert_eq!(outcome.status, "squash");
+    let oid = core::commit(repo.path(), "squashed", false).unwrap();
+    let parents = git2::Repository::open(repo.path())
+        .unwrap()
+        .find_commit(git2::Oid::from_str(&oid).unwrap())
+        .unwrap()
+        .parent_count();
+    assert_eq!(parents, 1);
+    assert!(core::merge_message(repo.path()).unwrap().is_none());
+}
+
+#[test]
+fn squash_merge_conflict_keeps_message_and_single_parent_after_commit() {
+    let repo = TempRepo::new();
+    repo.write("f.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("f.txt", "feature\n");
+    commit_all(&repo, "feature side");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("f.txt", "master\n");
+    commit_all(&repo, "master side");
+    let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
+    assert_eq!(outcome.status, "conflicts");
+    let token = outcome.undo_token.expect("undo token");
+    assert!(core::merge_message(repo.path()).unwrap().is_some());
+    core::conflict_resolve(repo.path(), "f.txt", "resolved\n").unwrap();
+    let oid = core::commit(repo.path(), "squashed", false).unwrap();
+    assert_eq!(
+        git2::Repository::open(repo.path())
+            .unwrap()
+            .find_commit(git2::Oid::from_str(&oid).unwrap())
+            .unwrap()
+            .parent_count(),
+        1
+    );
+    assert!(core::merge_message(repo.path()).unwrap().is_none());
+    assert!(core::merge_squash_undo(repo.path(), &token).is_err());
+}
+
+#[test]
+fn squash_messages_skips_unrelated_history_when_feature_merged_target() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "only feature\n");
+    commit_all(&repo, "feature only");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("c.txt", "master only\n");
+    commit_all(&repo, "master only");
+    core::merge(repo.path(), "feature", false, false).unwrap();
+    core::commit(repo.path(), "merge feature", false).unwrap();
+    repo.write("d.txt", "more master\n");
+    commit_all(&repo, "more master");
+    core::checkout_branch(repo.path(), "feature").unwrap();
+    core::merge(repo.path(), "master", false, false).unwrap();
+    core::commit(repo.path(), "feature takes master", false).unwrap();
+    repo.write("e.txt", "more feature\n");
+    commit_all(&repo, "more feature");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
+    assert_eq!(outcome.status, "squash");
+    let message = outcome.message;
+    assert!(message.contains("more feature"));
+    assert!(!message.contains("master only"));
+}
+
+#[test]
+fn merge_squash_undo_refuses_after_extra_commit() {
+    let repo = TempRepo::new();
+    repo.write("a.txt", "base\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
+    repo.write("b.txt", "feature\n");
+    commit_all(&repo, "feature work");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
+    let token = outcome.undo_token.unwrap();
+    commit_all(&repo, "extra after squash");
+    assert!(core::merge_squash_undo(repo.path(), &token).is_err());
+}
+
+#[test]
+fn conflict_read_returns_working_file_when_base_is_too_large() {
+    let repo = TempRepo::new();
+    repo.write("f.txt", "base line\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "side", None, true).unwrap();
+    let large = format!("{}\n", "a".repeat(600_000));
+    repo.write("f.txt", &large);
+    commit_all(&repo, "large ours");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("f.txt", "short theirs\n");
+    commit_all(&repo, "short theirs");
+    core::merge(repo.path(), "side", false, false).unwrap();
+    let read = core::conflict_read(repo.path(), "f.txt").unwrap();
+    assert!(read.content.contains("<<<<<<<") || read.has_markers);
+    assert!(read.base_unavailable);
+    assert_eq!(read.base_unavailable_reason.as_deref(), Some("too_large"));
+}
+
+#[test]
+fn discard_hunks_single_snapshot_restores_all() {
+    let repo = TempRepo::new();
+    let base: String = (1..=20).map(|i| format!("line {i}\n")).collect();
+    repo.write("a.txt", &base);
+    commit_all(&repo, "base");
+    let mut lines: Vec<String> = (1..=20).map(|i| format!("line {i}")).collect();
+    lines[2] = "changed line 3".to_string();
+    lines[15] = "changed line 16".to_string();
+    repo.write("a.txt", &(lines.join("\n") + "\n"));
+    let before = repo.read("a.txt");
+    core::discard_hunks(repo.path(), "a.txt", &[0, 1]).unwrap();
+    let snapshots = core::discard_snapshots(repo.path()).unwrap();
+    assert_eq!(snapshots.len(), 1);
+    core::discard_snapshot_restore(repo.path(), &snapshots[0].id).unwrap();
+    assert_eq!(repo.read("a.txt"), before);
+}
+
+#[test]
 fn cleanup_state_clears_a_stale_rebase_without_touching_files() {
     let repo = TempRepo::new();
     repo.write("f.txt", "base\n");

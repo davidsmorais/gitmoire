@@ -213,6 +213,10 @@ pub fn commit(path: &str, message: &str, run_hooks: bool) -> AppResult<String> {
     if is_merge {
         repo.cleanup_state()?;
     }
+    let squash = repo.path().join("SQUASH_MSG");
+    if squash.exists() {
+        let _ = std::fs::remove_file(squash);
+    }
     Ok(oid.to_string())
 }
 

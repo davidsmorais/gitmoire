@@ -709,6 +709,47 @@ pub(crate) fn push_refspecs(branch: &str, force: bool, with_tags: bool) -> Vec<S
     refspecs
 }
 
+#[derive(Clone)]
+struct ForcePushLease {
+    branch_name: String,
+    tracked: Option<git2::Oid>,
+}
+
+thread_local! {
+    static FORCE_PUSH_LEASE: RefCell<Option<ForcePushLease>> = RefCell::new(None);
+}
+
+fn negotiate_force_push_lease(updates: &[git2::PushUpdate]) -> Result<(), git2::Error> {
+    let check = FORCE_PUSH_LEASE.with(|slot| slot.borrow().clone());
+    let Some(check) = check else {
+        return Ok(());
+    };
+    let wanted = format!("refs/heads/{}", check.branch_name);
+    for update in updates {
+        if update.dst_refname().unwrap_or("") != wanted {
+            continue;
+        }
+        if update.dst().is_zero() {
+            continue;
+        }
+        let remote_tip = update.dst();
+        match check.tracked {
+            Some(tracked) if tracked == remote_tip => {}
+            Some(_) => {
+                return Err(git2::Error::from_str(
+                    "force push refused during push negotiation — the remote branch moved",
+                ));
+            }
+            None => {
+                return Err(git2::Error::from_str(
+                    "force push refused during push negotiation — no tracking ref",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn push_with_hooks(
     repo: &Repository,
     remote: &mut git2::Remote<'_>,
@@ -726,6 +767,7 @@ fn push_with_hooks(
         let mut callbacks = make_callbacks();
         configure(&mut callbacks);
         callbacks.push_negotiation(|updates| {
+            negotiate_force_push_lease(updates)?;
             let mut input = String::new();
             for update in updates {
                 if update.src() == update.dst() {
@@ -765,15 +807,14 @@ fn remote_branch_oid(
     remote_name: &str,
     branch_name: &str,
 ) -> AppResult<Option<git2::Oid>> {
-    let url = repo
-        .find_remote(remote_name)
-        .ok()
-        .and_then(|remote| remote.url().map(String::from));
-    let Some(url) = url else {
-        return Err(AppError::other(format!("remote {remote_name} has no URL")));
-    };
-    let mut remote = repo.remote_anonymous(&url)?;
-    remote.connect(Direction::Fetch)?;
+    prime_account_bindings(Some(repo));
+    let mut remote = repo.find_remote(remote_name)?;
+    remote
+        .pushurl()
+        .or_else(|| remote.url())
+        .ok_or_else(|| AppError::other(format!("remote {remote_name} has no URL")))?;
+    let callbacks = make_callbacks();
+    remote.connect_auth(Direction::Fetch, Some(callbacks), None)?;
     let wanted = format!("refs/heads/{branch_name}");
     let oid = remote
         .list()?
@@ -860,11 +901,22 @@ pub fn push(
         });
     }
 
-    if force && !force_anyway {
+    let tracked_for_lease = if force && !force_anyway {
         assert_force_push_lease(&repo, remote_name, &branch_name)?;
-    }
+        tracking_branch_oid(&repo, remote_name, &branch_name)
+    } else {
+        None
+    };
 
     prime_account_bindings(Some(&repo));
+    if force && !force_anyway {
+        FORCE_PUSH_LEASE.with(|slot| {
+            *slot.borrow_mut() = Some(ForcePushLease {
+                branch_name: branch_name.clone(),
+                tracked: tracked_for_lease,
+            });
+        });
+    }
     let mut remote = repo.find_remote(remote_name)?;
     let rejected: std::sync::Arc<Mutex<Vec<(String, String)>>> = Default::default();
     let configure = |callbacks: &mut RemoteCallbacks<'_>| {
@@ -880,7 +932,11 @@ pub fn push(
         });
     };
     let specs: Vec<&str> = refspecs.iter().map(String::as_str).collect();
-    push_with_hooks(&repo, &mut remote, &specs, configure)?;
+    let push_result = push_with_hooks(&repo, &mut remote, &specs, configure);
+    if force && !force_anyway {
+        FORCE_PUSH_LEASE.with(|slot| *slot.borrow_mut() = None);
+    }
+    push_result?;
     let rejected = std::mem::take(&mut *rejected.lock().unwrap_or_else(PoisonError::into_inner));
     if !rejected.is_empty() {
         return Err(rejection_error(remote_name, &rejected));

@@ -25,6 +25,7 @@ import type {
   HttpStreamHandlers,
   HttpStreamResult,
   ProjectsState,
+  InteractiveRebaseState,
   RebaseTodoEntry,
   ReflogEntry,
   ReflogRestoreMode,
@@ -348,6 +349,10 @@ export const ipc = {
     if (!isTauri()) return;
     return invoke('discard_hunk', { path, file, hunkIndex });
   },
+  async discardHunks(path: string, file: string, hunkIndices: number[]): Promise<void> {
+    if (!isTauri()) return;
+    return invoke('discard_hunks', { path, file, hunkIndices });
+  },
   async checkoutFile(path: string, file: string, rev: string): Promise<void> {
     if (!isTauri()) return;
     return invoke('checkout_file', { path, file, rev });
@@ -667,6 +672,10 @@ Subject: [PATCH] demo
   async rebaseContinue(path: string): Promise<OpOutcome> {
     if (!isTauri()) return { status: 'ok', message: 'Rebase complete (demo)' };
     return invoke('rebase_continue', { path });
+  },
+  async interactiveRebasePausedState(path: string): Promise<InteractiveRebaseState | null> {
+    if (!isTauri()) return null;
+    return invoke('interactive_rebase_paused_state', { path });
   },
   async rebaseAbort(path: string): Promise<void> {
     if (!isTauri()) return;

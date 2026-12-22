@@ -329,7 +329,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
     const ok = await confirmDialog({
       title: `Revert ${revertCount} hunk${revertCount === 1 ? '' : 's'}?`,
       description:
-        'Hunks picked as old go back to the indexed version. Hunks picked as new stay in your working tree. Use ⌘Z or Ctrl+Z to undo a discard.',
+        `Hunks picked as old go back to the indexed version. Hunks picked as new stay in your working tree. Use ${modKey()}+Z to undo a discard.`,
       path: target.path,
       confirmLabel: 'Revert hunks',
       destructive: true,
@@ -343,9 +343,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
         .map(([, index]) => index)
         .sort((a, b) => b - a);
       await captureDiscardUndo(path, `Revert ${revertCount} hunk${revertCount === 1 ? '' : 's'}`, async () => {
-        for (const hunkIndex of revertIndices) {
-          await ipc.discardHunk(path, target.path, hunkIndex);
-        }
+        await ipc.discardHunks(path, target.path, revertIndices);
       });
       setPicks({});
       await refreshStatus();
@@ -796,7 +794,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
                         void confirmDialog({
                           title: 'Discard this line?',
                           description:
-                            'The change on this line will be reverted in your working tree. Use ⌘Z or Ctrl+Z to undo a discard.',
+                            `The change on this line will be reverted in your working tree. Use ${modKey()}+Z to undo a discard.`,
                           confirmLabel: 'Discard line',
                           destructive: true,
                         }).then((ok) => {

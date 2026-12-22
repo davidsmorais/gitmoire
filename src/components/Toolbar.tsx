@@ -226,7 +226,26 @@ function StateActions({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const continueRebase = () =>
     void (async () => {
       try {
+        const paused = await ipc.interactiveRebasePausedState(path);
         const outcome = await ipc.rebaseContinue(path);
+        if (outcome.status === 'ok' && paused) {
+          const afterInfo = await ipc.repoInfo(path);
+          useUndo.getState().recordHeadUndo(
+            path,
+            'rebase',
+            'Rebase',
+            {
+              headRef: afterInfo.headBranch ?? null,
+              headOid: paused.startOid,
+              detached: afterInfo.isDetached,
+            },
+            {
+              headRef: afterInfo.headBranch ?? null,
+              headOid: afterInfo.headOid ?? null,
+              detached: afterInfo.isDetached,
+            },
+          );
+        }
         toastOutcome(outcome, 'Rebase continued');
       } catch (error) {
         failToast('Continue', error);

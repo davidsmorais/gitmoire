@@ -566,8 +566,8 @@ export function WorkingCopyPanel() {
     void confirmDialog({
       title: `Discard changes in ${paths.length} files?`,
       description: staged
-        ? 'These files go back to the last commit — staged and unstaged changes alike. New files are deleted. This cannot be undone.'
-        : 'All changes in these files will be reverted. Untracked files among them are deleted. This cannot be undone.',
+        ? `These files go back to the last commit — staged and unstaged changes alike. New files are removed from the index and disk. Use ${modKey()}+Z to undo.`
+        : `Tracked changes in these files will be reverted. Untracked files among them are deleted and cannot be recovered. Use ${modKey()}+Z to undo tracked discards.`,
       confirmLabel: 'Discard',
       destructive: true,
     }).then((ok) => {
@@ -616,11 +616,11 @@ export function WorkingCopyPanel() {
         title: 'Discard changes?',
         description: staged
           ? file.staged === 'new'
-            ? 'This file is new — discarding removes it from the index and deletes the file. This cannot be undone.'
-            : 'The file goes back to the last commit — its staged and unstaged changes are both reverted. This cannot be undone.'
+            ? `This file is new — discarding removes it from the index and deletes the file. Use ${modKey()}+Z to undo.`
+            : `The file goes back to the last commit — its staged and unstaged changes are both reverted. Use ${modKey()}+Z to undo.`
           : file.unstaged === 'untracked'
-            ? 'This file is new — discarding reverts it and deletes the file. This cannot be undone.'
-            : 'All changes in this file will be reverted. This cannot be undone.',
+            ? 'This file is new — discarding deletes it from your working tree and it cannot be recovered.'
+            : `All tracked changes in this file will be reverted. Use ${modKey()}+Z to undo.`,
         path: file.path,
         confirmLabel: 'Discard',
         destructive: true,
@@ -1407,8 +1407,7 @@ export function WorkingCopyPanel() {
                   onClick={() => {
                     void confirmDialog({
                       title: `Discard all ${allStaged.length} staged change${allStaged.length === 1 ? '' : 's'}?`,
-                      description:
-                        'Every staged file goes back to the last commit, unstaged edits to those files included, and new files are deleted. This cannot be undone — not even with ⌘Z.',
+                      description: `Every staged file goes back to the last commit, unstaged edits to those files included, and new files are removed from the index and disk. Use ${modKey()}+Z to undo.`,
                       confirmLabel: 'Discard all',
                       destructive: true,
                     }).then((ok) => {

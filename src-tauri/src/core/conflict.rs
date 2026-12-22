@@ -51,23 +51,34 @@ fn file_base64(path: &Path) -> Option<String> {
         .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
-fn blob_text(repo: &Repository, oid: git2::Oid) -> Option<String> {
+fn blob_text_limited(repo: &Repository, oid: git2::Oid, max_bytes: usize) -> Option<String> {
     if oid.is_zero() {
-        return None;
+        return Some(String::new());
     }
     let blob = repo.find_blob(oid).ok()?;
-    if blob.is_binary() || blob.content().len() > MAX_BASE_TEXT_BYTES {
+    if blob.is_binary() || blob.content().len() > max_bytes {
         return None;
     }
     String::from_utf8(blob.content().to_vec()).ok()
 }
 
-fn index_base_for_file(repo: &Repository, file: &str) -> (Option<String>, bool) {
+struct IndexBase {
+    content: Option<String>,
+    unavailable_reason: Option<&'static str>,
+}
+
+fn index_base_for_file(repo: &Repository, file: &str) -> IndexBase {
     let Ok(index) = repo.index() else {
-        return (None, false);
+        return IndexBase {
+            content: None,
+            unavailable_reason: Some("no_ancestor"),
+        };
     };
     let Ok(conflicts) = index.conflicts() else {
-        return (None, false);
+        return IndexBase {
+            content: None,
+            unavailable_reason: Some("no_ancestor"),
+        };
     };
     for conflict in conflicts {
         let Ok(conflict) = conflict else {
@@ -85,14 +96,32 @@ fn index_base_for_file(repo: &Repository, file: &str) -> (Option<String>, bool) 
             continue;
         }
         let Some(ancestor) = conflict.ancestor else {
-            return (None, false);
+            return IndexBase {
+                content: None,
+                unavailable_reason: Some("no_ancestor"),
+            };
         };
         if repo.find_blob(ancestor.id).ok().is_some_and(|b| b.is_binary()) {
-            return (None, true);
+            return IndexBase {
+                content: None,
+                unavailable_reason: Some("binary"),
+            };
         }
-        return (blob_text(repo, ancestor.id), false);
+        if let Some(text) = blob_text_limited(repo, ancestor.id, MAX_BASE_TEXT_BYTES) {
+            return IndexBase {
+                content: Some(text),
+                unavailable_reason: None,
+            };
+        }
+        return IndexBase {
+            content: None,
+            unavailable_reason: Some("too_large"),
+        };
     }
-    (None, false)
+    IndexBase {
+        content: None,
+        unavailable_reason: Some("no_ancestor"),
+    }
 }
 
 fn read_image_conflict(repo: &Repository, file: &str) -> AppResult<ConflictFile> {
@@ -136,8 +165,14 @@ fn read_image_conflict(repo: &Repository, file: &str) -> AppResult<ConflictFile>
             "could not load image versions for conflict",
         ));
     }
-    let base_unavailable =
-        base_image.is_none() && current_image.is_some() && incoming_image.is_some();
+    let base_unavailable_reason = if base_image.is_none()
+        && current_image.is_some()
+        && incoming_image.is_some()
+    {
+        Some("no_ancestor".to_string())
+    } else {
+        None
+    };
     Ok(ConflictFile {
         path: file.to_string(),
         content: String::new(),
@@ -147,7 +182,8 @@ fn read_image_conflict(repo: &Repository, file: &str) -> AppResult<ConflictFile>
         incoming_image,
         base_image,
         base_content: None,
-        base_unavailable,
+        base_unavailable: base_unavailable_reason.is_some(),
+        base_unavailable_reason,
     })
 }
 
@@ -156,18 +192,13 @@ pub fn read(path: &str, file: &str) -> AppResult<ConflictFile> {
     if diff::is_image_path(file) {
         return read_image_conflict(&repo, file);
     }
-    let (base_content, base_unavailable) = index_base_for_file(&repo, file);
+    let base = index_base_for_file(&repo, file);
     let workdir = repo
         .workdir()
         .ok_or_else(|| AppError::other("bare repository"))?;
     let work_path = workdir.join(file);
-    let content = if work_path.metadata().map(|m| m.len()).unwrap_or(0) > MAX_BASE_TEXT_BYTES as u64 {
-        String::new()
-    } else {
-        std::fs::read_to_string(&work_path).unwrap_or_default()
-    };
+    let content = std::fs::read_to_string(&work_path)?;
     let has_markers = content.contains("<<<<<<<");
-    let oversized = content.is_empty() && work_path.exists();
     Ok(ConflictFile {
         path: file.to_string(),
         content,
@@ -176,8 +207,9 @@ pub fn read(path: &str, file: &str) -> AppResult<ConflictFile> {
         current_image: None,
         incoming_image: None,
         base_image: None,
-        base_content,
-        base_unavailable: base_unavailable || oversized,
+        base_content: base.content,
+        base_unavailable: base.unavailable_reason.is_some(),
+        base_unavailable_reason: base.unavailable_reason.map(String::from),
     })
 }
 

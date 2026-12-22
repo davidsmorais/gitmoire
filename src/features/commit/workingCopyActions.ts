@@ -9,6 +9,7 @@ import { useSettings } from '@/features/settings/store';
 import { ensureRepoProfile } from '@/features/settings/profiles';
 import { useUi } from '@/features/ui/store';
 import { captureDiscardUndo, useUndo } from '@/features/history/undoStore';
+import { modKey } from '@/shared/utils';
 import { useCommitDraft } from '@/features/commit/draftStore';
 import { amendWithLfsGuard, commitWithLfsGuard } from '@/features/commit/lfsGuard';
 
@@ -72,7 +73,7 @@ export function requestDiscardAllUnstaged(): Promise<void> {
     {
       title: `Discard all ${count} change${count === 1 ? '' : 's'}?`,
       description:
-        'Every unstaged change will be reverted and untracked files will be deleted. You can undo with ⌘Z immediately after.',
+        `Every unstaged change will be reverted and untracked files will be deleted. You can undo with ${modKey()}+Z immediately after.`,
       confirmLabel: 'Discard all',
       destructive: true,
     },

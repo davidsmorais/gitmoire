@@ -232,6 +232,7 @@ export interface ConflictFile {
   baseImage?: string | null;
   baseContent?: string | null;
   baseUnavailable?: boolean;
+  baseUnavailableReason?: string | null;
 }
 
 export interface HistoryQuery {
@@ -270,6 +271,15 @@ export interface RebaseTodoEntry {
   oid: string;
   action: RebaseTodoAction;
   message?: string;
+}
+
+export interface InteractiveRebaseState {
+  baseOid: string;
+  startOid: string;
+  headRef?: string | null;
+  parentOid: string;
+  remaining: RebaseTodoEntry[];
+  builtAny: boolean;
 }
 
 export interface BlameHunk {
