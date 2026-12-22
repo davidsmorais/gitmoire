@@ -7,13 +7,15 @@ export type UndoKind =
   | 'commit'
   | 'checkout'
   | 'merge'
+  | 'squashMerge'
   | 'cherryPick'
   | 'rebase'
   | 'reset'
   | 'revert'
   | 'branchCreate'
   | 'branchDelete'
-  | 'branchRename';
+  | 'branchRename'
+  | 'discard';
 
 interface Snapshot {
   headRef: string | null;
@@ -117,6 +119,20 @@ async function applyTransition(
       else await ipc.renameBranch(path, entry.extra.from, entry.extra.to);
       return;
     }
+    case 'squashMerge': {
+      if (direction === 'redo') throw new Error('redo is not available for squash merge');
+      const token = entry.extra.undoToken;
+      if (!token) throw new Error('missing squash undo token');
+      await ipc.mergeSquashUndo(path, token);
+      return;
+    }
+    case 'discard': {
+      if (direction === 'redo') throw new Error('redo is not available for discards');
+      const snapshotId = entry.extra.snapshotId;
+      if (!snapshotId) throw new Error('missing discard snapshot');
+      await ipc.discardSnapshotRestore(path, snapshotId);
+      return;
+    }
   }
   void from;
 }
@@ -139,6 +155,7 @@ interface UndoState {
   peekUndo: (path: string) => UndoEntry | undefined;
   peekRedo: (path: string) => UndoEntry | undefined;
   clear: (path: string) => void;
+  recordDiscard: (path: string, label: string, snapshotId: string) => void;
 }
 
 const MAX_ENTRIES = 50;
@@ -231,7 +248,33 @@ export const useUndo = create<UndoState>((set, get) => ({
       undoStack: s.undoStack.filter((e) => e.repoPath !== path),
       redoStack: s.redoStack.filter((e) => e.repoPath !== path),
     })),
+
+  recordDiscard: (path, label, snapshotId) => {
+    void snapshot(path).then((before) => {
+      set((s) => ({
+        undoStack: [
+          ...s.undoStack.slice(-(MAX_ENTRIES - 1)),
+          {
+            repoPath: path,
+            kind: 'discard',
+            label,
+            before,
+            after: before,
+            extra: { snapshotId },
+          },
+        ],
+        redoStack: s.redoStack.filter((e) => e.repoPath !== path),
+      }));
+    });
+  },
 }));
+
+export async function captureDiscardUndo(path: string, label: string, action: () => Promise<void>): Promise<void> {
+  const known = new Set((await ipc.discardSnapshots(path)).map((row) => row.id));
+  await action();
+  const snapshot = (await ipc.discardSnapshots(path)).find((row) => !known.has(row.id) && !row.isRestore);
+  if (snapshot) useUndo.getState().recordDiscard(path, label, snapshot.id);
+}
 
 export function isHardKind(kind: UndoKind): boolean {
   return HARD_KINDS.has(kind);

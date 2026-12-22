@@ -34,7 +34,7 @@ import { useAiWork } from '@/features/ai/workStore';
 import { useSettings } from '@/features/settings/store';
 import { ensureRepoProfile } from '@/features/settings/profiles';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
-import { useUndo } from '@/features/history/undoStore';
+import { captureDiscardUndo, useUndo } from '@/features/history/undoStore';
 import { abortMergeFlow } from '@/features/repository/merge';
 import { useCommitDraft } from './draftStore';
 import { CommitPrefixPicker, type CommitPrefixPickerHandle } from './CommitPrefixPicker';
@@ -489,7 +489,10 @@ export function WorkingCopyPanel() {
   const discardOne = useCallback(
     async (file: string, staged = false) => {
       try {
-        const clean = staged ? await ipc.discardStagedFile(path, file) : await ipc.discardFile(path, file);
+        let clean = false;
+        await captureDiscardUndo(path, staged ? `Discard staged ${file}` : `Discard ${file}`, async () => {
+          clean = staged ? await ipc.discardStagedFile(path, file) : await ipc.discardFile(path, file);
+        });
         await refreshStatus();
         await refreshLfs();
         if (!clean) {
@@ -537,7 +540,9 @@ export function WorkingCopyPanel() {
     let leftovers: string[] = [];
     let failed = false;
     try {
-      leftovers = staged ? await ipc.discardStagedFiles(path, paths) : await ipc.discardFiles(path, paths);
+      await captureDiscardUndo(path, `Discard ${paths.length} files`, async () => {
+        leftovers = staged ? await ipc.discardStagedFiles(path, paths) : await ipc.discardFiles(path, paths);
+      });
     } catch (error) {
       failed = true;
       failToast('Discard', error);
@@ -573,7 +578,10 @@ export function WorkingCopyPanel() {
   const discardAllStaged = async () => {
     const before = allStaged.length;
     try {
-      const remaining = await ipc.discardStagedAll(path);
+      let remaining: string[] = [];
+      await captureDiscardUndo(path, 'Discard all staged', async () => {
+        remaining = await ipc.discardStagedAll(path);
+      });
       await refreshStatus();
       await refreshLfs();
       if (remaining.length > 0) {
