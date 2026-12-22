@@ -11,6 +11,14 @@ use super::types::{
 
 const INTERACTIVE_REBASE_STATE: &str = "gitmoire-interactive-rebase.json";
 
+fn sync_workdir_to_head(repo: &Repository) -> AppResult<()> {
+    let head = repo.head()?.peel_to_commit()?;
+    let mut builder = CheckoutBuilder::new();
+    builder.force();
+    repo.checkout_tree(head.as_object(), Some(&mut builder))?;
+    Ok(())
+}
+
 fn interactive_rebase_state_path(repo: &Repository) -> std::path::PathBuf {
     repo.path().join(INTERACTIVE_REBASE_STATE)
 }
@@ -429,23 +437,25 @@ pub fn merge_squash_undo(path: &str, undo_token: &str) -> AppResult<()> {
     {
         return Err(AppError::other("invalid squash undo token"));
     }
-    let root = repo.find_reference(undo_token)?.peel_to_tree()?;
-    let work = root
-        .get_name("work")
-        .ok_or_else(|| AppError::other("incomplete squash undo snapshot"))?;
-    let index = root
-        .get_name("index")
-        .ok_or_else(|| AppError::other("incomplete squash undo snapshot"))?;
-    let work_tree = repo.find_tree(work.id())?;
-    let index_tree = repo.find_tree(index.id())?;
-    repo.reset(work_tree.as_object(), git2::ResetType::Mixed, None)?;
+    let work_oid = repo
+        .find_reference(&format!("{undo_token}/work"))?
+        .target()
+        .ok_or_else(|| AppError::other("missing squash undo worktree ref"))?;
+    let index_oid = repo
+        .find_reference(&format!("{undo_token}/index"))?
+        .target()
+        .ok_or_else(|| AppError::other("missing squash undo index ref"))?;
+    let work_commit = repo.find_commit(work_oid)?;
+    let index_tree = repo.find_tree(index_oid)?;
+    repo.reset(work_commit.as_object(), git2::ResetType::Mixed, None)?;
     let mut idx = repo.index()?;
     idx.read_tree(&index_tree)?;
     idx.write()?;
-  let mut builder = git2::build::CheckoutBuilder::new();
+    let mut builder = git2::build::CheckoutBuilder::new();
     builder.force().remove_untracked(true);
-    repo.checkout_tree(work_tree.as_object(), Some(&mut builder))?;
-    repo.find_reference(undo_token)?.delete()?;
+    repo.checkout_tree(work_commit.as_object(), Some(&mut builder))?;
+    let _ = repo.find_reference(&format!("{undo_token}/work"))?.delete();
+    let _ = repo.find_reference(&format!("{undo_token}/index"))?.delete();
     let squash_msg = repo.path().join("SQUASH_MSG");
     if squash_msg.exists() {
         let _ = std::fs::remove_file(squash_msg);
@@ -454,21 +464,28 @@ pub fn merge_squash_undo(path: &str, undo_token: &str) -> AppResult<()> {
 }
 
 fn save_squash_undo(repo: &Repository) -> AppResult<String> {
-    let work = repo.head()?.peel_to_tree()?.id();
+    let work = repo.head()?.peel_to_commit()?.id();
     let index = repo.index()?.write_tree()?;
-    let mut builder = repo.treebuilder(None)?;
-    builder.insert("work", work, 0o040000)?;
-    builder.insert("index", index, 0o040000)?;
-    let tree = builder.write()?;
-    let name = format!(
+    let base = format!(
         "refs/gitmoire/squash-undo/{}",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos()
     );
-    repo.reference(&name, tree, false, "gitmoire: squash merge undo")?;
-    Ok(name)
+    repo.reference(
+        &format!("{base}/work"),
+        work,
+        false,
+        "gitmoire: squash merge undo worktree",
+    )?;
+    repo.reference(
+        &format!("{base}/index"),
+        index,
+        false,
+        "gitmoire: squash merge undo index",
+    )?;
+    Ok(base)
 }
 
 fn squash_messages(repo: &Repository, head: &git2::Commit, theirs: &git2::Commit) -> AppResult<String> {
@@ -504,7 +521,8 @@ fn merge_squash_impl(path: &str, branch: &str) -> AppResult<OpOutcome> {
     repo.merge(&[&annotated], None, None)?;
     let index = repo.index()?;
     if index.has_conflicts() {
-        let _ = repo.find_reference(&undo_token)?.delete();
+        let _ = repo.find_reference(&format!("{undo_token}/work"))?.delete();
+        let _ = repo.find_reference(&format!("{undo_token}/index"))?.delete();
         return Ok(OpOutcome {
             status: "conflicts".into(),
             message: format!("Squash merge of {branch} has conflicts to resolve"),
@@ -1024,6 +1042,7 @@ fn run_interactive_rebase_entries(
                 &parent_refs,
             )?;
             parent_oid = oid;
+            sync_workdir_to_head(&repo)?;
         } else {
             let message = match entry.message.as_deref().map(str::trim) {
                 Some(m) if entry.action == "reword" && !m.is_empty() => m.to_string(),
@@ -1040,6 +1059,7 @@ fn run_interactive_rebase_entries(
             )?;
             parent_oid = oid;
             built_any = true;
+            sync_workdir_to_head(&repo)?;
             if entry.action == "edit" {
                 write_interactive_rebase_state(
                     &repo,
@@ -1063,6 +1083,7 @@ fn run_interactive_rebase_entries(
         }
     }
     clear_interactive_rebase_state(&repo)?;
+    sync_workdir_to_head(&repo)?;
     Ok(OpOutcome {
         status: "ok".into(),
         message: parent_oid.to_string(),

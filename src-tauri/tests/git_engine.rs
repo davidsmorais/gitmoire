@@ -1719,7 +1719,7 @@ fn squash_merge_stages_with_message_and_undo_restores() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");
     commit_all(&repo, "base");
-    core::branch_create(repo.path(), "feature", None, false).unwrap();
+    core::branch_create(repo.path(), "feature", None, true).unwrap();
     repo.write("b.txt", "feature\n");
     commit_all(&repo, "feature work");
     core::checkout_branch(repo.path(), "master").unwrap();
