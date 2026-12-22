@@ -218,30 +218,58 @@ async fn probe_azure(token: &str) -> Verdict {
     }
 }
 
+fn gitea_probe_schemes(host: &str) -> Vec<&'static str> {
+    let bare = host.split(':').next().unwrap_or(host);
+    if bare.eq_ignore_ascii_case("codeberg.org") {
+        vec!["https"]
+    } else {
+        vec!["https", "http"]
+    }
+}
+
 async fn probe_gitea(host: &str, token: &str) -> Verdict {
     let Ok(client) = crate::http::shared_client() else {
         return Verdict::Unreachable;
     };
-    for scheme in ["https", "http"] {
+    let schemes = gitea_probe_schemes(host);
+    for (index, scheme) in schemes.iter().enumerate() {
         let url = format!("{scheme}://{host}/api/v1/user");
-        let Ok(res) = client
+        let res = match client
             .get(&url)
             .header("authorization", format!("token {token}"))
             .header("user-agent", "gitmoire")
             .send()
             .await
-        else {
-            continue;
+        {
+            Ok(res) => res,
+            Err(_) => {
+                if index + 1 < schemes.len() {
+                    continue;
+                }
+                return Verdict::Unreachable;
+            }
         };
         let status = res.status().as_u16();
-        if status == 401 {
+        if status == 401 || status == 403 {
             return Verdict::Unauthorized;
         }
         if res.status().is_success() {
             return Verdict::Valid { expires_at: None };
         }
+        return Verdict::Unreachable;
     }
     Verdict::Unreachable
+}
+
+#[cfg(test)]
+mod gitea_probe_tests {
+    use super::gitea_probe_schemes;
+
+    #[test]
+    fn gitea_probe_schemes_uses_https_only_on_codeberg() {
+        assert_eq!(gitea_probe_schemes("codeberg.org"), vec!["https"]);
+        assert_eq!(gitea_probe_schemes("git.corp:8443"), vec!["https", "http"]);
+    }
 }
 
 async fn probe_bitbucket_server(host: &str, token: &str) -> Verdict {
