@@ -45,9 +45,9 @@ export class OpenCodeOutputTail {
 
   append(chunk: string): void {
     if (!chunk) return;
-    if (chunk.includes(ALT_SCREEN_ENTER)) this.sawAltEnter = true;
-    if (chunk.includes(ALT_SCREEN_EXIT)) this.sawAltExit = true;
     this.text += chunk;
+    if (this.text.includes(ALT_SCREEN_ENTER)) this.sawAltEnter = true;
+    if (this.text.includes(ALT_SCREEN_EXIT)) this.sawAltExit = true;
     this.refreshPostAltFromText();
     if (this.text.length > this.maxChars) {
       this.text = this.text.slice(-this.maxChars);
