@@ -194,6 +194,9 @@ describe('linear branch mapping persistence', () => {
     };
     const sanitized = sanitizeLinearBranchIssues(raw);
     expect(sanitized['/repo/main\0eng-12/fix']).toEqual({
+      provider: 'linear',
+      taskId: 'issue-1',
+      key: 'ENG-12',
       issueId: 'issue-1',
       identifier: 'ENG-12',
       linkedAt: 1_700_000_000_000,
@@ -203,12 +206,42 @@ describe('linear branch mapping persistence', () => {
 
 const settingsState = vi.hoisted(() => ({
   linearWritebackEnabled: false,
-  linearIssueByBranchKey: {} as Record<string, { issueId: string; identifier: string; linkedAt: number }>,
+  linearIssueByBranchKey: {} as Record<
+    string,
+    { provider: string; taskId: string; key: string | null; issueId: string; identifier: string; linkedAt: number }
+  >,
+  setTaskBranchFor: vi.fn(
+    (
+      key: string,
+      ref: { provider: string; taskId: string; key: string | null; linkedAt: number } | null,
+    ) => {
+      if (ref === null) delete settingsState.linearIssueByBranchKey[key];
+      else
+        settingsState.linearIssueByBranchKey[key] = {
+          ...ref,
+          issueId: ref.taskId,
+          identifier: ref.key ?? ref.taskId,
+        };
+    },
+  ),
   setLinearIssueForBranch: vi.fn((key: string, ref: { issueId: string; identifier: string; linkedAt: number } | null) => {
-    if (ref === null) delete settingsState.linearIssueByBranchKey[key];
-    else settingsState.linearIssueByBranchKey[key] = ref;
+    settingsState.setTaskBranchFor(
+      key,
+      ref
+        ? {
+            provider: 'linear',
+            taskId: ref.issueId,
+            key: ref.identifier,
+            linkedAt: ref.linkedAt,
+          }
+        : null,
+    );
   }),
-  linearIssueForBranch: (key: string) => settingsState.linearIssueByBranchKey[key] ?? null,
+  linearIssueForBranch: (key: string) => {
+    const entry = settingsState.linearIssueByBranchKey[key];
+    if (!entry || entry.provider !== 'linear') return null;
+    return entry;
+  },
 }));
 
 vi.mock('@/features/settings/store', () => ({
@@ -267,7 +300,7 @@ describe('linear writeback actions', () => {
   beforeEach(() => {
     settingsState.linearWritebackEnabled = false;
     settingsState.linearIssueByBranchKey = {};
-    settingsState.setLinearIssueForBranch.mockClear();
+    settingsState.setTaskBranchFor.mockClear();
     httpRequest.mockReset();
     toastError.mockReset();
     vi.resetModules();
@@ -276,7 +309,7 @@ describe('linear writeback actions', () => {
   it('records branch mapping without http when writeback is off', async () => {
     const { notifyLinearWorkStarted } = await import('@/features/linear/writebackActions');
     notifyLinearWorkStarted(fullIssue, '/repo/main', 'eng-12/fix');
-    expect(settingsState.setLinearIssueForBranch).toHaveBeenCalled();
+    expect(settingsState.setTaskBranchFor).toHaveBeenCalled();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(httpRequest).not.toHaveBeenCalled();
   });
@@ -304,12 +337,15 @@ describe('linear writeback actions', () => {
     const { notifyLinearWorkStarted, isLikelyDefaultBranch } = await import('@/features/linear/writebackActions');
     expect(isLikelyDefaultBranch('main')).toBe(true);
     notifyLinearWorkStarted(fullIssue, '/repo/main', 'main', { recordBranchMapping: false });
-    expect(settingsState.setLinearIssueForBranch).not.toHaveBeenCalled();
+    expect(settingsState.setTaskBranchFor).not.toHaveBeenCalled();
   });
 
   it('links a pull request when writeback is on and a mapping exists', async () => {
     settingsState.linearWritebackEnabled = true;
     settingsState.linearIssueByBranchKey['/repo/main\0eng-12/fix'] = {
+      provider: 'linear',
+      taskId: issueId,
+      key: 'ENG-12',
       issueId,
       identifier: 'ENG-12',
       linkedAt: 1,
@@ -327,6 +363,9 @@ describe('linear writeback actions', () => {
   it('does not link a pull request when writeback is off even with a mapping', async () => {
     settingsState.linearWritebackEnabled = false;
     settingsState.linearIssueByBranchKey['/repo/main\0eng-12/fix'] = {
+      provider: 'linear',
+      taskId: issueId,
+      key: 'ENG-12',
       issueId,
       identifier: 'ENG-12',
       linkedAt: 1,
@@ -348,6 +387,9 @@ describe('linear writeback actions', () => {
   it('toasts and does not throw when the attachment request is rejected', async () => {
     settingsState.linearWritebackEnabled = true;
     settingsState.linearIssueByBranchKey['/repo/main\0eng-12/fix'] = {
+      provider: 'linear',
+      taskId: issueId,
+      key: 'ENG-12',
       issueId,
       identifier: 'ENG-12',
       linkedAt: 1,
@@ -373,7 +415,7 @@ describe('linear writeback actions', () => {
   it('clears mapping via clearLinearBranchMapping', async () => {
     const { clearLinearBranchMapping } = await import('@/features/linear/writebackActions');
     clearLinearBranchMapping('/repo/main', 'feature/x');
-    expect(settingsState.setLinearIssueForBranch).toHaveBeenCalledWith(
+    expect(settingsState.setTaskBranchFor).toHaveBeenCalledWith(
       expect.stringContaining('feature/x'),
       null,
     );

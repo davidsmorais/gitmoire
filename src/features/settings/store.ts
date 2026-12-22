@@ -436,20 +436,26 @@ export interface LinearProjectRef {
   name: string;
 }
 
-export interface LinearBranchIssueRef {
-  issueId: string;
-  identifier: string;
+export interface TaskBranchRef {
+  provider: string;
+  taskId: string;
+  key: string | null;
   linkedAt: number;
 }
 
-export const LINEAR_BRANCH_MAPPING_MAX = 200;
+export type LinearBranchIssueRef = TaskBranchRef & {
+  issueId: string;
+  identifier: string;
+};
 
-export function pruneLinearBranchMappings(
-  map: Record<string, LinearBranchIssueRef>,
-): Record<string, LinearBranchIssueRef> {
+export const TASK_BRANCH_MAPPING_MAX = 200;
+export const LINEAR_BRANCH_MAPPING_MAX = TASK_BRANCH_MAPPING_MAX;
+export const DEFAULT_TASK_BRANCH_TEMPLATE = '{id}-{slug}';
+
+export function pruneTaskBranchMappings(map: Record<string, TaskBranchRef>): Record<string, TaskBranchRef> {
   const keys = Object.keys(map);
-  if (keys.length <= LINEAR_BRANCH_MAPPING_MAX) return map;
-  const drop = keys.length - LINEAR_BRANCH_MAPPING_MAX;
+  if (keys.length <= TASK_BRANCH_MAPPING_MAX) return map;
+  const drop = keys.length - TASK_BRANCH_MAPPING_MAX;
   const sorted = keys.sort((a, b) => (map[a]?.linkedAt ?? 0) - (map[b]?.linkedAt ?? 0));
   const next = { ...map };
   for (let i = 0; i < drop; i++) {
@@ -458,18 +464,59 @@ export function pruneLinearBranchMappings(
   return next;
 }
 
-export function sanitizeLinearBranchIssues(value: unknown): Record<string, LinearBranchIssueRef> {
+export function pruneLinearBranchMappings(
+  map: Record<string, LinearBranchIssueRef>,
+): Record<string, LinearBranchIssueRef> {
+  return pruneTaskBranchMappings(map) as Record<string, LinearBranchIssueRef>;
+}
+
+function sanitizeTaskBranchEntry(entry: unknown): TaskBranchRef | null {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  const rec = entry as Record<string, unknown>;
+  const linkedAt = typeof rec.linkedAt === 'number' && Number.isFinite(rec.linkedAt) ? rec.linkedAt : 0;
+  const provider = typeof rec.provider === 'string' && rec.provider.trim() ? rec.provider.trim() : 'linear';
+  const taskId =
+    (typeof rec.taskId === 'string' && rec.taskId.trim()) ||
+    (typeof rec.issueId === 'string' && rec.issueId.trim()) ||
+    '';
+  if (!taskId) return null;
+  const key =
+    (typeof rec.key === 'string' && rec.key.trim()) ||
+    (typeof rec.identifier === 'string' && rec.identifier.trim()) ||
+    null;
+  return { provider, taskId: taskId.trim(), key, linkedAt };
+}
+
+export function sanitizeTaskBranchMappings(value: unknown): Record<string, TaskBranchRef> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  const refs: Record<string, LinearBranchIssueRef> = {};
+  const refs: Record<string, TaskBranchRef> = {};
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const rec = entry as Record<string, unknown>;
-    if (typeof rec.issueId === 'string' && rec.issueId.trim() && typeof rec.identifier === 'string' && rec.identifier.trim()) {
-      const linkedAt = typeof rec.linkedAt === 'number' && Number.isFinite(rec.linkedAt) ? rec.linkedAt : 0;
-      refs[key] = { issueId: rec.issueId.trim(), identifier: rec.identifier.trim(), linkedAt };
-    }
+    const sanitized = sanitizeTaskBranchEntry(entry);
+    if (sanitized) refs[key] = sanitized;
   }
-  return pruneLinearBranchMappings(refs);
+  return pruneTaskBranchMappings(refs);
+}
+
+export function sanitizeLinearBranchIssues(value: unknown): Record<string, LinearBranchIssueRef> {
+  const mapped = sanitizeTaskBranchMappings(value);
+  const refs: Record<string, LinearBranchIssueRef> = {};
+  for (const [key, entry] of Object.entries(mapped)) {
+    refs[key] = {
+      ...entry,
+      issueId: entry.taskId,
+      identifier: entry.key ?? entry.taskId,
+    };
+  }
+  return refs;
+}
+
+export function sanitizeTaskProviderDisabled(value: unknown): Record<string, boolean> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const next: Record<string, boolean> = {};
+  for (const [id, enabled] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof enabled === 'boolean' && id.trim()) next[id.trim()] = enabled;
+  }
+  return next;
 }
 
 export function sanitizeLinearProjects(value: unknown): Record<string, LinearProjectRef> {
@@ -912,6 +959,8 @@ interface SettingsState {
   linearProjectByRepo: Record<string, LinearProjectRef>;
   linearWritebackEnabled: boolean;
   linearIssueByBranchKey: Record<string, LinearBranchIssueRef>;
+  taskBranchTemplate: string;
+  taskProviderDisabled: Record<string, boolean>;
   editorId: string | null;
   profiles: IdentityProfile[];
   statsAliases: string[];
@@ -997,6 +1046,11 @@ interface SettingsState {
   setLinearWritebackEnabled: (value: boolean) => void;
   setLinearIssueForBranch: (key: string, ref: LinearBranchIssueRef | null) => void;
   linearIssueForBranch: (key: string) => LinearBranchIssueRef | null;
+  setTaskBranchFor: (key: string, ref: TaskBranchRef | null) => void;
+  taskBranchFor: (key: string) => TaskBranchRef | null;
+  setTaskBranchTemplate: (value: string) => void;
+  setTaskProviderDisabled: (providerId: string, disabled: boolean) => void;
+  isTaskProviderDisabled: (providerId: string) => boolean;
   setEditorId: (value: string | null) => void;
   setStatsAliases: (aliases: string[]) => void;
   addAgentCommand: (
@@ -1190,6 +1244,8 @@ export const useSettings = create<SettingsState>()(
       linearProjectByRepo: {},
       linearWritebackEnabled: false,
       linearIssueByBranchKey: {},
+      taskBranchTemplate: DEFAULT_TASK_BRANCH_TEMPLATE,
+      taskProviderDisabled: {},
       editorId: null,
       reduceMotion:
         typeof window !== 'undefined' &&
@@ -1400,17 +1456,49 @@ export const useSettings = create<SettingsState>()(
       },
       setLinearWritebackEnabled: (value) => set({ linearWritebackEnabled: value }),
       setLinearIssueForBranch: (key, ref) => {
+        get().setTaskBranchFor(key, ref);
+      },
+      linearIssueForBranch: (key) => {
+        const entry = get().taskBranchFor(key);
+        if (!entry || entry.provider !== 'linear') return null;
+        return {
+          ...entry,
+          issueId: entry.taskId,
+          identifier: entry.key ?? entry.taskId,
+        };
+      },
+      setTaskBranchFor: (key, ref) => {
         let linearIssueByBranchKey = { ...get().linearIssueByBranchKey };
         if (ref === null) delete linearIssueByBranchKey[key];
-        else
+        else {
+          const linkedAt = ref.linkedAt > 0 ? ref.linkedAt : Date.now();
           linearIssueByBranchKey[key] = {
-            ...ref,
-            linkedAt: ref.linkedAt > 0 ? ref.linkedAt : Date.now(),
+            provider: ref.provider,
+            taskId: ref.taskId,
+            key: ref.key,
+            linkedAt,
+            issueId: ref.taskId,
+            identifier: ref.key ?? ref.taskId,
           };
+        }
         linearIssueByBranchKey = pruneLinearBranchMappings(linearIssueByBranchKey);
         set({ linearIssueByBranchKey });
       },
-      linearIssueForBranch: (key) => get().linearIssueByBranchKey[key] ?? null,
+      taskBranchFor: (key) => get().linearIssueByBranchKey[key] ?? null,
+      setTaskBranchTemplate: (value) => {
+        const trimmed = value.trim() || DEFAULT_TASK_BRANCH_TEMPLATE;
+        set({ taskBranchTemplate: trimmed.slice(0, 120) });
+      },
+      setTaskProviderDisabled: (providerId, disabled) => {
+        const id = providerId.trim();
+        if (!id) return;
+        const taskProviderDisabled = { ...get().taskProviderDisabled };
+        if (disabled) taskProviderDisabled[id] = true;
+        else delete taskProviderDisabled[id];
+        set({ taskProviderDisabled });
+        void import('@/features/tasks/store').then(({ useTasks }) => useTasks.getState().onProviderToggle());
+      },
+      isTaskProviderDisabled: (providerId) => Boolean(get().taskProviderDisabled[providerId]),
       setEditorId: (editorId) => set({ editorId }),
       setStatsAliases: (aliases) => set({ statsAliases: normalizeStatsAliases(aliases) }),
       addAgentCommand: (command) =>
@@ -1898,7 +1986,16 @@ export const useSettings = create<SettingsState>()(
           linearProjectByRepo: sanitizeLinearProjects(stored.linearProjectByRepo),
           linearWritebackEnabled: (stored as { linearWritebackEnabled?: unknown }).linearWritebackEnabled === true,
           linearIssueByBranchKey: sanitizeLinearBranchIssues(
-            (stored as { linearIssueByBranchKey?: unknown }).linearIssueByBranchKey,
+            (stored as { linearIssueByBranchKey?: unknown }).linearIssueByBranchKey ??
+              (stored as { taskByBranchKey?: unknown }).taskByBranchKey,
+          ),
+          taskBranchTemplate:
+            typeof (stored as { taskBranchTemplate?: unknown }).taskBranchTemplate === 'string' &&
+            (stored as { taskBranchTemplate: string }).taskBranchTemplate.trim()
+              ? (stored as { taskBranchTemplate: string }).taskBranchTemplate.trim().slice(0, 120)
+              : DEFAULT_TASK_BRANCH_TEMPLATE,
+          taskProviderDisabled: sanitizeTaskProviderDisabled(
+            (stored as { taskProviderDisabled?: unknown }).taskProviderDisabled,
           ),
           startupTarget: stored.startupTarget === 'home' ? 'home' : 'last',
           showPullRequests: stored.showPullRequests ?? true,
