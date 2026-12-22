@@ -13,7 +13,9 @@ mod error;
 mod forge;
 mod http;
 mod orchestra;
+mod orchestra_log;
 mod paste;
+mod window_placement;
 mod proc;
 mod state;
 mod terminal;
@@ -138,6 +140,9 @@ pub fn run() {
     }
     #[cfg(target_os = "linux")]
     proc::prepare_linux_appimage_webview_env();
+    use tauri_plugin_window_state::{AppHandleExt, StateFlags};
+    let window_state_flags =
+        StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED;
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             cli::on_second_instance(app, argv, cwd);
@@ -146,6 +151,11 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(window_state_flags)
+                .build(),
+        )
         .setup(|app| {
             use tauri::{
                 menu::{Menu, MenuItem},
@@ -184,10 +194,31 @@ pub fn run() {
                 .tooltip("gitmoire")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => cli::focus_main(app),
-                    "quit" => app.exit(0),
+                    "quit" => {
+                        let _ = app.save_window_state(window_state_flags);
+                        app.exit(0);
+                    }
                     _ => {}
                 })
                 .build(app)?;
+            if let Some(window) = app.get_webview_window("main") {
+                use std::sync::atomic::{AtomicBool, Ordering};
+                static WINDOW_CLAMPED: AtomicBool = AtomicBool::new(false);
+                let win = window.clone();
+                window.on_window_event(move |event| {
+                    if WINDOW_CLAMPED.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    let apply = matches!(
+                        event,
+                        tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(true)
+                    );
+                    if apply {
+                        WINDOW_CLAMPED.store(true, Ordering::SeqCst);
+                        let _ = window_placement::apply_clamped_saved_state(&win);
+                    }
+                });
+            }
             Ok(())
         })
         .manage(terminal::TerminalState::default())
@@ -200,6 +231,8 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
+                let app = window.app_handle();
+                let _ = app.save_window_state(window_state_flags);
                 let _ = window.hide();
             }
         })
