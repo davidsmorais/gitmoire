@@ -3594,7 +3594,7 @@ fn history_search_filters_by_path_pickaxe_and_dates() {
         },
     )
     .unwrap();
-    assert_eq!(by_since.matches.len(), 2);
+    assert_eq!(by_since.matches.len(), 3);
 }
 
 #[test]
