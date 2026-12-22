@@ -1815,6 +1815,25 @@ fn interactive_rebase_continue_refuses_wrong_branch() {
 }
 
 #[test]
+fn interactive_rebase_finish_after_edit_returns_undo_to_start_tip() {
+    let repo = TempRepo::new();
+    repo.write("base.txt", "base\n");
+    let base = commit_all(&repo, "base");
+    repo.write("f1.txt", "1\n");
+    let c1 = commit_all(&repo, "one");
+    repo.write("f2.txt", "2\n");
+    let _c2 = commit_all(&repo, "two");
+    let start = core::repo_info(repo.path()).unwrap().head_oid.unwrap();
+    core::rebase_interactive(repo.path(), &base, &[todo_entry(&c1, "edit", None)]).unwrap();
+    repo.write("f1.txt", "edited\n");
+    let done = core::rebase_continue(repo.path()).unwrap();
+    assert_eq!(done.status, "ok");
+    assert_eq!(done.undo_token.as_deref(), Some(start.as_str()));
+    let after = core::repo_info(repo.path()).unwrap().head_oid.unwrap();
+    assert_ne!(after, start);
+}
+
+#[test]
 fn squash_merge_commit_has_single_parent() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");

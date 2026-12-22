@@ -41,6 +41,33 @@ describe('undoStore', () => {
     vi.clearAllMocks();
   });
 
+  it('recordHeadUndo undoes interactive rebase finish to the start tip', async () => {
+    vi.mocked(ipc.repoInfo).mockResolvedValue({
+      headBranch: 'main',
+      headOid: 'after',
+      isDetached: false,
+      state: 'clean',
+    } as Awaited<ReturnType<typeof ipc.repoInfo>>);
+    vi.mocked(ipc.status).mockResolvedValue({
+      branch: 'main',
+      ahead: 0,
+      behind: 0,
+      files: [],
+    });
+    vi.mocked(ipc.reset).mockResolvedValue();
+    useUndo.getState().recordHeadUndo(
+      '/repo',
+      'rebase',
+      'Rebase',
+      { headRef: 'main', headOid: 'start', detached: false },
+      { headRef: 'main', headOid: 'after', detached: false },
+    );
+
+    const ok = await useUndo.getState().undo('/repo');
+    expect(ok).toBe(true);
+    expect(ipc.reset).toHaveBeenCalledWith('/repo', 'start', 'hard');
+  });
+
   it('does not push discard undo entries onto the redo stack', async () => {
     vi.mocked(ipc.status).mockResolvedValue({
       branch: 'main',
