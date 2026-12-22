@@ -613,7 +613,10 @@ fn date_in_range(commit: &git2::Commit, since: Option<i64>, until: Option<i64>) 
     true
 }
 
-fn commit_diff_paths(repo: &Repository, commit: &git2::Commit) -> AppResult<Option<git2::Diff>> {
+fn commit_diff_paths<'a>(
+    repo: &'a Repository,
+    commit: &'a git2::Commit<'a>,
+) -> AppResult<Option<git2::Diff<'a>>> {
     let tree = commit.tree().ok();
     let parent_tree = commit.parent(0).ok().and_then(|parent| parent.tree().ok());
     Ok(repo.diff_tree_to_tree(parent_tree.as_ref(), tree.as_ref(), None).ok())
@@ -656,22 +659,22 @@ fn content_matches_diff(
     let mut matched = false;
     let _ = diff.print(DiffFormat::Patch, |_delta, _hunk, line| {
         if matched || *line_budget == 0 {
-            return Ok(false);
+            return false;
         }
         *line_budget -= 1;
-        let text = line.content();
+        let text = std::str::from_utf8(line.content()).unwrap_or("");
         let hit = if let Some(pattern) = pattern.as_ref() {
             pattern.is_match(text)
         } else if let Some(lowered) = lowered.as_ref() {
-            text.to_lowercase().contains(lowered)
+            text.to_lowercase().contains(lowered.as_str())
         } else {
             false
         };
         if hit {
             matched = true;
-            return Ok(false);
+            return false;
         }
-        Ok(true)
+        true
     });
     matched
 }

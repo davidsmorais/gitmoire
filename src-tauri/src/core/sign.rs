@@ -267,13 +267,12 @@ fn sign_with_gpg(config: &SigningConfig, content: &str) -> AppResult<String> {
 }
 
 pub(crate) fn commit_has_signature(commit: &git2::Commit) -> bool {
-    commit.header_field_bytes("gpgsig").is_some()
+    commit.header_field_bytes("gpgsig").is_ok()
 }
 
 pub fn verify_commit(path: &str, oid: &str) -> AppResult<crate::core::types::CommitSignatureStatus> {
     use crate::core::types::CommitSignatureStatus;
     use git2::Oid;
-    use std::str::FromStr;
 
     let repo = super::repo::open(path)?;
     let commit = repo.find_commit(Oid::from_str(oid)?)?;
