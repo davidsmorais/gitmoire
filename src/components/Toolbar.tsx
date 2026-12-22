@@ -62,7 +62,7 @@ import { useBisect } from '@/features/bisect/store';
 import { useReflog } from '@/features/reflog/store';
 import { useSettings, type IdentityProfile } from '@/features/settings/store';
 import { applyProfileToRepo } from '@/features/settings/profiles';
-import { confirmForcePush, runPushOp, runSyncOp, pullWithPreview } from '@/features/repository/syncActions';
+import { askForcePushChoice, runPushOp, runSyncOp, pullWithPreview } from '@/features/repository/syncActions';
 import { yoloAmend } from '@/features/commit/workingCopyActions';
 import { openInEditor, preferredEditor, useEditors } from '@/features/settings/editors';
 import { capCount, modKey } from '@/shared/utils';
@@ -597,8 +597,12 @@ export function Toolbar({ onRefresh }: { onRefresh: () => Promise<void> }) {
           <DropdownMenuContent align="start" className="min-w-56">
             <DropdownMenuItem
               onClick={() =>
-                void confirmForcePush(remote, repo.headBranch ?? null).then((ok) => {
-                  if (ok) runPush('Push (force)', () => ipc.push(repo.path, remote, true, false, true));
+                void askForcePushChoice(remote, repo.headBranch ?? null).then((choice) => {
+                  if (choice === 'cancel') return;
+                  runPush(
+                    choice === 'anyway' ? 'Push (force anyway)' : 'Push (force)',
+                    () => ipc.push(repo.path, remote, true, false, true, undefined, choice === 'anyway'),
+                  );
                 })
               }
               destructive

@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError, RwLock};
 
 use git2::{
-    build::CheckoutBuilder, AutotagOption, Cred, CredentialType, FetchOptions, PushOptions,
-    RemoteCallbacks, Repository,
+    build::CheckoutBuilder, AutotagOption, Cred, CredentialType, Direction, FetchOptions,
+    PushOptions, RemoteCallbacks, Repository,
 };
 
 use crate::error::{AppError, AppResult};
@@ -487,7 +487,8 @@ pub fn fetch(path: &str, remote_name: &str, tags: bool, prune: bool) -> AppResul
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Fetched {remote_name}"),
-    })
+    undo_token: None,
+        })
 }
 
 pub fn pull(path: &str, remote_name: &str, mode: Option<&str>) -> AppResult<OpOutcome> {
@@ -759,6 +760,60 @@ fn push_with_hooks(
     Ok(())
 }
 
+fn remote_branch_oid(
+    repo: &Repository,
+    remote_name: &str,
+    branch_name: &str,
+) -> AppResult<Option<git2::Oid>> {
+    let url = repo
+        .find_remote(remote_name)
+        .ok()
+        .and_then(|remote| remote.url().map(String::from));
+    let Some(url) = url else {
+        return Err(AppError::other(format!("remote {remote_name} has no URL")));
+    };
+    let mut remote = repo.remote_anonymous(&url)?;
+    remote.connect(Direction::Fetch)?;
+    let heads = remote.list()?;
+    remote.disconnect()?;
+    let wanted = format!("refs/heads/{branch_name}");
+    Ok(heads
+        .into_iter()
+        .find(|head| head.name() == wanted)
+        .map(|head| head.oid()))
+}
+
+fn tracking_branch_oid(
+    repo: &Repository,
+    remote_name: &str,
+    branch_name: &str,
+) -> Option<git2::Oid> {
+    repo.find_reference(&format!("refs/remotes/{remote_name}/{branch_name}"))
+        .ok()
+        .and_then(|reference| reference.target())
+}
+
+pub(crate) fn assert_force_push_lease(
+    repo: &Repository,
+    remote_name: &str,
+    branch_name: &str,
+) -> AppResult<()> {
+    let remote_tip = remote_branch_oid(repo, remote_name, branch_name)?;
+    let tracking = tracking_branch_oid(repo, remote_name, branch_name);
+    match (remote_tip, tracking) {
+        (None, _) => Ok(()),
+        (Some(remote_oid), Some(tracked)) if remote_oid == tracked => Ok(()),
+        (Some(remote_oid), Some(tracked)) => Err(AppError::other(format!(
+            "force push refused: {remote_name}/{branch_name} is at {} but your last fetch has {} — fetch, then try again, or use force anyway",
+            &remote_oid.to_string()[..8.min(remote_oid.to_string().len())],
+            &tracked.to_string()[..8.min(tracked.to_string().len())],
+        ))),
+        (Some(_), None) => Err(AppError::other(format!(
+            "force push refused: {remote_name}/{branch_name} exists on the remote but you have no tracking ref — fetch, then try again, or use force anyway",
+        ))),
+    }
+}
+
 pub fn push(
     path: &str,
     remote_name: &str,
@@ -766,6 +821,7 @@ pub fn push(
     force: bool,
     with_tags: bool,
     set_upstream: bool,
+    force_anyway: bool,
 ) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
     let branch_name = match branch {
@@ -799,7 +855,12 @@ pub fn push(
         return Ok(OpOutcome {
             status: "up_to_date".into(),
             message: format!("{branch_name} is already up to date on {remote_name}"),
+        undo_token: None,
         });
+    }
+
+    if force && !force_anyway {
+        assert_force_push_lease(&repo, remote_name, &branch_name)?;
     }
 
     prime_account_bindings(Some(&repo));
@@ -910,6 +971,7 @@ pub fn pull_branch(path: &str, branch_name: &str) -> AppResult<OpOutcome> {
         return Ok(OpOutcome {
             status: "up_to_date".into(),
             message: format!("{branch_name} is already up to date"),
+        undo_token: None,
         });
     }
     let (ahead, behind) = repo.graph_ahead_behind(local_oid, upstream_oid)?;
@@ -917,6 +979,7 @@ pub fn pull_branch(path: &str, branch_name: &str) -> AppResult<OpOutcome> {
         return Ok(OpOutcome {
             status: "up_to_date".into(),
             message: format!("{branch_name} is ahead of {upstream_name} — nothing to pull"),
+        undo_token: None,
         });
     }
     if ahead > 0 {
@@ -932,7 +995,8 @@ pub fn pull_branch(path: &str, branch_name: &str) -> AppResult<OpOutcome> {
     Ok(OpOutcome {
         status: "fast_forward".into(),
         message: format!("Fast-forwarded {branch_name} to {upstream_name}"),
-    })
+    undo_token: None,
+        })
 }
 
 const PR_HEAD_TMP_REF: &str = "refs/gitmoire/pr-head";
@@ -1098,7 +1162,8 @@ pub fn delete_branch(path: &str, remote_name: &str, branch_name: &str) -> AppRes
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Deleted {short} from {remote_name}"),
-    })
+    undo_token: None,
+        })
 }
 
 pub fn push_tag(path: &str, remote_name: &str, tag: &str, force: bool) -> AppResult<OpOutcome> {
@@ -1115,7 +1180,8 @@ pub fn push_tag(path: &str, remote_name: &str, tag: &str, force: bool) -> AppRes
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Pushed tag {tag} to {remote_name}"),
-    })
+    undo_token: None,
+        })
 }
 
 pub fn clone(
