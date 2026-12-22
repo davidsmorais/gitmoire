@@ -57,10 +57,9 @@ import { AgentIcon } from './AgentIcon';
 import { AgentSessionMenu, type AgentMenuEntry } from './AgentSessionMenu';
 import { InlineRename } from './InlineRename';
 import { RepoBadge } from './RepoBadge';
-import { notifyAgentFinished, raiseAgentAttention } from './notify';
-import { hookFamily, notifyArgsFor } from './notifyHooks';
+import { notifyAgentFinished } from './notify';
 import { statusKey, useOrchestra } from '@/features/orchestra/store';
-import { handlePaneProcessExit } from '@/features/orchestra/engine';
+import { spawnAgent, type AgentSpawnSpec } from './agentSpawn';
 import { isTerminalKeyClaim } from './terminalKeyClaim';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
@@ -83,40 +82,7 @@ function paneKeyFor(tabId: string, paneId: string | null): string {
   return paneId ? agentPaneKey(tabId, paneId) : tabId;
 }
 
-function isOpenCodeProgram(program: string): boolean {
-  const base = program.split(/[\\/]/).filter(Boolean).pop()?.toLowerCase() ?? '';
-  return base === 'opencode' || base.startsWith('opencode.');
-}
-
-async function agentEnvForSpawn(
-  env?: Record<string, string>,
-): Promise<Record<string, string> | undefined> {
-  if (!env?.GITMOIRE_AGENT || env.GITMOIRE_CLI || !isTauri()) return env;
-  const cli = await ipc.orchestraCliEnv().catch(() => null);
-  if (!cli) return env;
-  return { ...env, GITMOIRE_CLI: cli.exe, GITMOIRE_PATH_PREPEND: cli.dir };
-}
-
-function cleanTitle(raw: string, program: string): string | null {
-  const stripped = raw.replace(/^[^\p{L}\p{N}]+/u, '').trim();
-  if (stripped.length < 2) return null;
-  const programName = program.split(/[\\/]/).filter(Boolean).pop()?.toLowerCase() ?? '';
-  const lower = stripped.toLowerCase();
-  if (lower === 'claude code' || lower === programName) return null;
-  return stripped.slice(0, 80);
-}
-
-interface SpawnSpec {
-  tabId: string;
-  paneId: string | null;
-  name: string;
-  program: string;
-  args: string[];
-  env?: Record<string, string>;
-  initialPrompt?: string;
-}
-
-function specForTab(tab: AgentTab): SpawnSpec {
+function specForTab(tab: AgentTab): AgentSpawnSpec {
   return {
     tabId: tab.id,
     paneId: null,
@@ -128,7 +94,7 @@ function specForTab(tab: AgentTab): SpawnSpec {
   };
 }
 
-function specForPane(tab: AgentTab, pane: AgentPane): SpawnSpec | null {
+function specForPane(tab: AgentTab, pane: AgentPane): AgentSpawnSpec | null {
   if (!pane.spec) return null;
   return {
     tabId: tab.id,
@@ -139,104 +105,6 @@ function specForPane(tab: AgentTab, pane: AgentPane): SpawnSpec | null {
     env: pane.spec.env,
     initialPrompt: pane.spec.initialPrompt,
   };
-}
-
-function spawnAgent(session: AgentSession, repoPath: string, tab: SpawnSpec): void {
-  const { terminal } = session;
-  const pendingPrompt = tab.initialPrompt ? tab.initialPrompt : null;
-  if (pendingPrompt) useAgents.getState().consumeInitialPrompt(tab.tabId, tab.paneId);
-  if (!isTauri()) {
-    terminal.writeln(`gitmoire demo — ${tab.name} agent terminal.`);
-    if (pendingPrompt) terminal.writeln(pendingPrompt);
-    terminal.write('$ ');
-    session.send = (data) => {
-      if (data === '\r') terminal.write('\r\n$ ');
-      else if (data === '\x7f') terminal.write('\b \b');
-      else terminal.write(data);
-    };
-    flushTerminalInput(session);
-    return;
-  }
-  terminal.onBell(() => {
-    raiseAgentAttention(tab.tabId, { activeOnAgents: useAgents.getState().activeId === tab.tabId });
-  });
-  terminal.onTitleChange((raw) => {
-    if (tab.paneId) return;
-    const title = cleanTitle(raw, tab.program);
-    if (title) useAgents.getState().setAutoTitle(tab.tabId, title);
-  });
-  void (async () => {
-    try {
-      if (isOpenCodeProgram(tab.program)) {
-        await ipc.orchestraInstallOpenCodePlugin().catch(() => null);
-      }
-      const env = await agentEnvForSpawn(tab.env);
-      if (hookFamily(tab.program) === 'cursor') {
-        await ipc.orchestraInstallCursorHooks().catch(() => null);
-      }
-      const args = [...(tab.args ?? []), ...notifyArgsFor(tab.program, tab.args ?? [], env)];
-      const id = await ipc.termCreate(
-        repoPath,
-        terminal.cols,
-        terminal.rows,
-        tab.program,
-        args,
-        env,
-      );
-      if (session.killed) {
-        void ipc.termKill(id);
-        return;
-      }
-      session.termId = id;
-      session.send = (data) => void ipc.termWrite(id, data);
-      flushTerminalInput(session);
-      const dataUnlisten = await listen(`term-data-${id}`, (payload) => {
-        terminal.write((payload as { data: string }).data);
-      });
-      if (session.killed) {
-        dataUnlisten();
-        return;
-      }
-      session.unlisteners.push(dataUnlisten);
-      if (pendingPrompt) {
-        let pasted = false;
-        const pastePrompt = () => {
-          if (pasted || session.killed || session.termId !== id) return;
-          pasted = true;
-          void ipc.termWrite(id, pendingPrompt);
-        };
-        const firstOutputUnlisten = await listen(`term-data-${id}`, () => {
-          firstOutputUnlisten();
-          window.setTimeout(pastePrompt, 1200);
-        });
-        if (session.killed) {
-          firstOutputUnlisten();
-          return;
-        }
-        if (!pasted) session.unlisteners.push(firstOutputUnlisten);
-        window.setTimeout(pastePrompt, 5000);
-      }
-      const exitUnlisten = await listen(`term-exit-${id}`, () => {
-        if (tab.paneId) {
-          useAgents.getState().markPaneExited(tab.tabId, tab.paneId);
-          handlePaneProcessExit(tab.tabId, tab.paneId);
-        } else useAgents.getState().markExited(tab.tabId);
-      });
-      if (session.killed) {
-        exitUnlisten();
-        return;
-      }
-      session.unlisteners.push(exitUnlisten);
-      terminal.onResize(({ cols, rows }) => void ipc.termResize(id, cols, rows));
-    } catch (error) {
-      if (session.killed) return;
-      session.exited = true;
-      terminal.writeln(
-        `\r\n[could not start ${tab.name}: ${(error as { message?: string }).message ?? error}]`,
-      );
-      raiseAgentAttention(tab.tabId, { activeOnAgents: false });
-    }
-  })();
 }
 
 function spawnShellPane(session: AgentSession, repoPath: string): void {
