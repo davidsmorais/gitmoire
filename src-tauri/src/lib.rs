@@ -37,9 +37,8 @@ pub mod test_api {
     pub use crate::core::branch::{
         abort_merge, can_fast_forward, checkout_branch, checkout_detached, cherry_pick,
         cherry_pick_continue, cherry_pick_many, create as branch_create, details as branch_details,
-        list as branches, list_light as branches_light, merge, merge_continue, merge_squash_undo,
-        rebase,
-        interactive_rebase_paused_state, rebase_abort, rebase_commits, rebase_continue,
+        interactive_rebase_paused_state, list as branches, list_light as branches_light, merge,
+        merge_continue, merge_squash_undo, rebase, rebase_abort, rebase_commits, rebase_continue,
         rebase_interactive, rebase_interactive_continue, reset,
     };
     pub use crate::core::commit::{
@@ -110,9 +109,8 @@ pub mod test_api {
     };
     pub use crate::core::stage::{
         checkout_file, discard_all, discard_file, discard_files, discard_hunk, discard_hunks,
-        discard_line,
-        discard_staged_all, discard_staged_file, discard_staged_files, stage_all, stage_file,
-        stage_files, stage_hunk, stage_line, unstage_all, unstage_file, unstage_files,
+        discard_line, discard_staged_all, discard_staged_file, discard_staged_files, stage_all,
+        stage_file, stage_files, stage_hunk, stage_line, unstage_all, unstage_file, unstage_files,
         unstage_hunk, unstage_line,
     };
     pub use crate::core::stats::{
@@ -273,7 +271,7 @@ pub fn run() {
             commands::lfs_status,
             commands::lfs_unconfirmed,
             commands::commit_amend_message,
-        commands::commit_head_tags,
+            commands::commit_head_tags,
             commands::merge_message,
             commands::merge_can_ff,
             commands::commit_revert,

@@ -1021,7 +1021,7 @@ pub fn pull_branch(path: &str, branch_name: &str) -> AppResult<OpOutcome> {
         return Ok(OpOutcome {
             status: "up_to_date".into(),
             message: format!("{branch_name} is already up to date"),
-        undo_token: None,
+            undo_token: None,
         });
     }
     let (ahead, behind) = repo.graph_ahead_behind(local_oid, upstream_oid)?;
@@ -1029,7 +1029,7 @@ pub fn pull_branch(path: &str, branch_name: &str) -> AppResult<OpOutcome> {
         return Ok(OpOutcome {
             status: "up_to_date".into(),
             message: format!("{branch_name} is ahead of {upstream_name} — nothing to pull"),
-        undo_token: None,
+            undo_token: None,
         });
     }
     if ahead > 0 {
@@ -1045,8 +1045,8 @@ pub fn pull_branch(path: &str, branch_name: &str) -> AppResult<OpOutcome> {
     Ok(OpOutcome {
         status: "fast_forward".into(),
         message: format!("Fast-forwarded {branch_name} to {upstream_name}"),
-    undo_token: None,
-        })
+        undo_token: None,
+    })
 }
 
 const PR_HEAD_TMP_REF: &str = "refs/gitmoire/pr-head";
@@ -1212,8 +1212,8 @@ pub fn delete_branch(path: &str, remote_name: &str, branch_name: &str) -> AppRes
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Deleted {short} from {remote_name}"),
-    undo_token: None,
-        })
+        undo_token: None,
+    })
 }
 
 pub fn push_tag(path: &str, remote_name: &str, tag: &str, force: bool) -> AppResult<OpOutcome> {
@@ -1230,8 +1230,8 @@ pub fn push_tag(path: &str, remote_name: &str, tag: &str, force: bool) -> AppRes
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Pushed tag {tag} to {remote_name}"),
-    undo_token: None,
-        })
+        undo_token: None,
+    })
 }
 
 pub fn clone(

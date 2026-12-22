@@ -1747,10 +1747,7 @@ fn interactive_rebase_edit_pauses_and_continue_applies_edits() {
     let paused = core::rebase_interactive(
         repo.path(),
         &base,
-        &[
-            todo_entry(&c1, "edit", None),
-            todo_entry(&c2, "pick", None),
-        ],
+        &[todo_entry(&c1, "edit", None), todo_entry(&c2, "pick", None)],
     )
     .unwrap();
     assert_eq!(paused.status, "paused");
@@ -1771,12 +1768,8 @@ fn interactive_rebase_continue_stages_unstaged_edits_at_edit_stop() {
     let c1 = commit_all(&repo, "one");
     repo.write("f2.txt", "2\n");
     let _c2 = commit_all(&repo, "two");
-    let paused = core::rebase_interactive(
-        repo.path(),
-        &base,
-        &[todo_entry(&c1, "edit", None)],
-    )
-    .unwrap();
+    let paused =
+        core::rebase_interactive(repo.path(), &base, &[todo_entry(&c1, "edit", None)]).unwrap();
     assert_eq!(paused.status, "paused");
     repo.write("f1.txt", "edited unstaged\n");
     let done = core::rebase_continue(repo.path()).unwrap();
@@ -2673,7 +2666,9 @@ fn operation_hooks_merge_fast_forward_normal_and_up_to_date() {
         assert_eq!(result.status, if no_ff { "ok" } else { "fast_forward" });
         assert_eq!(repo.read(".git/hook-args"), "0\n");
         assert_eq!(
-            core::merge(repo.path(), "feature", no_ff, false).unwrap().status,
+            core::merge(repo.path(), "feature", no_ff, false)
+                .unwrap()
+                .status,
             "up_to_date"
         );
         assert_eq!(repo.read(".git/hook-args"), "0\n");
@@ -2687,7 +2682,16 @@ fn operation_hooks_pull_merge_and_remote_checkout() {
     repo.write("a.txt", "two\n");
     let second = commit_all(&repo, "second");
     core::branch_create(repo.path(), "feature", None, false).unwrap();
-    core::push(repo.path(), "origin", Some("feature"), false, false, false, false).unwrap();
+    core::push(
+        repo.path(),
+        "origin",
+        Some("feature"),
+        false,
+        false,
+        false,
+        false,
+    )
+    .unwrap();
     core::push(repo.path(), "origin", None, false, false, false, false).unwrap();
     core::reset(repo.path(), &first, "hard").unwrap();
     install_hook(&repo, "post-merge", "echo \"$1\" >> .git/merge-args");
@@ -2772,7 +2776,9 @@ fn operation_hooks_conflicted_merge_waits_until_continue() {
     commit_all(&repo, "base change");
     install_hook(&repo, "post-merge", "echo \"$1\" >> .git/hook-args; exit 1");
     assert_eq!(
-        core::merge(repo.path(), "feature", false, false).unwrap().status,
+        core::merge(repo.path(), "feature", false, false)
+            .unwrap()
+            .status,
         "conflicts"
     );
     assert!(!repo.dir.join(".git/hook-args").exists());
@@ -4436,9 +4442,27 @@ fn force_push_lease_allows_missing_remote_branch_and_no_tracking_ref() {
     let origin = bare_origin(&local);
     core::push(local.path(), "origin", None, false, false, true, false).unwrap();
     core::branch_create(local.path(), "fresh", None, true).unwrap();
-    core::push(local.path(), "origin", Some("fresh"), true, false, true, false).unwrap();
+    core::push(
+        local.path(),
+        "origin",
+        Some("fresh"),
+        true,
+        false,
+        true,
+        false,
+    )
+    .unwrap();
     core::remote_delete_branch(local.path(), "origin", "fresh").unwrap();
-    core::push(local.path(), "origin", Some("fresh"), true, false, true, false).unwrap();
+    core::push(
+        local.path(),
+        "origin",
+        Some("fresh"),
+        true,
+        false,
+        true,
+        false,
+    )
+    .unwrap();
     let _ = std::fs::remove_dir_all(&origin);
 }
 
@@ -7487,7 +7511,10 @@ fn amend_can_move_tags_to_the_amended_commit() {
     let original = commit_all(&repo, "feat: original");
     core::tag_create(repo.path(), "v1.0.0", None, Some("release 1.0.0")).unwrap();
     core::tag_create(repo.path(), "light", None, None).unwrap();
-    assert_eq!(core::head_tags(repo.path()).unwrap(), vec!["light", "v1.0.0"]);
+    assert_eq!(
+        core::head_tags(repo.path()).unwrap(),
+        vec!["light", "v1.0.0"]
+    );
 
     let kept = core::with_retag(repo.path(), false, || {
         core::amend_message(repo.path(), "feat: reworded")
@@ -7495,7 +7522,10 @@ fn amend_can_move_tags_to_the_amended_commit() {
     .unwrap();
     assert_ne!(kept, original);
     let tags = core::tag_list(repo.path()).unwrap();
-    assert!(tags.iter().all(|t| t.target_oid == original), "tags stay put without retag");
+    assert!(
+        tags.iter().all(|t| t.target_oid == original),
+        "tags stay put without retag"
+    );
 
     core::tag_delete(repo.path(), "v1.0.0").unwrap();
     core::tag_delete(repo.path(), "light").unwrap();

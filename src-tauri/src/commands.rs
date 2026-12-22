@@ -216,11 +216,7 @@ pub async fn discard_hunk(path: String, file: String, hunkIndex: usize) -> AppRe
 }
 
 #[tauri::command]
-pub async fn discard_hunks(
-    path: String,
-    file: String,
-    hunkIndices: Vec<usize>,
-) -> AppResult<()> {
+pub async fn discard_hunks(path: String, file: String, hunkIndices: Vec<usize>) -> AppResult<()> {
     blocking(move || stage::discard_hunks(&path, &file, &hunkIndices)).await
 }
 
@@ -638,15 +634,8 @@ pub async fn branch_merge(
     noFf: Option<bool>,
     squash: Option<bool>,
 ) -> AppResult<OpOutcome> {
-    blocking(move || {
-        branch::merge(
-            &path,
-            &name,
-            noFf.unwrap_or(false),
-            squash.unwrap_or(false),
-        )
-    })
-    .await
+    blocking(move || branch::merge(&path, &name, noFf.unwrap_or(false), squash.unwrap_or(false)))
+        .await
 }
 
 #[tauri::command]

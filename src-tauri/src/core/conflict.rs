@@ -101,7 +101,11 @@ fn index_base_for_file(repo: &Repository, file: &str) -> IndexBase {
                 unavailable_reason: Some("no_ancestor"),
             };
         };
-        if repo.find_blob(ancestor.id).ok().is_some_and(|b| b.is_binary()) {
+        if repo
+            .find_blob(ancestor.id)
+            .ok()
+            .is_some_and(|b| b.is_binary())
+        {
             return IndexBase {
                 content: None,
                 unavailable_reason: Some("binary"),
@@ -165,14 +169,12 @@ fn read_image_conflict(repo: &Repository, file: &str) -> AppResult<ConflictFile>
             "could not load image versions for conflict",
         ));
     }
-    let base_unavailable_reason = if base_image.is_none()
-        && current_image.is_some()
-        && incoming_image.is_some()
-    {
-        Some("no_ancestor".to_string())
-    } else {
-        None
-    };
+    let base_unavailable_reason =
+        if base_image.is_none() && current_image.is_some() && incoming_image.is_some() {
+            Some("no_ancestor".to_string())
+        } else {
+            None
+        };
     Ok(ConflictFile {
         path: file.to_string(),
         content: String::new(),

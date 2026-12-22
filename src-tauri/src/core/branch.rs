@@ -35,7 +35,10 @@ fn read_interactive_rebase_state(repo: &Repository) -> AppResult<Option<Interact
     ))
 }
 
-fn write_interactive_rebase_state(repo: &Repository, state: &InteractiveRebaseState) -> AppResult<()> {
+fn write_interactive_rebase_state(
+    repo: &Repository,
+    state: &InteractiveRebaseState,
+) -> AppResult<()> {
     std::fs::write(
         interactive_rebase_state_path(repo),
         serde_json::to_string(state).map_err(|e| AppError::other(e.to_string()))?,
@@ -72,7 +75,10 @@ fn head_branch_name(repo: &Repository) -> Option<String> {
     })
 }
 
-fn ensure_interactive_rebase_head(repo: &Repository, state: &InteractiveRebaseState) -> AppResult<()> {
+fn ensure_interactive_rebase_head(
+    repo: &Repository,
+    state: &InteractiveRebaseState,
+) -> AppResult<()> {
     match &state.head_ref {
         Some(expected) => {
             let current = head_branch_name(repo).ok_or_else(|| {
@@ -688,8 +694,12 @@ pub fn merge_squash_undo(path: &str, undo_token: &str) -> AppResult<()> {
     builder.force();
     repo.checkout_index(Some(&mut idx), Some(&mut builder))?;
     let _ = repo.find_reference(&format!("{undo_token}/work"))?.delete();
-    let _ = repo.find_reference(&format!("{undo_token}/index"))?.delete();
-    let _ = repo.find_reference(&format!("{undo_token}/staged"))?.delete();
+    let _ = repo
+        .find_reference(&format!("{undo_token}/index"))?
+        .delete();
+    let _ = repo
+        .find_reference(&format!("{undo_token}/staged"))?
+        .delete();
     clear_squash_message(&repo);
     Ok(())
 }
@@ -737,7 +747,11 @@ fn record_squash_staged(repo: &Repository, undo_token: &str) -> AppResult<()> {
     Ok(())
 }
 
-fn squash_messages(repo: &Repository, head: &git2::Commit, theirs: &git2::Commit) -> AppResult<String> {
+fn squash_messages(
+    repo: &Repository,
+    head: &git2::Commit,
+    theirs: &git2::Commit,
+) -> AppResult<String> {
     let mut revwalk = repo.revwalk()?;
     revwalk.push(theirs.id())?;
     revwalk.hide(head.id())?;
@@ -877,7 +891,7 @@ fn merge_continue_impl(path: &str) -> AppResult<OpOutcome> {
         return Ok(OpOutcome {
             status: "conflicts".into(),
             message: "Conflicts are still unresolved.".into(),
-        undo_token: None,
+            undo_token: None,
         });
     }
     drop(index);
@@ -887,8 +901,8 @@ fn merge_continue_impl(path: &str) -> AppResult<OpOutcome> {
     Ok(OpOutcome {
         status: "ok".into(),
         message: "Merge complete".into(),
-    undo_token: None,
-        })
+        undo_token: None,
+    })
 }
 
 pub fn rebase(path: &str, upstream: &str) -> AppResult<OpOutcome> {
@@ -982,7 +996,7 @@ fn rebase_continue_via_cli(
         return Ok(OpOutcome {
             status: "conflicts".into(),
             message: "Conflicts are still unresolved.".into(),
-        undo_token: None,
+            undo_token: None,
         });
     }
     crate::proc::hidden("git")
@@ -1147,7 +1161,11 @@ fn ensure_tracked_clean(repo: &Repository) -> AppResult<()> {
     Ok(())
 }
 
-pub fn rebase_interactive(path: &str, base: &str, todo: &[RebaseTodoEntry]) -> AppResult<OpOutcome> {
+pub fn rebase_interactive(
+    path: &str,
+    base: &str,
+    todo: &[RebaseTodoEntry],
+) -> AppResult<OpOutcome> {
     super::misc::with_submodule_sync(path, || rebase_interactive_start(path, base, todo))
 }
 
@@ -1181,7 +1199,11 @@ fn validate_interactive_todo(path: &str, base: &str, todo: &[RebaseTodoEntry]) -
     Ok(())
 }
 
-fn rebase_interactive_start(path: &str, base: &str, todo: &[RebaseTodoEntry]) -> AppResult<OpOutcome> {
+fn rebase_interactive_start(
+    path: &str,
+    base: &str,
+    todo: &[RebaseTodoEntry],
+) -> AppResult<OpOutcome> {
     let repo = super::repo::open(path)?;
     if interactive_rebase_state_path(&repo).exists() {
         return Err(AppError::other(
@@ -1228,7 +1250,13 @@ fn rebase_interactive_continue_impl(path: &str) -> AppResult<OpOutcome> {
             clear_interactive_rebase_state(&repo)?;
             if let Some(pause) = outcome.pause_at {
                 apply_replay_tip(&repo, pause.tip, &state.head_ref)?;
-                write_pause_state(&repo, &state.base_oid, &state.start_oid, &state.head_ref, &pause)?;
+                write_pause_state(
+                    &repo,
+                    &state.base_oid,
+                    &state.start_oid,
+                    &state.head_ref,
+                    &pause,
+                )?;
                 return Ok(OpOutcome::status_message(
                     "paused",
                     format!(
@@ -1307,7 +1335,7 @@ fn cherry_pick_impl(path: &str, oid: &str, record_origin: bool) -> AppResult<OpO
         return Ok(OpOutcome {
             status: "conflicts".into(),
             message: "Cherry-pick has conflicts to resolve".into(),
-        undo_token: None,
+            undo_token: None,
         });
     }
 
@@ -1446,8 +1474,8 @@ pub fn cherry_pick_continue(path: &str) -> AppResult<OpOutcome> {
             return Ok(OpOutcome {
                 status: "conflicts".into(),
                 message: "Conflicts are still unresolved.".into(),
-            undo_token: None,
-        });
+                undo_token: None,
+            });
         }
         let queue_path = repo.path().join("gitmoire-cherry-pick.json");
         let queue: Option<PickQueue> = match std::fs::read(queue_path) {
@@ -1487,7 +1515,7 @@ pub fn cherry_pick_continue(path: &str) -> AppResult<OpOutcome> {
         Ok(OpOutcome {
             status: "ok".into(),
             message: "Cherry-pick complete".into(),
-        undo_token: None,
+            undo_token: None,
         })
     })
 }
