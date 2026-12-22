@@ -22,7 +22,7 @@ const DEMO_TASKS: Task[] = [
   {
     id: 'fix-graph-lanes',
     key: 'DEM-42',
-    title: 'Graph lanes overlap after a large octopus merge',
+    title: 'Prioritize inbox tasks when the Linear API rate-limits',
     status: 'open',
     url: 'https://linear.app/demo/issue/DEM-42',
     provider: 'linear',
@@ -138,7 +138,7 @@ interface TasksState {
   selectedRepoPath: string | null;
   tasksMdExistsByRepo: Record<string, boolean>;
   lastLoadTarget: { repoPath: string | null; projectId: string | null } | null;
-  load: (repoPath: string | null, projectId: string | null, force?: boolean) => Promise<void> | void;
+  load: (repoPath: string | null, projectId: string | null, force?: boolean) => Promise<void>;
   reloadRepoSensitiveProviders: (repoPath: string | null, projectId: string | null) => Promise<void>;
   onProviderToggle: () => Promise<void>;
   select: (task: Task | null, repoPath?: string | null) => void;
@@ -191,65 +191,65 @@ export const useTasks = create<TasksState>((set, get) => ({
     });
     loadInFlightBySource.set(sourceKey, tracked);
     const run = async () => {
-    if (!isTauri()) {
-      if (repoPath) {
-        set((state) => ({ tasksMdExistsByRepo: { ...state.tasksMdExistsByRepo, [repoPath]: true } }));
+      if (!isTauri()) {
+        if (repoPath) {
+          set((state) => ({ tasksMdExistsByRepo: { ...state.tasksMdExistsByRepo, [repoPath]: true } }));
+        }
+        const bucket: TaskProviderListResult[] = [
+          {
+            provider: 'linear',
+            tasks: DEMO_TASKS.filter((task) => task.provider === 'linear'),
+            error: null,
+            connect: { kind: 'connected' },
+          },
+          {
+            provider: 'tasks-md',
+            tasks: DEMO_TASKS.filter((task) => task.provider === 'tasks-md'),
+            error: null,
+            connect: { kind: 'connected' },
+          },
+        ];
+        set((state) => ({
+          cacheBySource: { ...state.cacheBySource, [sourceKey]: bucket },
+          loadedAtBySource: { ...state.loadedAtBySource, [sourceKey]: Date.now() },
+          tasksMdExistsByRepo: applyTasksMdExists(repoPath, bucket, state.tasksMdExistsByRepo),
+        }));
+        get().syncSelectionAfterLoad(repoPath, bucket);
+        return;
       }
-      const bucket: TaskProviderListResult[] = [
-        {
-          provider: 'linear',
-          tasks: DEMO_TASKS.filter((task) => task.provider === 'linear'),
-          error: null,
-          connect: { kind: 'connected' },
-        },
-        {
-          provider: 'tasks-md',
-          tasks: DEMO_TASKS.filter((task) => task.provider === 'tasks-md'),
-          error: null,
-          connect: { kind: 'connected' },
-        },
-      ];
+      const loadStartRepoReloadSeq = get().repoReloadSeqBySource[sourceKey] ?? 0;
+      const generation = (get().loadGenerationBySource[sourceKey] ?? 0) + 1;
       set((state) => ({
-        cacheBySource: { ...state.cacheBySource, [sourceKey]: bucket },
-        loadedAtBySource: { ...state.loadedAtBySource, [sourceKey]: Date.now() },
-        tasksMdExistsByRepo: applyTasksMdExists(repoPath, bucket, state.tasksMdExistsByRepo),
+        loading: true,
+        loadGenerationBySource: { ...state.loadGenerationBySource, [sourceKey]: generation },
       }));
-      get().syncSelectionAfterLoad(repoPath, bucket);
-      return;
-    }
-    const loadStartRepoReloadSeq = get().repoReloadSeqBySource[sourceKey] ?? 0;
-    const generation = (get().loadGenerationBySource[sourceKey] ?? 0) + 1;
-    set((state) => ({
-      loading: true,
-      loadGenerationBySource: { ...state.loadGenerationBySource, [sourceKey]: generation },
-    }));
-    try {
-      const ctx = buildTaskProviderContext(repoPath, projectId);
-      const providers = listTaskProviders();
-      const enabled = (id: string) => taskProviderEnabled(id);
-      const fetched = await listTasksFromProviders(providers, ctx, { projectId }, enabled);
-      if (get().loadGenerationBySource[sourceKey] !== generation) return;
-      const currentRepoReloadSeq = get().repoReloadSeqBySource[sourceKey] ?? 0;
-      const previous = get().cacheBySource[sourceKey] ?? [];
-      const bucket = bucketForFullLoad(
-        fetched,
-        previous,
-        loadStartRepoReloadSeq,
-        currentRepoReloadSeq,
-        enabled,
-      );
-      set((state) => ({
-        cacheBySource: { ...state.cacheBySource, [sourceKey]: bucket },
-        loadedAtBySource: { ...state.loadedAtBySource, [sourceKey]: Date.now() },
-        loading: false,
-        tasksMdExistsByRepo: applyTasksMdExists(repoPath, bucket, state.tasksMdExistsByRepo),
-      }));
-      get().syncSelectionAfterLoad(repoPath, bucket);
-    } catch {
-      if (get().loadGenerationBySource[sourceKey] === generation) {
-        set({ loading: false });
+      try {
+        const ctx = buildTaskProviderContext(repoPath, projectId);
+        const providers = listTaskProviders();
+        const enabled = (id: string) => taskProviderEnabled(id);
+        const fetched = await listTasksFromProviders(providers, ctx, { projectId }, enabled);
+        if (get().loadGenerationBySource[sourceKey] !== generation) return;
+        const currentRepoReloadSeq = get().repoReloadSeqBySource[sourceKey] ?? 0;
+        const previous = get().cacheBySource[sourceKey] ?? [];
+        const bucket = bucketForFullLoad(
+          fetched,
+          previous,
+          loadStartRepoReloadSeq,
+          currentRepoReloadSeq,
+          enabled,
+        );
+        set((state) => ({
+          cacheBySource: { ...state.cacheBySource, [sourceKey]: bucket },
+          loadedAtBySource: { ...state.loadedAtBySource, [sourceKey]: Date.now() },
+          loading: false,
+          tasksMdExistsByRepo: applyTasksMdExists(repoPath, bucket, state.tasksMdExistsByRepo),
+        }));
+        get().syncSelectionAfterLoad(repoPath, bucket);
+      } catch {
+        if (get().loadGenerationBySource[sourceKey] === generation) {
+          set({ loading: false });
+        }
       }
-    }
     };
     void run().finally(() => {
       release();
