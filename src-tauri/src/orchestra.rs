@@ -952,7 +952,14 @@ pub fn orchestra_write_file(run: String, name: String, contents: String) -> AppR
     Ok(path.to_string_lossy().into_owned())
 }
 
-pub const SKILL_BODY: &str = include_str!("../skills/gitmoire-orchestration/SKILL.md");
+fn skill_markdown_lf(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+pub fn skill_body() -> &'static str {
+    static BODY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BODY.get_or_init(|| skill_markdown_lf(include_str!("../skills/gitmoire-orchestration/SKILL.md")))
+}
 
 pub const OPENCODE_PLUGIN_NAME: &str = "gitmoire-notify";
 pub const OPENCODE_PLUGIN_SERVER: &str = include_str!("../plugins/gitmoire-notify/index.ts");
@@ -1095,7 +1102,8 @@ fn skill_file() -> Option<PathBuf> {
 pub fn orchestra_skill_status() -> SkillStatus {
     match skill_file() {
         Some(path) => SkillStatus {
-            installed: fs::read_to_string(&path).is_ok_and(|s| s == SKILL_BODY),
+            installed: fs::read_to_string(&path)
+                .is_ok_and(|s| skill_markdown_lf(&s) == *skill_body()),
             path: path.to_string_lossy().into_owned(),
         },
         None => SkillStatus {
@@ -1111,7 +1119,7 @@ pub fn orchestra_install_skill() -> AppResult<SkillStatus> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
-    fs::write(&path, SKILL_BODY)?;
+    fs::write(&path, skill_body())?;
     Ok(SkillStatus {
         installed: true,
         path: path.to_string_lossy().into_owned(),
@@ -1288,7 +1296,7 @@ mod tests {
 
     #[test]
     fn skill_has_frontmatter() {
-        assert!(SKILL_BODY.starts_with(
+        assert!(skill_body().starts_with(
             "---
 name: gitmoire-orchestration
 "

@@ -818,6 +818,9 @@ pub fn resolve_path(path: &str, cwd: Option<&str>) -> String {
             })
             .unwrap_or_else(|| path.to_string());
     }
+    if path.starts_with('/') && !path.starts_with("//") {
+        return path.to_string();
+    }
     let p = Path::new(path);
     if p.is_absolute() {
         return path.to_string();
@@ -1228,12 +1231,15 @@ fn sh_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
+fn shell_lf(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
 fn unix_shim(app: &Path, kind: &str) -> String {
-    include_str!("../cli/gitmoire.sh")
-        .replace("\r\n", "\n")
+    shell_lf(include_str!("../cli/gitmoire.sh"))
         .replace("@APP@", &sh_quote(&app.to_string_lossy()))
         .replace("@KIND@", kind)
-        .replace("@HELP@", HELP.trim_end())
+        .replace("@HELP@", &shell_lf(HELP.trim_end()))
 }
 
 fn windows_sh_shim(exe: &Path) -> String {

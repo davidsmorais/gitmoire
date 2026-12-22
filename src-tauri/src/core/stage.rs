@@ -267,6 +267,9 @@ pub fn discard_all(path: &str) -> AppResult<Vec<String>> {
         let mut builder = git2::build::CheckoutBuilder::new();
         builder.force().update_index(false);
         repo.checkout_index(None, Some(&mut builder))?;
+        let mut index = repo.index()?;
+        index.read(true)?;
+        index.write()?;
 
         let _ = super::lfs::smudge_repo(&repo);
         unstaged_paths(&repo)

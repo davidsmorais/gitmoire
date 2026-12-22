@@ -145,6 +145,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn library_path_keeps_entries_outside_the_appdir() {
         let scrubbed = path_list_without_appdir(
@@ -155,6 +156,7 @@ mod tests {
         assert_eq!(scrubbed, OsString::from("/usr/lib"));
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn library_path_drops_exact_appdir_and_children_only() {
         assert_eq!(
@@ -171,6 +173,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn path_list_drops_double_slash_and_empty_entries() {
         assert_eq!(
@@ -187,6 +190,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn overrides_undo_the_linuxdeploy_launcher_env() {
         // Captured from a real Arch AppImage launch (0.5.0).
