@@ -54,7 +54,7 @@ export function overallCheckStatus(entries: PullRequestCheckEntry[]): PullReques
 }
 
 export function forgeSupportsReview(kind: ForgeKind | null | undefined): boolean {
-  return kind === 'github' || kind === 'gitlab' || kind === 'bitbucket';
+  return kind === 'github' || kind === 'gitlab' || kind === 'bitbucket' || kind === 'gitea';
 }
 
 export function forgeNoun(
@@ -91,6 +91,8 @@ export function pullRequestCheckoutSpec(
         localBranch: `pr/${pr.number}`,
         track: false,
       };
+    case 'gitea':
+      return { sourceRef: `refs/pull/${pr.number}/head`, localBranch: `pr/${pr.number}`, track: false };
   }
 }
 

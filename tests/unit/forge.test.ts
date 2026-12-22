@@ -6,6 +6,8 @@ import {
   bitbucketServerForgeProvider,
   createForgeProvider,
   forgeIssuePrompt,
+  giteaApiBase,
+  giteaForgeProvider,
   githubApiBase,
   githubForgeProvider,
   gitlabForgeProvider,
@@ -111,6 +113,18 @@ describe('parseForgeRemote', () => {
     const remote = parseForgeRemote('git@git.corp.dev:team/api.git', { accountProvider: 'gitlab-self' });
     expect(remote).toMatchObject({ kind: 'gitlab', host: 'git.corp.dev', owner: 'team', repo: 'api' });
   });
+
+  it('parses Codeberg and hostname-gitea remotes by default', () => {
+    const codeberg = parseForgeRemote('https://codeberg.org/acme/app.git');
+    expect(codeberg).toMatchObject({ kind: 'gitea', host: 'codeberg.org', owner: 'acme', repo: 'app' });
+    const forgejo = parseForgeRemote('git@forgejo.corp.dev:team/api.git');
+    expect(forgejo).toMatchObject({ kind: 'gitea', host: 'forgejo.corp.dev', owner: 'team', repo: 'api' });
+  });
+
+  it('parses Gitea remotes on custom hosts when the connected account is Gitea', () => {
+    const remote = parseForgeRemote('git@git.corp.dev:team/api.git', { accountProvider: 'gitea-self' });
+    expect(remote).toMatchObject({ kind: 'gitea', host: 'git.corp.dev', owner: 'team', repo: 'api' });
+  });
 });
 
 describe('createForgeProvider', () => {
@@ -133,6 +147,12 @@ describe('createForgeProvider', () => {
     const { http } = fakeHttp(() => ({ status: 200, body: '{}' }));
     const azure = parseForgeRemote('https://dev.azure.com/contoso/Portal/_git/portal');
     expect(azure && createForgeProvider(azure, http)?.kind).toBe('azure');
+  });
+
+  it('creates a provider for gitea and codeberg', () => {
+    const { http } = fakeHttp(() => ({ status: 200, body: '[]' }));
+    const codeberg = parseForgeRemote('https://codeberg.org/acme/app.git');
+    expect(codeberg && createForgeProvider(codeberg, http)?.kind).toBe('gitea');
   });
 });
 
@@ -1676,5 +1696,130 @@ describe('read-only issues', () => {
     expect(prompt).toContain('Lane assignment collides.');
     expect(prompt).toContain('Issue: https://github.com/demo/gitmoire/issues/31');
     expect(prompt).not.toContain('\n\n\n');
+  });
+});
+
+describe('giteaForgeProvider', () => {
+  const giteaRemote = () => {
+    const remote = parseForgeRemote('https://codeberg.org/acme/app.git');
+    if (!remote) throw new Error('expected a parsed remote');
+    return remote;
+  };
+
+  const samplePull = (overrides: Record<string, unknown> = {}) => ({
+    number: 7,
+    title: 'Add Gitea adapter',
+    html_url: 'https://codeberg.org/acme/app/pulls/7',
+    state: 'open',
+    draft: false,
+    merged: false,
+    merged_at: null,
+    created_at: '2026-08-20T10:00:00Z',
+    updated_at: '2026-08-21T11:30:00Z',
+    body: 'Adapter body',
+    user: { login: 'dara', avatar_url: 'https://avatars.example/dara' },
+    head: { ref: 'feature/gitea', sha: 'abc123', repo: { full_name: 'acme/app' } },
+    base: { ref: 'main', sha: 'def456' },
+    ...overrides,
+  });
+
+  it('uses /api/v1 on the remote host', () => {
+    expect(giteaApiBase('https', 'codeberg.org')).toBe('https://codeberg.org/api/v1');
+  });
+
+  it('lists open pull requests with pagination params', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify([samplePull(), samplePull({ number: 6, draft: true })]),
+    }));
+    const prs = await giteaForgeProvider(giteaRemote(), http).listOpenPullRequests();
+    expect(calls[0].url).toBe(
+      'https://codeberg.org/api/v1/repos/acme/app/pulls?state=open&sort=recentupdate&page=1&limit=50',
+    );
+    expect(prs[0]).toMatchObject({
+      number: 7,
+      author: 'dara',
+      authorAvatarUrl: 'https://avatars.example/dara',
+      sourceBranch: 'feature/gitea',
+      targetBranch: 'main',
+      isDraft: false,
+      isFromFork: false,
+      headSha: 'abc123',
+    });
+    expect(prs[1].isDraft).toBe(true);
+  });
+
+  it('fetches a second page while the first page is full', async () => {
+    const fullPage = Array.from({ length: 50 }, (_, index) =>
+      samplePull({ number: index + 1 }),
+    );
+    const { http, calls } = fakeHttp((request) => {
+      if (request.url.includes('page=1')) {
+        return { status: 200, body: JSON.stringify(fullPage) };
+      }
+      return { status: 200, body: JSON.stringify([samplePull({ number: 99 })]) };
+    });
+    const prs = await giteaForgeProvider(giteaRemote(), http).listOpenPullRequests();
+    expect(calls.some((call) => call.url.includes('page=2'))).toBe(true);
+    expect(prs).toHaveLength(51);
+  });
+
+  it('creates a pull request with draft and reviewers', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify(samplePull({ draft: true })),
+    }));
+    const pr = await giteaForgeProvider(giteaRemote(), http).createPullRequest({
+      title: 'Draft feature',
+      body: 'Body',
+      sourceBranch: 'feature/gitea',
+      targetBranch: 'main',
+      draft: true,
+      reviewerIds: ['maly'],
+    });
+    const payload = JSON.parse(calls[0].body ?? '{}') as Record<string, unknown>;
+    expect(payload).toMatchObject({
+      draft: true,
+      reviewers: ['maly'],
+      head: 'feature/gitea',
+      base: 'main',
+    });
+    expect(pr.isDraft).toBe(true);
+  });
+
+  it('resolves author avatars from commit metadata', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify({ author: { avatar_url: 'https://avatars.example/commit' } }),
+    }));
+    const url = await giteaForgeProvider(giteaRemote(), http).authorAvatar({
+      email: 'd@example.com',
+      sha: 'abc123',
+    });
+    expect(calls[0].url).toBe('https://codeberg.org/api/v1/repos/acme/app/commits/abc123');
+    expect(url).toBe('https://avatars.example/commit');
+  });
+
+  it('lists reviewer candidates from collaborators', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 200,
+      body: JSON.stringify([
+        { id: 1, login: 'maly', full_name: 'Maly', avatar_url: 'https://avatars.example/maly' },
+      ]),
+    }));
+    const users = await giteaForgeProvider(giteaRemote(), http).listReviewerCandidates();
+    expect(calls[0].url).toContain('/collaborators');
+    expect(users[0]).toMatchObject({ id: '1', username: 'maly', name: 'Maly' });
+  });
+
+  it('rejects inline review comments with a clear error', async () => {
+    const { http } = fakeHttp(() => ({ status: 200, body: '{}' }));
+    await expect(
+      giteaForgeProvider(giteaRemote(), http).submitReview({
+        number: 7,
+        body: 'Summary',
+        comments: [{ path: 'a.ts', startLine: null, endLine: 2, side: 'new', body: 'Fix' }],
+      }),
+    ).rejects.toMatchObject({ message: expect.stringContaining('Inline review comments') });
   });
 });

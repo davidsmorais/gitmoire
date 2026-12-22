@@ -77,5 +77,14 @@ describe('forgeFileUrl', () => {
   it('labels forge kinds', () => {
     expect(forgeLabel('bitbucket-server')).toBe('Bitbucket');
     expect(forgeLabel('azure')).toBe('Azure DevOps');
+    expect(forgeLabel('gitea')).toBe('Gitea');
+  });
+
+  it('builds Gitea commit and file links', () => {
+    const r = remote('https://codeberg.org/acme/app.git');
+    expect(forgeCommitUrl(r, oid)).toBe('https://codeberg.org/acme/app/commit/abc1234def');
+    expect(forgeFileUrl(r, oid, 'src/a.ts', { start: 2, end: 3 })).toBe(
+      'https://codeberg.org/acme/app/src/commit/abc1234def/src/a.ts#L2-L3',
+    );
   });
 });

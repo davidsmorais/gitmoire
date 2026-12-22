@@ -46,6 +46,9 @@ fn auth_headers(
         "bitbucket-server" => {
             headers.push(("authorization".to_string(), format!("Bearer {token}")));
         }
+        "gitea" | "gitea-self" => {
+            headers.push(("authorization".to_string(), format!("token {token}")));
+        }
         "azure" => {
             let basic = base64::engine::general_purpose::STANDARD.encode(format!(":{token}"));
             headers.push(("authorization".to_string(), format!("Basic {basic}")));
@@ -176,6 +179,21 @@ mod tests {
         let basic = base64::engine::general_purpose::STANDARD.encode(":pat");
         assert!(headers.contains(&("authorization".to_string(), format!("Basic {basic}"))));
         assert!(headers.contains(&("user-agent".to_string(), "gitmoire".to_string())));
+    }
+
+    #[test]
+    fn gitea_auth_uses_the_token_authorization_scheme() {
+        let headers = auth_headers("gitea", "pat", None).unwrap();
+        assert!(headers.contains(&("authorization".to_string(), "token pat".to_string())));
+        let self_hosted = auth_headers("gitea-self", "pat", None).unwrap();
+        assert!(self_hosted.contains(&("authorization".to_string(), "token pat".to_string())));
+    }
+
+    #[test]
+    fn gitea_host_binding_rejects_unrelated_hosts() {
+        assert!(url_host_allowed("gitea.corp.dev", "gitea.corp.dev"));
+        assert!(!url_host_allowed("gitea.corp.dev", "evilgitea.corp.dev"));
+        assert!(!url_host_allowed("codeberg.org", "github.com"));
     }
 
     #[test]

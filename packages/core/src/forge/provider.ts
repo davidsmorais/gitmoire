@@ -19,6 +19,7 @@ import { gitlabForgeProvider } from './providers/gitlab';
 import { bitbucketForgeProvider } from './providers/bitbucket';
 import { bitbucketServerForgeProvider } from './providers/bitbucketServer';
 import { azureForgeProvider } from './providers/azure';
+import { giteaForgeProvider } from './providers/gitea';
 
 export interface ForgeProvider {
   readonly kind: ForgeRemote['kind'];
@@ -53,5 +54,7 @@ export function createForgeProvider(remote: ForgeRemote, http: HttpClient): Forg
       return bitbucketServerForgeProvider(remote, http);
     case 'azure':
       return azureForgeProvider(remote, http);
+    case 'gitea':
+      return giteaForgeProvider(remote, http);
   }
 }

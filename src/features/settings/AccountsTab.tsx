@@ -38,7 +38,16 @@ import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { confirmDialog } from '@/components/confirm';
 import { Field, SettingCard } from './SettingCard';
 
-type ProviderKind = 'github' | 'gitlab' | 'gitlab-self' | 'bitbucket' | 'bitbucket-server' | 'azure' | 'other';
+type ProviderKind =
+  | 'github'
+  | 'gitlab'
+  | 'gitlab-self'
+  | 'bitbucket'
+  | 'bitbucket-server'
+  | 'azure'
+  | 'gitea'
+  | 'gitea-self'
+  | 'other';
 
 interface ProviderPreset {
   label: string;
@@ -97,6 +106,22 @@ const PROVIDERS: Record<ProviderKind, ProviderPreset> = {
     tokenUrl: () => 'https://dev.azure.com/_usersSettings/tokens',
     tokenHint: 'Personal access token with Code (Read & write) scope',
     usernameHint: 'username (any label; Azure authenticates on the token)',
+  },
+  gitea: {
+    label: 'Codeberg',
+    defaultHost: 'codeberg.org',
+    hostEditable: false,
+    tokenUrl: () => 'https://codeberg.org/user/settings/applications',
+    tokenHint: 'Access token with read and write repository scope',
+    usernameHint: 'username (detected from the token)',
+  },
+  'gitea-self': {
+    label: 'Gitea / Forgejo (self-hosted)',
+    defaultHost: '',
+    hostEditable: true,
+    tokenUrl: (host) => (host ? `https://${host}/user/settings/applications` : null),
+    tokenHint: 'Access token with read and write repository scope',
+    usernameHint: 'username (detected from the token)',
   },
   other: {
     label: 'Other host',
@@ -212,6 +237,26 @@ async function validateToken(
           }
           if (res.status === 401 || res.status === 403) {
             throw new Error(`GitLab rejected the token (${res.status})`);
+          }
+        } catch (error) {
+          if ((error as Error).message?.includes('rejected')) throw error;
+        }
+      }
+      return 'unreachable';
+    }
+    if (provider === 'gitea' || provider === 'gitea-self') {
+      for (const scheme of ['https', 'http']) {
+        try {
+          const res = await ipc.httpRequest({
+            url: `${scheme}://${host}/api/v1/user`,
+            method: 'GET',
+            headers: { authorization: `token ${token}`, 'user-agent': 'gitmoire' },
+          });
+          if (res.status === 200) {
+            return { login: (JSON.parse(res.body) as { login: string }).login };
+          }
+          if (res.status === 401 || res.status === 403) {
+            throw new Error(`Gitea rejected the token (${res.status})`);
           }
         } catch (error) {
           if ((error as Error).message?.includes('rejected')) throw error;
