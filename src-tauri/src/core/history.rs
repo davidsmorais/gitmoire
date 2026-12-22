@@ -687,7 +687,7 @@ fn commit_matches_path_and_content(
     if !need_diff {
         return Ok(true);
     }
-    let Some(diff) = commit_diff_paths(repo, commit)?. else {
+    let Some(diff) = commit_diff_paths(repo, commit)? else {
         return Ok(false);
     };
     if let Some(path_q) = path_needle {
@@ -819,14 +819,13 @@ pub fn search(path: &str, query: HistorySearchQuery) -> AppResult<HistorySearch>
     let content_regex = query.content_regex.unwrap_or(false);
     let expensive_filters = path_needle.is_some() || content_needle.is_some();
     let content_pattern = if content_regex {
-        let Some(content_q) = content_needle.as_deref() else {
-            None
-        };
-        content_q.map(|pattern| {
-            Regex::new(pattern).map_err(|error| {
-                AppError::other(format!("Invalid content regex: {error}"))
+        content_needle
+            .as_deref()
+            .map(|pattern| {
+                Regex::new(pattern)
+                    .map_err(|error| AppError::other(format!("Invalid content regex: {error}")))
             })
-        }).transpose()?
+            .transpose()?
     } else {
         None
     };
