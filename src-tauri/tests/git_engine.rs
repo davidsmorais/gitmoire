@@ -3438,7 +3438,7 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             author: None,
             branch: None,
         
-            ..Default::default(),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -3457,7 +3457,7 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             author: None,
             branch: None,
         
-            ..Default::default(),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -3471,7 +3471,7 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             author: None,
             branch: None,
         
-            ..Default::default(),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -3484,7 +3484,7 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             author: None,
             branch: None,
         
-            ..Default::default(),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -3509,7 +3509,7 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             author: Some(author_name.to_uppercase()),
             branch: None,
         
-            ..Default::default(),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -3523,7 +3523,7 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             author: Some(author_name),
             branch: None,
         
-            ..Default::default(),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -3536,7 +3536,7 @@ fn history_search_lists_match_positions_in_the_displayed_walk() {
             author: Some("nobody-else".into()),
             branch: None,
         
-            ..Default::default(),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -5572,7 +5572,7 @@ fn history_cache_reflects_new_commits_and_ref_changes() {
             author: None,
             branch: None,
         
-            ..Default::default(),
+            ..Default::default()
         },
     )
     .unwrap();
