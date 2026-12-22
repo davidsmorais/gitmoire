@@ -4,11 +4,12 @@ import {
   type Task,
 } from '@darkmagicstudios/core';
 import { toast } from 'sonner';
-import { ipc, isTauri } from '@/core/ipc';
+import { ipc } from '@/core/ipc';
 import { useUndo } from '@/features/history/undoStore';
 import { normalizeRepoPath } from '@/features/home/projectsStore';
 import { useRepo } from '@/features/repository/store';
 import { DEFAULT_TASK_BRANCH_TEMPLATE, useSettings } from '@/features/settings/store';
+import { runTaskBranchCreatedHook } from './providerHooks';
 
 export function taskBranchTrackingKey(mainRepoPath: string, branch: string): string {
   return `${normalizeRepoPath(mainRepoPath)}\0${branch.trim()}`;
@@ -37,6 +38,7 @@ export async function createBranchFromTask(task: Task): Promise<{ branch: string
   const names = new Set(branches.map((entry) => entry.name));
   const branch = uniquifyBranchName(base, (name) => names.has(name));
   const created = !names.has(branch);
+  const mainPath = repo.mainPath ?? repo.path;
   if (created) {
     await useUndo.getState().tracked({
       path: repo.path,
@@ -46,21 +48,14 @@ export async function createBranchFromTask(task: Task): Promise<{ branch: string
       action: () => ipc.createBranch(repo.path, branch, repo.headOid ?? null, false),
     });
   }
+  recordTaskBranchLink(mainPath, branch, task);
+  await runTaskBranchCreatedHook(task, branch, mainPath);
   await useUndo.getState().tracked({
     path: repo.path,
     kind: 'checkout',
     label: `checkout ${branch}`,
     action: () => ipc.checkout(repo.path, branch),
   });
-  const mainPath = repo.mainPath ?? repo.path;
-  recordTaskBranchLink(mainPath, branch, task);
   toast.success(created ? `Created and checked out ${branch}` : `Checked out existing branch ${branch}`);
-  if (task.provider === 'linear' && isTauri()) {
-    const { notifyLinearWorkStarted } = await import('@/features/linear/writebackActions');
-    const issues = await import('@/features/linear/store');
-    const linearIssues = Object.values(issues.useLinear.getState().issuesByProject).flat();
-    const match = linearIssues.find((issue) => issue.id === task.id);
-    if (match) notifyLinearWorkStarted(match, mainPath, branch);
-  }
   return { branch, created };
 }

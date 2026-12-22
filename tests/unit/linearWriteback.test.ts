@@ -237,7 +237,11 @@ const settingsState = vi.hoisted(() => ({
         : null,
     );
   }),
-  linearIssueForBranch: (key: string) => settingsState.linearIssueByBranchKey[key] ?? null,
+  linearIssueForBranch: (key: string) => {
+    const entry = settingsState.linearIssueByBranchKey[key];
+    if (!entry || entry.provider !== 'linear') return null;
+    return entry;
+  },
 }));
 
 vi.mock('@/features/settings/store', () => ({

@@ -1,13 +1,12 @@
 import {
   LINEAR_KEY_PROVIDER,
-  fetchLinearMyIssues,
+  fetchLinearMyIssuesForTasks,
   fetchLinearProjects,
   linearQuery,
   mapLinearIssue,
-  sortLinearIssues,
 } from '../../linear/client';
-import type { LinearIssue } from '../../linear/types';
-import type { Task, TaskProvider } from '../types';
+import { linearIssueToTask } from '../linearTask';
+import type { TaskProvider } from '../types';
 
 const ISSUE_BY_ID = `
   id
@@ -23,25 +22,6 @@ const ISSUE_BY_ID = `
   labels { nodes { name } }
 `;
 
-function linearToTask(issue: LinearIssue): Task {
-  const status =
-    issue.stateType === 'completed' || issue.stateType === 'canceled'
-      ? 'done'
-      : issue.stateType === 'started'
-        ? 'open'
-        : 'open';
-  return {
-    id: issue.id,
-    key: issue.identifier,
-    title: issue.title,
-    status,
-    url: issue.url || null,
-    provider: 'linear',
-    group: issue.projectId,
-    description: issue.description,
-  };
-}
-
 export const linearTaskProvider: TaskProvider = {
   meta: {
     id: 'linear',
@@ -52,10 +32,17 @@ export const linearTaskProvider: TaskProvider = {
       branchFromTask: true,
       externalUrl: true,
       requiresNetwork: true,
+      supportsDoneTasks: true,
+      reloadOnRepoChange: false,
     },
+    requiresRepoProject: true,
+    disconnectedHint: 'Connect Linear in Settings → Issues.',
+    doneFilterEmptyHint: 'No completed issues in this project.',
+    opensSettingsOnDisconnected: true,
   },
   idPattern: /\b([A-Z][A-Z0-9]+-\d+)\b/g,
   connect: async (ctx) => {
+    if (!ctx.projectId) return { kind: 'disconnected', reason: 'not_configured' };
     if (!ctx.getApiKey) return { kind: 'disconnected', reason: 'not_configured' };
     const key = await ctx.getApiKey(LINEAR_KEY_PROVIDER);
     if (!key?.trim()) return { kind: 'disconnected', reason: 'not_configured' };
@@ -66,20 +53,17 @@ export const linearTaskProvider: TaskProvider = {
     if (!key?.trim() || !ctx.httpRequest) return [];
     return fetchLinearProjects((request) => ctx.httpRequest!(request), key);
   },
-  listMyTasks: async (ctx, query) => {
+  listMyTasks: async (ctx) => {
     const key = await ctx.getApiKey?.(LINEAR_KEY_PROVIDER);
     if (!key?.trim() || !ctx.httpRequest) return [];
     const http = (request: Parameters<NonNullable<typeof ctx.httpRequest>>[0]) => ctx.httpRequest!(request);
-    const projectId = query?.projectId ?? ctx.projectId ?? null;
-    const issues = await fetchLinearMyIssues(http, key, projectId);
+    const projectId = ctx.projectId ?? null;
+    const issues = await fetchLinearMyIssuesForTasks(http, key, projectId);
     const projects = await fetchLinearProjects(http, key);
     const projectName = new Map(projects.map((project) => [project.id, project.name]));
-    return sortLinearIssues(issues).map((issue) => {
-      const task = linearToTask(issue);
-      if (issue.projectId && projectName.has(issue.projectId)) {
-        task.group = projectName.get(issue.projectId) ?? task.group;
-      }
-      return task;
+    return issues.map((issue) => {
+      const group = issue.projectId && projectName.has(issue.projectId) ? projectName.get(issue.projectId)! : issue.projectId;
+      return linearIssueToTask(issue, group ?? null);
     });
   },
   getTask: async (ctx, idOrKey) => {
@@ -97,13 +81,13 @@ export const linearTaskProvider: TaskProvider = {
           { id: token },
         );
         const mapped = mapLinearIssue(data.issue as Parameters<typeof mapLinearIssue>[0]);
-        if (mapped) return linearToTask(mapped);
+        if (mapped) return linearIssueToTask(mapped, mapped.projectId);
       } catch {
-        /* fall through */
+        return null;
       }
     }
-    const issues = await fetchLinearMyIssues(http, key, null);
+    const issues = await fetchLinearMyIssuesForTasks(http, key, ctx.projectId ?? null);
     const match = issues.find((issue) => issue.id === token || issue.identifier.toLowerCase() === token.toLowerCase());
-    return match ? linearToTask(match) : null;
+    return match ? linearIssueToTask(match, match.projectId) : null;
   },
 };

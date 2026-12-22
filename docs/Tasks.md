@@ -1,6 +1,8 @@
 # Task providers
 
-gitmoire loads **your** tasks from connected providers in the sidebar **Issues** section. This slice ships **Linear** and a local **TASKS.md** file; ClickUp, Todoist, Jira, and Plane will plug into the same adapter later.
+gitmoire loads **your** tasks from connected providers in the sidebar **Issues** section. This slice ships **Linear** and a local **TASKS.md** file; ClickUp, Todoist, Jira, and Plane plug into the same adapter later.
+
+The **Issues** section shows when GitHub/GitLab/Bitbucket issues are enabled for the open repo, when a **Linear project** is mapped for that repo, or when **`TASKS.md` exists** and the TASKS.md provider is enabled. Connect keys, map projects, and edit the branch template under **Settings → Issues**.
 
 ## Linear
 
@@ -9,7 +11,9 @@ gitmoire loads **your** tasks from connected providers in the sidebar **Issues**
 3. Save a **personal API key** (stored in the OS keychain, not in config).
 4. Switch to **Repository** scope, pick your repo, and map a **Linear project**.
 
-Assigned issues in that project appear under **Issues**, grouped with other providers.
+Assigned issues in that project appear under **Issues**, including **Done** and **All** filters. Linear rows support the same actions as before: **New worktree**, **Deliver to orchestrator**, **Open in browser**, and **Copy agent prompt** (right-click or the row actions button). Priority badges and label text are included in sidebar search.
+
+Without a mapped project, gitmoire does **not** list every assigned Linear issue in every repository.
 
 ## TASKS.md
 
@@ -28,7 +32,7 @@ Add a `TASKS.md` file at the **repository root**. Checkbox lines become tasks:
 - Checkboxes **inside fenced code blocks** are ignored.
 - Tasks are matched by a **slug** of the title (duplicate titles get `-2`, `-3`, … suffixes).
 - gitmoire **reads only** — it never writes to `TASKS.md`.
-- When the file changes on disk, the app refreshes tasks on the next repository watcher tick.
+- When the file changes on disk, the app refreshes TASKS.md tasks on the next repository watcher tick.
 
 No network or credentials are required.
 
@@ -38,5 +42,6 @@ Select a task in the sidebar, then **Create branch**. gitmoire uses the **branch
 
 - `{id}` — task key when present (e.g. `ENG-12`), otherwise the task id.
 - `{slug}` — a git-safe slug from the title.
+- When the id already equals the slug (typical TASKS.md ids), the template collapses `{id}-{slug}` to a single segment.
 
-The branch is linked to the task for this repository (same mapping Linear write-back uses). If the name already exists, gitmoire appends `-2`, `-3`, …
+The branch is linked to the task for this repository before checkout. Linear write-back uses the task on the row, not a separate issues cache. If the name already exists, gitmoire appends `-2`, `-3`, …

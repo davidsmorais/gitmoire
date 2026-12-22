@@ -52,6 +52,6 @@ export * from './tasks/errors';
 export * from './tasks/registry';
 export * from './tasks/aggregate';
 export * from './tasks/registerBuiltinProviders';
-export * from './tasks/taskPrompt';
+export * from './tasks/linearTask';
 export * from './stats/types';
 export * from './stats/format';

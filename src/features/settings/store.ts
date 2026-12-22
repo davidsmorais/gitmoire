@@ -961,6 +961,7 @@ interface SettingsState {
   linearIssueByBranchKey: Record<string, LinearBranchIssueRef>;
   taskBranchTemplate: string;
   taskProviderDisabled: Record<string, boolean>;
+  taskProviderToggleEpoch: number;
   editorId: string | null;
   profiles: IdentityProfile[];
   statsAliases: string[];
@@ -1246,6 +1247,7 @@ export const useSettings = create<SettingsState>()(
       linearIssueByBranchKey: {},
       taskBranchTemplate: DEFAULT_TASK_BRANCH_TEMPLATE,
       taskProviderDisabled: {},
+      taskProviderToggleEpoch: 0,
       editorId: null,
       reduceMotion:
         typeof window !== 'undefined' &&
@@ -1460,7 +1462,7 @@ export const useSettings = create<SettingsState>()(
       },
       linearIssueForBranch: (key) => {
         const entry = get().taskBranchFor(key);
-        if (!entry) return null;
+        if (!entry || entry.provider !== 'linear') return null;
         return {
           ...entry,
           issueId: entry.taskId,
@@ -1495,7 +1497,7 @@ export const useSettings = create<SettingsState>()(
         const taskProviderDisabled = { ...get().taskProviderDisabled };
         if (disabled) taskProviderDisabled[id] = true;
         else delete taskProviderDisabled[id];
-        set({ taskProviderDisabled });
+        set({ taskProviderDisabled, taskProviderToggleEpoch: get().taskProviderToggleEpoch + 1 });
       },
       isTaskProviderDisabled: (providerId) => Boolean(get().taskProviderDisabled[providerId]),
       setEditorId: (editorId) => set({ editorId }),

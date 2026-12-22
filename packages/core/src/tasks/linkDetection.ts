@@ -25,8 +25,9 @@ function extractKeys(text: string, pattern: RegExp): string[] {
 }
 
 export function resolveTaskFromBranchName(
-  _branch: string,
+  branch: string,
   mappingForBranch: TaskBranchMapping | null | undefined,
+  providers?: TaskLinkPatternProvider[],
 ): ResolvedTaskLink | null {
   if (mappingForBranch?.provider && mappingForBranch.taskId) {
     return {
@@ -35,6 +36,9 @@ export function resolveTaskFromBranchName(
       key: mappingForBranch.key,
       source: 'mapping',
     };
+  }
+  if (providers?.length) {
+    return resolveTaskFromText(branch, providers, () => null);
   }
   return null;
 }

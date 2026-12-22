@@ -11,6 +11,12 @@ export interface Task {
   provider: TaskProviderId;
   group: string | null;
   description?: string;
+  priority?: number;
+  labels?: string[];
+  stateName?: string;
+  branchName?: string;
+  projectId?: string | null;
+  stateType?: string;
 }
 
 export interface TaskListQuery {
@@ -37,6 +43,8 @@ export interface TaskProviderCapabilities {
   branchFromTask: boolean;
   externalUrl: boolean;
   requiresNetwork: boolean;
+  supportsDoneTasks: boolean;
+  reloadOnRepoChange: boolean;
 }
 
 export interface TaskProviderMeta {
@@ -44,15 +52,15 @@ export interface TaskProviderMeta {
   label: string;
   description: string;
   capabilities: TaskProviderCapabilities;
+  requiresRepoProject: boolean;
+  disconnectedHint?: string;
+  doneFilterEmptyHint?: string;
+  opensSettingsOnDisconnected?: boolean;
 }
 
 export interface TaskProviderProject {
   id: string;
   name: string;
-}
-
-export interface TaskProviderConnectInput {
-  apiKey?: string;
 }
 
 export interface TaskProviderContext {
@@ -90,3 +98,5 @@ export interface TaskBranchMapping {
   key: string | null;
   linkedAt: number;
 }
+
+export const EMPTY_TASK_PROVIDER_RESULTS: TaskProviderListResult[] = [];

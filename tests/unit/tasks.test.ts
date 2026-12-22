@@ -50,6 +50,12 @@ describe('branch template', () => {
       'ENG-12-fix-graph-lanes-overlap',
     );
     expect(applyBranchTemplate('{id}-{slug}', task({ id: 'alpha', title: '!!!' }))).toBe('alpha-task');
+    expect(applyBranchTemplate('{id}-{slug}', task({ id: 'alpha', title: 'Alpha' }))).toBe('alpha');
+    expect(applyBranchTemplate('{id}-{slug}', task({ id: 'same-2', title: 'Same' }))).toBe('same-2-same');
+  });
+
+  it('rejects ref segments with edge dots', () => {
+    expect(applyBranchTemplate('{slug}', task({ id: 'x', title: '.hidden.' }))).toBe('hidden');
   });
 
   it('sanitizes hard titles for git refs', () => {
@@ -75,6 +81,13 @@ describe('link detection', () => {
     expect(resolved?.source).toBe('mapping');
   });
 
+  it('falls back to provider id patterns on the branch name', () => {
+    const resolved = resolveTaskFromBranchName('feature/eng-12-fix', null, [
+      { id: 'linear', idPattern: /\b([A-Z]+-\d+)\b/gi },
+    ]);
+    expect(resolved).toMatchObject({ provider: 'linear', key: 'eng-12', source: 'pattern' });
+  });
+
   it('returns null when patterns are ambiguous across providers', () => {
     const providers = [
       { id: 'jira', idPattern: /\b(ENG-\d+)\b/g },
@@ -98,7 +111,10 @@ describe('task provider registry', () => {
           branchFromTask: true,
           externalUrl: false,
           requiresNetwork: false,
+          supportsDoneTasks: true,
+          reloadOnRepoChange: false,
         },
+        requiresRepoProject: false,
       },
       connect: async () => ({ kind: 'connected' }),
       listMyTasks: async () => [
@@ -134,7 +150,10 @@ describe('aggregate errors', () => {
           branchFromTask: false,
           externalUrl: false,
           requiresNetwork: true,
+          supportsDoneTasks: false,
+          reloadOnRepoChange: false,
         },
+        requiresRepoProject: false,
       },
       connect: async () => ({ kind: 'connected' }),
       listMyTasks: async () => {
@@ -152,7 +171,10 @@ describe('aggregate errors', () => {
           branchFromTask: false,
           externalUrl: false,
           requiresNetwork: false,
+          supportsDoneTasks: true,
+          reloadOnRepoChange: false,
         },
+        requiresRepoProject: false,
       },
       connect: async () => ({ kind: 'connected' }),
       listMyTasks: async () => [
@@ -175,11 +197,13 @@ describe('aggregate errors', () => {
 
   it('maps filter helper states', () => {
     const tasks: Task[] = [
-      { id: '1', key: null, title: 'Open', status: 'open', url: null, provider: 'x', group: null },
+      { id: '1', key: null, title: 'Open', status: 'open', url: null, provider: 'x', group: null, labels: ['infra'] },
       { id: '2', key: null, title: 'Done', status: 'done', url: null, provider: 'x', group: null },
     ];
     expect(filterTasks(tasks, { status: 'open' })).toHaveLength(1);
+    expect(filterTasks(tasks, { search: 'infra' })).toHaveLength(1);
     expect(classifyTaskProviderError(new ForgeError('x', 'linear', 429)).code).toBe('rate_limit');
+    expect(classifyTaskProviderError(new Error('request failed: connection refused')).code).toBe('offline');
   });
 });
 
