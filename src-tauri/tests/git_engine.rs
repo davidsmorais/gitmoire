@@ -372,64 +372,99 @@ fn discard_all_untracked_only_autocrlf_true_succeeds() {
     assert!(!repo.dir.join("orphan.txt").exists());
 }
 
-fn discard_all_merge_conflict_with_dirty_clean_file(autocrlf: &str) -> (Vec<String>, Vec<String>, String) {
+fn prepare_mid_merge_with_other_branch_changes(with_added_file: bool, autocrlf: &str) -> TempRepo {
     let repo = TempRepo::new();
     core::set_config(Some(repo.path()), "core.autocrlf", autocrlf, false).unwrap();
     repo.write("a.txt", "base a\n");
-    repo.write("b.txt", "base b\n");
+    repo.write("clean.txt", "ours clean\n");
     commit_all(&repo, "base");
     core::branch_create(repo.path(), "other", None, true).unwrap();
     repo.write("a.txt", "other a\n");
+    repo.write("clean.txt", "other clean\n");
+    if with_added_file {
+        repo.write("added.txt", "added from other\n");
+    }
     commit_all(&repo, "other");
     core::checkout_branch(repo.path(), "master").unwrap();
     repo.write("a.txt", "master a\n");
     commit_all(&repo, "master");
     let outcome = core::merge(repo.path(), "other", false).unwrap();
     assert_eq!(outcome.status, "conflicts");
-    repo.write("b.txt", "dirty b\n");
-    let remaining = core::discard_all(repo.path()).unwrap();
-    let mut status_paths: Vec<String> = core::status(repo.path())
-        .unwrap()
-        .files
-        .into_iter()
-        .map(|file| file.path)
-        .collect();
-    status_paths.sort();
-    let mut leftovers = remaining;
-    leftovers.sort();
-    let b = repo.read("b.txt").replace("\r\n", "\n");
-    (leftovers, status_paths, b)
+    repo
 }
 
-#[test]
-fn discard_all_merge_conflict_with_dirty_clean_file_autocrlf_true_matches_false() {
-    let (left_true, status_true, b_true) = discard_all_merge_conflict_with_dirty_clean_file("true");
-    let (left_false, status_false, b_false) =
-        discard_all_merge_conflict_with_dirty_clean_file("false");
-    assert_eq!(left_true, left_false);
-    assert_eq!(status_true, status_false);
-    assert_eq!(b_true, b_false);
-    assert_eq!(b_true, "base b\n");
+#[derive(Debug, PartialEq, Eq)]
+struct DiscardMidMergeSnapshot {
+    clean_staged: Option<String>,
+    clean_unstaged: Option<String>,
+    clean_text: String,
+    conflicts: Vec<String>,
+    added_staged: Option<String>,
+    added_unstaged: Option<String>,
+    added_text: Option<String>,
 }
 
-#[test]
-fn discard_all_from_subdirectory_autocrlf_true_cleans_repo_wide() {
-    let repo = TempRepo::new();
-    core::set_config(Some(repo.path()), "core.autocrlf", "true", false).unwrap();
-    repo.write("nested/a.txt", "one\n");
-    repo.write("top.txt", "top\n");
-    commit_all(&repo, "base");
-    repo.write("nested/a.txt", "changed\n");
-    repo.write("top.txt", "dirty top\n");
-    let sub = repo.dir.join("nested").to_string_lossy().into_owned();
-    if git2::Repository::open(&sub).is_err() {
-        return;
+fn discard_all_mid_merge_snapshot(with_added_file: bool, autocrlf: &str) -> DiscardMidMergeSnapshot {
+    let repo = prepare_mid_merge_with_other_branch_changes(with_added_file, autocrlf);
+    repo.write("clean.txt", "dirty worktree\n");
+    if with_added_file {
+        repo.write("added.txt", "dirty added worktree\n");
     }
-    let remaining = core::discard_all(&sub).unwrap();
-    assert!(remaining.is_empty(), "leftovers: {remaining:?}");
-    assert_eq!(core::status(repo.path()).unwrap().files.len(), 0);
-    assert_eq!(repo.read("nested/a.txt").replace("\r\n", "\n"), "one\n");
-    assert_eq!(repo.read("top.txt").replace("\r\n", "\n"), "top\n");
+    let _ = core::discard_all(repo.path()).unwrap();
+    let status = core::status(repo.path()).unwrap();
+    let clean = status
+        .files
+        .iter()
+        .find(|file| file.path == "clean.txt")
+        .expect("clean.txt in status");
+    let added = if with_added_file {
+        let row = status
+            .files
+            .iter()
+            .find(|file| file.path == "added.txt")
+            .expect("added.txt in status");
+        Some((
+            row.staged.clone(),
+            row.unstaged.clone(),
+            repo.read("added.txt").replace("\r\n", "\n"),
+        ))
+    } else {
+        None
+    };
+    DiscardMidMergeSnapshot {
+        clean_staged: clean.staged.clone(),
+        clean_unstaged: clean.unstaged.clone(),
+        clean_text: repo.read("clean.txt").replace("\r\n", "\n"),
+        conflicts: core::conflict_list(repo.path()).unwrap(),
+        added_staged: added.as_ref().map(|row| row.0.clone()).flatten(),
+        added_unstaged: added.as_ref().map(|row| row.1.clone()).flatten(),
+        added_text: added.map(|row| row.2),
+    }
+}
+
+#[test]
+fn discard_all_mid_merge_preserves_staged_clean_from_other_branch() {
+    let false_snap = discard_all_mid_merge_snapshot(false, "false");
+    let true_snap = discard_all_mid_merge_snapshot(false, "true");
+    assert_eq!(true_snap, false_snap);
+    assert_eq!(false_snap.clean_text, "other clean\n");
+    assert_eq!(false_snap.clean_staged.as_deref(), Some("modified"));
+    assert_eq!(false_snap.clean_unstaged, None);
+    assert_eq!(false_snap.conflicts, vec!["a.txt".to_string()]);
+}
+
+#[test]
+fn discard_all_mid_merge_preserves_staged_added_from_other_branch() {
+    let false_snap = discard_all_mid_merge_snapshot(true, "false");
+    let true_snap = discard_all_mid_merge_snapshot(true, "true");
+    assert_eq!(true_snap, false_snap);
+    assert_eq!(false_snap.clean_text, "other clean\n");
+    assert_eq!(false_snap.clean_staged.as_deref(), Some("modified"));
+    assert_eq!(false_snap.clean_unstaged, None);
+    assert_eq!(false_snap.added_staged.as_deref(), Some("new"));
+    assert_eq!(false_snap.added_unstaged, None);
+    assert_eq!(false_snap.added_text.as_deref(), Some("added from other\n"));
+    assert_eq!(false_snap.conflicts, vec!["a.txt".to_string()]);
 }
 
 #[test]

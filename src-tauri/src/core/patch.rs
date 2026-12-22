@@ -82,15 +82,6 @@ pub(crate) fn run_git_within(
     stdin: Option<&str>,
     limit: Option<Duration>,
 ) -> AppResult<String> {
-    run_git_bytes_within(path, args, stdin.map(str::as_bytes), limit)
-}
-
-pub(crate) fn run_git_bytes_within(
-    path: &str,
-    args: &[&str],
-    stdin: Option<&[u8]>,
-    limit: Option<Duration>,
-) -> AppResult<String> {
     let mut command = crate::proc::hidden("git");
     command
         .arg("-C")
@@ -105,9 +96,9 @@ pub(crate) fn run_git_bytes_within(
         command.stdin(Stdio::null());
     }
     let mut child = command.spawn()?;
-    if let Some(bytes) = stdin {
+    if let Some(text) = stdin {
         if let Some(mut pipe) = child.stdin.take() {
-            pipe.write_all(bytes)?;
+            pipe.write_all(text.as_bytes())?;
         }
     }
     let output = match limit {
