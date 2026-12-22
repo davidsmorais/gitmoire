@@ -6,12 +6,14 @@ import {
   bitbucketServerForgeProvider,
   createForgeProvider,
   forgeIssuePrompt,
+  giteaAccumulatePages,
   giteaApiBase,
   giteaCheckEntriesFromCombined,
   giteaDraftTitle,
   giteaForgeProvider,
   giteaProbeSchemes,
   giteaPullIsDraft,
+  giteaReviewCommentBody,
   giteaReviewFilesFromPullDiff,
   mapGiteaCommitCheckStatus,
   githubApiBase,
@@ -1759,6 +1761,13 @@ index 1234567..0000000
 diff --git a/assets/logo.png b/assets/logo.png
 index 1111111..2222222 100644
 Binary files a/assets/logo.png and b/assets/logo.png differ
+diff --git a/empty.txt b/empty.txt
+new file mode 100644
+index 0000000..e69de29
+diff --git a/renamed.txt b/renamed.txt
+similarity index 100%
+rename from old-name.txt
+rename to renamed.txt
 `;
 
 describe('giteaForgeProvider', () => {
@@ -1823,6 +1832,21 @@ describe('giteaForgeProvider', () => {
     const prs = await giteaForgeProvider(giteaRemote(), http).listOpenPullRequests();
     expect(calls.some((call) => call.url.includes('page=2'))).toBe(true);
     expect(prs).toHaveLength(51);
+  });
+
+  it('keeps paging when the server caps below the requested limit', async () => {
+    const cappedPage = Array.from({ length: 30 }, (_, index) =>
+      samplePull({ number: index + 1 }),
+    );
+    const { http, calls } = fakeHttp((request) => {
+      if (request.url.includes('page=1')) {
+        return { status: 200, body: JSON.stringify(cappedPage) };
+      }
+      return { status: 200, body: JSON.stringify([samplePull({ number: 31 })]) };
+    });
+    const prs = await giteaForgeProvider(giteaRemote(), http).listOpenPullRequests();
+    expect(calls.some((call) => call.url.includes('page=2'))).toBe(true);
+    expect(prs).toHaveLength(31);
   });
 
   it('prefixes draft pull request titles and requests reviewers after create', async () => {
@@ -1908,30 +1932,9 @@ describe('giteaForgeProvider', () => {
       ]),
     }));
     const users = await giteaForgeProvider(giteaRemote(), http).listReviewerCandidates();
-    expect(calls[0].url).toContain('/reviewers?');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toMatch(/\/reviewers$/);
     expect(users[0]).toMatchObject({ id: 'maly', username: 'maly', name: 'Maly' });
-  });
-
-  it('pages reviewer candidates when a page is full', async () => {
-    const fullPage = Array.from({ length: 50 }, (_, index) => ({
-      id: index + 1,
-      login: `user${index}`,
-      full_name: `User ${index}`,
-    }));
-    const { http, calls } = fakeHttp((request) => {
-      if (request.url.includes('page=1')) {
-        return { status: 200, body: JSON.stringify(fullPage) };
-      }
-      return {
-        status: 200,
-        body: JSON.stringify([{ id: 99, login: 'extra', full_name: 'Extra' }]),
-      };
-    });
-    const users = await giteaForgeProvider(giteaRemote(), http).listReviewerCandidates();
-    expect(calls.some((call) => call.url.includes('reviewers') && call.url.includes('page=2'))).toBe(
-      true,
-    );
-    expect(users).toHaveLength(51);
   });
 
   it('posts inline review comments with gitea position fields', async () => {
@@ -1940,18 +1943,55 @@ describe('giteaForgeProvider', () => {
       number: 7,
       headSha: 'abc123',
       body: 'Summary',
-      comments: [{ path: 'src/a.ts', startLine: null, endLine: 4, side: 'new', body: 'Fix me' }],
+      comments: [{ path: 'src/a.ts', startLine: 4, endLine: 9, side: 'new', body: 'Fix me' }],
     });
     expect(calls).toHaveLength(1);
     const payload = JSON.parse(calls[0].body ?? '{}') as {
-      comments?: Array<{ path: string; new_position: number; body: string }>;
+      comments?: Array<Record<string, unknown>>;
     };
-    expect(payload.comments?.[0]).toMatchObject({
+    expect(payload.comments?.[0]).toEqual({
       path: 'src/a.ts',
-      new_position: 4,
-      body: 'Fix me',
+      new_position: 9,
+      body: 'Lines 4-9: Fix me',
     });
+    expect(payload.comments?.[0]).not.toHaveProperty('new_start_position');
     expect(result.inline).toBe(1);
+  });
+
+  it('computes overall check status from every paginated status page', async () => {
+    const pageOne = {
+      state: 'success',
+      total_count: 2,
+      statuses: [
+        { context: 'ci/fast', status: 'success' },
+        { context: 'ci/lint', status: 'success' },
+      ],
+    };
+    const pageTwo = {
+      state: 'success',
+      total_count: 1,
+      statuses: [{ context: 'ci/e2e', status: 'failure' }],
+    };
+    const { http, calls } = fakeHttp((request) => {
+      if (request.url.includes('/commits/abc123/status')) {
+        if (request.url.includes('page=1')) {
+          return { status: 200, body: JSON.stringify(pageOne) };
+        }
+        if (request.url.includes('page=2')) {
+          return { status: 200, body: JSON.stringify(pageTwo) };
+        }
+        return { status: 200, body: JSON.stringify({ state: 'success', statuses: [] }) };
+      }
+      return { status: 200, body: JSON.stringify(samplePull()) };
+    });
+    const checks = await giteaForgeProvider(giteaRemote(), http).listPullRequestChecks(7);
+    expect(calls.filter((call) => call.url.includes('/commits/abc123/status')).length).toBeGreaterThan(
+      1,
+    );
+    expect(checks?.status).toBe('failing');
+    expect(checks?.entries.some((entry) => entry.name === 'ci/e2e' && entry.state === 'failing')).toBe(
+      true,
+    );
   });
 
   it('reads combined status for pull request checks', async () => {
@@ -1979,6 +2019,28 @@ describe('giteaForgeProvider', () => {
 
   it('parses unified pull diff segments for review files', () => {
     const files = giteaReviewFilesFromPullDiff(codebergPullDiffSnippet);
-    expect(files.length).toBeGreaterThanOrEqual(3);
+    expect(files.length).toBeGreaterThanOrEqual(5);
+    expect(files.find((file) => file.path === 'empty.txt')).toMatchObject({
+      patch: '',
+      binary: false,
+    });
+    expect(files.find((file) => file.path === 'renamed.txt')).toMatchObject({
+      oldPath: 'old-name.txt',
+      patch: '',
+      binary: false,
+    });
+  });
+
+  it('giteaAccumulatePages stops relative to the first page length', async () => {
+    const sizes = await giteaAccumulatePages(async (page) => {
+      if (page === 1) return [1, 2, 3];
+      if (page === 2) return [4];
+      return [5, 6, 7];
+    });
+    expect(sizes).toEqual([1, 2, 3, 4]);
+  });
+
+  it('prefixes multi-line review bodies without invalid api fields', () => {
+    expect(giteaReviewCommentBody({ body: 'Fix', startLine: 4, endLine: 9 })).toBe('Lines 4-9: Fix');
   });
 });

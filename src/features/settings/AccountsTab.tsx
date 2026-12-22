@@ -248,29 +248,21 @@ async function validateToken(
     }
     if (provider === 'gitea' || provider === 'gitea-self') {
       const { giteaProbeSchemes } = await import('@darkmagicstudios/core');
-      const schemes = giteaProbeSchemes(host);
-      let transportFailed = true;
-      for (const scheme of schemes) {
-        let res: Awaited<ReturnType<typeof ipc.httpRequest>>;
+      for (const scheme of giteaProbeSchemes(host)) {
         try {
-          res = await ipc.httpRequest({
+          const res = await ipc.httpRequest({
             url: `${scheme}://${host}/api/v1/user`,
             method: 'GET',
             headers: { authorization: `token ${token}`, 'user-agent': 'gitmoire' },
           });
-        } catch {
-          continue;
-        }
-        transportFailed = false;
-        if (res.status === 200) {
-          return { login: (JSON.parse(res.body) as { login: string }).login };
-        }
-        if (res.status === 401 || res.status === 403) {
+          if (res.status === 200) {
+            return { login: (JSON.parse(res.body) as { login: string }).login };
+          }
           throw new Error(`Gitea rejected the token (${res.status})`);
+        } catch (error) {
+          if ((error as Error).message?.includes('rejected')) throw error;
         }
-        throw new Error(`Gitea rejected the token (${res.status})`);
       }
-      if (transportFailed) return 'unreachable';
       return 'unreachable';
     }
     return null;
