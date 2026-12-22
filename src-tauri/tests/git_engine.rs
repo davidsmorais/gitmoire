@@ -25,7 +25,6 @@ impl TempRepo {
         core::set_config(Some(path), "user.name", "Test User", false).unwrap();
         core::set_config(Some(path), "user.email", "test@gitmoire.dev", false).unwrap();
         core::set_config(Some(path), "core.autocrlf", "false", false).unwrap();
-        core::set_config(Some(path), "protocol.file.allow", "always", false).unwrap();
         Self { dir }
     }
 
@@ -8104,8 +8103,12 @@ fn submodule_add_init_and_remove_round_trip() {
     assert_eq!(modules.len(), 1);
     assert_eq!(modules[0].name, "vendor/lib");
 
-    git_out(parent.path(), &["submodule", "deinit", "-f", "vendor/lib"]);
+    git_out(parent.path(), &["submodule", "deinit", "-f", "--", "vendor/lib"]);
     assert!(!parent.dir.join("vendor/lib/.git").exists());
+    git_out(
+        parent.path(),
+        &["config", "protocol.file.allow", "always"],
+    );
     core::submodule_init(parent.path(), "vendor/lib").unwrap();
     assert!(parent.dir.join("vendor/lib/lib.txt").exists());
 

@@ -628,12 +628,26 @@ fn limit_git_cli_message(mut message: String) -> String {
     message
 }
 
-fn submodule_git(path: &str, args: &[&str]) -> AppResult<()> {
-    let output = crate::proc::hidden("git")
-        .arg("-C")
-        .arg(path)
-        .arg("-c")
-        .arg("protocol.file.allow=always")
+fn submodule_url_allows_file_protocol(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.starts_with("file://") {
+        return true;
+    }
+    if trimmed.contains("://") || trimmed.starts_with("git@") {
+        return false;
+    }
+    trimmed.starts_with('/')
+        || trimmed.starts_with("./")
+        || trimmed.starts_with("../")
+}
+
+fn submodule_git(path: &str, args: &[&str], allow_file_protocol: bool) -> AppResult<()> {
+    let mut command = crate::proc::hidden("git");
+    command.arg("-C").arg(path);
+    if allow_file_protocol {
+        command.arg("-c").arg("protocol.file.allow=always");
+    }
+    let output = command
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()?;
@@ -677,6 +691,7 @@ pub fn submodule_init(path: &str, name: &str) -> AppResult<()> {
     submodule_git(
         path,
         &["submodule", "update", "--init", "--", rel_path.as_str()],
+        false,
     )?;
     Ok(())
 }
@@ -688,7 +703,11 @@ pub fn submodule_add(path: &str, url: &str, rel_path: &str) -> AppResult<()> {
     }
     validate_submodule_path(rel_path)?;
     let rel = rel_path.trim();
-    submodule_git(path, &["submodule", "add", "--", url, rel])?;
+    submodule_git(
+        path,
+        &["submodule", "add", "--", url, rel],
+        submodule_url_allows_file_protocol(url),
+    )?;
     Ok(())
 }
 
@@ -713,8 +732,12 @@ pub fn submodule_remove(path: &str, name: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
     let sub = repo.find_submodule(name)?;
     let rel_path = sub.path().to_string_lossy().to_string();
-    submodule_git(path, &["submodule", "deinit", "-f", "--", rel_path.as_str()])?;
-    submodule_git(path, &["rm", "-f", "--", rel_path.as_str()])?;
+    submodule_git(
+        path,
+        &["submodule", "deinit", "-f", "--", rel_path.as_str()],
+        false,
+    )?;
+    submodule_git(path, &["rm", "-f", "--", rel_path.as_str()], false)?;
     remove_submodule_module_dir(&repo, name)?;
     if let Some(workdir) = repo.workdir() {
         let gitmodules = workdir.join(".gitmodules");
