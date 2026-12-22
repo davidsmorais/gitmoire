@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Task } from '@darkmagicstudios/core';
 
+const eventsHolder = vi.hoisted(() => ({ events: [] as string[] }));
 const branches = vi.hoisted(() => vi.fn(async () => [{ name: 'main', isHead: true }]));
 const createBranch = vi.hoisted(() => vi.fn(async () => undefined));
 const checkout = vi.hoisted(() => vi.fn(async () => undefined));
 const notifyLinearWorkStarted = vi.hoisted(() => vi.fn());
 const tracked = vi.hoisted(() =>
-  vi.fn(async (opts: { action: () => Promise<unknown> }) => {
+  vi.fn(async (opts: { kind?: string; label?: string; action: () => Promise<unknown> }) => {
+    if (opts.kind === 'checkout') {
+      eventsHolder.events.push('checkout');
+      throw new Error('checkout failed');
+    }
     await opts.action();
   }),
 );
@@ -65,16 +70,26 @@ const linearTask: Task = {
 
 describe('createBranchFromTask', () => {
   beforeEach(() => {
+    eventsHolder.events = [];
     branches.mockClear();
     createBranch.mockClear();
     checkout.mockClear();
     notifyLinearWorkStarted.mockClear();
-    tracked.mockClear();
+    tracked.mockImplementation(async (opts) => {
+      if (opts.kind === 'checkout') {
+        eventsHolder.events.push('checkout');
+        throw new Error('checkout failed');
+      }
+      await opts.action();
+    });
     settingsState.setTaskBranchFor.mockClear();
     vi.resetModules();
   });
 
   it('writebacks to Linear without the legacy useLinear issues store', async () => {
+    tracked.mockImplementation(async (opts) => {
+      await opts.action();
+    });
     const { createBranchFromTask } = await import('@/features/tasks/branchActions');
     await createBranchFromTask(linearTask);
     expect(settingsState.setTaskBranchFor).toHaveBeenCalled();
@@ -83,5 +98,15 @@ describe('createBranchFromTask', () => {
       '/repo-main',
       expect.any(String),
     );
+  });
+
+  it('records the branch link before checkout and keeps it when checkout fails', async () => {
+    settingsState.setTaskBranchFor.mockImplementation(() => {
+      eventsHolder.events.push('link');
+    });
+    const { createBranchFromTask } = await import('@/features/tasks/branchActions');
+    await expect(createBranchFromTask(linearTask)).rejects.toThrow('checkout failed');
+    expect(eventsHolder.events).toEqual(['link', 'checkout']);
+    expect(settingsState.setTaskBranchFor).toHaveBeenCalledTimes(1);
   });
 });

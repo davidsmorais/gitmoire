@@ -13,7 +13,9 @@ The **Issues** section shows when GitHub/GitLab/Bitbucket issues are enabled for
 
 Assigned issues in that project appear under **Issues**, including **Done** and **All** filters. Linear rows support the same actions as before: **New worktree**, **Deliver to orchestrator**, **Open in browser**, and **Copy agent prompt** (right-click or the row actions button). Priority badges and label text are included in sidebar search.
 
-Without a mapped project, gitmoire does **not** list every assigned Linear issue in every repository.
+Without a mapped project, gitmoire does **not** list every assigned Linear issue in every repository. If you have a key but no project mapping yet, the panel asks you to map a project — not to reconnect Linear.
+
+When `TASKS.md` changes on disk, only the TASKS.md provider reloads; Linear is not refetched on every repository watcher tick. Turning a provider off or on takes effect immediately in the Issues section and task counts.
 
 ## TASKS.md
 

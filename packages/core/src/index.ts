@@ -55,5 +55,6 @@ export * from './tasks/registry';
 export * from './tasks/aggregate';
 export * from './tasks/registerBuiltinProviders';
 export * from './tasks/linearTask';
+export { tasksMdTaskProvider } from './tasks/providers/tasksMdProvider';
 export * from './stats/types';
 export * from './stats/format';

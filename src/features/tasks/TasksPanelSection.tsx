@@ -24,7 +24,6 @@ import {
 import { openExternal } from '@/core/ipc';
 import { cn } from '@darkmagicstudios/design-system';
 import { failToast } from '@/shared/copy';
-import { useSettings } from '@/features/settings/store';
 import { createBranchFromTask } from './branchActions';
 import { providerStatusMessage, tasksSourceCacheKey, useTaskResultsFiltered, useTasks } from './store';
 
@@ -50,8 +49,6 @@ export function TasksPanelSection({
   const loading = useTasks((s) => s.loading);
   const load = useTasks((s) => s.load);
   const select = useTasks((s) => s.select);
-  const providerToggleEpoch = useSettings((s) => s.taskProviderToggleEpoch);
-
   const combinedSearch = (localSearch.trim() || searchQuery.trim()).trim();
   const query = useMemo<TaskListQuery>(
     () => ({ status: statusFilter, search: combinedSearch || undefined, projectId: linearProjectId }),
@@ -64,7 +61,7 @@ export function TasksPanelSection({
 
   useEffect(() => {
     void load(repoPath, linearProjectId);
-  }, [repoPath, linearProjectId, providerToggleEpoch, load]);
+  }, [repoPath, linearProjectId, load]);
 
   const sourceKey = tasksSourceCacheKey(repoPath, linearProjectId);
   const rawResults = useTasks((s) => s.cacheBySource[sourceKey] ?? EMPTY_TASK_PROVIDER_RESULTS);
@@ -98,9 +95,7 @@ export function TasksPanelSection({
     if (branchBusy) return;
     setBranchBusy(true);
     try {
-      const outcome = await createBranchFromTask(task);
-      await useTasks.getState().load(repoPath, linearProjectId, true);
-      return outcome;
+      return await createBranchFromTask(task);
     } catch (error) {
       failToast('Create branch', error);
     } finally {
@@ -110,7 +105,7 @@ export function TasksPanelSection({
 
   const renderTaskRow = (task: Task) => {
     const active = selected?.provider === task.provider && selected.id === task.id;
-  const linearIssue = task.provider === 'linear' ? taskToLinearIssue(task) : null;
+    const linearIssue = task.provider === 'linear' ? taskToLinearIssue(task) : null;
     if (linearIssue && onLinearIssueContextMenu) {
       return (
         <div

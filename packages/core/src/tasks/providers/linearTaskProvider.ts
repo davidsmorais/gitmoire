@@ -37,15 +37,19 @@ export const linearTaskProvider: TaskProvider = {
     },
     requiresRepoProject: true,
     disconnectedHint: 'Connect Linear in Settings → Issues.',
+    disconnectedHints: {
+      missing_credentials: 'Connect Linear in Settings → Issues.',
+      missing_project: 'Map a Linear project for this repository in Settings → Issues.',
+    },
     doneFilterEmptyHint: 'No completed issues in this project.',
     opensSettingsOnDisconnected: true,
   },
   idPattern: /\b([A-Z][A-Z0-9]+-\d+)\b/g,
   connect: async (ctx) => {
-    if (!ctx.projectId) return { kind: 'disconnected', reason: 'not_configured' };
-    if (!ctx.getApiKey) return { kind: 'disconnected', reason: 'not_configured' };
+    if (!ctx.projectId) return { kind: 'disconnected', reason: 'missing_project' };
+    if (!ctx.getApiKey) return { kind: 'disconnected', reason: 'missing_credentials' };
     const key = await ctx.getApiKey(LINEAR_KEY_PROVIDER);
-    if (!key?.trim()) return { kind: 'disconnected', reason: 'not_configured' };
+    if (!key?.trim()) return { kind: 'disconnected', reason: 'missing_credentials' };
     return { kind: 'connected' };
   },
   listProjects: async (ctx) => {

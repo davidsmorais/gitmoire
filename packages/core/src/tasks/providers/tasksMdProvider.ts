@@ -1,3 +1,4 @@
+import { isEngineNotFoundError } from '../errors';
 import { parseTasksMd, tasksMdRelativePath } from '../tasksMdParser';
 import type { TaskProvider, TaskProviderContext } from '../types';
 
@@ -12,9 +13,8 @@ async function readTasksFile(ctx: TaskProviderContext): Promise<ReadOutcome> {
     const content = await ctx.readFile(ctx.repoPath, tasksMdRelativePath());
     return { kind: 'ok', content };
   } catch (error) {
+    if (isEngineNotFoundError(error)) return { kind: 'missing' };
     const message = (error as { message?: string }).message ?? String(error);
-    const lower = message.toLowerCase();
-    if (lower.includes('no such file') || lower.includes('not found')) return { kind: 'missing' };
     return { kind: 'error', message };
   }
 }

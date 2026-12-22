@@ -9,12 +9,11 @@ export function gitRefSegment(input: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[\x00-\x1f\x7f]/g, '')
     .replace(/[@{~\^:?*\[\]\\ \t]/g, '-')
-    .replace(/\.lock$/i, '-lock')
     .replace(/\.\./g, '-')
     .replace(/\/+/g, '-')
     .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .replace(/^\.+|\.+$/g, '');
+    .replace(/^[.-]+|[.-]+$/g, '')
+    .replace(/\.lock$/i, '-lock');
   return cleaned || 'task';
 }
 

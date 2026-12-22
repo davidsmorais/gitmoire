@@ -103,9 +103,13 @@ import { useUndo, type UndoKind } from '@/features/history/undoStore';
 import { useForge } from '@/features/forge/store';
 import { PullRequestDetailDialog } from '@/features/forge/PullRequestDetailDialog';
 import { IssueDetailDialog } from '@/features/forge/IssueDetailDialog';
-import { linearIssuePrompt, suggestLinearBranchName, type LinearIssue } from '@darkmagicstudios/core';
+import {
+  EMPTY_TASK_PROVIDER_RESULTS,
+  linearIssuePrompt,
+  suggestLinearBranchName,
+  type LinearIssue,
+} from '@darkmagicstudios/core';
 import { TasksPanelSection } from '@/features/tasks/TasksPanelSection';
-import { EMPTY_TASK_PROVIDER_RESULTS } from '@darkmagicstudios/core';
 import { tasksSourceCacheKey, useTasks } from '@/features/tasks/store';
 import { useTasksRepoWatcher } from '@/features/tasks/useTasksRepoWatcher';
 import { forgeIssuePrompt, suggestForgeBranchName } from '@darkmagicstudios/core';
@@ -678,11 +682,13 @@ export function Sidebar() {
   const linearMappedProject = mainRepoPath ? (linearProjectByRepo[mainRepoPath] ?? null) : null;
   const isTaskProviderDisabled = useSettings((s) => s.isTaskProviderDisabled);
   const tasksMdExists = useTasks((s) => (mainRepoPath ? (s.tasksMdExistsByRepo[mainRepoPath] ?? false) : false));
+  const taskProviderDisabled = useSettings((s) => s.taskProviderDisabled);
   const openTasksCount = useTasks((s) => {
     const key = tasksSourceCacheKey(mainRepoPath, linearMappedProject?.id ?? null);
     const bucket = s.cacheBySource[key] ?? EMPTY_TASK_PROVIDER_RESULTS;
     let count = 0;
     for (const entry of bucket) {
+      if (taskProviderDisabled[entry.provider]) continue;
       for (const task of entry.tasks) {
         if (task.status !== 'done') count += 1;
       }
@@ -690,8 +696,12 @@ export function Sidebar() {
     return count;
   });
   useEffect(() => {
-    if (mainRepoPath) void useTasks.getState().probeTasksMd(mainRepoPath);
-  }, [mainRepoPath]);
+    if (!mainRepoPath) return;
+    void (async () => {
+      await useTasks.getState().probeTasksMd(mainRepoPath);
+      await useTasks.getState().load(mainRepoPath, linearMappedProject?.id ?? null);
+    })();
+  }, [mainRepoPath, linearMappedProject?.id]);
   useTasksRepoWatcher(mainRepoPath, linearMappedProject?.id ?? null);
 
   const checkoutPullRequest = (pr: PullRequestInfo) => {
