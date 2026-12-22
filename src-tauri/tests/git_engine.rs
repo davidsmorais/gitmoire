@@ -326,6 +326,148 @@ fn unstage_all_and_discard_all() {
 }
 
 #[test]
+fn discard_all_with_autocrlf_true_leaves_no_leftovers() {
+    let repo = TempRepo::new();
+    core::set_config(Some(repo.path()), "core.autocrlf", "true", false).unwrap();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "base");
+    repo.write("a.txt", "changed\n");
+    repo.write("wild.txt", "wild\n");
+    let remaining = core::discard_all(repo.path()).unwrap();
+    assert!(remaining.is_empty(), "leftovers: {remaining:?}");
+    assert_eq!(core::status(repo.path()).unwrap().files.len(), 0);
+    assert_eq!(repo.read("a.txt").replace("\r\n", "\n"), "one\n");
+    assert!(!repo.dir.join("wild.txt").exists());
+}
+
+#[test]
+fn perform_discard_unstaged_only_with_autocrlf_true_leaves_no_leftovers() {
+    let repo = TempRepo::new();
+    core::set_config(Some(repo.path()), "core.autocrlf", "true", false).unwrap();
+    repo.write("a.txt", "one\n");
+    commit_all(&repo, "base");
+    repo.write("a.txt", "two\n");
+    core::stage_file(repo.path(), "a.txt").unwrap();
+    repo.write("a.txt", "three\n");
+    let options = core::DiscardOptions {
+        unstaged_only: true,
+        ..core::DiscardOptions::default()
+    };
+    let (leftovers, _) = core::perform_discard(repo.path(), &options).unwrap();
+    assert!(leftovers.is_empty(), "leftovers: {leftovers:?}");
+    let status = core::status(repo.path()).unwrap();
+    assert_eq!(status.files.len(), 1);
+    assert_eq!(status.files[0].staged.as_deref(), Some("modified"));
+    assert_eq!(status.files[0].unstaged, None);
+    assert_eq!(repo.read("a.txt").replace("\r\n", "\n"), "two\n");
+}
+
+#[test]
+fn discard_all_untracked_only_autocrlf_true_succeeds() {
+    let repo = TempRepo::new();
+    core::set_config(Some(repo.path()), "core.autocrlf", "true", false).unwrap();
+    repo.write("orphan.txt", "data\n");
+    let remaining = core::discard_all(repo.path()).unwrap();
+    assert!(remaining.is_empty());
+    assert!(!repo.dir.join("orphan.txt").exists());
+}
+
+fn prepare_mid_merge_with_other_branch_changes(with_added_file: bool, autocrlf: &str) -> TempRepo {
+    let repo = TempRepo::new();
+    core::set_config(Some(repo.path()), "core.autocrlf", autocrlf, false).unwrap();
+    repo.write("a.txt", "base a\n");
+    repo.write("clean.txt", "ours clean\n");
+    commit_all(&repo, "base");
+    core::branch_create(repo.path(), "other", None, true).unwrap();
+    repo.write("a.txt", "other a\n");
+    repo.write("clean.txt", "other clean\n");
+    if with_added_file {
+        repo.write("added.txt", "added from other\n");
+    }
+    commit_all(&repo, "other");
+    core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("a.txt", "master a\n");
+    commit_all(&repo, "master");
+    let outcome = core::merge(repo.path(), "other", false).unwrap();
+    assert_eq!(outcome.status, "conflicts");
+    repo
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct DiscardMidMergeSnapshot {
+    clean_staged: Option<String>,
+    clean_unstaged: Option<String>,
+    clean_text: String,
+    conflicts: Vec<String>,
+    added_staged: Option<String>,
+    added_unstaged: Option<String>,
+    added_text: Option<String>,
+}
+
+fn discard_all_mid_merge_snapshot(with_added_file: bool, autocrlf: &str) -> DiscardMidMergeSnapshot {
+    let repo = prepare_mid_merge_with_other_branch_changes(with_added_file, autocrlf);
+    repo.write("clean.txt", "dirty worktree\n");
+    if with_added_file {
+        repo.write("added.txt", "dirty added worktree\n");
+    }
+    let _ = core::discard_all(repo.path()).unwrap();
+    let status = core::status(repo.path()).unwrap();
+    let clean = status
+        .files
+        .iter()
+        .find(|file| file.path == "clean.txt")
+        .expect("clean.txt in status");
+    let added = if with_added_file {
+        let row = status
+            .files
+            .iter()
+            .find(|file| file.path == "added.txt")
+            .expect("added.txt in status");
+        Some((
+            row.staged.clone(),
+            row.unstaged.clone(),
+            repo.read("added.txt").replace("\r\n", "\n"),
+        ))
+    } else {
+        None
+    };
+    DiscardMidMergeSnapshot {
+        clean_staged: clean.staged.clone(),
+        clean_unstaged: clean.unstaged.clone(),
+        clean_text: repo.read("clean.txt").replace("\r\n", "\n"),
+        conflicts: core::conflict_list(repo.path()).unwrap(),
+        added_staged: added.as_ref().map(|row| row.0.clone()).flatten(),
+        added_unstaged: added.as_ref().map(|row| row.1.clone()).flatten(),
+        added_text: added.map(|row| row.2),
+    }
+}
+
+#[test]
+fn discard_all_mid_merge_preserves_staged_clean_from_other_branch() {
+    let false_snap = discard_all_mid_merge_snapshot(false, "false");
+    let true_snap = discard_all_mid_merge_snapshot(false, "true");
+    assert_eq!(true_snap, false_snap);
+    assert_eq!(false_snap.clean_text, "other clean\n");
+    assert_eq!(false_snap.clean_staged.as_deref(), Some("modified"));
+    assert_eq!(false_snap.clean_unstaged, None);
+    assert_eq!(false_snap.conflicts, vec!["a.txt".to_string()]);
+}
+
+#[test]
+fn discard_all_mid_merge_preserves_staged_added_from_other_branch() {
+    let false_snap = discard_all_mid_merge_snapshot(true, "false");
+    let true_snap = discard_all_mid_merge_snapshot(true, "true");
+    assert_eq!(true_snap, false_snap);
+    assert_eq!(false_snap.clean_text, "other clean\n");
+    assert_eq!(false_snap.clean_staged.as_deref(), Some("modified"));
+    assert_eq!(false_snap.clean_unstaged, None);
+    assert_eq!(false_snap.added_staged.as_deref(), Some("new"));
+    assert_eq!(false_snap.added_unstaged, None);
+    assert_eq!(false_snap.added_text.as_deref(), Some("added from other\n"));
+    assert_eq!(false_snap.conflicts, vec!["a.txt".to_string()]);
+}
+
+#[test]
 fn merge_message_includes_into_branch() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");
@@ -2209,6 +2351,15 @@ fn message_body(repo: &TempRepo) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
+fn file_remote_url(path: &std::path::Path) -> String {
+    let normalized = path.to_string_lossy().replace('\\', "/");
+    if normalized.starts_with('/') {
+        format!("file://{normalized}")
+    } else {
+        format!("file:///{normalized}")
+    }
+}
+
 fn install_hook(repo: &TempRepo, name: &str, body: &str) {
     let hooks = repo.dir.join(".git/hooks");
     std::fs::create_dir_all(&hooks).unwrap();
@@ -2226,7 +2377,7 @@ fn hook_push_fixture() -> (TempRepo, TempRepo, String, String) {
     let remote = TempRepo::new();
     let bare = remote.dir.join("remote.git");
     git2::Repository::init_bare(&bare).unwrap();
-    core::remote_add(repo.path(), "origin", &format!("file://{}", bare.display())).unwrap();
+    core::remote_add(repo.path(), "origin", &file_remote_url(&bare)).unwrap();
     repo.write("a.txt", "one\n");
     let oid = commit_all(&repo, "initial");
     let branch = git2::Repository::open(repo.path())
@@ -2252,7 +2403,10 @@ fn operation_hooks_pre_push_contract_failure_and_toggle() {
     assert!(error.to_string().contains("blocked-err"));
     assert_eq!(
         repo.read(".git/hook-args"),
-        format!("origin\nfile://{}/remote.git\n", remote.path())
+        format!(
+            "origin\n{}\n",
+            file_remote_url(&remote.dir.join("remote.git"))
+        )
     );
     assert_eq!(
         repo.read(".git/hook-input"),
@@ -2575,11 +2729,7 @@ fn amend_runs_hooks_only_when_enabled() {
     repo.write("a.txt", "one\n");
     commit_all(&repo, "hooked");
     install_hook(&repo, "pre-commit", "exit 1");
-    install_hook(
-        &repo,
-        "post-commit",
-        &format!("touch {}", repo.dir.join("post-commit-ran").display()),
-    );
+    install_hook(&repo, "post-commit", "touch post-commit-ran");
 
     let probe = Command::new("git")
         .args(["commit", "--allow-empty", "-m", "cli probe"])

@@ -4,6 +4,40 @@ use git2::{ApplyLocation, DiffFormat, DiffOptions, Repository};
 
 use crate::error::{AppError, AppResult};
 
+fn worktree_needs_git_autocrlf_sync(repo: &Repository) -> bool {
+    repo.config()
+        .ok()
+        .and_then(|cfg| cfg.get_string("core.autocrlf").ok())
+        .is_some_and(|value| value != "false")
+}
+
+fn sync_worktree_after_libgit2_checkout(repo: &Repository) {
+    if !worktree_needs_git_autocrlf_sync(repo) {
+        return;
+    }
+    let Some(workdir) = repo.workdir() else {
+        return;
+    };
+    let git_root = workdir.to_string_lossy().into_owned();
+    let Ok(index) = repo.index() else {
+        return;
+    };
+    if index.is_empty() {
+        return;
+    }
+    let _ = super::patch::run_git(
+        &git_root,
+        &[
+            "restore",
+            "--worktree",
+            "--ignore-unmerged",
+            "--",
+            ".",
+        ],
+        None,
+    );
+}
+
 pub fn stage_file(path: &str, file: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
     if super::lfs::is_tracked(&repo, file) {
@@ -267,6 +301,7 @@ pub fn discard_all(path: &str) -> AppResult<Vec<String>> {
         let mut builder = git2::build::CheckoutBuilder::new();
         builder.force().update_index(false);
         repo.checkout_index(None, Some(&mut builder))?;
+        sync_worktree_after_libgit2_checkout(&repo);
 
         let _ = super::lfs::smudge_repo(&repo);
         unstaged_paths(&repo)
