@@ -56,6 +56,8 @@ describe('branch template', () => {
 
   it('rejects ref segments with edge dots', () => {
     expect(applyBranchTemplate('{slug}', task({ id: 'x', title: '.hidden.' }))).toBe('hidden');
+    expect(applyBranchTemplate('{slug}', task({ id: 'x', title: '.-foo' }))).toBe('foo');
+    expect(applyBranchTemplate('{slug}', task({ id: 'x', title: 'a.lock.' }))).toBe('a-lock');
   });
 
   it('sanitizes hard titles for git refs', () => {

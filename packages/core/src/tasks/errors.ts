@@ -1,17 +1,13 @@
 import { ForgeError } from '../forge/types';
-import type { TaskProviderErrorCode } from './types';
+import type { TaskDisconnectReason, TaskProviderErrorCode } from './types';
 
-function isLinearRateLimited(body: string): boolean {
-  try {
-    const parsed = JSON.parse(body) as { errors?: Array<{ message?: string; extensions?: { code?: string } }> };
-    return (parsed.errors ?? []).some(
-      (entry) =>
-        entry.extensions?.code === 'RATELIMITED' ||
-        (entry.message ?? '').toUpperCase().includes('RATELIMITED'),
-    );
-  } catch {
-    return body.toUpperCase().includes('RATELIMITED');
+export function isEngineNotFoundError(error: unknown): boolean {
+  if (error && typeof error === 'object' && 'code' in error) {
+    const code = (error as { code?: string }).code;
+    if (code === 'not_found') return true;
   }
+  const message = ((error as { message?: string }).message ?? String(error)).toLowerCase();
+  return message.includes('no such file') || message.includes('not found');
 }
 
 export function classifyTaskProviderError(error: unknown): { code: TaskProviderErrorCode; message: string } {
@@ -49,19 +45,6 @@ export function classifyTaskProviderError(error: unknown): { code: TaskProviderE
   return { code: 'unknown', message };
 }
 
-export function classifyHttpTaskError(status: number, body: string, forge = 'linear'): Error {
-  if (status === 401 || status === 403) {
-    return new ForgeError('Linear rejected the API key — check it in Settings → Issues.', forge, status);
-  }
-  if (status === 429 || (status === 400 && isLinearRateLimited(body))) {
-    return new ForgeError('Linear rate limit exceeded — wait a moment and refresh.', forge, 429);
-  }
-  if (status < 200 || status >= 300) {
-    return new ForgeError(`Linear request failed (${status})`, forge, status);
-  }
-  return new ForgeError('Linear request failed', forge, status);
-}
-
 export function taskProviderErrorMessage(code: TaskProviderErrorCode): string {
   switch (code) {
     case 'auth':
@@ -75,4 +58,15 @@ export function taskProviderErrorMessage(code: TaskProviderErrorCode): string {
     default:
       return 'Could not load tasks from this provider.';
   }
+}
+
+export function disconnectMessage(
+  providerId: string,
+  reason: TaskDisconnectReason,
+  lookup: (id: string) => { meta: { disconnectedHint?: string; disconnectedHints?: Partial<Record<TaskDisconnectReason, string>> } } | undefined,
+): string {
+  const meta = lookup(providerId)?.meta;
+  const specific = meta?.disconnectedHints?.[reason];
+  if (specific) return specific;
+  return meta?.disconnectedHint ?? 'Provider not connected.';
 }

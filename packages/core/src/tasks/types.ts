@@ -25,9 +25,15 @@ export interface TaskListQuery {
   status?: 'all' | 'open' | 'done';
 }
 
+export type TaskDisconnectReason =
+  | 'not_configured'
+  | 'disabled'
+  | 'missing_project'
+  | 'missing_credentials';
+
 export type TaskConnectState =
   | { kind: 'connected' }
-  | { kind: 'disconnected'; reason: 'not_configured' | 'disabled' }
+  | { kind: 'disconnected'; reason: TaskDisconnectReason }
   | { kind: 'error'; code: TaskProviderErrorCode; message: string };
 
 export type TaskProviderErrorCode =
@@ -54,6 +60,7 @@ export interface TaskProviderMeta {
   capabilities: TaskProviderCapabilities;
   requiresRepoProject: boolean;
   disconnectedHint?: string;
+  disconnectedHints?: Partial<Record<TaskDisconnectReason, string>>;
   doneFilterEmptyHint?: string;
   opensSettingsOnDisconnected?: boolean;
 }

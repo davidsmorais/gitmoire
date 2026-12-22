@@ -1183,8 +1183,9 @@ const staleStatus = (status: AiConnectionStatus): AiConnectionStatus =>
   status === 'untested' ? 'untested' : 'stale';
 
 export function partializeSettings(state: SettingsState): Partial<SettingsState> {
+  const { taskProviderToggleEpoch: _taskProviderToggleEpoch, ...rest } = state;
   return {
-    ...state,
+    ...rest,
     ai: { ...state.ai, apiKey: '' },
     aiProfiles: stripApiKeys(state.aiProfiles),
     repoLogoAccent: null,
@@ -1498,6 +1499,7 @@ export const useSettings = create<SettingsState>()(
         if (disabled) taskProviderDisabled[id] = true;
         else delete taskProviderDisabled[id];
         set({ taskProviderDisabled, taskProviderToggleEpoch: get().taskProviderToggleEpoch + 1 });
+        void import('@/features/tasks/store').then(({ useTasks }) => useTasks.getState().onProviderToggle());
       },
       isTaskProviderDisabled: (providerId) => Boolean(get().taskProviderDisabled[providerId]),
       setEditorId: (editorId) => set({ editorId }),

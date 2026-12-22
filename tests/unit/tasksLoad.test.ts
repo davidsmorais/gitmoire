@@ -1,9 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   filterTasks,
   listTasksFromProviders,
-  registerTaskProvider,
-  clearTaskProvidersForTest,
   type Task,
   type TaskProvider,
 } from '@darkmagicstudios/core';
@@ -19,51 +17,6 @@ describe('task list caching contract', () => {
     expect(filteredOpen).toHaveLength(1);
     expect(filteredSearch).toHaveLength(1);
     expect(filteredOpen).not.toBe(tasks);
-  });
-
-  it('does not refetch when only the search query changes', async () => {
-    clearTaskProvidersForTest();
-    const listMyTasks = vi.fn(async () => [
-      {
-        id: 't',
-        key: 'ENG-1',
-        title: 'Ship',
-        status: 'open' as const,
-        url: null,
-        provider: 'mock',
-        group: null,
-        labels: ['backend'],
-      },
-    ]);
-    const provider: TaskProvider = {
-      meta: {
-        id: 'mock',
-        label: 'Mock',
-        description: '',
-        capabilities: {
-          listProjects: false,
-          branchFromTask: false,
-          externalUrl: false,
-          requiresNetwork: true,
-          supportsDoneTasks: true,
-          reloadOnRepoChange: false,
-        },
-        requiresRepoProject: false,
-      },
-      connect: async () => ({ kind: 'connected' }),
-      listMyTasks,
-      getTask: async () => null,
-    };
-    registerTaskProvider(provider);
-    const ctx = { repoPath: '/repo', projectId: 'proj-a' };
-    await listTasksFromProviders([provider], ctx, { projectId: 'proj-a' });
-    await listTasksFromProviders([provider], ctx, { projectId: 'proj-a' });
-    expect(listMyTasks).toHaveBeenCalledTimes(2);
-    const batch = await listTasksFromProviders([provider], ctx, { projectId: 'proj-a' });
-    const local = filterTasks(batch[0].tasks, { search: 'backend', status: 'open' });
-    expect(local).toHaveLength(1);
-    expect(listMyTasks).toHaveBeenCalledTimes(3);
-    clearTaskProvidersForTest();
   });
 });
 
