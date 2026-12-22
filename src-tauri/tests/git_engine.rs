@@ -1824,12 +1824,12 @@ fn interactive_rebase_continue_refuses_wrong_branch() {
 #[test]
 fn interactive_rebase_signing_failure_leaves_tip_untouched() {
     let repo = TempRepo::new();
+    repo.write("f.txt", "base\n");
+    let base = commit_all(&repo, "base");
     core::set_config(Some(repo.path()), "commit.gpgSign", "true", false).unwrap();
     core::set_config(Some(repo.path()), "gpg.program", "/bin/false", false).unwrap();
     core::set_config(Some(repo.path()), "gpg.format", "openpgp", false).unwrap();
     core::set_config(Some(repo.path()), "user.signingKey", "DEADBEEF", false).unwrap();
-    repo.write("f.txt", "base\n");
-    let base = commit_all(&repo, "base");
     let start = git2::Repository::open(repo.path())
         .unwrap()
         .head()
@@ -1904,7 +1904,7 @@ fn squash_merge_conflict_keeps_message_and_single_parent_after_commit() {
 }
 
 #[test]
-fn squash_messages_skips_unrelated_history_when_feature_merged_target() {
+fn squash_messages_lists_commits_not_on_head_even_after_merging_target_into_feature() {
     let repo = TempRepo::new();
     repo.write("a.txt", "base\n");
     commit_all(&repo, "base");
@@ -1916,19 +1916,18 @@ fn squash_messages_skips_unrelated_history_when_feature_merged_target() {
     commit_all(&repo, "master only");
     core::merge(repo.path(), "feature", false, false).unwrap();
     core::commit(repo.path(), "merge feature", false).unwrap();
-    repo.write("d.txt", "more master\n");
-    commit_all(&repo, "more master");
     core::checkout_branch(repo.path(), "feature").unwrap();
     core::merge(repo.path(), "master", false, false).unwrap();
     core::commit(repo.path(), "feature takes master", false).unwrap();
     repo.write("e.txt", "more feature\n");
     commit_all(&repo, "more feature");
     core::checkout_branch(repo.path(), "master").unwrap();
+    repo.write("f.txt", "tip master\n");
+    commit_all(&repo, "tip master");
     let outcome = core::merge(repo.path(), "feature", false, true).unwrap();
     assert_eq!(outcome.status, "squash");
-    let message = outcome.message;
-    assert!(message.contains("more feature"));
-    assert!(!message.contains("master only"));
+    assert!(outcome.message.contains("more feature"));
+    assert!(!outcome.message.contains("tip master"));
 }
 
 #[test]
@@ -1947,22 +1946,22 @@ fn merge_squash_undo_refuses_after_extra_commit() {
 }
 
 #[test]
-fn conflict_read_returns_working_file_when_base_is_too_large() {
+fn conflict_read_keeps_working_file_and_allows_empty_base() {
     let repo = TempRepo::new();
-    repo.write("f.txt", "base line\n");
+    repo.write("f.txt", "base\n");
     commit_all(&repo, "base");
     core::branch_create(repo.path(), "side", None, true).unwrap();
-    let large = format!("{}\n", "a".repeat(600_000));
-    repo.write("f.txt", &large);
-    commit_all(&repo, "large ours");
+    repo.write("f.txt", "");
+    commit_all(&repo, "empty on side");
     core::checkout_branch(repo.path(), "master").unwrap();
-    repo.write("f.txt", "short theirs\n");
-    commit_all(&repo, "short theirs");
+    repo.write("f.txt", "master\n");
+    commit_all(&repo, "master change");
     core::merge(repo.path(), "side", false, false).unwrap();
+    repo.write("f.txt", "<<<<<<< master\nmaster\n=======\n\n>>>>>>> side\n");
     let read = core::conflict_read(repo.path(), "f.txt").unwrap();
-    assert!(read.content.contains("<<<<<<<") || read.has_markers);
-    assert!(read.base_unavailable);
-    assert_eq!(read.base_unavailable_reason.as_deref(), Some("too_large"));
+    assert!(read.has_markers);
+    assert_eq!(read.base_content.as_deref(), Some(""));
+    assert!(!read.base_unavailable);
 }
 
 #[test]

@@ -729,22 +729,14 @@ fn negotiate_force_push_lease(updates: &[git2::PushUpdate]) -> Result<(), git2::
         if update.dst_refname().unwrap_or("") != wanted {
             continue;
         }
-        if update.dst().is_zero() {
+        if update.dst().is_zero() || check.tracked.is_none() {
             continue;
         }
         let remote_tip = update.dst();
-        match check.tracked {
-            Some(tracked) if tracked == remote_tip => {}
-            Some(_) => {
-                return Err(git2::Error::from_str(
-                    "force push refused during push negotiation — the remote branch moved",
-                ));
-            }
-            None => {
-                return Err(git2::Error::from_str(
-                    "force push refused during push negotiation — no tracking ref",
-                ));
-            }
+        if check.tracked != Some(remote_tip) {
+            return Err(git2::Error::from_str(
+                "force push refused during push negotiation — the remote branch moved",
+            ));
         }
     }
     Ok(())

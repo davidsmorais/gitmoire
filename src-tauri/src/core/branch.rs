@@ -685,7 +685,7 @@ pub fn merge_squash_undo(path: &str, undo_token: &str) -> AppResult<()> {
     idx.read_tree(&index_tree)?;
     idx.write()?;
     let mut builder = git2::build::CheckoutBuilder::new();
-    builder.safe();
+    builder.force();
     repo.checkout_index(Some(&mut idx), Some(&mut builder))?;
     let _ = repo.find_reference(&format!("{undo_token}/work"))?.delete();
     let _ = repo.find_reference(&format!("{undo_token}/index"))?.delete();
@@ -765,11 +765,11 @@ fn merge_squash_impl(path: &str, branch: &str) -> AppResult<OpOutcome> {
     let head = repo.head()?.peel_to_commit()?;
     let theirs = reference.peel_to_commit()?;
     repo.merge(&[&annotated], None, None)?;
+    let had_conflicts = repo.index()?.has_conflicts();
     let message = squash_messages(&repo, &head, &theirs)?;
     std::fs::write(repo.path().join("SQUASH_MSG"), format!("{message}\n"))?;
     repo.cleanup_state()?;
-    let index = repo.index()?;
-    if index.has_conflicts() {
+    if had_conflicts {
         record_squash_staged(&repo, &undo_token)?;
         return Ok(OpOutcome {
             status: "conflicts".into(),
