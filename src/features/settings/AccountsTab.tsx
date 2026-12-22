@@ -38,7 +38,16 @@ import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { confirmDialog } from '@/components/confirm';
 import { Field, SettingCard } from './SettingCard';
 
-type ProviderKind = 'github' | 'gitlab' | 'gitlab-self' | 'bitbucket' | 'bitbucket-server' | 'azure' | 'other';
+type ProviderKind =
+  | 'github'
+  | 'gitlab'
+  | 'gitlab-self'
+  | 'bitbucket'
+  | 'bitbucket-server'
+  | 'azure'
+  | 'gitea'
+  | 'gitea-self'
+  | 'other';
 
 interface ProviderPreset {
   label: string;
@@ -97,6 +106,24 @@ const PROVIDERS: Record<ProviderKind, ProviderPreset> = {
     tokenUrl: () => 'https://dev.azure.com/_usersSettings/tokens',
     tokenHint: 'Personal access token with Code (Read & write) scope',
     usernameHint: 'username (any label; Azure authenticates on the token)',
+  },
+  gitea: {
+    label: 'Codeberg',
+    defaultHost: 'codeberg.org',
+    hostEditable: false,
+    tokenUrl: () => 'https://codeberg.org/user/settings/applications',
+    tokenHint:
+      'Access token with read:user, read:repository, write:repository, read:issue, and write:issue scopes',
+    usernameHint: 'username (detected from the token)',
+  },
+  'gitea-self': {
+    label: 'Gitea / Forgejo (self-hosted)',
+    defaultHost: '',
+    hostEditable: true,
+    tokenUrl: (host) => (host ? `https://${host}/user/settings/applications` : null),
+    tokenHint:
+      'Access token with read:user, read:repository, write:repository, read:issue, and write:issue scopes',
+    usernameHint: 'username (detected from the token)',
   },
   other: {
     label: 'Other host',
@@ -218,6 +245,18 @@ async function validateToken(
         }
       }
       return 'unreachable';
+    }
+    if (provider === 'gitea' || provider === 'gitea-self') {
+      const { validateGiteaToken } = await import('@darkmagicstudios/core');
+      return validateGiteaToken(host, (url) =>
+        ipc
+          .httpRequest({
+            url,
+            method: 'GET',
+            headers: { authorization: `token ${token}`, 'user-agent': 'gitmoire' },
+          })
+          .then((res) => ({ status: res.status, body: res.body })),
+      );
     }
     return null;
   } catch (error) {

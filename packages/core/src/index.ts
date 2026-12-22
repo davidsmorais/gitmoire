@@ -39,6 +39,8 @@ export * from './forge/providers/gitlab';
 export * from './forge/providers/bitbucket';
 export * from './forge/providers/bitbucketServer';
 export * from './forge/providers/azure';
+export * from './forge/providers/gitea';
+export * from './forge/giteaTokenValidate';
 export * from './linear/types';
 export * from './linear/client';
 export * from './linear/prompt';

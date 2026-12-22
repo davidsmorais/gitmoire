@@ -68,8 +68,19 @@ describe('pullRequestUrl', () => {
     );
   });
 
+  it('builds a Gitea compare URL for Codeberg and gitea hosts', () => {
+    expect(pullRequestUrl('https://codeberg.org/acme/app.git', 'feature/x')).toBe(
+      'https://codeberg.org/acme/app/compare/feature%2Fx?expand=1',
+    );
+    expect(pullRequestUrl('https://gitea.example.com/o/r.git', 'main')).toBe(
+      'https://gitea.example.com/o/r/compare/main?expand=1',
+    );
+    expect(pullRequestUrl('git@git.corp.dev:team/api.git', 'dev', 'gitea-self')).toBe(
+      'https://git.corp.dev/team/api/compare/dev?expand=1',
+    );
+  });
+
   it('returns null for unknown forges and unparseable urls', () => {
-    expect(pullRequestUrl('https://gitea.example.com/o/r.git', 'main')).toBeNull();
     expect(pullRequestUrl('/local/path/repo', 'main')).toBeNull();
     expect(pullRequestUrl('https://github.com/o/r.git', '')).toBeNull();
     expect(pullRequestUrl('https://bitbucket.company.com/other/path.git', 'main')).toBeNull();

@@ -30,7 +30,13 @@ export function pickForgeRemote(
   return remotes.find((remote) => remote.name === 'origin') ?? remotes[0];
 }
 
-export type ForgeKind = 'github' | 'gitlab' | 'bitbucket' | 'bitbucket-server' | 'azure';
+export type ForgeKind =
+  | 'github'
+  | 'gitlab'
+  | 'bitbucket'
+  | 'bitbucket-server'
+  | 'azure'
+  | 'gitea';
 
 export type ParseForgeRemoteOptions = {
   accountProvider?: string | null;
@@ -38,6 +44,31 @@ export type ParseForgeRemoteOptions = {
 
 export function gitlabAccountProvider(provider?: string | null): boolean {
   return provider === 'gitlab' || provider === 'gitlab-self';
+}
+
+export function giteaAccountProvider(provider?: string | null): boolean {
+  return provider === 'gitea' || provider === 'gitea-self';
+}
+
+function hostnameLooksGitea(hostname: string): boolean {
+  return (
+    hostname === 'codeberg.org' ||
+    hostname.includes('gitea') ||
+    hostname.includes('forgejo')
+  );
+}
+
+function forgeRemoteGitea(remote: ParsedRemote, segments: string[]): ForgeRemote | null {
+  if (segments.length < 2) return null;
+  const webUrl = `${remote.scheme}://${remote.host}/${remote.path}`;
+  return {
+    kind: 'gitea',
+    scheme: remote.scheme,
+    host: remote.host,
+    owner: segments.slice(0, -1).join('/'),
+    repo: segments[segments.length - 1],
+    webUrl,
+  };
 }
 
 function forgeRemoteGitlab(
@@ -114,8 +145,14 @@ export function parseForgeRemote(url: string, options?: ParseForgeRemoteOptions)
   if (hostname.includes('gitlab')) {
     return forgeRemoteGitlab(remote, segments);
   }
+  if (hostnameLooksGitea(hostname)) {
+    return forgeRemoteGitea(remote, segments);
+  }
   if (gitlabAccountProvider(options?.accountProvider)) {
     return forgeRemoteGitlab(remote, segments);
+  }
+  if (giteaAccountProvider(options?.accountProvider)) {
+    return forgeRemoteGitea(remote, segments);
   }
   return null;
 }
