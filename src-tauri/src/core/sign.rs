@@ -267,7 +267,7 @@ fn sign_with_gpg(config: &SigningConfig, content: &str) -> AppResult<String> {
 }
 
 pub(crate) fn commit_has_signature(commit: &git2::Commit) -> bool {
-    commit.header_field_bytes("gpgsig").is_ok()
+    commit.header_field_bytes("gpgsig").is_ok() || commit.header_field_bytes("gpgsig-sha256").is_ok()
 }
 
 pub fn verify_commit(path: &str, oid: &str) -> AppResult<crate::core::types::CommitSignatureStatus> {
@@ -294,22 +294,25 @@ pub fn verify_commit(path: &str, oid: &str) -> AppResult<crate::core::types::Com
             let detail = error.to_string().to_lowercase();
             let status = if detail.contains("bad signature")
                 || detail.contains("invalid signature")
-                || detail.contains("verification failed")
-                || detail.contains("do not trust")
+                || detail.contains("incorrect signature")
             {
                 "invalid"
-            } else if detail.contains("no signature")
-                || detail.contains("not signed")
-            {
+            } else if detail.contains("no signature") || detail.contains("not signed") {
                 "unsigned"
             } else if detail.contains("cannot run")
                 || detail.contains("not found")
                 || detail.contains("no such file")
                 || detail.contains("gpg:")
+                || detail.contains("no public key")
+                || detail.contains("no principal matched")
+                || detail.contains("allowedsignersfile")
+                || detail.contains("do not trust")
+                || detail.contains("untrusted")
+                || detail.contains("verification failed")
             {
                 "unknown"
             } else {
-                "invalid"
+                "unknown"
             };
             Ok(CommitSignatureStatus {
                 status: status.into(),
