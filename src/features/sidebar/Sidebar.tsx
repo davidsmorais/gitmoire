@@ -962,7 +962,8 @@ export function Sidebar() {
   const showForgeIssueSection = Boolean(
     forgeRemote && showIssues && forgeIssueSupport && forgeRepoPath === repo?.path,
   );
-  const showIssueSection = showForgeIssueSection || linearMappedProject !== null;
+  const showIssueSection =
+    showIssues && (showForgeIssueSection || linearMappedProject !== null || mainRepoPath !== null);
   const orderedSectionIds = orderedIds(SIDEBAR_SECTIONS, sidebarSectionOrder);
   const visibleSectionSet = new Set(
     (
