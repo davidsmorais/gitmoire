@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, ExternalLink, GitBranchPlus, RefreshCw, Search } from 'lucide-react';
+import { Check, ExternalLink, GitBranchPlus, MoreHorizontal, RefreshCw, Search } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -11,12 +11,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@darkmagicstudios/design-system';
-import { listTaskProviders, taskProviderErrorMessage, type Task, type TaskListQuery } from '@darkmagicstudios/core';
+import {
+  EMPTY_TASK_PROVIDER_RESULTS,
+  getTaskProvider,
+  linearPriorityLabel,
+  taskProviderErrorMessage,
+  taskToLinearIssue,
+  type LinearIssue,
+  type Task,
+  type TaskListQuery,
+} from '@darkmagicstudios/core';
 import { openExternal } from '@/core/ipc';
 import { cn } from '@darkmagicstudios/design-system';
 import { failToast } from '@/shared/copy';
+import { useSettings } from '@/features/settings/store';
 import { createBranchFromTask } from './branchActions';
-import { providerStatusMessage, useTasks } from './store';
+import { providerStatusMessage, tasksSourceCacheKey, useTaskResultsFiltered, useTasks } from './store';
 
 type StatusFilter = TaskListQuery['status'];
 
@@ -25,11 +35,13 @@ export function TasksPanelSection({
   linearProjectId,
   onOpenSettings,
   searchQuery,
+  onLinearIssueContextMenu,
 }: {
   repoPath: string | null;
   linearProjectId: string | null;
   onOpenSettings: () => void;
   searchQuery: string;
+  onLinearIssueContextMenu?: (issue: LinearIssue, x: number, y: number) => void;
 }) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('open');
   const [localSearch, setLocalSearch] = useState('');
@@ -38,6 +50,7 @@ export function TasksPanelSection({
   const loading = useTasks((s) => s.loading);
   const load = useTasks((s) => s.load);
   const select = useTasks((s) => s.select);
+  const providerToggleEpoch = useSettings((s) => s.taskProviderToggleEpoch);
 
   const combinedSearch = (localSearch.trim() || searchQuery.trim()).trim();
   const query = useMemo<TaskListQuery>(
@@ -46,15 +59,23 @@ export function TasksPanelSection({
   );
 
   useEffect(() => {
-    void load(repoPath, linearProjectId, query);
-  }, [repoPath, linearProjectId, query, load]);
+    select(null);
+  }, [repoPath, select]);
 
-  const results = useTasks((s) => s.resultsFor(repoPath, query));
-  const providers = useMemo(() => listTaskProviders(), []);
-  const providerLabel = useMemo(() => {
-    const map = new Map(providers.map((provider) => [provider.meta.id, provider.meta.label]));
-    return (id: string) => map.get(id) ?? id;
-  }, [providers]);
+  useEffect(() => {
+    void load(repoPath, linearProjectId);
+  }, [repoPath, linearProjectId, providerToggleEpoch, load]);
+
+  const sourceKey = tasksSourceCacheKey(repoPath, linearProjectId);
+  const rawResults = useTasks((s) => s.cacheBySource[sourceKey] ?? EMPTY_TASK_PROVIDER_RESULTS);
+  const results = useTaskResultsFiltered(repoPath, linearProjectId, query);
+
+  const totalUnfiltered = useMemo(
+    () => rawResults.reduce((count, entry) => count + entry.tasks.length, 0),
+    [rawResults],
+  );
+  const totalFiltered = useMemo(() => results.reduce((count, entry) => count + entry.tasks.length, 0), [results]);
+  const hasActiveFilter = (statusFilter ?? 'open') !== 'all' || Boolean(combinedSearch);
 
   const grouped = useMemo(() => {
     const rows: Array<{ provider: string; group: string; tasks: Task[] }> = [];
@@ -78,13 +99,76 @@ export function TasksPanelSection({
     setBranchBusy(true);
     try {
       const outcome = await createBranchFromTask(task);
-      await useTasks.getState().load(repoPath, linearProjectId, query, true);
+      await useTasks.getState().load(repoPath, linearProjectId, true);
       return outcome;
     } catch (error) {
       failToast('Create branch', error);
     } finally {
       setBranchBusy(false);
     }
+  };
+
+  const renderTaskRow = (task: Task) => {
+    const active = selected?.provider === task.provider && selected.id === task.id;
+  const linearIssue = task.provider === 'linear' ? taskToLinearIssue(task) : null;
+    if (linearIssue && onLinearIssueContextMenu) {
+      return (
+        <div
+          key={`${task.provider}:${task.id}`}
+          className={cn(
+            'group flex items-center gap-2 rounded-md px-2 py-1 pl-7 text-sm hover:bg-surface-raised',
+            active && 'bg-primary/10',
+          )}
+          title={`${linearIssue.identifier} ${linearIssue.title} — ${linearPriorityLabel(linearIssue.priority)}${linearIssue.stateName ? ` · ${linearIssue.stateName}` : ''}. Double-click to open in Linear, right-click for actions.`}
+          onDoubleClick={() => void openExternal(linearIssue.url)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            onLinearIssueContextMenu(linearIssue, e.clientX, e.clientY);
+          }}
+        >
+          <button
+            type="button"
+            className="min-w-0 flex-1 truncate text-left"
+            onClick={() => select(active ? null : task, repoPath)}
+          >
+            <span className="font-mono text-faint">{linearIssue.identifier}</span> {linearIssue.title}
+          </button>
+          <Badge tone={linearIssue.priority === 1 ? 'danger' : linearIssue.priority === 2 ? 'primary' : 'neutral'}>
+            {linearPriorityLabel(linearIssue.priority)}
+          </Badge>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+            aria-label={`${linearIssue.identifier} actions`}
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              onLinearIssueContextMenu(linearIssue, rect.left, rect.bottom + 4);
+            }}
+          >
+            <MoreHorizontal className="size-3.5" />
+          </Button>
+        </div>
+      );
+    }
+    return (
+      <button
+        key={`${task.provider}:${task.id}`}
+        type="button"
+        className={cn(
+          'group flex w-full items-center gap-2 rounded-md px-2 py-1 pl-7 text-left text-sm hover:bg-surface-raised',
+          active && 'bg-primary/10',
+        )}
+        onClick={() => select(active ? null : task, repoPath)}
+      >
+        <span className="min-w-0 flex-1 truncate">
+          {task.key ? <span className="font-mono text-faint">{task.key} </span> : null}
+          {task.title}
+        </span>
+        {task.status === 'done' ? <Badge tone="neutral">Done</Badge> : null}
+      </button>
+    );
   };
 
   return (
@@ -115,27 +199,31 @@ export function TasksPanelSection({
             variant="ghost"
             size="icon-sm"
             aria-label="Refresh tasks"
-            onClick={() => void load(repoPath, linearProjectId, query, true)}
+            onClick={() => void load(repoPath, linearProjectId, true)}
           >
             <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
           </Button>
         </div>
       </div>
       {results.map((result) => {
-        const message = providerStatusMessage(result);
-        if (message && result.tasks.length === 0) {
+        const unfilteredEntry = rawResults.find((entry) => entry.provider === result.provider);
+        const message = providerStatusMessage(
+          unfilteredEntry ?? result,
+          query.status !== 'all' ? { status: query.status } : undefined,
+        );
+        if (message && result.tasks.length === 0 && (unfilteredEntry?.tasks.length ?? 0) === 0) {
+          const meta = getTaskProvider(result.provider)?.meta;
           const tone =
-            result.error?.code === 'auth'
+            result.error?.code === 'auth' ||
+            result.error?.code === 'rate_limit' ||
+            result.error?.code === 'offline' ||
+            result.connect.kind === 'disconnected'
               ? 'text-muted'
-              : result.error?.code === 'rate_limit' || result.error?.code === 'offline'
-                ? 'text-muted'
-                : result.connect.kind === 'disconnected'
-                  ? 'text-muted'
-                  : 'text-faint';
+              : 'text-faint';
           return (
             <div key={result.provider} className="px-2 py-1 pl-7 text-xs [overflow-wrap:anywhere]">
-              <div className="font-semibold text-faint">{providerLabel(result.provider)}</div>
-              {result.connect.kind === 'disconnected' && result.provider === 'linear' ? (
+              <div className="font-semibold text-faint">{meta?.label ?? result.provider}</div>
+              {result.connect.kind === 'disconnected' && meta?.opensSettingsOnDisconnected ? (
                 <button type="button" className={cn('text-left hover:bg-surface-raised', tone)} onClick={onOpenSettings}>
                   {message}
                 </button>
@@ -155,42 +243,30 @@ export function TasksPanelSection({
           Loading tasks…
         </div>
       )}
-      {!loading && grouped.length === 0 && results.every((entry) => entry.tasks.length === 0) && (
-        <div className="px-2 py-1 pl-7 text-xs text-faint">No tasks match this filter</div>
-      )}
-      {grouped.map(({ provider, group, tasks }) => (
-        <div key={`${provider}\0${group}`}>
-          <div className="px-2 pb-0.5 pl-7 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-faint">
-            {providerLabel(provider)}
-            {group ? ` · ${group}` : ''}
+      {!loading &&
+        totalFiltered === 0 &&
+        totalUnfiltered > 0 &&
+        hasActiveFilter &&
+        grouped.length === 0 && (
+          <div className="px-2 py-1 pl-7 text-xs text-faint">No tasks match this filter</div>
+        )}
+      {grouped.map(({ provider, group, tasks }) => {
+        const meta = getTaskProvider(provider)?.meta;
+        return (
+          <div key={`${provider}\0${group}`}>
+            <div className="px-2 pb-0.5 pl-7 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-faint">
+              {meta?.label ?? provider}
+              {group ? ` · ${group}` : ''}
+            </div>
+            {tasks.map((task) => renderTaskRow(task))}
           </div>
-          {tasks.map((task) => {
-            const active = selected?.provider === task.provider && selected.id === task.id;
-            return (
-              <button
-                key={`${task.provider}:${task.id}`}
-                type="button"
-                className={cn(
-                  'group flex w-full items-center gap-2 rounded-md px-2 py-1 pl-7 text-left text-sm hover:bg-surface-raised',
-                  active && 'bg-primary/10',
-                )}
-                onClick={() => select(active ? null : task)}
-              >
-                <span className="min-w-0 flex-1 truncate">
-                  {task.key ? <span className="font-mono text-faint">{task.key} </span> : null}
-                  {task.title}
-                </span>
-                {task.status === 'done' ? <Badge tone="neutral">Done</Badge> : null}
-              </button>
-            );
-          })}
-        </div>
-      ))}
+        );
+      })}
       {selected ? (
         <div className="mx-2 mb-2 mt-1 rounded-md border border-border bg-surface-raised p-3 text-xs">
           <div className="mb-2 text-sm font-medium text-foreground">{selected.title}</div>
           <div className="flex flex-wrap items-center gap-2 text-muted">
-            <span>{providerLabel(selected.provider)}</span>
+            <span>{getTaskProvider(selected.provider)?.meta.label ?? selected.provider}</span>
             {selected.group ? <span>· {selected.group}</span> : null}
             {selected.key ? <span className="font-mono">{selected.key}</span> : null}
           </div>

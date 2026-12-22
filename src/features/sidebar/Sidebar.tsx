@@ -105,7 +105,8 @@ import { PullRequestDetailDialog } from '@/features/forge/PullRequestDetailDialo
 import { IssueDetailDialog } from '@/features/forge/IssueDetailDialog';
 import { linearIssuePrompt, suggestLinearBranchName, type LinearIssue } from '@darkmagicstudios/core';
 import { TasksPanelSection } from '@/features/tasks/TasksPanelSection';
-import { useTasks } from '@/features/tasks/store';
+import { EMPTY_TASK_PROVIDER_RESULTS } from '@darkmagicstudios/core';
+import { tasksSourceCacheKey, useTasks } from '@/features/tasks/store';
 import { useTasksRepoWatcher } from '@/features/tasks/useTasksRepoWatcher';
 import { forgeIssuePrompt, suggestForgeBranchName } from '@darkmagicstudios/core';
 import { useSettings } from '@/features/settings/store';
@@ -675,7 +676,22 @@ export function Sidebar() {
   const forgeViewer = useForge((s) => s.viewerLogin);
   const linearProjectByRepo = useSettings((s) => s.linearProjectByRepo);
   const linearMappedProject = mainRepoPath ? (linearProjectByRepo[mainRepoPath] ?? null) : null;
-  const openTasksCount = useTasks((s) => s.tasksFor(mainRepoPath, { status: 'open' }).length);
+  const isTaskProviderDisabled = useSettings((s) => s.isTaskProviderDisabled);
+  const tasksMdExists = useTasks((s) => (mainRepoPath ? (s.tasksMdExistsByRepo[mainRepoPath] ?? false) : false));
+  const openTasksCount = useTasks((s) => {
+    const key = tasksSourceCacheKey(mainRepoPath, linearMappedProject?.id ?? null);
+    const bucket = s.cacheBySource[key] ?? EMPTY_TASK_PROVIDER_RESULTS;
+    let count = 0;
+    for (const entry of bucket) {
+      for (const task of entry.tasks) {
+        if (task.status !== 'done') count += 1;
+      }
+    }
+    return count;
+  });
+  useEffect(() => {
+    if (mainRepoPath) void useTasks.getState().probeTasksMd(mainRepoPath);
+  }, [mainRepoPath]);
   useTasksRepoWatcher(mainRepoPath, linearMappedProject?.id ?? null);
 
   const checkoutPullRequest = (pr: PullRequestInfo) => {
@@ -963,7 +979,9 @@ export function Sidebar() {
     forgeRemote && showIssues && forgeIssueSupport && forgeRepoPath === repo?.path,
   );
   const showIssueSection =
-    showIssues && (showForgeIssueSection || linearMappedProject !== null || mainRepoPath !== null);
+    showForgeIssueSection ||
+    linearMappedProject !== null ||
+    (tasksMdExists && !isTaskProviderDisabled('tasks-md'));
   const orderedSectionIds = orderedIds(SIDEBAR_SECTIONS, sidebarSectionOrder);
   const visibleSectionSet = new Set(
     (
@@ -2208,6 +2226,7 @@ export function Sidebar() {
                     linearProjectId={linearMappedProject?.id ?? null}
                     searchQuery={q}
                     onOpenSettings={() => openDialog('settings', { section: 'issues' })}
+                    onLinearIssueContextMenu={(issue, x, y) => setLinearMenu({ x, y, issue })}
                   />
                 </SidebarSection>
                 {spacerAfter('issues')}

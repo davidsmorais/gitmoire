@@ -12,16 +12,20 @@ export function gitRefSegment(input: string): string {
     .replace(/\.lock$/i, '-lock')
     .replace(/\.\./g, '-')
     .replace(/\/+/g, '-')
-    .replace(/^\.+/, '')
     .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^-+|-+$/g, '')
+    .replace(/^\.+|\.+$/g, '');
   return cleaned || 'task';
 }
 
 export function applyBranchTemplate(template: string, task: Pick<Task, 'key' | 'title' | 'id'>): string {
   const idToken = task.key?.trim() || task.id.trim() || 'task';
   const slugToken = slugifyTaskTitle(task.title);
-  const rendered = template
+  let pattern = template;
+  if (!task.key?.trim() && idToken === slugToken) {
+    pattern = pattern.replace(/\{id\}-\{slug\}/g, '{id}').replace(/\{slug\}-\{id\}/g, '{id}');
+  }
+  const rendered = pattern
     .replace(/\{id\}/g, idToken)
     .replace(/\{slug\}/g, slugToken)
     .replace(/\{key\}/g, task.key?.trim() ?? '')

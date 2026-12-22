@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { LinearSettings } from '@/features/linear/LinearSettings';
 import {
   DEFAULT_TASK_BRANCH_TEMPLATE,
@@ -10,6 +11,15 @@ import { listTaskProviders } from '@darkmagicstudios/core';
 export function TaskBranchTemplateCard() {
   const template = useSettings((s) => s.taskBranchTemplate);
   const setTaskBranchTemplate = useSettings((s) => s.setTaskBranchTemplate);
+  const [draft, setDraft] = useState(template);
+  useEffect(() => {
+    setDraft(template);
+  }, [template]);
+  const commit = () => {
+    const trimmed = draft.trim() || DEFAULT_TASK_BRANCH_TEMPLATE;
+    setTaskBranchTemplate(trimmed.slice(0, 120));
+    setDraft(trimmed.slice(0, 120) || DEFAULT_TASK_BRANCH_TEMPLATE);
+  };
   return (
     <SettingCard
       title="Branch from task"
@@ -17,8 +27,15 @@ export function TaskBranchTemplateCard() {
     >
       <Field label="Branch template">
         <Input
-          value={template}
-          onChange={(event) => setTaskBranchTemplate(event.target.value)}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              commit();
+            }
+          }}
           placeholder={DEFAULT_TASK_BRANCH_TEMPLATE}
         />
       </Field>

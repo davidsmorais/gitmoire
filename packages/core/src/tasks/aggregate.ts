@@ -14,7 +14,8 @@ export function filterTasks(tasks: Task[], query?: TaskListQuery): Task[] {
   const search = query?.search?.trim().toLowerCase();
   if (search) {
     next = next.filter((task) => {
-      const hay = `${task.key ?? ''} ${task.title} ${task.group ?? ''}`.toLowerCase();
+      const labels = (task.labels ?? []).join(' ');
+      const hay = `${task.key ?? ''} ${task.title} ${task.group ?? ''} ${labels}`.toLowerCase();
       return hay.includes(search);
     });
   }
@@ -24,9 +25,20 @@ export function filterTasks(tasks: Task[], query?: TaskListQuery): Task[] {
 export async function listTasksFromProvider(
   provider: TaskProvider,
   ctx: TaskProviderContext,
-  query?: TaskListQuery,
+  query?: Pick<TaskListQuery, 'projectId'>,
 ): Promise<TaskProviderListResult> {
-  const connect = await provider.connect(ctx);
+  let connect;
+  try {
+    connect = await provider.connect(ctx);
+  } catch (error) {
+    const classified = classifyTaskProviderError(error);
+    return {
+      provider: provider.meta.id,
+      tasks: [],
+      error: classified,
+      connect: { kind: 'error', code: classified.code, message: classified.message },
+    };
+  }
   if (connect.kind !== 'connected') {
     return {
       provider: provider.meta.id,
@@ -36,7 +48,7 @@ export async function listTasksFromProvider(
     };
   }
   try {
-    const tasks = filterTasks(await provider.listMyTasks(ctx, query), query);
+    const tasks = await provider.listMyTasks(ctx, query ? { projectId: query.projectId } : undefined);
     return { provider: provider.meta.id, tasks, error: null, connect };
   } catch (error) {
     const classified = classifyTaskProviderError(error);
@@ -52,23 +64,10 @@ export async function listTasksFromProvider(
 export async function listTasksFromProviders(
   providers: TaskProvider[],
   ctx: TaskProviderContext,
-  query?: TaskListQuery,
+  query?: Pick<TaskListQuery, 'projectId'>,
   enabled?: (id: string) => boolean,
 ): Promise<TaskProviderListResult[]> {
   const active = providers.filter((provider) => (enabled ? enabled(provider.meta.id) : true));
   const results = await Promise.all(active.map((provider) => listTasksFromProvider(provider, ctx, query)));
   return results;
-}
-
-export function groupTasksByProviderAndProject(tasks: Task[]): Map<string, Map<string, Task[]>> {
-  const outer = new Map<string, Map<string, Task[]>>();
-  for (const task of tasks) {
-    const providerMap = outer.get(task.provider) ?? new Map<string, Task[]>();
-    const groupKey = task.group ?? '';
-    const bucket = providerMap.get(groupKey) ?? [];
-    bucket.push(task);
-    providerMap.set(groupKey, bucket);
-    outer.set(task.provider, providerMap);
-  }
-  return outer;
 }
