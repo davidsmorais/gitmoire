@@ -2597,7 +2597,7 @@ mod tests {
     fn unix_shim_and_help_use_lf_line_endings() {
         let body = unix_shim(Path::new("/Applications/gitmoire.app"), "app");
         assert_lf_only(&body);
-        assert_lf_only(&shell_lf(HELP.trim_end()));
+        assert_lf_only(&ensure_trailing_lf(HELP.trim_end()));
     }
 
     #[test]
