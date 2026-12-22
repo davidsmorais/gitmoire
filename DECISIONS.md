@@ -648,6 +648,11 @@
   continuous runtime) only pair up in the exact combination the plugin
   already uses, and a mismatch produces images the runtime cannot extract.
 
+- **G48d — the Linux release builds on `ubuntu-22.04`, not `ubuntu-latest`**:
+  linuxdeploy bundles the runner's libraries but never glibc, so the runner
+  sets the minimum glibc users need. On `ubuntu-latest` (26.04) the v1.2.2
+  AppImage requires glibc 2.43. The AppImage catalog tests on 22.04 (2.35).
+
 - **G49 — Linear rides the existing secret and HTTP plumbing, and agent prompts
   are pasted, never submitted**: the Linear personal API key reuses the AI-key
   keyring namespace (`ai:linear` via `ipc.aiKeyGet/aiKeySet`) so no new Rust

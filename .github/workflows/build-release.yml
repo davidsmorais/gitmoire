@@ -90,7 +90,8 @@ jobs:
             args: --target universal-apple-darwin
           - os: windows-latest
             args: ''
-          - os: ubuntu-latest
+          # Oldest supported Ubuntu: the AppImage inherits this runner's glibc.
+          - os: ubuntu-22.04
             args: ''
     env:
       VERSION: ${{ needs.meta.outputs.version }}
