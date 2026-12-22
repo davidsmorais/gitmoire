@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { seedWorkingCopyUi } from './demoUiSeed';
 
 async function openRepo(page: Page) {
+  await seedWorkingCopyUi(page);
   await page.goto('/');
   await page.getByRole('button', { name: /^gitmoire ~\// }).first().click();
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });

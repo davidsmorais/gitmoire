@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { seedWorkingCopyUi } from './demoUiSeed';
 
 test('folder stage checkbox receives clicks after the hover reveal settles', async ({ page }) => {
+  await seedWorkingCopyUi(page);
   await page.goto('/');
   const whatsNew = page.getByRole('dialog', { name: /What's new/ });
   await whatsNew.waitFor({ state: 'visible', timeout: 5000 }).catch(() => undefined);
