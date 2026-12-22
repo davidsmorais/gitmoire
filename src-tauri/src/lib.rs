@@ -134,10 +134,6 @@ pub mod test_api {
 }
 
 use tauri::Manager;
-use tauri_plugin_window_state::StateFlags;
-
-const WINDOW_STATE_SAVE_FLAGS: StateFlags =
-    StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED;
 
 pub fn run() {
     let wizard_argv: Vec<String> = std::env::args().collect();
@@ -146,7 +142,10 @@ pub fn run() {
     }
     #[cfg(target_os = "linux")]
     proc::prepare_linux_appimage_webview_env();
-    use tauri_plugin_window_state::AppHandleExt;
+    use tauri_plugin_window_state::{AppHandleExt, StateFlags};
+    let window_state_save_flags =
+        StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED;
+    let close_save_flags = window_state_save_flags;
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             cli::on_second_instance(app, argv, cwd);
@@ -157,10 +156,11 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_window_state::Builder::new()
-                .with_state_flags(WINDOW_STATE_SAVE_FLAGS)
+                .with_state_flags(window_state_save_flags)
                 .build(),
         )
-        .setup(|app| {
+        .setup(move |app| {
+            let tray_save_flags = window_state_save_flags;
             use tauri::{
                 menu::{Menu, MenuItem},
                 tray::TrayIconBuilder,
@@ -196,10 +196,10 @@ pub fn run() {
             let _tray = tray
                 .menu(&menu)
                 .tooltip("gitmoire")
-                .on_menu_event(|app, event| match event.id.as_ref() {
+                .on_menu_event(move |app, event| match event.id.as_ref() {
                     "show" => cli::focus_main(app),
                     "quit" => {
-                        let _ = app.save_window_state(WINDOW_STATE_SAVE_FLAGS);
+                        let _ = app.save_window_state(tray_save_flags);
                         app.exit(0);
                     }
                     _ => {}
@@ -232,11 +232,11 @@ pub fn run() {
         .manage(std::sync::Arc::new(orchestra::OrchestraState::default()))
         .manage(watcher::WatcherState::default())
         .manage(commands::StatsState::default())
-        .on_window_event(|window, event| {
+        .on_window_event(move |window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let app = window.app_handle();
-                let _ = app.save_window_state(WINDOW_STATE_SAVE_FLAGS);
+                let _ = app.save_window_state(close_save_flags);
                 let _ = window.hide();
             }
         })
