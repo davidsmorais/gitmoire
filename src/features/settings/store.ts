@@ -961,7 +961,6 @@ interface SettingsState {
   linearIssueByBranchKey: Record<string, LinearBranchIssueRef>;
   taskBranchTemplate: string;
   taskProviderDisabled: Record<string, boolean>;
-  taskProviderToggleEpoch: number;
   editorId: string | null;
   profiles: IdentityProfile[];
   statsAliases: string[];
@@ -1183,9 +1182,8 @@ const staleStatus = (status: AiConnectionStatus): AiConnectionStatus =>
   status === 'untested' ? 'untested' : 'stale';
 
 export function partializeSettings(state: SettingsState): Partial<SettingsState> {
-  const { taskProviderToggleEpoch: _taskProviderToggleEpoch, ...rest } = state;
   return {
-    ...rest,
+    ...state,
     ai: { ...state.ai, apiKey: '' },
     aiProfiles: stripApiKeys(state.aiProfiles),
     repoLogoAccent: null,
@@ -1248,7 +1246,6 @@ export const useSettings = create<SettingsState>()(
       linearIssueByBranchKey: {},
       taskBranchTemplate: DEFAULT_TASK_BRANCH_TEMPLATE,
       taskProviderDisabled: {},
-      taskProviderToggleEpoch: 0,
       editorId: null,
       reduceMotion:
         typeof window !== 'undefined' &&
@@ -1498,7 +1495,7 @@ export const useSettings = create<SettingsState>()(
         const taskProviderDisabled = { ...get().taskProviderDisabled };
         if (disabled) taskProviderDisabled[id] = true;
         else delete taskProviderDisabled[id];
-        set({ taskProviderDisabled, taskProviderToggleEpoch: get().taskProviderToggleEpoch + 1 });
+        set({ taskProviderDisabled });
         void import('@/features/tasks/store').then(({ useTasks }) => useTasks.getState().onProviderToggle());
       },
       isTaskProviderDisabled: (providerId) => Boolean(get().taskProviderDisabled[providerId]),
