@@ -1,6 +1,10 @@
 use std::collections::HashSet;
-use std::fs::{self, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::fs;
+#[cfg(test)]
+use std::fs::OpenOptions;
+use std::io::Read;
+#[cfg(test)]
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -11,9 +15,9 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter};
 
 use crate::error::{AppError, AppResult};
+use crate::orchestra_log;
 
 pub const EVENT: &str = "orchestra-message";
-const LOG_FILE: &str = "messages.jsonl";
 const HEARTBEAT_FILE: &str = "app.alive";
 const APP_CURSOR_FILE: &str = "app.cursor";
 const REPLAY_WINDOW_MS: u64 = 10 * 60 * 1000;
@@ -159,14 +163,23 @@ pub fn validate_plan(plan: &Plan) -> Result<(), String> {
 }
 
 pub struct Bus {
-    dir: PathBuf,
+    pub(crate) dir: PathBuf,
+    limits: orchestra_log::LogLimits,
 }
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 impl Bus {
     pub fn new(dir: PathBuf) -> Self {
-        Self { dir }
+        Self {
+            dir,
+            limits: orchestra_log::LogLimits::default(),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn with_limits(dir: PathBuf, limits: orchestra_log::LogLimits) -> Self {
+        Self { dir, limits }
     }
 
     pub fn default() -> Result<Self, String> {
@@ -181,10 +194,6 @@ impl Bus {
         Ok(Self::new(base.join("orchestration")))
     }
 
-    fn log_path(&self) -> PathBuf {
-        self.dir.join(LOG_FILE)
-    }
-
     pub fn new_id() -> String {
         format!(
             "{:x}-{:x}-{:x}",
@@ -195,15 +204,14 @@ impl Bus {
     }
 
     pub fn append(&self, message: &Message) -> Result<(), String> {
-        fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let mut line = serde_json::to_string(message).map_err(|e| e.to_string())?;
         line.push('\n');
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(self.log_path())
-            .map_err(|e| e.to_string())?;
-        file.write_all(line.as_bytes()).map_err(|e| e.to_string())
+        orchestra_log::append_line(
+            &self.dir,
+            self.limits,
+            &message.run,
+            line.as_bytes(),
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -233,36 +241,11 @@ impl Bus {
     }
 
     pub fn read_from(&self, offset: u64) -> (Vec<Message>, u64) {
-        let Ok(mut file) = fs::File::open(self.log_path()) else {
-            return (Vec::new(), offset);
-        };
-        let len = file.metadata().map(|m| m.len()).unwrap_or(0);
-        let start = if offset > len { 0 } else { offset };
-        if file.seek(SeekFrom::Start(start)).is_err() {
-            return (Vec::new(), start);
-        }
-        let mut buf = Vec::new();
-        if file.read_to_end(&mut buf).is_err() {
-            return (Vec::new(), start);
-        }
-        let mut messages = Vec::new();
-        let mut consumed = 0usize;
-        while let Some(pos) = buf[consumed..].iter().position(|b| *b == b'\n') {
-            let line = &buf[consumed..consumed + pos];
-            consumed += pos + 1;
-            if let Ok(message) = serde_json::from_slice::<Message>(line) {
-                messages.push(message);
-            }
-        }
-        (messages, start + consumed as u64)
+        orchestra_log::read_from(&self.dir, self.limits, offset)
     }
 
     pub fn read_run(&self, run: &str) -> Vec<Message> {
-        self.read_from(0)
-            .0
-            .into_iter()
-            .filter(|m| m.run == run)
-            .collect()
+        orchestra_log::read_run_messages(&self.dir, run, self.limits)
     }
 
     fn read_offset(&self, file: &str) -> u64 {
@@ -1331,7 +1314,7 @@ name: gitmoire-orchestration
         assert_eq!(first.len(), 1);
         let mut file = OpenOptions::new()
             .append(true)
-            .open(bus.log_path())
+            .open(bus.dir.join("messages.jsonl"))
             .unwrap();
         file.write_all(b"{\"id\":\"x\"").unwrap();
         let (second, same) = bus.read_from(offset);

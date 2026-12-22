@@ -1756,6 +1756,21 @@ export async function toggleMaximizeWindow(): Promise<void> {
   await getCurrentWindow().toggleMaximize();
 }
 
+export async function subscribeWindowMaximized(
+  onChange: (maximized: boolean) => void,
+): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  const window = getCurrentWindow();
+  const sync = async () => {
+    onChange(await window.isMaximized());
+  };
+  await sync();
+  return window.onResized(() => {
+    void sync();
+  });
+}
+
 export async function hideWindow(): Promise<void> {
   if (!isTauri()) return;
   const { getCurrentWindow } = await import('@tauri-apps/api/window');

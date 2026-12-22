@@ -1,6 +1,7 @@
-import { Minus, Plus, Square, X } from 'lucide-react';
+import { Copy, Minus, Plus, Square, X } from 'lucide-react';
 import { Button, Hint, cn } from '@darkmagicstudios/design-system';
-import { hideWindow, minimizeWindow, toggleMaximizeWindow } from '@/core/ipc';
+import { hideWindow, isTauri, minimizeWindow, toggleMaximizeWindow } from '@/core/ipc';
+import { useWindowMaximized } from '@/components/useWindowMaximized';
 import { isLinux, isMac } from '@/shared/utils';
 
 function WindowsControls({
@@ -10,6 +11,7 @@ function WindowsControls({
   size: 'icon' | 'icon-sm';
   className?: string;
 }) {
+  const maximized = useWindowMaximized(isTauri());
   return (
     <div className={cn('flex items-center', className)}>
       <Hint label="Minimize">
@@ -22,14 +24,14 @@ function WindowsControls({
           <Minus />
         </Button>
       </Hint>
-      <Hint label="Maximize">
+      <Hint label={maximized ? 'Restore' : 'Maximize'}>
         <Button
           variant="ghost"
           size={size}
-          aria-label="Maximize"
+          aria-label={maximized ? 'Restore' : 'Maximize'}
           onClick={() => void toggleMaximizeWindow()}
         >
-          <Square />
+          {maximized ? <Copy className="size-3.5" /> : <Square />}
         </Button>
       </Hint>
       <Hint label="Minimize to tray">
@@ -51,6 +53,7 @@ const macButtonClass =
   'flex size-3 items-center justify-center rounded-full transition hover:brightness-90';
 
 function MacControls({ className }: { className?: string }) {
+  const maximized = useWindowMaximized(isTauri());
   return (
     <div className={cn('group flex items-center gap-2', className)}>
       <Hint label="Close">
@@ -79,17 +82,24 @@ function MacControls({ className }: { className?: string }) {
           />
         </button>
       </Hint>
-      <Hint label="Maximize">
+      <Hint label={maximized ? 'Restore' : 'Maximize'}>
         <button
           type="button"
-          aria-label="Maximize"
+          aria-label={maximized ? 'Restore' : 'Maximize'}
           onClick={() => void toggleMaximizeWindow()}
           className={cn(macButtonClass, 'bg-success')}
         >
-          <Plus
-            className="size-2 text-black/60 opacity-0 transition-opacity group-hover:opacity-100"
-            strokeWidth={3}
-          />
+          {maximized ? (
+            <Copy
+              className="size-2 text-black/60 opacity-0 transition-opacity group-hover:opacity-100"
+              strokeWidth={3}
+            />
+          ) : (
+            <Plus
+              className="size-2 text-black/60 opacity-0 transition-opacity group-hover:opacity-100"
+              strokeWidth={3}
+            />
+          )}
         </button>
       </Hint>
     </div>
