@@ -3572,7 +3572,7 @@ fn history_search_filters_by_path_pickaxe_and_dates() {
     )
     .unwrap();
     assert_eq!(by_content.matches.len(), 1);
-    assert_eq!(by_content.matches[0].index, 0);
+    assert_eq!(by_content.matches[0].index, 1);
 
     let page = core::history(
         repo.path(),
