@@ -1,7 +1,7 @@
 import { Copy, Minus, Plus, Square, X } from 'lucide-react';
 import { Button, Hint, cn } from '@darkmagicstudios/design-system';
 import { hideWindow, isTauri, minimizeWindow, toggleMaximizeWindow } from '@/core/ipc';
-import { useWindowMaximized } from '@/hooks/useWindowMaximized';
+import { useWindowMaximized } from '@/components/useWindowMaximized';
 import { isLinux, isMac } from '@/shared/utils';
 
 function WindowsControls({

@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { subscribeWindowMaximized } from '@/core/ipc';
-import { shouldApplyMaximized } from '@/shared/windowMaximized';
+import { runWindowMaximizedSubscription } from '@/components/windowMaximizedSubscribe';
 
-export function useWindowMaximized(enabled: boolean) {
+export const useWindowMaximized = (enabled: boolean) => {
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     let unlisten: (() => void) | undefined;
     let cancelled = false;
-    void subscribeWindowMaximized((value) => {
-      const next = shouldApplyMaximized(cancelled, value);
-      if (next !== null) setMaximized(next);
-    }).then((stop) => {
+    void runWindowMaximizedSubscription(
+      setMaximized,
+      () => cancelled,
+      subscribeWindowMaximized,
+    ).then((stop) => {
       if (cancelled) {
         stop();
         return;
@@ -24,4 +25,4 @@ export function useWindowMaximized(enabled: boolean) {
     };
   }, [enabled]);
   return maximized;
-}
+};
