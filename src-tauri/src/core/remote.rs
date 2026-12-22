@@ -1285,10 +1285,15 @@ pub fn push_tag(path: &str, remote_name: &str, tag: &str, force: bool) -> AppRes
 
 fn looks_local_clone_url(url: &str) -> bool {
     let trimmed = url.trim();
-    trimmed.starts_with('/')
+    trimmed.starts_with("file://")
+        || trimmed.starts_with('/')
         || trimmed.starts_with("./")
         || trimmed.starts_with("../")
         || (!trimmed.contains("://") && std::path::Path::new(trimmed).exists())
+}
+
+fn clone_url_allows_file_protocol(url: &str) -> bool {
+    looks_local_clone_url(url)
 }
 
 fn clone_via_git_cli(
@@ -1301,7 +1306,7 @@ fn clone_via_git_cli(
 ) -> AppResult<()> {
     on_progress(0);
     let depth_string = depth.to_string();
-    let mut args: Vec<&str> = vec!["-c", "protocol.file.allow=always", "clone", "--depth"];
+    let mut args: Vec<&str> = vec!["clone", "--depth"];
     args.push(&depth_string);
     if let Some(branch) = branch {
         args.push("-b");
@@ -1313,7 +1318,11 @@ fn clone_via_git_cli(
     args.push("--");
     args.push(url);
     args.push(into);
-    let output = crate::proc::hidden("git")
+    let mut command = crate::proc::hidden("git");
+    if clone_url_allows_file_protocol(url) {
+        command.arg("-c").arg("protocol.file.allow=always");
+    }
+    let output = command
         .args(&args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()?;
@@ -1334,7 +1343,7 @@ fn clone_via_git_cli(
     Ok(())
 }
 
-fn clone_submodule_git(repo_path: &str, depth: Option<u32>) -> AppResult<()> {
+fn clone_submodule_git(repo_path: &str, depth: Option<u32>, allow_file_protocol: bool) -> AppResult<()> {
     let depth_string;
     let mut args = vec!["submodule", "update", "--init", "--recursive"];
     if let Some(depth) = depth.filter(|value| *value > 0) {
@@ -1342,11 +1351,12 @@ fn clone_submodule_git(repo_path: &str, depth: Option<u32>) -> AppResult<()> {
         args.push("--depth");
         args.push(&depth_string);
     }
-    let output = crate::proc::hidden("git")
-        .arg("-C")
-        .arg(repo_path)
-        .arg("-c")
-        .arg("protocol.file.allow=always")
+    let mut command = crate::proc::hidden("git");
+    command.arg("-C").arg(repo_path);
+    if allow_file_protocol {
+        command.arg("-c").arg("protocol.file.allow=always");
+    }
+    let output = command
         .args(&args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()?;
@@ -1437,7 +1447,7 @@ pub fn clone(
         .trim_end_matches('/')
         .to_string();
     if init_submodules {
-        clone_submodule_git(&root, depth)?;
+        clone_submodule_git(&root, depth, clone_url_allows_file_protocol(url))?;
     }
     Ok(root)
 }
