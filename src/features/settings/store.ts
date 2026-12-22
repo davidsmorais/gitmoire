@@ -436,6 +436,24 @@ export interface LinearProjectRef {
   name: string;
 }
 
+export interface LinearBranchIssueRef {
+  issueId: string;
+  identifier: string;
+}
+
+export function sanitizeLinearBranchIssues(value: unknown): Record<string, LinearBranchIssueRef> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const refs: Record<string, LinearBranchIssueRef> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const rec = entry as Record<string, unknown>;
+    if (typeof rec.issueId === 'string' && rec.issueId.trim() && typeof rec.identifier === 'string' && rec.identifier.trim()) {
+      refs[key] = { issueId: rec.issueId.trim(), identifier: rec.identifier.trim() };
+    }
+  }
+  return refs;
+}
+
 export function sanitizeLinearProjects(value: unknown): Record<string, LinearProjectRef> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const refs: Record<string, LinearProjectRef> = {};
@@ -874,6 +892,8 @@ interface SettingsState {
   worktreeSetupScript: string;
   worktreeSetupScripts: Record<string, string>;
   linearProjectByRepo: Record<string, LinearProjectRef>;
+  linearWritebackEnabled: boolean;
+  linearIssueByBranchKey: Record<string, LinearBranchIssueRef>;
   editorId: string | null;
   profiles: IdentityProfile[];
   statsAliases: string[];
@@ -956,6 +976,9 @@ interface SettingsState {
   effectiveWorktreeSetupScript: (repoPath: string | null) => string;
   setLinearProject: (repoPath: string, project: LinearProjectRef | null) => void;
   linearProjectFor: (repoPath: string | null) => LinearProjectRef | null;
+  setLinearWritebackEnabled: (value: boolean) => void;
+  setLinearIssueForBranch: (key: string, ref: LinearBranchIssueRef | null) => void;
+  linearIssueForBranch: (key: string) => LinearBranchIssueRef | null;
   setEditorId: (value: string | null) => void;
   setStatsAliases: (aliases: string[]) => void;
   addAgentCommand: (
@@ -1147,6 +1170,8 @@ export const useSettings = create<SettingsState>()(
       worktreeSetupScript: '',
       worktreeSetupScripts: {},
       linearProjectByRepo: {},
+      linearWritebackEnabled: false,
+      linearIssueByBranchKey: {},
       editorId: null,
       reduceMotion:
         typeof window !== 'undefined' &&
@@ -1355,6 +1380,14 @@ export const useSettings = create<SettingsState>()(
         if (!repoPath) return null;
         return get().linearProjectByRepo[repoPath] ?? null;
       },
+      setLinearWritebackEnabled: (value) => set({ linearWritebackEnabled: value }),
+      setLinearIssueForBranch: (key, ref) => {
+        const linearIssueByBranchKey = { ...get().linearIssueByBranchKey };
+        if (ref === null) delete linearIssueByBranchKey[key];
+        else linearIssueByBranchKey[key] = ref;
+        set({ linearIssueByBranchKey });
+      },
+      linearIssueForBranch: (key) => get().linearIssueByBranchKey[key] ?? null,
       setEditorId: (editorId) => set({ editorId }),
       setStatsAliases: (aliases) => set({ statsAliases: normalizeStatsAliases(aliases) }),
       addAgentCommand: (command) =>
@@ -1840,6 +1873,10 @@ export const useSettings = create<SettingsState>()(
           prefixRulesOverrides: sanitizePrefixRulesOverrides(stored.prefixRulesOverrides),
           worktreeSetupScripts: sanitizeWorktreeSetupScripts(stored.worktreeSetupScripts),
           linearProjectByRepo: sanitizeLinearProjects(stored.linearProjectByRepo),
+          linearWritebackEnabled: (stored as { linearWritebackEnabled?: unknown }).linearWritebackEnabled === true,
+          linearIssueByBranchKey: sanitizeLinearBranchIssues(
+            (stored as { linearIssueByBranchKey?: unknown }).linearIssueByBranchKey,
+          ),
           startupTarget: stored.startupTarget === 'home' ? 'home' : 'last',
           showPullRequests: stored.showPullRequests ?? true,
           showIssues:

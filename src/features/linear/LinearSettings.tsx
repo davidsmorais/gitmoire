@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react';
 import { KeyRound, RefreshCw, Trash2, Wifi } from 'lucide-react';
-import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Spinner } from '@darkmagicstudios/design-system';
+import {
+  Button,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Spinner,
+  Switch,
+} from '@darkmagicstudios/design-system';
 import { LINEAR_KEY_PROVIDER, fetchLinearViewerId } from '@darkmagicstudios/core';
 import { ipc, isTauri } from '@/core/ipc';
 import { useRepo } from '@/features/repository/store';
@@ -13,6 +23,8 @@ export function LinearSettings({ mainPath: mainPathOverride }: { mainPath?: stri
   const mainPath = mainPathOverride ?? repo?.mainPath ?? repo?.path ?? null;
   const linearProjectFor = useSettings((s) => s.linearProjectFor);
   const setLinearProject = useSettings((s) => s.setLinearProject);
+  const linearWritebackEnabled = useSettings((s) => s.linearWritebackEnabled);
+  const setLinearWritebackEnabled = useSettings((s) => s.setLinearWritebackEnabled);
   const projects = useLinear((s) => s.projects);
   const projectsLoading = useLinear((s) => s.projectsLoading);
   const projectsError = useLinear((s) => s.projectsError);
@@ -130,6 +142,16 @@ export function LinearSettings({ mainPath: mainPathOverride }: { mainPath?: stri
               Test connection
             </Button>
           </div>
+        </div>
+      </SettingCard>
+
+      <SettingCard
+        title="Update Linear when you start work"
+        description="When enabled, gitmoire moves the issue to your team's in-progress state when you create a worktree or deploy the orchestrator from that issue, and links the pull request when you create one on the matching branch. Failures show a toast and never block the work itself."
+      >
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs text-muted">Move issues in progress and link pull requests</span>
+          <Switch checked={linearWritebackEnabled} onCheckedChange={setLinearWritebackEnabled} />
         </div>
       </SettingCard>
 

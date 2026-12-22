@@ -67,7 +67,7 @@ export function sortLinearIssues(issues: LinearIssue[]): LinearIssue[] {
   );
 }
 
-async function linearQuery<T>(http: HttpClient, apiKey: string, query: string, variables?: Record<string, unknown>): Promise<T> {
+export async function linearQuery<T>(http: HttpClient, apiKey: string, query: string, variables?: Record<string, unknown>): Promise<T> {
   const key = apiKey.trim();
   if (!key) throw new ForgeError('Add your Linear API key in Settings → Linear first.', 'linear', 401);
   const res = await http({

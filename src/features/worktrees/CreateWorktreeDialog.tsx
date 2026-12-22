@@ -38,6 +38,7 @@ import { useAgents } from '@/features/agents/store';
 import { launchWithPrompt } from '@/features/agents/agentLaunch';
 import { resolveAgentStyle } from '@/features/agents/agentStyle';
 import { useLinear } from '@/features/linear/store';
+import { notifyLinearWorkStarted } from '@/features/linear/writebackActions';
 import { useForge } from '@/features/forge/store';
 import { useUi, type CreateWorktreePreset } from '@/features/ui/store';
 import { basename } from '@/shared/utils';
@@ -266,6 +267,9 @@ export function CreateWorktreeDialog() {
             envSummary ??
             'Ignored files such as node_modules are not copied. Set a setup script in Settings → Worktrees to install them automatically.',
         });
+      }
+      if (linearIssue) {
+        notifyLinearWorkStarted(linearIssue, mainPath, branch);
       }
       closeDialog();
       if (openAfter) {
