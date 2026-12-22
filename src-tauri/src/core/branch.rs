@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::str::FromStr;
 use std::sync::{Mutex, OnceLock};
 
 use git2::{build::CheckoutBuilder, BranchType, Oid, Repository, ResetType};
@@ -1245,7 +1246,7 @@ fn rebase_interactive_continue_impl(path: &str) -> AppResult<OpOutcome> {
             })
         }
         Err(error) => {
-            if matches!(error, AppError::Conflict(_)) {
+            if matches!(&error, AppError::Conflict(_)) {
                 write_interactive_rebase_state(&repo, &state)?;
             }
             Err(error)

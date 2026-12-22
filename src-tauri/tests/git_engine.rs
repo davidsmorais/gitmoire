@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::process::Command;
+use std::str::FromStr;
 
 use gitmoire_lib::test_api as core;
 
@@ -1786,25 +1787,23 @@ fn interactive_rebase_continue_stages_unstaged_edits_at_edit_stop() {
 #[test]
 fn interactive_rebase_continue_conflict_keeps_paused_edit() {
     let repo = TempRepo::new();
-    repo.write("shared.txt", "base\n");
+    repo.write("base.txt", "base\n");
     let base = commit_all(&repo, "base");
-    repo.write("shared.txt", "one\n");
+    repo.write("g.txt", "one\n");
     let c1 = commit_all(&repo, "one");
-    repo.write("shared.txt", "two\n");
+    repo.write("g.txt", "two\n");
     let c2 = commit_all(&repo, "two");
-    repo.write("shared.txt", "three\n");
-    let _c3 = commit_all(&repo, "three");
     core::rebase_interactive(
         repo.path(),
         &base,
         &[todo_entry(&c1, "edit", None), todo_entry(&c2, "pick", None)],
     )
     .unwrap();
-    repo.write("shared.txt", "edited at stop\n");
-    core::stage_file(repo.path(), "shared.txt").unwrap();
+    repo.write("g.txt", "edited at stop\n");
+    core::stage_file(repo.path(), "g.txt").unwrap();
     let err = core::rebase_continue(repo.path()).unwrap_err();
     assert!(err.to_string().contains("conflict") || err.to_string().contains("Conflict"));
-    assert_eq!(repo.read("shared.txt"), "edited at stop\n");
+    assert_eq!(repo.read("g.txt"), "edited at stop\n");
     assert!(core::interactive_rebase_paused_state(repo.path())
         .unwrap()
         .is_some());
@@ -1826,6 +1825,7 @@ fn interactive_rebase_continue_refuses_wrong_branch() {
 fn interactive_rebase_signing_failure_leaves_tip_untouched() {
     let repo = TempRepo::new();
     core::set_config(Some(repo.path()), "commit.gpgSign", "true", false).unwrap();
+    core::set_config(Some(repo.path()), "gpg.program", "/bin/false", false).unwrap();
     core::set_config(Some(repo.path()), "gpg.format", "openpgp", false).unwrap();
     core::set_config(Some(repo.path()), "user.signingKey", "DEADBEEF", false).unwrap();
     repo.write("f.txt", "base\n");
