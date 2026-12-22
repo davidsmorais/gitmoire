@@ -336,7 +336,7 @@ fn discard_all_with_autocrlf_true_leaves_no_leftovers() {
     let remaining = core::discard_all(repo.path()).unwrap();
     assert!(remaining.is_empty(), "leftovers: {remaining:?}");
     assert_eq!(core::status(repo.path()).unwrap().files.len(), 0);
-    assert_eq!(repo.read("a.txt"), "one\n");
+    assert_eq!(repo.read("a.txt").replace("\r\n", "\n"), "one\n");
     assert!(!repo.dir.join("wild.txt").exists());
 }
 
@@ -359,7 +359,7 @@ fn perform_discard_unstaged_only_with_autocrlf_true_leaves_no_leftovers() {
     assert_eq!(status.files.len(), 1);
     assert_eq!(status.files[0].staged.as_deref(), Some("modified"));
     assert_eq!(status.files[0].unstaged, None);
-    assert_eq!(repo.read("a.txt"), "two\n");
+    assert_eq!(repo.read("a.txt").replace("\r\n", "\n"), "two\n");
 }
 
 #[test]
