@@ -365,7 +365,6 @@ mod tests {
     use super::*;
     use crate::orchestra::{Bus, Message};
     use serde_json::{json, Value};
-    use serde_json::json;
 
     static TS: AtomicU64 = AtomicU64::new(1_700_000_000_000);
 

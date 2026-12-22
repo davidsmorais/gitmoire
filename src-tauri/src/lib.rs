@@ -230,12 +230,15 @@ pub fn run() {
         .manage(std::sync::Arc::new(orchestra::OrchestraState::default()))
         .manage(watcher::WatcherState::default())
         .manage(commands::StatsState::default())
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let app = window.app_handle();
-                let _ = app.save_window_state(window_state_flags);
-                let _ = window.hide();
+        .on_window_event({
+            let save_flags = window_state_flags;
+            move |window, event| {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let app = window.app_handle();
+                    let _ = app.save_window_state(save_flags);
+                    let _ = window.hide();
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
