@@ -158,7 +158,11 @@ import {
   useSettingsPickedRepo,
   type SettingsPickedRepo,
 } from './settingsDialogRepo';
-import { LinearSettings } from '@/features/linear/LinearSettings';
+import {
+  TaskBranchTemplateCard,
+  TaskProvidersCard,
+  TaskSettings,
+} from '@/features/tasks/TaskSettings';
 import { useForge } from '@/features/forge/store';
 
 type SectionId = 'appearance' | 'git' | 'incantations' | 'worktrees' | 'hooks' | 'actions' | 'accounts' | 'ai' | 'issues' | 'updates' | 'shortcuts';
@@ -177,7 +181,7 @@ const SECTIONS: Array<{
   { id: 'actions', label: 'Commands', description: 'Custom commands that open a terminal tab or run in the background, with palette and summon shortcuts', icon: Zap },
   { id: 'accounts', label: 'Wards', description: 'https:// remotes use accounts · git@ remotes use SSH keys', icon: Github },
   { id: 'ai', label: 'AI Assistant', description: 'Provider, connection and message style', icon: Sparkles },
-  { id: 'issues', label: 'Issues', description: 'GitHub issues visibility, Linear API key and the Linear project mapped to each repository', icon: CircleDot },
+  { id: 'issues', label: 'Issues', description: 'Task providers, branch template, GitHub issues visibility, and Linear mapping per repository', icon: CircleDot },
   { id: 'updates', label: 'Updates', description: 'Automatic checks against the releases repo', icon: RefreshCw },
   { id: 'shortcuts', label: 'Keyboard shortcuts', description: 'Every shortcut, by screen', icon: Keyboard },
 ];
@@ -3551,8 +3555,15 @@ export function SettingsDialog() {
 
               {section === 'issues' && settingsScope === 'global' && <GitHubIssuesVisibilityCard />}
 
+              {section === 'issues' && settingsScope === 'global' && (
+                <div className="space-y-4">
+                  <TaskProvidersCard />
+                  <TaskBranchTemplateCard />
+                </div>
+              )}
+
               {section === 'issues' && settingsScope === 'repository' && pickedRepo && (
-                <LinearSettings mainPath={pickedRepo.path} />
+                <TaskSettings mainPath={pickedRepo.path} />
               )}
 
               {section === 'shortcuts' && (

@@ -596,6 +596,19 @@ export function demoTextFile(file: string): string | null {
   if (file === 'Makefile') {
     return '.PHONY: build test\n\nbuild:\n\tpnpm build\n\ntest:\n\tpnpm test\n';
   }
+  if (file === 'TASKS.md') {
+    return `# Demo tasks
+
+## DMS-583
+
+- [ ] Wire TASKS.md into the unified panel
+- [x] Document TASKS.md format
+
+\`\`\`
+- [ ] ignored checkbox
+\`\`\`
+`;
+  }
   return null;
 }
 
