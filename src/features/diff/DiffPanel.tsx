@@ -20,6 +20,7 @@ import {
   cn,
 } from '@darkmagicstudios/design-system';
 import { confirmDialog } from '@/components/confirm';
+import { captureDiscardUndo } from '@/features/history/undoStore';
 import { MenuShortcut } from '@/components/MenuShortcut';
 import { ShortcutLabel } from '@/components/ShortcutLabel';
 import type { LineMenuInfo } from './VirtualDiff';
@@ -33,7 +34,7 @@ import { DiffViewer } from './DiffViewer';
 import { stableHunkId, wrapUnavailable } from './diffShared';
 import { useDiffFind } from './diffSearch';
 import { copyPathLine, pathLineRef, useDiffSelectAll } from './diffCopy';
-import { changeBlocks, DiffMinimap, scrollToFraction } from './DiffMinimap';
+import { changeBlocks, DiffMinimap } from './DiffMinimap';
 import { ChangeNavButtons, registerChangeJump, useChangeJump } from './changeNav';
 import { DiffViewControls, MenuNote } from './DiffViewControls';
 
@@ -216,25 +217,18 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   useEffect(() => registerChangeJump((direction) => jumpChangeRef.current(direction)), []);
   const activeRows = activeChange !== null ? blocks[activeChange] : undefined;
 
-  const autoJumpKey = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    if (!diff || loading) return;
-    const key = `${path}|${target.path}|${target.oid ?? ''}|${target.staged ?? false}`;
-    if (autoJumpKey.current === key) return;
-    const el = scrollRef.current;
-    if (!el) return;
-    autoJumpKey.current = key;
-    const apply = () => {
-      if (blocks.length > 0) scrollToFraction(el, blocks[0].fraction, 'auto');
-      else el.scrollTo({ top: 0 });
+  const focusScroll = useMemo(() => {
+    if (!diff || loading || blocks.length === 0) return null;
+    return {
+      key: `${path}|${target.path}|${target.oid ?? ''}|${target.staged ?? false}`,
+      block: blocks[0],
     };
-    apply();
-    const applied = el.scrollTop;
-    requestAnimationFrame(() => {
-      if (autoJumpKey.current === key && applied > 0 && el.scrollTop === 0) apply();
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [diff, loading, blocks]);
+  }, [diff, loading, blocks, path, target.path, target.oid, target.staged]);
+  useLayoutEffect(() => {
+    if (!diff || loading || blocks.length > 0) return;
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: 0 });
+  }, [diff, loading, blocks.length, focusScroll?.key]);
 
   const statusEntry = isWorkingCopy
     ? status?.files.find((f) => f.path === target.path)
@@ -328,7 +322,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
     const ok = await confirmDialog({
       title: `Revert ${revertCount} hunk${revertCount === 1 ? '' : 's'}?`,
       description:
-        'Hunks picked as old go back to the indexed version. Hunks picked as new stay in your working tree. This cannot be undone.',
+        `Hunks picked as old go back to the indexed version. Hunks picked as new stay in your working tree. Use ${modKey()}+Z to restore the snapshot.`,
       path: target.path,
       confirmLabel: 'Revert hunks',
       destructive: true,
@@ -341,9 +335,9 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
         .filter(([id]) => picks[id] === 'old')
         .map(([, index]) => index)
         .sort((a, b) => b - a);
-      for (const hunkIndex of revertIndices) {
-        await ipc.discardHunk(path, target.path, hunkIndex);
-      }
+      await captureDiscardUndo(path, `Revert ${revertCount} hunk${revertCount === 1 ? '' : 's'}`, async () => {
+        await ipc.discardHunks(path, target.path, revertIndices);
+      });
       setPicks({});
       await refreshStatus();
       await refreshLfs();
@@ -650,6 +644,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
             <DiffViewer
             diff={diff}
             scrollRef={scrollRef}
+            focusScroll={focusScroll}
             search={search}
             activeRows={activeRows}
             onLineContextMenu={(e, info) => {
@@ -793,18 +788,20 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
                         void confirmDialog({
                           title: 'Discard this line?',
                           description:
-                            'The change on this line will be reverted in your working tree (modified lines are restored to their original text). This cannot be undone.',
+                            `The change on this line will be reverted in your working tree. Use ${modKey()}+Z to restore the snapshot.`,
                           confirmLabel: 'Discard line',
                           destructive: true,
                         }).then((ok) => {
                           if (ok)
                             void runStage(
                               () =>
-                                ipc.discardLine(
-                                  path,
-                                  target.path,
-                                  info.line.kind,
-                                  (info.line.kind === 'addition' ? info.line.newLineNo : info.line.oldLineNo) ?? 0,
+                                captureDiscardUndo(path, 'Discard line', () =>
+                                  ipc.discardLine(
+                                    path,
+                                    target.path,
+                                    info.line.kind,
+                                    (info.line.kind === 'addition' ? info.line.newLineNo : info.line.oldLineNo) ?? 0,
+                                  ),
                                 ),
                               'Discard line',
                             );

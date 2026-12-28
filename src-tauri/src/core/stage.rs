@@ -4,6 +4,40 @@ use git2::{ApplyLocation, DiffFormat, DiffOptions, Repository};
 
 use crate::error::{AppError, AppResult};
 
+fn worktree_needs_git_autocrlf_sync(repo: &Repository) -> bool {
+    repo.config()
+        .ok()
+        .and_then(|cfg| cfg.get_string("core.autocrlf").ok())
+        .is_some_and(|value| value != "false")
+}
+
+fn sync_worktree_after_libgit2_checkout(repo: &Repository) {
+    if !worktree_needs_git_autocrlf_sync(repo) {
+        return;
+    }
+    let Some(workdir) = repo.workdir() else {
+        return;
+    };
+    let git_root = workdir.to_string_lossy().into_owned();
+    let Ok(index) = repo.index() else {
+        return;
+    };
+    if index.is_empty() {
+        return;
+    }
+    let _ = super::patch::run_git(
+        &git_root,
+        &[
+            "restore",
+            "--worktree",
+            "--ignore-unmerged",
+            "--",
+            ".",
+        ],
+        None,
+    );
+}
+
 pub fn stage_file(path: &str, file: &str) -> AppResult<()> {
     let repo = super::repo::open(path)?;
     if super::lfs::is_tracked(&repo, file) {
@@ -267,6 +301,7 @@ pub fn discard_all(path: &str) -> AppResult<Vec<String>> {
         let mut builder = git2::build::CheckoutBuilder::new();
         builder.force().update_index(false);
         repo.checkout_index(None, Some(&mut builder))?;
+        sync_worktree_after_libgit2_checkout(&repo);
 
         let _ = super::lfs::smudge_repo(&repo);
         unstaged_paths(&repo)
@@ -907,26 +942,39 @@ pub fn unstage_hunk(path: &str, file: &str, hunk_index: usize) -> AppResult<()> 
 }
 
 pub fn discard_hunk(path: &str, file: &str, hunk_index: usize) -> AppResult<()> {
+    discard_hunks(path, file, &[hunk_index])
+}
+
+pub fn discard_hunks(path: &str, file: &str, hunk_indices: &[usize]) -> AppResult<()> {
+    if hunk_indices.is_empty() {
+        return Ok(());
+    }
     let repo = super::repo::open(path)?;
     super::lfs::refuse_partial_staging(&repo, file)?;
-    let diff = file_diff_workdir_to_index(&repo, file)?;
-    let patch = git2::Patch::from_diff(&diff, 0)?
-        .ok_or_else(|| AppError::other("no textual diff for this file"))?;
-    let (_, line_count) = patch
-        .hunk(hunk_index)
-        .map_err(|_| AppError::other(format!("hunk {hunk_index} not found")))?;
-    let mut selected = Vec::new();
-    for j in 0..line_count {
-        if matches!(patch.line_in_hunk(hunk_index, j)?.origin(), '+' | '-') {
-            selected.push(j);
-        }
-    }
-    if selected.is_empty() {
-        return Err(AppError::other("that hunk has no changes to discard"));
-    }
-    let patch_text = single_line_patch(&diff, hunk_index, &selected, true)?;
-    let patch = git2::Diff::from_buffer(patch_text.as_bytes())?;
+    let mut sorted = hunk_indices.to_vec();
+    sorted.sort_unstable_by(|a, b| b.cmp(a));
+    sorted.dedup();
     super::discard::record(&repo, &[file], false, || {
-        Ok(repo.apply(&patch, ApplyLocation::WorkDir, None)?)
+        for hunk_index in sorted {
+            let diff = file_diff_workdir_to_index(&repo, file)?;
+            let patch = git2::Patch::from_diff(&diff, 0)?
+                .ok_or_else(|| AppError::other("no textual diff for this file"))?;
+            let (_, line_count) = patch
+                .hunk(hunk_index)
+                .map_err(|_| AppError::other(format!("hunk {hunk_index} not found")))?;
+            let mut selected = Vec::new();
+            for j in 0..line_count {
+                if matches!(patch.line_in_hunk(hunk_index, j)?.origin(), '+' | '-') {
+                    selected.push(j);
+                }
+            }
+            if selected.is_empty() {
+                return Err(AppError::other("that hunk has no changes to discard"));
+            }
+            let patch_text = single_line_patch(&diff, hunk_index, &selected, true)?;
+            let patch = git2::Diff::from_buffer(patch_text.as_bytes())?;
+            repo.apply(&patch, ApplyLocation::WorkDir, None)?;
+        }
+        Ok(())
     })
 }

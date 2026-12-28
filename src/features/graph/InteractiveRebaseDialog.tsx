@@ -33,7 +33,7 @@ import { useGraph } from './store';
 import { useUi, type DialogContext } from '@/features/ui/store';
 import { useUndo } from '@/features/history/undoStore';
 
-const ACTIONS: RebaseTodoAction[] = ['pick', 'reword', 'squash', 'fixup', 'drop'];
+const ACTIONS: RebaseTodoAction[] = ['pick', 'reword', 'squash', 'fixup', 'drop', 'edit'];
 
 interface PlanRow {
   commit: CommitInfo;
@@ -190,14 +190,20 @@ export function InteractiveRebaseDialog() {
     });
     setExecuting(true);
     try {
-      await useUndo.getState().tracked({
+      const outcome = await useUndo.getState().tracked({
         path,
         kind: 'rebase',
         label: 'interactive rebase',
         action: () => ipc.rebaseInteractive(path, baseOid, todo),
+        shouldRecord: (r) => r.status === 'ok',
       });
-      toast.success('Interactive rebase done');
-      closeDialog();
+      if (outcome.status === 'paused') {
+        toast.info(outcome.message ?? 'Rebase paused for edit — continue from the toolbar when ready');
+        closeDialog();
+      } else {
+        toast.success('Interactive rebase done');
+        closeDialog();
+      }
       await useRepo.getState().refresh();
       await useGraph.getState().reload(path);
     } catch (error) {

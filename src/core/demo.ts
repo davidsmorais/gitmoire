@@ -150,6 +150,7 @@ export const demoRepo: RepositoryInfo = {
   isDetached: false,
   isBare: false,
   state: 'clean',
+  squashPending: false,
   isWorktree: false,
   mainPath: null,
 };
@@ -934,6 +935,8 @@ export function demoConflictRead(file: string): ConflictFile {
     content,
     hasMarkers: content.includes('<<<<<<<'),
     isImage: false,
+    baseContent: 'ancestor line\n',
+    baseUnavailable: false,
   };
 }
 

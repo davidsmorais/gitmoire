@@ -1504,6 +1504,7 @@ mod tests {
         crate::test_api::init(&path).unwrap();
         crate::test_api::set_config(Some(&path), "user.name", "Test User", false).unwrap();
         crate::test_api::set_config(Some(&path), "user.email", "test@gitmoire.dev", false).unwrap();
+        crate::test_api::set_config(Some(&path), "core.autocrlf", "false", false).unwrap();
         dir
     }
 
@@ -2124,7 +2125,7 @@ mod tests {
         crate::test_api::stage_all(&path).unwrap();
         crate::test_api::commit(&path, "feature work", false).unwrap();
         crate::test_api::checkout_branch(&path, &default).unwrap();
-        crate::test_api::merge(&path, "merged-feature", false).unwrap();
+        crate::test_api::merge(&path, "merged-feature", false, false).unwrap();
         (repo, default)
     }
 

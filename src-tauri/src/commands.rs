@@ -216,6 +216,11 @@ pub async fn discard_hunk(path: String, file: String, hunkIndex: usize) -> AppRe
 }
 
 #[tauri::command]
+pub async fn discard_hunks(path: String, file: String, hunkIndices: Vec<usize>) -> AppResult<()> {
+    blocking(move || stage::discard_hunks(&path, &file, &hunkIndices)).await
+}
+
+#[tauri::command]
 pub async fn checkout_file(path: String, file: String, rev: String) -> AppResult<()> {
     blocking(move || stage::checkout_file(&path, &file, &rev)).await
 }
@@ -623,8 +628,19 @@ pub async fn checkout_detached(path: String, rev: String) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub async fn branch_merge(path: String, name: String, noFf: Option<bool>) -> AppResult<OpOutcome> {
-    blocking(move || branch::merge(&path, &name, noFf.unwrap_or(false))).await
+pub async fn branch_merge(
+    path: String,
+    name: String,
+    noFf: Option<bool>,
+    squash: Option<bool>,
+) -> AppResult<OpOutcome> {
+    blocking(move || branch::merge(&path, &name, noFf.unwrap_or(false), squash.unwrap_or(false)))
+        .await
+}
+
+#[tauri::command]
+pub async fn merge_squash_undo(path: String, undoToken: String) -> AppResult<()> {
+    blocking(move || branch::merge_squash_undo(&path, &undoToken)).await
 }
 
 #[tauri::command]
@@ -662,8 +678,15 @@ pub async fn rebase_interactive(
     path: String,
     baseOid: String,
     todo: Vec<RebaseTodoEntry>,
-) -> AppResult<String> {
+) -> AppResult<OpOutcome> {
     blocking(move || branch::rebase_interactive(&path, &baseOid, &todo)).await
+}
+
+#[tauri::command]
+pub async fn interactive_rebase_paused_state(
+    path: String,
+) -> AppResult<Option<InteractiveRebaseState>> {
+    blocking(move || branch::interactive_rebase_paused_state(&path)).await
 }
 
 #[tauri::command]
@@ -807,6 +830,7 @@ pub async fn remote_push(
     force: bool,
     withTags: bool,
     setUpstream: bool,
+    forceAnyway: Option<bool>,
 ) -> AppResult<OpOutcome> {
     blocking(move || {
         remote::push(
@@ -816,6 +840,7 @@ pub async fn remote_push(
             force,
             withTags,
             setUpstream,
+            forceAnyway.unwrap_or(false),
         )
     })
     .await

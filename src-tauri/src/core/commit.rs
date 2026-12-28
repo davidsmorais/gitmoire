@@ -123,7 +123,10 @@ pub fn with_retag(
     }
     let old_oid = {
         let repo = super::repo::open(path)?;
-        repo.head().ok().and_then(|h| h.peel_to_commit().ok()).map(|c| c.id())
+        repo.head()
+            .ok()
+            .and_then(|h| h.peel_to_commit().ok())
+            .map(|c| c.id())
     };
     let names = match old_oid {
         Some(oid) => tags_at(&super::repo::open(path)?, oid)?,
@@ -134,10 +137,17 @@ pub fn with_retag(
         return Ok(new_oid);
     }
     let repo = super::repo::open(path)?;
-    let target = repo.find_object(git2::Oid::from_str(&new_oid)?, Some(git2::ObjectType::Commit))?;
+    let target = repo.find_object(
+        git2::Oid::from_str(&new_oid)?,
+        Some(git2::ObjectType::Commit),
+    )?;
     for name in names {
         let reference = repo.find_reference(&format!("refs/tags/{name}"))?;
-        match reference.peel(git2::ObjectType::Tag).ok().and_then(|o| o.into_tag().ok()) {
+        match reference
+            .peel(git2::ObjectType::Tag)
+            .ok()
+            .and_then(|o| o.into_tag().ok())
+        {
             Some(tag) => {
                 let tagger = match tag.tagger() {
                     Some(sig) => sig.to_owned(),
@@ -213,10 +223,14 @@ pub fn commit(path: &str, message: &str, run_hooks: bool) -> AppResult<String> {
     if is_merge {
         repo.cleanup_state()?;
     }
+    super::branch::finalize_squash_after_commit(&repo);
     Ok(oid.to_string())
 }
 
 pub fn merge_message(path: &str) -> AppResult<Option<String>> {
+    if let Some(message) = super::branch::squash_merge_message(path)? {
+        return Ok(Some(message));
+    }
     let repo = super::repo::open(path)?;
     if repo.state() != git2::RepositoryState::Merge {
         return Ok(None);
@@ -253,6 +267,7 @@ fn revert_impl(path: &str, oid: &str) -> AppResult<OpOutcome> {
         return Ok(OpOutcome {
             status: "conflicts".into(),
             message: "Revert has conflicts to resolve".into(),
+            undo_token: None,
         });
     }
 
@@ -274,6 +289,7 @@ fn revert_impl(path: &str, oid: &str) -> AppResult<OpOutcome> {
     Ok(OpOutcome {
         status: "ok".into(),
         message: format!("Reverted {}", &oid[..8.min(oid.len())]),
+        undo_token: None,
     })
 }
 

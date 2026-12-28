@@ -1,4 +1,13 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Plus } from 'lucide-react';
 import type { CommitPrefixList } from '@darkmagicstudios/core';
 import { cn } from '@darkmagicstudios/design-system';
@@ -27,6 +36,24 @@ export const CommitPrefixPicker = forwardRef<CommitPrefixPickerHandle, CommitPre
     const [highlight, setHighlight] = useState(0);
     const inputs = useRef<Array<HTMLInputElement | null>>([]);
     const listbox = useRef<HTMLUListElement | null>(null);
+    const [listboxAnchor, setListboxAnchor] = useState<DOMRect | null>(null);
+
+    useLayoutEffect(() => {
+      if (openIndex === null) {
+        setListboxAnchor(null);
+        return;
+      }
+      const input = inputs.current[openIndex];
+      if (!input) return;
+      const sync = () => setListboxAnchor(input.getBoundingClientRect());
+      sync();
+      window.addEventListener('scroll', sync, true);
+      window.addEventListener('resize', sync);
+      return () => {
+        window.removeEventListener('scroll', sync, true);
+        window.removeEventListener('resize', sync);
+      };
+    }, [openIndex]);
 
     useEffect(() => {
       if (openIndex === null || !listbox.current) return;
@@ -182,58 +209,68 @@ export const CommitPrefixPicker = forwardRef<CommitPrefixPickerHandle, CommitPre
                 )}
               />
               <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 size-3 -translate-y-1/2 text-muted opacity-60" />
-              {open && (
-                <ul
-                  id={listId}
-                  ref={listbox}
-                  role="listbox"
-                  aria-label={label}
-                  onMouseDown={(e) => e.preventDefault()}
-                  className="absolute bottom-full left-0 z-50 mb-1 max-h-64 w-64 overflow-y-auto rounded-lg border border-border bg-surface-overlay p-1 font-mono shadow-soft animate-slide-up"
-                >
-                  {options.map((option, optionIndex) => (
-                    <li
-                      key={option.kind === 'none' ? 'none' : `${option.kind}:${option.value}`}
-                      id={`${listId}-${optionIndex}`}
-                      role="option"
-                      aria-selected={
-                        option.kind === 'none'
-                          ? !value
-                          : option.kind === 'value' && value === option.value
-                      }
-                      onMouseEnter={() => setHighlight(optionIndex)}
-                      onClick={() => activate(index, option)}
-                      className={cn(
-                        'flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground',
-                        optionIndex === active && 'bg-surface-raised',
-                      )}
-                    >
-                      {option.kind === 'none' ? (
-                        <>
-                          <span className="flex size-3.5 items-center justify-center">
-                            {!value && <Check className="size-3.5" />}
-                          </span>
-                          <span className="truncate">No {label.toLowerCase()}</span>
-                        </>
-                      ) : option.kind === 'value' ? (
-                        <>
-                          <span className="flex size-3.5 items-center justify-center">
-                            {value === option.value && <Check className="size-3.5 text-primary" />}
-                          </span>
-                          <span className="max-w-56 truncate">{option.value}</span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="flex size-3.5 items-center justify-center">
-                            <Plus className="size-3.5 text-primary" />
-                          </span>
-                          <span className="max-w-56 truncate">Add “{option.value}”</span>
-                        </>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {open &&
+                listboxAnchor &&
+                createPortal(
+                  <ul
+                    id={listId}
+                    ref={listbox}
+                    role="listbox"
+                    aria-label={label}
+                    onMouseDown={(e) => e.preventDefault()}
+                    style={{
+                      position: 'fixed',
+                      left: listboxAnchor.left,
+                      top: listboxAnchor.top - 4,
+                      transform: 'translateY(-100%)',
+                      width: '16rem',
+                    }}
+                    className="z-[200] max-h-64 overflow-y-auto rounded-lg border border-border bg-surface-overlay p-1 font-mono shadow-soft animate-slide-up"
+                  >
+                    {options.map((option, optionIndex) => (
+                      <li
+                        key={option.kind === 'none' ? 'none' : `${option.kind}:${option.value}`}
+                        id={`${listId}-${optionIndex}`}
+                        role="option"
+                        aria-selected={
+                          option.kind === 'none'
+                            ? !value
+                            : option.kind === 'value' && value === option.value
+                        }
+                        onMouseEnter={() => setHighlight(optionIndex)}
+                        onClick={() => activate(index, option)}
+                        className={cn(
+                          'flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground',
+                          optionIndex === active && 'bg-surface-raised',
+                        )}
+                      >
+                        {option.kind === 'none' ? (
+                          <>
+                            <span className="flex size-3.5 items-center justify-center">
+                              {!value && <Check className="size-3.5" />}
+                            </span>
+                            <span className="truncate">No {label.toLowerCase()}</span>
+                          </>
+                        ) : option.kind === 'value' ? (
+                          <>
+                            <span className="flex size-3.5 items-center justify-center">
+                              {value === option.value && <Check className="size-3.5 text-primary" />}
+                            </span>
+                            <span className="max-w-56 truncate">{option.value}</span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="flex size-3.5 items-center justify-center">
+                              <Plus className="size-3.5 text-primary" />
+                            </span>
+                            <span className="max-w-56 truncate">Add “{option.value}”</span>
+                          </>
+                        )}
+                      </li>
+                    ))}
+                  </ul>,
+                  document.body,
+                )}
             </div>
           );
         })}
