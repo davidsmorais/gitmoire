@@ -390,7 +390,7 @@ fn prepare_mid_merge_with_other_branch_changes(with_added_file: bool, autocrlf: 
     core::checkout_branch(repo.path(), "master").unwrap();
     repo.write("a.txt", "master a\n");
     commit_all(&repo, "master");
-    let outcome = core::merge(repo.path(), "other", false).unwrap();
+    let outcome = core::merge(repo.path(), "other", false, false).unwrap();
     assert_eq!(outcome.status, "conflicts");
     repo
 }
