@@ -8255,10 +8255,6 @@ fn submodule_add_init_and_remove_round_trip() {
 
     git_out(parent.path(), &["submodule", "deinit", "-f", "--", "vendor/lib"]);
     assert!(!parent.dir.join("vendor/lib/.git").exists());
-    git_out(
-        parent.path(),
-        &["config", "protocol.file.allow", "always"],
-    );
     core::submodule_init(parent.path(), "vendor/lib").unwrap();
     assert!(parent.dir.join("vendor/lib/lib.txt").exists());
 

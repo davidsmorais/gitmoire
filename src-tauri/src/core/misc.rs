@@ -746,9 +746,9 @@ pub fn submodule_remove(path: &str, name: &str) -> AppResult<()> {
     if let Some(workdir) = repo.workdir() {
         let gitmodules = workdir.join(".gitmodules");
         if gitmodules.exists() {
-            let content = std::fs::read_to_string(&gitmodules).unwrap_or_default();
+            let content = std::fs::read_to_string(&gitmodules).map_err(AppError::from)?;
             if !content.contains("[submodule") {
-                let _ = std::fs::remove_file(gitmodules);
+                std::fs::remove_file(gitmodules).map_err(AppError::from)?;
             }
         }
     }
