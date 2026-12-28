@@ -88,12 +88,22 @@ pub async fn repo_clone(
     url: String,
     into: String,
     branch: Option<String>,
+    depth: Option<u32>,
+    initSubmodules: Option<bool>,
 ) -> AppResult<String> {
     let emitter = app.clone();
+    let init_submodules = initSubmodules == Some(true);
     let root = blocking(move || {
-        remote::clone(&url, &into, branch.as_deref(), move |pct| {
-            let _ = emitter.emit("clone-progress", pct);
-        })
+        remote::clone(
+            &url,
+            &into,
+            branch.as_deref(),
+            depth,
+            init_submodules,
+            move |pct| {
+                let _ = emitter.emit("clone-progress", pct);
+            },
+        )
     })
     .await?;
     crate::state::recent_add(&app, &root)?;
@@ -852,6 +862,11 @@ pub async fn remote_pull_branch(path: String, branch: String) -> AppResult<OpOut
 }
 
 #[tauri::command]
+pub async fn remote_delete_tag(path: String, remote: String, tag: String) -> AppResult<OpOutcome> {
+    blocking(move || remote::delete_tag(&path, &remote, &tag)).await
+}
+
+#[tauri::command]
 pub async fn remote_push_tag(
     path: String,
     remote: String,
@@ -963,6 +978,21 @@ pub async fn submodule_list(path: String) -> AppResult<Vec<SubmoduleInfo>> {
 #[tauri::command]
 pub async fn submodule_update(path: String, name: String) -> AppResult<()> {
     blocking(move || misc::submodule_update(&path, &name)).await
+}
+
+#[tauri::command]
+pub async fn submodule_init(path: String, name: String) -> AppResult<()> {
+    blocking(move || misc::submodule_init(&path, &name)).await
+}
+
+#[tauri::command]
+pub async fn submodule_add(path: String, url: String, relPath: String) -> AppResult<()> {
+    blocking(move || misc::submodule_add(&path, &url, &relPath)).await
+}
+
+#[tauri::command]
+pub async fn submodule_remove(path: String, name: String) -> AppResult<()> {
+    blocking(move || misc::submodule_remove(&path, &name)).await
 }
 
 #[tauri::command]
