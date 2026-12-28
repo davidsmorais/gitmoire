@@ -18,13 +18,13 @@ export const useSignatureStore = create<SignatureState>((set, get) => ({
   verify: async (repoPath, oid, hasSignature) => {
     if (!hasSignature) return 'unsigned';
     const cached = get().byRepo[repoPath]?.[oid];
-    if (cached) return cached;
+    if (cached && cached !== 'unknown') return cached;
     const loadKey = loadingKey(repoPath, oid);
     if (get().loading[loadKey]) {
       return new Promise((resolve) => {
         const tick = () => {
           const hit = get().byRepo[repoPath]?.[oid];
-          if (hit) {
+          if (hit && hit !== 'unknown') {
             resolve(hit);
             return;
           }
@@ -40,22 +40,17 @@ export const useSignatureStore = create<SignatureState>((set, get) => ({
     set((state) => ({ loading: { ...state.loading, [loadKey]: true } }));
     try {
       const result = await ipc.commitVerifySignature(repoPath, oid);
-      set((state) => ({
-        byRepo: {
-          ...state.byRepo,
-          [repoPath]: { ...(state.byRepo[repoPath] ?? {}), [oid]: result.status },
-        },
-      }));
+      if (result.status !== 'unknown') {
+        set((state) => ({
+          byRepo: {
+            ...state.byRepo,
+            [repoPath]: { ...(state.byRepo[repoPath] ?? {}), [oid]: result.status },
+          },
+        }));
+      }
       return result.status;
     } catch {
-      const status: CommitSignatureStatusKind = 'unknown';
-      set((state) => ({
-        byRepo: {
-          ...state.byRepo,
-          [repoPath]: { ...(state.byRepo[repoPath] ?? {}), [oid]: status },
-        },
-      }));
-      return status;
+      return 'unknown';
     } finally {
       set((state) => {
         const next = { ...state.loading };
