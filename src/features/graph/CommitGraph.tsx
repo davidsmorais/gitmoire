@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { toastOutcome } from '@/shared/toastOutcome';
 import { Archive, ArchiveRestore, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, ChevronUp, Combine, Copy, ExternalLink, Eye, EyeOff, FileDiff, GitCompareArrows, FastForward, Filter, FolderTree, ListFilter, GitBranchPlus, Pencil, Settings2, GitMerge, ListOrdered, ListRestart, RotateCcw, Search, Tag as TagIcon, Trash2, Undo2, User, X } from 'lucide-react';
 import type { CommitInfo, RefInfo } from '@darkmagicstudios/core';
-import { editMessageBlocker, editMessagePublishedHint } from '@darkmagicstudios/core';
+import { editMessageBlocker, editMessagePublishedHint, pullRequestIndexByBranch } from '@darkmagicstudios/core';
 import {
   Button,
   DropdownMenu,
@@ -24,6 +24,7 @@ import {
 import { ipc } from '@/core/ipc';
 import { ensureRepoProfile } from '@/features/settings/profiles';
 import { openCommitOnForge } from '@/features/forge/links';
+import { useForge } from '@/features/forge/store';
 import { useCompare } from '@/features/compare/store';
 import { useHiddenRefs } from './hiddenRefs';
 import { useRepo } from '@/features/repository/store';
@@ -43,6 +44,7 @@ import { BisectBanner } from '@/features/bisect/BisectBanner';
 import { logoFromMap, useProjects } from '@/features/home/projectsStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useGraph } from './store';
+import { GraphFindFilters, type GraphFindFiltersState } from './GraphFindFilters';
 import { useUi } from '@/features/ui/store';
 import { useUndo, type UndoKind } from '@/features/history/undoStore';
 import {
@@ -127,6 +129,9 @@ export function CommitGraph() {
   const worktrees = useRepo((s) => s.worktrees);
   const branches = useRepo((s) => s.branches);
   const remotes = useRepo((s) => s.remotes);
+  const forgePrs = useForge((s) => s.prs);
+  const forgeRemoteName = useForge((s) => s.remoteName);
+  const openPrDetail = useForge((s) => s.openDetail);
   const dragging = useBranchDrag((s) => s.branch);
   const startBranchDrag = useBranchDrag((s) => s.start);
   const clearBranchDrag = useBranchDrag((s) => s.clear);
@@ -207,6 +212,13 @@ export function CommitGraph() {
   const [refMenuFf, setRefMenuFf] = useState<boolean | null>(null);
   const [searchDraft, setSearchDraft] = useState(find?.text ?? '');
   const [authorDraft, setAuthorDraft] = useState(find?.author ?? '');
+  const [filterDraft, setFilterDraft] = useState<GraphFindFiltersState>(() => ({
+    path: find?.path ?? '',
+    content: find?.content ?? '',
+    contentRegex: find?.contentRegex ?? false,
+    since: find?.since ?? '',
+    until: find?.until ?? '',
+  }));
   const searchInputRef = useRef<HTMLInputElement>(null);
   const aiActivity = useAiWork((s) => s.activity);
 
@@ -272,12 +284,30 @@ export function CommitGraph() {
     const text = searchDraft.trim();
     const author = authorDraft.trim();
     const current = useGraph.getState().find;
-    if ((current?.text ?? '') === text && (current?.author ?? '') === author) return;
+    if (
+      (current?.text ?? '') === text &&
+      (current?.author ?? '') === author &&
+      (current?.path ?? '') === filterDraft.path.trim() &&
+      (current?.content ?? '') === filterDraft.content.trim() &&
+      (current?.contentRegex ?? false) === filterDraft.contentRegex &&
+      (current?.since ?? '') === filterDraft.since.trim() &&
+      (current?.until ?? '') === filterDraft.until.trim()
+    ) {
+      return;
+    }
     const timer = setTimeout(() => {
-      void setFind(path, { text, author });
+      void setFind(path, {
+        text: searchDraft,
+        author: authorDraft,
+        path: filterDraft.path,
+        content: filterDraft.content,
+        contentRegex: filterDraft.contentRegex,
+        since: filterDraft.since,
+        until: filterDraft.until,
+      });
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchDraft, authorDraft, path, setFind]);
+  }, [searchDraft, authorDraft, filterDraft, path, setFind]);
 
   const onFindKeyDown = (draft: string, clear: () => void) => (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
@@ -293,6 +323,16 @@ export function CommitGraph() {
   };
 
   const matchOids = useMemo(() => new Set(find?.matches.map((m) => m.oid) ?? []), [find]);
+
+  const prByBranch = useMemo(() => {
+    const refs = new Set<string>();
+    for (const commit of commits) {
+      for (const ref of commit.refs) {
+        if (ref.kind === 'localBranch' || ref.kind === 'remoteBranch') refs.add(ref.shorthand);
+      }
+    }
+    return pullRequestIndexByBranch(forgePrs, [...refs], forgeRemoteName);
+  }, [commits, forgePrs, forgeRemoteName]);
 
   const bisectMarkOf = useMemo(() => {
     const marks = new Map<string, 'bad' | 'good' | 'current' | 'result'>();
@@ -1011,6 +1051,7 @@ export function CommitGraph() {
             className="h-7 pl-8 text-xs"
           />
         </div>
+        <GraphFindFilters value={filterDraft} onChange={setFilterDraft} />
         {filters.branch && (
           <span className="flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs text-primary">
             <Filter className="size-3" />
@@ -1242,6 +1283,8 @@ export function CommitGraph() {
                     headBranch={headBranch}
                     worktrees={worktreeBranches}
                     resettableBranches={localBranchNames}
+                    prByBranch={prByBranch}
+                    onPullRequestOpen={openPrDetail}
                     bisectMark={bisectMarkOf.get(commit.oid) ?? null}
                     draggingBranch={
                       dragging && commit.refs.some((r) => r.kind === 'localBranch' && r.shorthand === dragging)

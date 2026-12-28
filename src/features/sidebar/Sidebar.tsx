@@ -117,7 +117,12 @@ import { tasksSourceCacheKey, useTasks } from '@/features/tasks/store';
 import { useTasksRepoWatcher } from '@/features/tasks/useTasksRepoWatcher';
 import { forgeIssuePrompt, suggestForgeBranchName } from '@darkmagicstudios/core';
 import { useSettings } from '@/features/settings/store';
-import { forgeNoun, pullRequestCheckoutSpec, remoteWebUrl } from '@darkmagicstudios/core';
+import {
+  forgeNoun,
+  pullRequestCheckoutSpec,
+  pullRequestForBranchRef,
+  remoteWebUrl,
+} from '@darkmagicstudios/core';
 import { detectWorktreeCliAgents, openWorktreeCli } from '@/features/worktrees/openWorktreeAgent';
 import { cleanMergedWorktrees, pruneMergedWorktreeEntry } from '@/features/worktrees/worktreeCleanup';
 import type { BranchInfo, IssueInfo, PullRequestInfo, RemoteInfo, StashInfo, SubmoduleInfo, TagInfo, WorktreeInfo } from '@darkmagicstudios/core';
@@ -706,6 +711,31 @@ export function Sidebar() {
     })();
   }, [mainRepoPath, linearMappedProject?.id]);
   useTasksRepoWatcher(mainRepoPath, linearMappedProject?.id ?? null);
+
+  const openForgePr = useForge((s) => s.openDetail);
+
+  const pullRequestForBranch = (branchName: string) =>
+    pullRequestForBranchRef(forgePrs, branchName, forgeRemoteName);
+
+  const renderBranchPrBadge = (branchName: string) => {
+    const pr = pullRequestForBranch(branchName);
+    if (!pr) return null;
+    return (
+      <Hint label={`Open pull request #${pr.number}`}>
+        <button
+          type="button"
+          className="inline-flex shrink-0 items-center gap-0.5 rounded border border-border-subtle bg-surface/80 px-1 text-[10px] font-medium tabular-nums text-info hover:bg-surface-overlay"
+          onClick={(e) => {
+            e.stopPropagation();
+            openForgePr(pr);
+          }}
+        >
+          <GitPullRequest className="size-2.5 shrink-0" />
+          #{pr.number}
+        </button>
+      </Hint>
+    );
+  };
 
   const checkoutPullRequest = (pr: PullRequestInfo) => {
     const spec = forgeRemote ? pullRequestCheckoutSpec(forgeRemote.kind, pr) : null;
@@ -1453,6 +1483,7 @@ export function Sidebar() {
         {branch.ahead > 0 && <Badge tone="primary">↑{capCount(branch.ahead)}</Badge>}
         {branch.behind > 0 && <Badge tone="info">↓{capCount(branch.behind)}</Badge>}
       </button>
+      {renderBranchPrBadge(branch.name)}
       <Button
         variant="ghost"
         size="icon-sm"
@@ -1502,6 +1533,7 @@ export function Sidebar() {
         <HeadMark active={false} />
         <span className="min-w-0 truncate">{label}</span>
       </button>
+      {renderBranchPrBadge(branch.name)}
       <Button
         variant="ghost"
         size="icon-sm"

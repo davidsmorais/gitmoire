@@ -1,8 +1,18 @@
 import { memo, useState } from 'react';
 import type { GraphRow as GraphRowData, RefInfo, WorktreeInfo } from '@darkmagicstudios/core';
 import { Badge, HoverCard, HoverCardContent, HoverCardTrigger, cn } from '@darkmagicstudios/design-system';
-import { Archive, Check, Cloud, GitMerge, Monitor, Tag as TagIcon, FolderTree } from 'lucide-react';
-import type { CommitInfo } from '@darkmagicstudios/core';
+import {
+  Archive,
+  Check,
+  Cloud,
+  FolderTree,
+  GitMerge,
+  GitPullRequest,
+  Monitor,
+  Shield,
+  Tag as TagIcon,
+} from 'lucide-react';
+import type { CommitInfo, PullRequestInfo } from '@darkmagicstudios/core';
 import { Avatar } from '@/components/Avatar';
 import { toast } from 'sonner';
 import { formatDate, timeAgo } from '@/shared/utils';
@@ -356,17 +366,43 @@ function fitGroups(
 
 
 
+function BranchPrBadge({
+  pr,
+  onOpen,
+}: {
+  pr: PullRequestInfo;
+  onOpen: (pr: PullRequestInfo) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="inline-flex shrink-0 items-center gap-0.5 rounded border border-border-subtle bg-surface/80 px-1 text-[10px] font-medium tabular-nums text-info hover:bg-surface-overlay"
+      aria-label={`Open pull request #${pr.number}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        onOpen(pr);
+      }}
+    >
+      <GitPullRequest className="size-2.5 shrink-0" />
+      #{pr.number}
+    </button>
+  );
+}
+
 function RefChip({
   group,
   color,
   head,
   worktree,
   separated,
+  pullRequest,
   draggingBranch,
   dropTargetBranch,
   onCheckoutRef,
   onRefMenu,
   onResetToRemote,
+  onPullRequestOpen,
   onBranchDragStart,
   onBranchDragEnd,
   onBranchDragOver,
@@ -378,11 +414,13 @@ function RefChip({
   head: boolean;
   worktree?: GraphWorktreeBadge;
   separated: boolean;
+  pullRequest?: PullRequestInfo;
   draggingBranch?: string | null;
   dropTargetBranch?: string | null;
   onCheckoutRef: (ref: RefInfo) => void;
   onRefMenu: (event: React.MouseEvent, ref: RefInfo) => void;
   onResetToRemote: (ref: RefInfo) => void;
+  onPullRequestOpen?: (pr: PullRequestInfo) => void;
   onBranchDragStart?: (branch: string, event: React.DragEvent) => void;
   onBranchDragEnd?: () => void;
   onBranchDragOver?: (branch: string, event: React.DragEvent) => void;
@@ -490,6 +528,9 @@ function RefChip({
         </span>
       )}
       {group.remote && <Cloud className="size-2.5 shrink-0" />}
+      {pullRequest && onPullRequestOpen && (
+        <BranchPrBadge pr={pullRequest} onOpen={onPullRequestOpen} />
+      )}
     </Badge>
   );
 }
@@ -508,11 +549,13 @@ function RefCell({
   headBranch = null,
   worktrees,
   resettableBranches,
+  prByBranch,
   draggingBranch,
   dropTargetBranch,
   onCheckoutRef,
   onRefMenu,
   onResetToRemote,
+  onPullRequestOpen,
   onBranchDragStart,
   onBranchDragEnd,
   onBranchDragOver,
@@ -526,11 +569,13 @@ function RefCell({
   width: number;
   worktrees?: ReadonlyMap<string, GraphWorktreeBadge>;
   resettableBranches?: ReadonlySet<string>;
+  prByBranch?: ReadonlyMap<string, PullRequestInfo>;
   draggingBranch?: string | null;
   dropTargetBranch?: string | null;
   onCheckoutRef: (ref: RefInfo) => void;
   onRefMenu: (event: React.MouseEvent, ref: RefInfo) => void;
   onResetToRemote: (ref: RefInfo) => void;
+  onPullRequestOpen?: (pr: PullRequestInfo) => void;
   onBranchDragStart?: (branch: string, event: React.DragEvent) => void;
   onBranchDragEnd?: () => void;
   onBranchDragOver?: (branch: string, event: React.DragEvent) => void;
@@ -559,11 +604,15 @@ function RefCell({
       head={head}
       worktree={group.local ? worktrees?.get(group.label) : undefined}
       separated={group.remote && !group.local && (resettableBranches?.has(group.label) ?? false)}
+      pullRequest={
+        group.local || group.remote ? prByBranch?.get(group.label) ?? prByBranch?.get(group.primary.shorthand) : undefined
+      }
       draggingBranch={draggingBranch}
       dropTargetBranch={dropTargetBranch}
       onCheckoutRef={onCheckoutRef}
       onRefMenu={onRefMenu}
       onResetToRemote={onResetToRemote}
+      onPullRequestOpen={onPullRequestOpen}
       onBranchDragStart={onBranchDragStart}
       onBranchDragEnd={onBranchDragEnd}
       onBranchDragOver={onBranchDragOver}
@@ -641,9 +690,11 @@ interface Props {
   headBranch?: string | null;
   worktrees?: ReadonlyMap<string, GraphWorktreeBadge>;
   resettableBranches?: ReadonlySet<string>;
+  prByBranch?: ReadonlyMap<string, PullRequestInfo>;
   bisectMark?: 'bad' | 'good' | 'current' | 'result' | null;
   draggingBranch?: string | null;
   dropTargetBranch?: string | null;
+  onPullRequestOpen?: (pr: PullRequestInfo) => void;
   onSelect: (oid: string, event: React.MouseEvent) => void;
   onContextMenu: (event: React.MouseEvent, commit: CommitInfo) => void;
   onCheckoutRef: (ref: RefInfo) => void;
@@ -670,9 +721,11 @@ export const CommitRow = memo(function CommitRow({
   headBranch = null,
   worktrees,
   resettableBranches,
+  prByBranch,
   bisectMark = null,
   draggingBranch = null,
   dropTargetBranch = null,
+  onPullRequestOpen,
   onSelect,
   onContextMenu,
   onCheckoutRef,
@@ -695,11 +748,13 @@ export const CommitRow = memo(function CommitRow({
       width={refWidth}
       worktrees={worktrees}
       resettableBranches={resettableBranches}
+      prByBranch={prByBranch}
       draggingBranch={draggingBranch}
       dropTargetBranch={dropTargetBranch}
       onCheckoutRef={onCheckoutRef}
       onRefMenu={(e, ref) => onRefMenu(e, ref, commit)}
       onResetToRemote={(ref) => onResetToRemote(ref, commit)}
+      onPullRequestOpen={onPullRequestOpen}
       onBranchDragStart={onBranchDragStart}
       onBranchDragEnd={onBranchDragEnd}
       onBranchDragOver={onBranchDragOver}
@@ -750,6 +805,9 @@ export const CommitRow = memo(function CommitRow({
       {columns.message ? (
         <>
           {isMergeCommit && <GitMerge className="size-3.5 shrink-0 text-faint" />}
+          {commit.hasSignature && !isMergeCommit && (
+            <Shield className="size-3 shrink-0 text-info/80" aria-label="Signed commit" />
+          )}
           <span className={cn('min-w-0 flex-1 truncate', isMergeCommit && !selected && 'text-muted')}>
             {commit.summary || <span className="text-faint">(no message)</span>}
           </span>

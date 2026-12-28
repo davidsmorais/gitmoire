@@ -15,6 +15,7 @@ function commit(oid: string, parents: string[]): CommitInfo {
     refs: [],
     isHead: false,
     onRemote: false,
+    hasSignature: false,
   };
 }
 

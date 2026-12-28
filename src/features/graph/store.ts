@@ -3,6 +3,7 @@ import type { CommitInfo, HistoryPage, HistoryPosition } from '@darkmagicstudios
 import { GraphLayout, type GraphRow } from '@darkmagicstudios/core';
 import { ipc } from '@/core/ipc';
 import { hiddenRefsFor } from './hiddenRefs';
+import { filtersActive, parseFilterTimestamp } from './GraphFindFilters';
 
 const PAGE_SIZE = 200;
 const RELOAD_MAX = 1000;
@@ -15,6 +16,11 @@ export interface GraphFilters {
 export interface FindQuery {
   text: string;
   author: string;
+  path: string;
+  content: string;
+  contentRegex: boolean;
+  since: string;
+  until: string;
 }
 
 export interface FindState extends FindQuery {
@@ -57,6 +63,7 @@ interface GraphState {
 
 let requestSeq = 0;
 let findSeq = 0;
+let searchSeq = 0;
 let findAfterReload = false;
 
 const errorText = (error: unknown) =>
@@ -75,7 +82,40 @@ export const matchFilterOf = (
 const positionsOf = (commits: CommitInfo[]): HistoryPosition[] =>
   commits.map((commit, index) => ({ index, oid: commit.oid }));
 
-const sameQuery = (a: FindQuery | null, b: FindQuery) => a !== null && a.text === b.text && a.author === b.author;
+const sameQuery = (a: FindQuery | null, b: FindQuery) =>
+  a !== null &&
+  a.text === b.text &&
+  a.author === b.author &&
+  a.path === b.path &&
+  a.content === b.content &&
+  a.contentRegex === b.contentRegex &&
+  a.since === b.since &&
+  a.until === b.until;
+
+const findQueryActive = (query: FindQuery) =>
+  Boolean(
+    query.text.trim() ||
+      query.author.trim() ||
+      filtersActive({
+        path: query.path,
+        content: query.content,
+        contentRegex: query.contentRegex,
+        since: query.since,
+        until: query.until,
+      }),
+  );
+
+const historySearchPayload = (query: FindQuery, branch: string, seq: number) => ({
+  search: query.text,
+  author: query.author.trim() || undefined,
+  branch: branch || undefined,
+  path: query.path.trim() || undefined,
+  content: query.content.trim() || undefined,
+  contentRegex: query.contentRegex || undefined,
+  since: parseFilterTimestamp(query.since, false),
+  until: parseFilterTimestamp(query.until, true),
+  seq,
+});
 
 export const useGraph = create<GraphState>((set, get) => {
   const appendPage = (page: HistoryPage, layout: GraphLayout) => {
@@ -228,7 +268,15 @@ export const useGraph = create<GraphState>((set, get) => {
           const find = get().find;
           if (find && get().lastPath === path) {
             findAfterReload = true;
-            void get().setFind(path, { text: find.text, author: find.author });
+            void get().setFind(path, {
+              text: find.text,
+              author: find.author,
+              path: find.path,
+              content: find.content,
+              contentRegex: find.contentRegex,
+              since: find.since,
+              until: find.until,
+            });
           }
         });
     },
@@ -236,18 +284,35 @@ export const useGraph = create<GraphState>((set, get) => {
     setFind: async (path, query) => {
       const text = query.text.trim();
       const author = query.author.trim();
+      const wanted = {
+        text,
+        author,
+        path: query.path.trim(),
+        content: query.content.trim(),
+        contentRegex: query.contentRegex,
+        since: query.since.trim(),
+        until: query.until.trim(),
+      };
       findSeq += 1;
-      const narrowsList = get().filters.matchesOnly && !findAfterReload;
+      const advanced = filtersActive({
+        path: wanted.path,
+        content: wanted.content,
+        contentRegex: wanted.contentRegex,
+        since: wanted.since,
+        until: wanted.until,
+      });
+      const narrowsList = get().filters.matchesOnly && !findAfterReload && !advanced;
       findAfterReload = false;
-      if (!text && !author) {
+      if (!findQueryActive(wanted)) {
         const hadFilter = narrowsList && get().find !== null;
         set({ find: null, locatedOid: null });
         if (hadFilter) await get().reload(path);
         return null;
       }
       const seq = findSeq;
+      searchSeq += 1;
+      const cancelSeq = searchSeq;
       const { filters } = get();
-      const wanted = { text, author };
       set((s) => ({
         find: {
           ...wanted,
@@ -266,11 +331,7 @@ export const useGraph = create<GraphState>((set, get) => {
           if (commits.length === 0) return null;
           return get().goToMatch(path, 0);
         }
-        const result = await ipc.historySearch(path, {
-          search: text,
-          author: author || undefined,
-          branch: filters.branch || undefined,
-        });
+        const result = await ipc.historySearch(path, historySearchPayload(wanted, filters.branch, cancelSeq));
         if (seq !== findSeq || get().lastPath !== path) return null;
         set({ find: { ...wanted, matches: result.matches, truncated: result.truncated, active: 0, loading: false } });
         if (result.matches.length === 0) return null;
