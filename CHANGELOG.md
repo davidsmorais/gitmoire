@@ -6,6 +6,9 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+
+## [1.3.0] — 2026-12-28
+
 ### ✨ Improvements
 
 - **One Issues panel for Linear and TASKS.md.** A unified task adapter (DMS-583, slice 1) feeds a sidebar Tasks panel with search and status filtering. Linear issues and a repo-root `TASKS.md` show side by side, and any task can start a branch through the shared branch mapping (`{id}-{slug}` by default). Missing `TASKS.md` files and disconnected providers say why, instead of failing silently.
@@ -33,7 +36,6 @@ All notable changes to gitmoire are documented here. The format follows
 ### 🗑 Removed
 
 - **Herdr layouts left Settings.** The Herdr layouts card is gone from Settings → AI Assistant, along with its commands. Layouts installed from the terminal are unaffected — manage them with `gitmoire add layout` and `gitmoire layout list|switch|update|remove`.
-
 ## [1.2.2] — 2026-12-22
 
 ### 🐛 Fixes
