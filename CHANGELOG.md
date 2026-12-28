@@ -6,6 +6,30 @@ All notable changes to gitmoire are documented here. The format follows
 
 ## [Unreleased]
 
+### ✨ Improvements
+
+- **One Issues panel for Linear and TASKS.md.** A unified task adapter (DMS-583, slice 1) feeds a sidebar Tasks panel with search and status filtering. Linear issues and a repo-root `TASKS.md` show side by side, and any task can start a branch through the shared branch mapping (`{id}-{slug}` by default). Missing `TASKS.md` files and disconnected providers say why, instead of failing silently.
+- **Linear write-back, opt-in.** With the new setting on, starting work from a Linear issue moves it to your team's in-progress state, the branch-to-issue mapping is remembered, and created pull requests link back to the issue. Failures surface as a toast and never block the work (DMS-576).
+- **Gitea, Forgejo and Codeberg are first-class forges (DMS-574).** Pull requests, issues, checks, avatars and inline review comments work against `codeberg.org`, hosted Forgejo/Gitea instances and self-hosted servers through the Gitea API v1, with host-scoped token injection. HTTPS remotes never fall back to plain HTTP, so tokens are not sent in cleartext after a TLS failure.
+- **Graph search digs deeper.** The graph find bar gains sliders for a path filter, a content (pickaxe) search over added/removed lines — plain text or regex — and a date range, on top of message and author. A newer search cancels the walk still running, cheap filters run first, and results stay capped as before (DMS-572).
+- **Signed commits wear a shield.** Commits carrying a signature show a subtle shield on graph rows and a badge in the inspector; verification runs lazily, on demand, per commit, instead of spawning gpg/ssh for every row during graph hydration (DMS-569).
+- **Pull request badges on branches.** Open PRs already cached by the forge session appear as `#n` badges on sidebar branch rows and graph ref chips, matched by head branch with no extra network calls. Clicking a badge opens the pull request (DMS-573).
+- **Squash merge, undoable.** Merge now offers squash from the merge picker and the graph drag menu: the combined tree is staged, the commit message is prefilled, no merge commit is created, and the squash can be undone or aborted — aborting snapshots your post-squash edits first (DMS-566).
+- **Interactive rebase can stop at `edit`.** The rebase plan gains an edit stop with gitmoire-owned pause state: resolve or amend the commit, then continue or abort, with undo recorded only when the rebase finishes cleanly (DMS-567).
+- **The conflict resolver shows the base.** Text conflicts gain an optional Base panel with the stage-1 ancestor text, and say why when there is no usable base (binary, too large, not valid UTF-8) instead of showing nothing (DMS-568).
+- **Force push negotiates a lease.** Force-pushing compares the live remote tip against your tracking ref before and during the push, and refuses when the remote moved underneath you. The confirm dialog offers lease-checked force push or force anyway (DMS-565).
+- **Discards can be undone.** Discarding changes (including in Agents) now records a Time Machine snapshot, so `Ctrl/Cmd+Z` brings the discarded work back. Redo stays unavailable for discards (DMS-564).
+- **Tags sort by version and delete remotely.** The tag list is semver-aware descending (`v1.10.0` above `v1.9.0`), and the tag menu gains a confirmed "Delete from remote" that picks `origin` or asks when several remotes exist (DMS-571).
+- **Cloning goes shallow, submodules get a lifecycle.** The clone dialog takes a depth and a recurse-submodules option; submodules can be added, initialized and removed from the sidebar, with local/`file://` URLs only ever getting the file-protocol allowance network remotes are denied (DMS-570).
+- **Your window remembers itself.** Size, position and maximized state persist across launches and are clamped back onto a connected monitor — titlebar strip usable — when the saved screen is gone (DMS-578). The orchestration log behind agent tabs now rotates, mirrors per run and purges finished runs, so long-running agent sessions stop growing it without bound (DMS-577).
+- **OpenCode restarts itself after updating.** When an OpenCode agent tab exits to apply a self-update, gitmoire detects the post-update epilogue and relaunches the same spawn once, so the tab stays interactive instead of ending on the update screen. A fast crash-loop is guarded against (G65).
+
+### 🐛 Fixes
+
+- **Working-copy rows are clickable again.** The LFS banner and the commit box resize handle no longer overlap changed-file rows and steal their clicks; commit actions wrap instead of widening a narrow inspector, prefix pickers are no longer clipped by the changes scroller, and virtual diffs scroll to the first change once their rows paint (G80).
+- **Windows discards and CLI shims behave.** `gitmoire.cmd` shims ship with CRLF line endings so `cmd.exe` can parse their labels, Unix shims always end with a newline, and discarding in a `core.autocrlf` repository (the Git for Windows default) no longer leaves cleanly merged or staged content looking dirty.
+- **The Linux AppImage runs on older systems.** Release builds now run on `ubuntu-22.04`, so the AppImage's glibc floor drops instead of requiring a very recent distro.
+
 ### 🗑 Removed
 
 - **Herdr layouts left Settings.** The Herdr layouts card is gone from Settings → AI Assistant, along with its commands. Layouts installed from the terminal are unaffected — manage them with `gitmoire add layout` and `gitmoire layout list|switch|update|remove`.
