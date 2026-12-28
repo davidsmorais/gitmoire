@@ -7,7 +7,12 @@ export const LINEAR_KEY_PROVIDER = 'linear';
 
 interface LinearEnvelope<T> {
   data?: T | null;
-  errors?: Array<{ message?: string }>;
+  errors?: Array<{ message?: string; extensions?: { code?: string } }>;
+}
+
+function linearEnvelopeRateLimited(body: string, parsed: LinearEnvelope<unknown> | null): boolean {
+  if (parsed?.errors?.some((entry) => entry.extensions?.code === 'RATELIMITED')) return true;
+  return body.toUpperCase().includes('RATELIMITED');
 }
 
 interface LinearProjectNode {
@@ -76,19 +81,26 @@ export async function linearQuery<T>(http: HttpClient, apiKey: string, query: st
     headers: { 'content-type': 'application/json', authorization: key },
     body: JSON.stringify({ query, variables: variables ?? {} }),
   });
+  let parsed: LinearEnvelope<T> | null = null;
+  try {
+    parsed = JSON.parse(res.body) as LinearEnvelope<T>;
+  } catch {
+    parsed = null;
+  }
   if (res.status === 401 || res.status === 403) {
     throw new ForgeError('Linear rejected the API key — check it in Settings → Linear.', 'linear', res.status);
+  }
+  if (res.status === 429 || (res.status === 400 && linearEnvelopeRateLimited(res.body, parsed))) {
+    throw new ForgeError('Linear rate limit exceeded — wait a moment and refresh.', 'linear', 429);
   }
   if (res.status < 200 || res.status >= 300) {
     throw new ForgeError(`Linear request failed (${res.status})`, 'linear', res.status);
   }
-  let parsed: LinearEnvelope<T>;
-  try {
-    parsed = JSON.parse(res.body) as LinearEnvelope<T>;
-  } catch {
-    throw new ForgeError('Linear returned invalid JSON', 'linear');
-  }
+  if (!parsed) throw new ForgeError('Linear returned invalid JSON', 'linear');
   if (parsed.errors?.length) {
+    if (parsed.errors.some((entry) => entry.extensions?.code === 'RATELIMITED')) {
+      throw new ForgeError('Linear rate limit exceeded — wait a moment and refresh.', 'linear', 429);
+    }
     throw new ForgeError(parsed.errors.map((entry) => entry.message ?? 'request failed').filter(Boolean).join('; ') || 'Linear request failed', 'linear');
   }
   if (!parsed.data) throw new ForgeError('Linear returned an unexpected response', 'linear');
@@ -127,7 +139,12 @@ export async function fetchLinearProjects(http: HttpClient, apiKey: string): Pro
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function fetchAssignedIssues(http: HttpClient, apiKey: string, projectId: string | null): Promise<LinearIssue[]> {
+async function fetchAssignedIssues(
+  http: HttpClient,
+  apiKey: string,
+  projectId: string | null,
+  includeTerminal = false,
+): Promise<LinearIssue[]> {
   const data = projectId
     ? await linearQuery<{ viewer: { assignedIssues: { nodes?: LinearIssueNode[] } } }>(
         http,
@@ -152,18 +169,28 @@ async function fetchAssignedIssues(http: HttpClient, apiKey: string, projectId: 
           }
         }`,
       );
-  return (data.viewer.assignedIssues.nodes ?? [])
+  const mapped = (data.viewer.assignedIssues.nodes ?? [])
     .map(mapLinearIssue)
-    .filter((issue): issue is LinearIssue => issue !== null)
-    .filter((issue) => issue.stateType !== 'completed' && issue.stateType !== 'canceled');
+    .filter((issue): issue is LinearIssue => issue !== null);
+  if (includeTerminal) return mapped;
+  return mapped.filter((issue) => issue.stateType !== 'completed' && issue.stateType !== 'canceled');
 }
 
 export async function fetchLinearMyIssues(http: HttpClient, apiKey: string, projectId: string | null): Promise<LinearIssue[]> {
   try {
-    return sortLinearIssues(await fetchAssignedIssues(http, apiKey, projectId));
+    return sortLinearIssues(await fetchAssignedIssues(http, apiKey, projectId, false));
   } catch (error) {
     if (!projectId) throw error;
-    const all = await fetchAssignedIssues(http, apiKey, null);
+    const all = await fetchAssignedIssues(http, apiKey, null, false);
     return sortLinearIssues(all.filter((issue) => issue.projectId === projectId));
   }
+}
+
+export async function fetchLinearMyIssuesForTasks(
+  http: HttpClient,
+  apiKey: string,
+  projectId: string | null,
+): Promise<LinearIssue[]> {
+  if (!projectId) return [];
+  return sortLinearIssues(await fetchAssignedIssues(http, apiKey, projectId, true));
 }

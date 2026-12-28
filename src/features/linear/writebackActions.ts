@@ -34,9 +34,10 @@ export function isLikelyDefaultBranch(branch: string): boolean {
 
 export function recordLinearIssueBranch(mainRepoPath: string, branch: string, issue: Pick<LinearIssue, 'id' | 'identifier'>) {
   const key = linearBranchTrackingKey(mainRepoPath, branch);
-  useSettings.getState().setLinearIssueForBranch(key, {
-    issueId: issue.id,
-    identifier: issue.identifier,
+  useSettings.getState().setTaskBranchFor(key, {
+    provider: 'linear',
+    taskId: issue.id,
+    key: issue.identifier,
     linkedAt: Date.now(),
   });
 }
