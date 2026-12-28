@@ -1283,6 +1283,30 @@ pub fn push_tag(path: &str, remote_name: &str, tag: &str, force: bool) -> AppRes
     })
 }
 
+fn local_path_to_file_url(path: &std::path::Path) -> String {
+    let mut raw = path.display().to_string();
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        raw = format!(r"\\{rest}");
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        raw = rest.to_string();
+    }
+    let normalized = raw.replace('\\', "/");
+    if normalized.len() >= 2 {
+        let bytes = normalized.as_bytes();
+        if bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            return format!("file:///{}", normalized);
+        }
+    }
+    if normalized.starts_with("//") {
+        let authority = normalized.trim_start_matches('/');
+        return format!("file://{}", authority);
+    }
+    if normalized.starts_with('/') {
+        return format!("file://{}", normalized);
+    }
+    format!("file:///{}", normalized)
+}
+
 fn looks_local_clone_url(url: &str) -> bool {
     let trimmed = url.trim();
     trimmed.starts_with("file://")
@@ -1399,7 +1423,7 @@ pub fn clone(
                 let canonical = std::path::Path::new(url)
                     .canonicalize()
                     .map_err(|error| crate::error::AppError::from(error))?;
-                format!("file://{}", canonical.display())
+                local_path_to_file_url(&canonical)
             };
             clone_via_git_cli(&local_url, into, branch, depth, init_submodules, &on_progress)?;
             let repo = git2::Repository::open(into)?;
@@ -1462,6 +1486,32 @@ pub fn checkout_head_force(repo: &Repository) -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn local_path_to_file_url_strips_windows_verbatim_drive_prefix() {
+        let url = super::local_path_to_file_url(std::path::Path::new(
+            r"\\?\C:\Users\runneradmin\AppData\Local\Temp\origin.git",
+        ));
+        assert_eq!(
+            url,
+            "file:///C:/Users/runneradmin/AppData/Local/Temp/origin.git"
+        );
+    }
+
+    #[test]
+    fn local_path_to_file_url_strips_windows_verbatim_unc_prefix() {
+        let url = super::local_path_to_file_url(std::path::Path::new(
+            r"\\?\UNC\server\share\repo.git",
+        ));
+        assert_eq!(url, "file://server/share/repo.git");
+    }
+
+    #[test]
+    fn local_path_to_file_url_formats_posix_absolute_paths() {
+        let url =
+            super::local_path_to_file_url(std::path::Path::new("/tmp/origin.git"));
+        assert_eq!(url, "file:///tmp/origin.git");
+    }
+
     #[test]
     fn negotiate_force_push_lease_allows_missing_remote_without_tracking() {
         let lease = ForcePushLease {
