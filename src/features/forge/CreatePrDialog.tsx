@@ -35,6 +35,7 @@ import { aiConfigured, getAiProvider } from '@/features/ai/client';
 import { errorMessage } from '@/shared/copy';
 import { ensureRepoProfile } from '@/features/settings/profiles';
 import { forgeProviderFor, useForge } from './store';
+import { notifyLinearPullRequestLinked } from '@/features/linear/writebackActions';
 
 function titleFromBranch(branch: string): string {
   const leaf = branch.split('/').pop() ?? branch;
@@ -279,6 +280,10 @@ export function CreatePrDialog() {
         draft,
         reviewerIds: reviewers,
       });
+      const mainRepoPath = repo?.mainPath ?? repo?.path ?? '';
+      if (mainRepoPath) {
+        notifyLinearPullRequestLinked(mainRepoPath, source, pr.url, `${title.trim()} (#${pr.number})`);
+      }
       closeDialog();
       toast.success(`${provider.label} ${noun} #${pr.number} created`, {
         action: { label: 'Open', onClick: () => void openExternal(pr.url) },

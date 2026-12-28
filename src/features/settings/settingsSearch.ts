@@ -97,7 +97,7 @@ export const SETTING_SEARCH_HITS: SettingSearchHit[] = [
   { id: 'ai-style', section: 'ai', scope: 'global', text: 'ai commit style review atomic instructions' },
   { id: 'review-presets', section: 'ai', scope: 'global', text: 'agent review presets security performance nitpicks review prompt' },
   { id: 'agents', section: 'ai', scope: 'global', text: 'agents cli codex claude gemini cursor' },
-  { id: 'linear', section: 'issues', scope: 'repository', text: 'linear api key issue project mapping worktree' },
+  { id: 'linear', section: 'issues', scope: 'repository', text: 'linear api key issue project mapping worktree writeback in progress pull request link' },
   { id: 'github-issues', section: 'issues', scope: 'global', text: 'github gitlab bitbucket issues assigned assignee show visibility' },
   { id: 'updates', section: 'updates', scope: 'global', text: 'updates release check automatic download' },
   { id: 'shortcuts', section: 'shortcuts', scope: 'global', text: 'keyboard shortcuts keymap hotkeys bindings' },
