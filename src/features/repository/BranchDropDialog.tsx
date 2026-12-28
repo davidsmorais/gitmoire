@@ -65,6 +65,22 @@ export function BranchDropDialog({
                 </span>
               </span>
             </Button>
+            <Button
+              variant="secondary"
+              className="h-auto justify-start whitespace-normal py-2"
+              onClick={() => onSelect('squashMergeSourceIntoTarget')}
+            >
+              <GitMerge className="shrink-0" />
+              <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
+                <span className="max-w-full truncate">
+                  Squash merge {drop.source} into {drop.target}
+                </span>
+                <span className="text-[11px] font-normal text-muted">
+                  Stages one commit on {drop.target} with a combined message
+                  {checkoutNote(drop.target)}
+                </span>
+              </span>
+            </Button>
             {!drop.sourceIsRemote && (
               <Button
                 variant="secondary"

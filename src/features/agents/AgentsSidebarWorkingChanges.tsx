@@ -5,6 +5,8 @@ import { Button, Hint, Spinner, cn } from '@darkmagicstudios/design-system';
 import { ipc } from '@/core/ipc';
 import { confirmDialog } from '@/components/confirm';
 import { failToast } from '@/shared/copy';
+import { captureDiscardUndo } from '@/features/history/undoStore';
+import { modKey } from '@/shared/utils';
 import { useWorkingStat } from './useWorkingStat';
 import { WorkingStatCounts } from './WorkingStatCounts';
 import { useAgentsFilePreview } from './filePreview';
@@ -58,17 +60,26 @@ async function discardOne(repoPath: string, file: WorkingStatFile): Promise<void
   const ok = await confirmDialog({
     title: 'Discard changes?',
     description: file.staged
-      ? 'The file goes back to the last commit — its staged and unstaged changes are both reverted. This cannot be undone.'
-      : 'All changes in this file will be reverted. Untracked files are deleted. This cannot be undone.',
+      ? `The file goes back to the last commit — staged and unstaged changes are both reverted. Use ${modKey()}+Z to undo.`
+      : file.status === 'new'
+        ? `This file is new — discarding removes it from the working tree. Use ${modKey()}+Z to restore it.`
+        : `All changes in this file will be reverted. Use ${modKey()}+Z to undo and restore from the snapshot.`,
     path: file.path,
     confirmLabel: 'Discard',
     destructive: true,
   });
   if (!ok) return;
   try {
-    const clean = file.staged
-      ? await ipc.discardStagedFile(repoPath, file.path)
-      : await ipc.discardFile(repoPath, file.path);
+    let clean = false;
+    await captureDiscardUndo(
+      repoPath,
+      file.staged ? `Discard staged ${file.path}` : `Discard ${file.path}`,
+      async () => {
+        clean = file.staged
+          ? await ipc.discardStagedFile(repoPath, file.path)
+          : await ipc.discardFile(repoPath, file.path);
+      },
+    );
     await refreshAgentGit(repoPath);
     if (!clean) {
       toast.error(`Could not discard "${file.path}" — the change is still present.`);

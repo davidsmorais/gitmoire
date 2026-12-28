@@ -8,6 +8,7 @@ export function InspectorSection({
   onToggle,
   actions,
   children,
+  className,
 }: {
   title: string;
   count?: number;
@@ -15,9 +16,10 @@ export function InspectorSection({
   onToggle: () => void;
   actions?: React.ReactNode;
   children: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <div className={cn('flex flex-col', open ? 'min-h-0 flex-1' : 'shrink-0')}>
+    <div className={cn('flex flex-col', open ? 'min-h-0 flex-1 overflow-hidden' : 'shrink-0', className)}>
       <div className="group flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted hover:bg-surface-raised">
         <button
           className="flex min-w-0 flex-1 items-center gap-1.5"
@@ -30,7 +32,7 @@ export function InspectorSection({
         </button>
         {actions}
       </div>
-      {open && <div className="flex min-h-0 flex-1 flex-col">{children}</div>}
+      {open && <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>}
     </div>
   );
 }

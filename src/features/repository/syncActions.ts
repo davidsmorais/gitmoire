@@ -6,7 +6,7 @@ import { useRepo } from '@/features/repository/store';
 import { useSettings } from '@/features/settings/store';
 import { useUi, type MergePickerDirection } from '@/features/ui/store';
 import { ensureRepoProfile } from '@/features/settings/profiles';
-import { confirmChoiceDialog, confirmGuarded } from '@/components/confirm';
+import { type ConfirmChoice, confirmChoiceDialog } from '@/components/confirm';
 import {
   describePullPreview,
   pullPreviewNeedsWarning,
@@ -140,28 +140,48 @@ export function pushDefault(onRefresh: () => Promise<void>): Promise<void> {
   return runPushOp('Push', () => ipc.push(path, currentRemote(), false, false, true), path, onRefresh);
 }
 
-export function confirmForcePush(remote: string, branch: string | null): Promise<boolean> {
-  const target = branch ? `${remote}/${branch}` : `the branch on ${remote}`;
-  return confirmGuarded(
-    {
-      title: 'Force push?',
-      description: `${target} will be replaced with your local branch. Commits that exist only on the remote are lost, and anyone who pulled it has to reset.`,
-      confirmLabel: 'Force push',
-      destructive: true,
+export type ForcePushChoice = 'cancel' | 'lease' | 'anyway';
+
+export async function askForcePushChoice(remote: string, branch: string | null): Promise<ForcePushChoice> {
+  const ref = branch ? `${remote}/${branch}` : `the branch on ${remote}`;
+  const base = {
+    title: 'Force push?',
+    description: `${ref} will be rewritten to match your local branch. A lease checks the remote has not moved since your last fetch; force anyway skips that check and can overwrite someone else's work.`,
+    confirmLabel: 'Force push with lease',
+    alternateLabel: 'Force anyway',
+    destructive: true,
+  };
+  if (!useSettings.getState().confirmForcePush) return 'lease';
+  const choice: ConfirmChoice = await confirmChoiceDialog({
+    ...base,
+    doNotShowAgain: {
+      onChange: (hide) => {
+        if (hide) useSettings.getState().setConfirmForcePush(false);
+      },
     },
-    {
-      confirmEnabled: () => useSettings.getState().confirmForcePush,
-      onDismiss: () => useSettings.getState().setConfirmForcePush(false),
-    },
-  );
+  });
+  if (choice === 'alternate') return 'anyway';
+  if (choice === 'confirm') return 'lease';
+  return 'cancel';
+}
+
+export async function confirmForcePush(remote: string, branch: string | null): Promise<boolean> {
+  return (await askForcePushChoice(remote, branch)) !== 'cancel';
 }
 
 export async function pushForceDefault(onRefresh: () => Promise<void>): Promise<void> {
   const path = currentPath();
   if (!path) return;
   const remote = currentRemote();
-  if (!(await confirmForcePush(remote, useRepo.getState().repo?.headBranch ?? null))) return;
-  return runPushOp('Push (force)', () => ipc.push(path, currentRemote(), true, false, true), path, onRefresh);
+  const choice = await askForcePushChoice(remote, useRepo.getState().repo?.headBranch ?? null);
+  if (choice === 'cancel') return;
+  const forceAnyway = choice === 'anyway';
+  return runPushOp(
+    forceAnyway ? 'Push (force anyway)' : 'Push (force)',
+    () => ipc.push(path, currentRemote(), true, false, true, undefined, forceAnyway),
+    path,
+    onRefresh,
+  );
 }
 
 export function pushTagsDefault(onRefresh: () => Promise<void>): Promise<void> {
