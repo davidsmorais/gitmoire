@@ -885,19 +885,31 @@ import { paletteFor } from './palette';
 const FALLBACK = '#888888';
 
 export function laneColor(lane: Lane, palette: string[]): string {
+<<<<<<< HEAD
   if (palette.length === 0) return FALLBACK;
   return palette[lane.index % palette.length];
+=======
+  const index = lane.index % Math.max(palette.length, 1);
+  return palette[index] ?? FALLBACK;
+>>>>>>> feature/lane-colors
 }
 
 export function laneWidth(count: number): number {
   const base = 20;
+<<<<<<< HEAD
   const min = 11;
   const max = 190;
   return Math.max(min, Math.min(base, Math.floor(max / Math.max(count, 1))));
+=======
+  return Math.max(11, Math.min(base, Math.floor(190 / Math.max(count, 1))));
+>>>>>>> feature/lane-colors
 }
 
 export function laneLabel(lane: Lane): string {
+<<<<<<< HEAD
   return \`lane \${lane.index + 1}\`;
+=======
+>>>>>>> feature/lane-colors
 }
 
 export const defaultPalette = paletteFor('dark');
@@ -972,8 +984,13 @@ export function resolveDemoConflict(file: string): void {
 export const demoConflictContent = `import { render } from './renderer';
 
 export function drawGraph(rows: Row[]) {
+<<<<<<< HEAD
   const palette = useThemePalette();
   return render(rows, { palette, animate: true });
+=======
+  const colors = legacyColors();
+  return render(rows, { colors });
+>>>>>>> feature/lane-colors
 }
 `;
 
