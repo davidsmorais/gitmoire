@@ -13,7 +13,9 @@ mod error;
 mod forge;
 mod http;
 mod orchestra;
+mod orchestra_log;
 mod paste;
+mod window_placement;
 mod proc;
 mod state;
 mod terminal;
@@ -134,6 +136,8 @@ pub mod test_api {
     pub use crate::wizard::perform_discard;
 }
 
+use tauri::Manager;
+
 pub fn run() {
     let wizard_argv: Vec<String> = std::env::args().collect();
     if let Some(code) = cli::dispatch_headless(&wizard_argv) {
@@ -141,6 +145,10 @@ pub fn run() {
     }
     #[cfg(target_os = "linux")]
     proc::prepare_linux_appimage_webview_env();
+    use tauri_plugin_window_state::{AppHandleExt, StateFlags};
+    let window_state_save_flags =
+        StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED;
+    let close_save_flags = window_state_save_flags;
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             cli::on_second_instance(app, argv, cwd);
@@ -149,7 +157,13 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(|app| {
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(window_state_save_flags)
+                .build(),
+        )
+        .setup(move |app| {
+            let tray_save_flags = window_state_save_flags;
             use tauri::{
                 menu::{Menu, MenuItem},
                 tray::TrayIconBuilder,
@@ -185,12 +199,36 @@ pub fn run() {
             let _tray = tray
                 .menu(&menu)
                 .tooltip("gitmoire")
-                .on_menu_event(|app, event| match event.id.as_ref() {
+                .on_menu_event(move |app, event| match event.id.as_ref() {
                     "show" => cli::focus_main(app),
-                    "quit" => app.exit(0),
+                    "quit" => {
+                        let _ = app.save_window_state(tray_save_flags);
+                        app.exit(0);
+                    }
                     _ => {}
                 })
                 .build(app)?;
+            if let Some(window) = app.get_webview_window("main") {
+                use std::sync::atomic::{AtomicBool, Ordering};
+                static WINDOW_CLAMPED: AtomicBool = AtomicBool::new(false);
+                let win = window.clone();
+                window.on_window_event(move |event| {
+                    if WINDOW_CLAMPED.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    let apply = matches!(
+                        event,
+                        tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(true)
+                    );
+                    if apply {
+                        let settled =
+                            window_placement::try_settle_window_clamp(&win).unwrap_or(false);
+                        if settled {
+                            WINDOW_CLAMPED.store(true, Ordering::SeqCst);
+                        }
+                    }
+                });
+            }
             Ok(())
         })
         .manage(terminal::TerminalState::default())
@@ -200,9 +238,11 @@ pub fn run() {
         .manage(std::sync::Arc::new(orchestra::OrchestraState::default()))
         .manage(watcher::WatcherState::default())
         .manage(commands::StatsState::default())
-        .on_window_event(|window, event| {
+        .on_window_event(move |window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
+                let app = window.app_handle();
+                let _ = app.save_window_state(close_save_flags);
                 let _ = window.hide();
             }
         })
