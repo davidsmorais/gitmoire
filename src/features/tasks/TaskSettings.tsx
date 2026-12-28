@@ -7,6 +7,7 @@ import {
 import { Field, SettingCard, SettingRow } from '@/features/settings/SettingCard';
 import { Input, Switch } from '@darkmagicstudios/design-system';
 import { listTaskProviders } from '@darkmagicstudios/core';
+import './context';
 
 export function TaskBranchTemplateCard() {
   const template = useSettings((s) => s.taskBranchTemplate);
