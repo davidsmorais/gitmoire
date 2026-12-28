@@ -24,17 +24,38 @@ describe('validateGiteaToken', () => {
     expect(calls).toEqual(['https://git.corp/api/v1/user']);
   });
 
-  it('tries http only after an https transport failure on self-hosted hosts', async () => {
+  it('does not try http after an https transport failure on remote hosts', async () => {
     const calls: string[] = [];
     const result = await validateGiteaToken('git.corp', async (url) => {
       calls.push(url);
-      if (url.startsWith('https://')) {
-        throw new Error('ECONNREFUSED');
-      }
+      throw new Error('certificate verify failed');
+    });
+    expect(calls).toEqual(['https://git.corp/api/v1/user']);
+    expect(result).toBe('unreachable');
+  });
+
+  it('tries http on loopback after https transport failure', async () => {
+    const calls: string[] = [];
+    const result = await validateGiteaToken('localhost', async (url) => {
+      calls.push(url);
+      if (url.startsWith('https://')) throw new Error('ECONNREFUSED');
       return { status: 200, body: JSON.stringify({ login: 'alice' }) };
     });
-    expect(calls).toEqual(['https://git.corp/api/v1/user', 'http://git.corp/api/v1/user']);
+    expect(calls).toEqual(['https://localhost/api/v1/user', 'http://localhost/api/v1/user']);
     expect(result).toEqual({ login: 'alice' });
+  });
+
+  it('uses http only when the preferred scheme is http', async () => {
+    const calls: string[] = [];
+    await validateGiteaToken(
+      'git.corp',
+      async (url) => {
+        calls.push(url);
+        return { status: 200, body: JSON.stringify({ login: 'bob' }) };
+      },
+      'http',
+    );
+    expect(calls).toEqual(['http://git.corp/api/v1/user']);
   });
 
   it('never tries http on codeberg.org', async () => {

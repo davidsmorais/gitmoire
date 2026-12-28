@@ -7,8 +7,9 @@ export type GiteaTokenValidateResult = { login: string } | 'unreachable';
 export async function validateGiteaToken(
   host: string,
   request: GiteaTokenHttpRequest,
+  preferredScheme: 'http' | 'https' = 'https',
 ): Promise<GiteaTokenValidateResult> {
-  for (const scheme of giteaProbeSchemes(host)) {
+  for (const scheme of giteaProbeSchemes(host, preferredScheme)) {
     const url = `${scheme}://${host}/api/v1/user`;
     let res: { status: number; body: string };
     try {

@@ -117,10 +117,19 @@ export function giteaApiBase(scheme: string, host: string): string {
   return `${scheme}://${host}/api/v1`;
 }
 
-export function giteaProbeSchemes(host: string): Array<'https' | 'http'> {
-  const bare = host.split(':')[0]?.toLowerCase() ?? host.toLowerCase();
-  if (bare === 'codeberg.org') return ['https'];
-  return ['https', 'http'];
+export function giteaLoopbackHost(host: string): boolean {
+  let bare = host.split(':')[0]?.toLowerCase() ?? host.toLowerCase();
+  if (bare.startsWith('[') && bare.endsWith(']')) bare = bare.slice(1, -1);
+  return bare === 'localhost' || bare === '127.0.0.1' || bare === '::1';
+}
+
+export function giteaProbeSchemes(
+  host: string,
+  preferredScheme: 'http' | 'https' = 'https',
+): Array<'https' | 'http'> {
+  if (preferredScheme === 'http') return ['http'];
+  if (giteaLoopbackHost(host)) return ['https', 'http'];
+  return ['https'];
 }
 
 export function giteaDraftTitle(title: string, draft: boolean): string {
@@ -261,8 +270,12 @@ export function giteaReviewFilesFromPullDiff(text: string): ReviewDiffFile[] {
 export function giteaForgeProvider(remote: ForgeRemote, http: HttpClient): ForgeProvider {
   const repoPath = `${remote.owner}/${remote.repo}`;
 
-  const schemeBases = (): string[] =>
-    giteaProbeSchemes(remote.host).map((scheme) => giteaApiBase(scheme, remote.host));
+  const schemeBases = (): string[] => {
+    const preferred = remote.scheme === 'http' ? 'http' : 'https';
+    return giteaProbeSchemes(remote.host, preferred).map((scheme) =>
+      giteaApiBase(scheme, remote.host),
+    );
+  };
 
   const baseIndex = () => Math.min(workingBaseByHost.get(remote.host) ?? 0, schemeBases().length - 1);
 

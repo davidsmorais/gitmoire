@@ -2006,9 +2006,11 @@ describe('giteaForgeProvider', () => {
     expect(checks?.entries.find((entry) => entry.name === '/ build (push)')?.state).toBe('passing');
   });
 
-  it('uses https only for token probe hosts on Codeberg', () => {
-    expect(giteaProbeSchemes('codeberg.org')).toEqual(['https']);
-    expect(giteaProbeSchemes('git.corp:8443')).toEqual(['https', 'http']);
+  it('never downgrades remote hosts from https to http', () => {
+    expect(giteaProbeSchemes('codeberg.org', 'https')).toEqual(['https']);
+    expect(giteaProbeSchemes('git.corp:8443', 'https')).toEqual(['https']);
+    expect(giteaProbeSchemes('localhost', 'https')).toEqual(['https', 'http']);
+    expect(giteaProbeSchemes('git.corp', 'http')).toEqual(['http']);
   });
 
   it('derives draft state from wip titles', () => {

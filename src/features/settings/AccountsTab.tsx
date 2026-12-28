@@ -161,6 +161,7 @@ async function validateToken(
   host: string,
   identity: string,
   token: string,
+  giteaPreferredScheme: 'http' | 'https' = 'https',
 ): Promise<{ login: string } | null | 'unreachable'> {
   try {
     if (provider === 'bitbucket') {
@@ -248,14 +249,17 @@ async function validateToken(
     }
     if (provider === 'gitea' || provider === 'gitea-self') {
       const { validateGiteaToken } = await import('@darkmagicstudios/core');
-      return validateGiteaToken(host, (url) =>
-        ipc
-          .httpRequest({
-            url,
-            method: 'GET',
-            headers: { authorization: `token ${token}`, 'user-agent': 'gitmoire' },
-          })
-          .then((res) => ({ status: res.status, body: res.body })),
+      return validateGiteaToken(
+        host,
+        (url) =>
+          ipc
+            .httpRequest({
+              url,
+              method: 'GET',
+              headers: { authorization: `token ${token}`, 'user-agent': 'gitmoire' },
+            })
+            .then((res) => ({ status: res.status, body: res.body })),
+        giteaPreferredScheme,
       );
     }
     return null;
@@ -411,13 +415,21 @@ export function AccountsTab() {
   };
 
   const connect = async () => {
-    const cleanHost = host.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
+    const rawHost = host.trim().replace(/\/$/, '');
+    const giteaPreferredScheme = /^http:\/\//i.test(rawHost) ? 'http' : 'https';
+    const cleanHost = rawHost.replace(/^https?:\/\//, '');
     if (!cleanHost || !token.trim()) return;
     setBusy(true);
     try {
       let finalUsername = username.trim();
       let isVerified = false;
-      const verified = await validateToken(provider, cleanHost, finalUsername, token.trim());
+      const verified = await validateToken(
+        provider,
+        cleanHost,
+        finalUsername,
+        token.trim(),
+        giteaPreferredScheme,
+      );
       if (verified === 'unreachable') {
         toast.warning(`${cleanHost} is unreachable right now — saving without verification`);
         if (!finalUsername) throw new Error('enter a username to save without verification');
