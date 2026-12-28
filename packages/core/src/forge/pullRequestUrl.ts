@@ -1,4 +1,4 @@
-import { gitlabAccountProvider, parseRemote } from './remote';
+import { giteaAccountProvider, gitlabAccountProvider, parseRemote } from './remote';
 
 export function pullRequestUrl(
   remoteUrl: string,
@@ -31,6 +31,14 @@ export function pullRequestUrl(
     return `${base}/-/merge_requests/new?merge_request%5Bsource_branch%5D=${encoded}`;
   }
   if (hostname.includes('github')) {
+    return `${base}/compare/${encoded}?expand=1`;
+  }
+  if (hostname === 'codeberg.org' || hostname.includes('gitea') || hostname.includes('forgejo')) {
+    return `${base}/compare/${encoded}?expand=1`;
+  }
+  if (giteaAccountProvider(accountProvider)) {
+    const segments = remote.path.split('/').filter(Boolean);
+    if (segments.length < 2) return null;
     return `${base}/compare/${encoded}?expand=1`;
   }
   if (gitlabAccountProvider(accountProvider)) {

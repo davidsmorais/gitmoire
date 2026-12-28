@@ -38,7 +38,16 @@ import { ShortcutLabel } from '@/components/ShortcutLabel';
 import { confirmDialog } from '@/components/confirm';
 import { Field, SettingCard } from './SettingCard';
 
-type ProviderKind = 'github' | 'gitlab' | 'gitlab-self' | 'bitbucket' | 'bitbucket-server' | 'azure' | 'other';
+type ProviderKind =
+  | 'github'
+  | 'gitlab'
+  | 'gitlab-self'
+  | 'bitbucket'
+  | 'bitbucket-server'
+  | 'azure'
+  | 'gitea'
+  | 'gitea-self'
+  | 'other';
 
 interface ProviderPreset {
   label: string;
@@ -98,6 +107,24 @@ const PROVIDERS: Record<ProviderKind, ProviderPreset> = {
     tokenHint: 'Personal access token with Code (Read & write) scope',
     usernameHint: 'username (any label; Azure authenticates on the token)',
   },
+  gitea: {
+    label: 'Codeberg',
+    defaultHost: 'codeberg.org',
+    hostEditable: false,
+    tokenUrl: () => 'https://codeberg.org/user/settings/applications',
+    tokenHint:
+      'Access token with read:user, read:repository, write:repository, read:issue, and write:issue scopes',
+    usernameHint: 'username (detected from the token)',
+  },
+  'gitea-self': {
+    label: 'Gitea / Forgejo (self-hosted)',
+    defaultHost: '',
+    hostEditable: true,
+    tokenUrl: (host) => (host ? `https://${host}/user/settings/applications` : null),
+    tokenHint:
+      'Access token with read:user, read:repository, write:repository, read:issue, and write:issue scopes',
+    usernameHint: 'username (detected from the token)',
+  },
   other: {
     label: 'Other host',
     defaultHost: '',
@@ -134,6 +161,7 @@ async function validateToken(
   host: string,
   identity: string,
   token: string,
+  giteaPreferredScheme: 'http' | 'https' = 'https',
 ): Promise<{ login: string } | null | 'unreachable'> {
   try {
     if (provider === 'bitbucket') {
@@ -218,6 +246,21 @@ async function validateToken(
         }
       }
       return 'unreachable';
+    }
+    if (provider === 'gitea' || provider === 'gitea-self') {
+      const { validateGiteaToken } = await import('@darkmagicstudios/core');
+      return validateGiteaToken(
+        host,
+        (url) =>
+          ipc
+            .httpRequest({
+              url,
+              method: 'GET',
+              headers: { authorization: `token ${token}`, 'user-agent': 'gitmoire' },
+            })
+            .then((res) => ({ status: res.status, body: res.body })),
+        giteaPreferredScheme,
+      );
     }
     return null;
   } catch (error) {
@@ -372,13 +415,21 @@ export function AccountsTab() {
   };
 
   const connect = async () => {
-    const cleanHost = host.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
+    const rawHost = host.trim().replace(/\/$/, '');
+    const giteaPreferredScheme = /^http:\/\//i.test(rawHost) ? 'http' : 'https';
+    const cleanHost = rawHost.replace(/^https?:\/\//, '');
     if (!cleanHost || !token.trim()) return;
     setBusy(true);
     try {
       let finalUsername = username.trim();
       let isVerified = false;
-      const verified = await validateToken(provider, cleanHost, finalUsername, token.trim());
+      const verified = await validateToken(
+        provider,
+        cleanHost,
+        finalUsername,
+        token.trim(),
+        giteaPreferredScheme,
+      );
       if (verified === 'unreachable') {
         toast.warning(`${cleanHost} is unreachable right now — saving without verification`);
         if (!finalUsername) throw new Error('enter a username to save without verification');

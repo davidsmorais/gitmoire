@@ -87,6 +87,7 @@ async fn probe(account: &AccountInfo, token: &str) -> Verdict {
             None => Verdict::Unsupported,
         },
         "bitbucket-server" => probe_bitbucket_server(&account.host, token).await,
+        "gitea" | "gitea-self" => probe_gitea(&account.host, token, "https").await,
         "azure" => probe_azure(token).await,
         _ => Verdict::Unsupported,
     }
@@ -214,6 +215,77 @@ async fn probe_azure(token: &str) -> Verdict {
         Ok(res) if res.status().is_success() => Verdict::Valid { expires_at: None },
         Ok(res) if res.status().as_u16() == 401 => Verdict::Unauthorized,
         _ => Verdict::Unreachable,
+    }
+}
+
+fn gitea_loopback_host(host: &str) -> bool {
+    let mut bare = host.split(':').next().unwrap_or(host).to_string();
+    bare.make_ascii_lowercase();
+    if bare.starts_with('[') && bare.ends_with(']') && bare.len() > 2 {
+        bare = bare[1..bare.len() - 1].to_string();
+    }
+    bare == "localhost" || bare == "127.0.0.1" || bare == "::1"
+}
+
+fn gitea_probe_schemes(host: &str, preferred: &str) -> Vec<&'static str> {
+    if preferred == "http" {
+        return vec!["http"];
+    }
+    if gitea_loopback_host(host) {
+        return vec!["https", "http"];
+    }
+    vec!["https"]
+}
+
+async fn probe_gitea(host: &str, token: &str, preferred: &str) -> Verdict {
+    let Ok(client) = crate::http::shared_client() else {
+        return Verdict::Unreachable;
+    };
+    let schemes = gitea_probe_schemes(host, preferred);
+    for (index, scheme) in schemes.iter().enumerate() {
+        let url = format!("{scheme}://{host}/api/v1/user");
+        let res = match client
+            .get(&url)
+            .header("authorization", format!("token {token}"))
+            .header("user-agent", "gitmoire")
+            .send()
+            .await
+        {
+            Ok(res) => res,
+            Err(_) => {
+                if index + 1 < schemes.len() {
+                    continue;
+                }
+                return Verdict::Unreachable;
+            }
+        };
+        let status = res.status().as_u16();
+        if status == 401 || status == 403 {
+            return Verdict::Unauthorized;
+        }
+        if res.status().is_success() {
+            return Verdict::Valid { expires_at: None };
+        }
+        return Verdict::Unreachable;
+    }
+    Verdict::Unreachable
+}
+
+#[cfg(test)]
+mod gitea_probe_tests {
+    use super::gitea_probe_schemes;
+
+    #[test]
+    fn gitea_probe_schemes_never_downgrades_remote_hosts_to_http() {
+        assert_eq!(gitea_probe_schemes("codeberg.org", "https"), vec!["https"]);
+        assert_eq!(gitea_probe_schemes("git.corp:8443", "https"), vec!["https"]);
+    }
+
+    #[test]
+    fn gitea_probe_schemes_allows_http_for_loopback_or_explicit_preference() {
+        assert_eq!(gitea_probe_schemes("localhost", "https"), vec!["https", "http"]);
+        assert_eq!(gitea_probe_schemes("127.0.0.1", "https"), vec!["https", "http"]);
+        assert_eq!(gitea_probe_schemes("git.corp", "http"), vec!["http"]);
     }
 }
 
