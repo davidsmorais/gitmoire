@@ -129,6 +129,8 @@ pub mod test_api {
         list as worktree_list, list_with as worktree_list_with, prune as worktree_prune,
         remove as worktree_remove, rename as worktree_rename, run_setup as worktree_run_setup,
     };
+    pub use crate::cli::DiscardOptions;
+    pub use crate::wizard::perform_discard;
 }
 
 pub fn run() {
