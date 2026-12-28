@@ -225,6 +225,8 @@ export function AgentsSidebarGit({
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {worktrees.length > 1 && (
         <div
+          role="region"
+          aria-label={gitSubSectionMeta('worktrees').title}
           className={cn('flex min-h-0 flex-col overflow-hidden', !isSectionOpen(gitSections, 'worktrees') && 'shrink-0')}
           style={gitSubsectionStyle('worktrees')}
           ref={(el) => {
@@ -361,6 +363,8 @@ export function AgentsSidebarGit({
         isSectionOpen(gitSections, 'history') &&
         gitDivider('worktrees', 'history')}
       <div
+        role="region"
+        aria-label={gitSubSectionMeta('history').title}
         className={cn('flex min-h-0 flex-col overflow-hidden', !isSectionOpen(gitSections, 'history') && 'shrink-0')}
         style={gitSubsectionStyle('history')}
         ref={(el) => {
@@ -383,6 +387,8 @@ export function AgentsSidebarGit({
         isSectionOpen(gitSections, 'workingChanges') &&
         gitDivider('history', 'workingChanges')}
       <div
+        role="region"
+        aria-label={gitSubSectionMeta('workingChanges').title}
         className={cn(
           'flex min-h-0 flex-col overflow-hidden',
           !isSectionOpen(gitSections, 'workingChanges') && 'shrink-0',

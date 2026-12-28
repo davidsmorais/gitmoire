@@ -119,6 +119,7 @@ export function FileHistoryPanel({ file }: { file: string }) {
     const path = repo?.path;
     if (!path) return;
     closeFileHistory();
+    useUi.getState().setActiveCenterTab('graph');
     void useGraph
       .getState()
       .revealCommit(path, commit.oid)
@@ -130,6 +131,7 @@ export function FileHistoryPanel({ file }: { file: string }) {
     const path = repo?.path;
     if (!path) return;
     closeFileHistory();
+    useUi.getState().setActiveCenterTab('graph');
     void useGraph
       .getState()
       .revealCommit(path, oid)

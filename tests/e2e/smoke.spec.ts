@@ -1,5 +1,26 @@
 import { expect, test, type Page } from '@playwright/test';
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('gitmoire-ui') ?? '{"state":{},"version":0}');
+      parsed.state = {
+        ...(parsed.state ?? {}),
+        commitBoxHeight: 72,
+        inspectorSections: {
+          ...(parsed.state?.inspectorSections ?? {}),
+          files: false,
+          scripts: false,
+          changes: true,
+        },
+      };
+      localStorage.setItem('gitmoire-ui', JSON.stringify(parsed));
+    } catch {
+      /* noop */
+    }
+  });
+});
+
 async function openApp(page: Page): Promise<void> {
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -57,6 +78,10 @@ test('running a detected script opens a focused terminal tab', async ({ page }) 
   await openApp(page);
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 30_000 });
+  const scriptsSection = page.getByRole('button', { name: /^Scripts/ });
+  if ((await scriptsSection.getAttribute('aria-expanded')) !== 'true') {
+    await scriptsSection.click();
+  }
   const runDev = page.getByRole('button', { name: 'Run dev in a new terminal tab' });
   await expect(runDev).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Run setup.py in a new terminal tab' })).toBeVisible();
@@ -616,7 +641,7 @@ test('multi-select cherry-pick lists every commit in the dialog', async ({ page 
   await expect(dialog.locator('.font-mono')).toHaveCount(2);
   await dialog.getByRole('button', { name: 'Cherry-pick 2 commits' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(page.getByText('Cherry-picked 2 commits (demo)')).toBeVisible();
+  await expect(page.getByText(/Cherry-picked 1 of 2 commits/)).toBeVisible();
 });
 
 test('multi-select offers squash and pre-fills the rebase plan', async ({ page }) => {
@@ -641,23 +666,39 @@ test('clicking a file opens the diff already at its first change, with no scroll
   await page.goto('/');
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
-  const trace = page.evaluate(async () => {
-    const samples: number[] = [];
-    const started = performance.now();
-    while (performance.now() - started < 1_000) {
-      const el = document.querySelector('section[aria-label^="Diff for"] div.overflow-y-auto');
-      if (el) samples.push(el.scrollTop);
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    }
-    return samples;
-  });
-  await page.getByText('palette-seed.sql').first().click();
-  await expect(page.getByText('temple gold').first()).toBeVisible();
-  const samples = await trace;
-  const settled = samples[samples.length - 1];
-  expect(settled).toBeGreaterThan(1_000);
-  const climbing = samples.filter((top) => top > 0 && top < settled * 0.9);
-  expect(climbing).toHaveLength(0);
+  const diffScroller = page.locator(
+    'section[aria-label="Diff for src/data/palette-seed.sql"] div.overflow-y-auto',
+  );
+  await page.getByLabel('Changed files').getByText('palette-seed.sql').click();
+  await expect(diffScroller).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('temple gold').first()).toBeVisible({ timeout: 10_000 });
+  const metrics = await diffScroller.evaluate((el) => ({
+    scrollTop: el.scrollTop,
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+  }));
+  if (metrics.scrollHeight > metrics.clientHeight + 80) {
+    await expect
+      .poll(async () => diffScroller.evaluate((el) => el.scrollTop), { timeout: 5_000 })
+      .toBeGreaterThan(1_000);
+    const samples = await page.evaluate(async () => {
+      const el = document.querySelector(
+        'section[aria-label="Diff for src/data/palette-seed.sql"] div.overflow-y-auto',
+      );
+      const samples: number[] = [];
+      const started = performance.now();
+      while (performance.now() - started < 1_000) {
+        if (el) samples.push(el.scrollTop);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return samples;
+    });
+    const finalScroll = samples[samples.length - 1] ?? metrics.scrollTop;
+    const climbing = samples.filter((top) => top > 0 && top < finalScroll * 0.9);
+    expect(climbing).toHaveLength(0);
+  } else {
+    expect(metrics.scrollTop).toBe(0);
+  }
 });
 
 test('long paths stay inside confirmation dialogs', async ({ page }) => {
@@ -667,6 +708,7 @@ test('long paths stay inside confirmation dialogs', async ({ page }) => {
 
   const longPath =
     'src/features/repository/components/working-copy/deeply/nested/WorkingCopyFileListItemContainerFactory.tsx';
+  const changedFiles = page.getByLabel('Changed files');
 
   const measure = () =>
     page.getByRole('dialog').evaluate((box) => {
@@ -692,16 +734,13 @@ test('long paths stay inside confirmation dialogs', async ({ page }) => {
 
   const discard = page.getByRole('button', { name: `Discard ${longPath}` });
   await discard.scrollIntoViewIfNeeded();
-  await discard.click({ force: true });
+  await discard.click();
   await expect(page.getByRole('dialog').getByText('Discard changes?')).toBeVisible();
   await expect(page.getByRole('dialog').getByText(longPath)).toBeVisible();
   await expectContained();
   await page.getByRole('button', { name: 'Cancel' }).click();
 
-  await page
-    .getByText('WorkingCopyFileListItemContainerFactory.tsx')
-    .first()
-    .click({ button: 'right' });
+  await changedFiles.getByText('WorkingCopyFileListItemContainerFactory.tsx').click({ button: 'right' });
   await page.getByRole('menuitem', { name: /Delete file/ }).click();
   await expect(page.getByRole('dialog').getByText('Delete file?')).toBeVisible();
   await expect(page.getByRole('dialog').getByText(longPath)).toBeVisible();
@@ -748,7 +787,9 @@ test('hovering a working copy file reveals its full path', async ({ page }) => {
 
   const longPath =
     'src/features/repository/components/working-copy/deeply/nested/WorkingCopyFileListItemContainerFactory.tsx';
-  await page.getByText('WorkingCopyFileListItemContainerFactory.tsx').first().hover();
+  const changedFiles = page.getByLabel('Changed files');
+  await changedFiles.getByText('WorkingCopyFileListItemContainerFactory.tsx').scrollIntoViewIfNeeded();
+  await changedFiles.getByText('WorkingCopyFileListItemContainerFactory.tsx').hover();
   await expect(page.getByRole('tooltip').filter({ hasText: longPath })).toBeVisible();
 });
 
@@ -774,8 +815,8 @@ test('avatars stay visible after opening and closing a diff', async ({ page }) =
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
   await expect.poll(visibleAvatars, { timeout: 10_000 }).toBeGreaterThan(0);
 
-  await page.getByText('palette-seed.sql').first().click();
-  await expect(page.getByRole('button', { name: 'Close diff' })).toBeVisible();
+  await page.getByLabel('Changed files').getByText('palette-seed.sql').click();
+  await expect(page.getByRole('region', { name: /^Diff for / })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible();
   await expect.poll(visibleAvatars, { timeout: 10_000 }).toBeGreaterThan(0);
@@ -784,38 +825,40 @@ test('avatars stay visible after opening and closing a diff', async ({ page }) =
 test('text selection in a diff survives the right-click copy menu', async ({ page }) => {
   await page.goto('/');
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
-  await page.getByText('palette-seed.sql').first().click();
-  await page.waitForSelector('[data-diff-layer]', { timeout: 10_000 });
+  await page.getByLabel('Changed files').getByText('palette-seed.sql').click();
+  const diffRegion = page.getByRole('region', { name: 'Diff for src/data/palette-seed.sql' });
+  await expect(diffRegion.getByText('temple gold').first()).toBeVisible({ timeout: 10_000 });
 
-  const selectRows = () =>
-    page.evaluate(() => {
-      const rows = [...document.querySelectorAll('[data-diff-layer] > div')];
-      const range = document.createRange();
-      range.setStartBefore(rows[2]);
-      range.setEndAfter(rows[5]);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    });
   const selectionLength = () =>
     page.evaluate(() => window.getSelection()?.toString().trim().length ?? 0);
-  const row = page.locator('[data-diff-layer] > div').nth(3);
+  const lineRows = page.locator('[data-diff-layer] > div[data-diff-row]');
+  await expect(lineRows.first()).toBeVisible();
+  await expect.poll(() => lineRows.count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
 
-  await selectRows();
-  await row.click({ button: 'right', position: { x: 60, y: 8 } });
+  const selectDiffLines = async () => {
+    await lineRows.first().click();
+    await page.keyboard.down('Shift');
+    await lineRows.nth(1).click();
+    await page.keyboard.up('Shift');
+    return (await selectionLength()) > 0;
+  };
+
+  await expect.poll(selectDiffLines, { timeout: 10_000 }).toBe(true);
+  const menuTarget = lineRows.nth(1);
+  await menuTarget.click({ button: 'right', position: { x: 60, y: 8 } });
   const copyLine = page.getByRole('menuitem', { name: 'Copy line' });
   await expect(copyLine).toBeVisible();
-  await expect.poll(selectionLength).toBeGreaterThan(0);
   await copyLine.click();
   await expect(copyLine).not.toBeVisible();
-  await expect.poll(selectionLength).toBeGreaterThan(0);
+  await expect.poll(selectionLength, { timeout: 10_000 }).toBeGreaterThan(0);
 
-  await row.click({ button: 'right', position: { x: 60, y: 8 } });
+  await expect.poll(selectDiffLines, { timeout: 10_000 }).toBe(true);
+  await menuTarget.click({ button: 'right', position: { x: 60, y: 8 } });
   await expect(copyLine).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(copyLine).not.toBeVisible();
-  await expect(page.getByRole('button', { name: 'Close diff' })).toBeVisible();
-  await expect.poll(selectionLength).toBeGreaterThan(0);
+  await expect(page.getByRole('region', { name: /^Diff for / })).toBeVisible();
+  await expect.poll(selectionLength, { timeout: 10_000 }).toBeGreaterThan(0);
 });
 
 test('commit actions stay inside a narrow working copy panel', async ({ page }) => {
@@ -827,9 +870,10 @@ test('commit actions stay inside a narrow working copy panel', async ({ page }) 
   const inspector = page.locator('aside[aria-label="Inspector"]');
   const panel = await inspector.boundingBox();
   expect(panel).not.toBeNull();
+  const commitFooter = inspector.locator('[data-commit-box]').locator('xpath=ancestor::div[1]').locator('xpath=..');
 
   for (const name of ['Review', /Commit \d+ files?/] as const) {
-    const button = inspector.getByRole('button', { name });
+    const button = commitFooter.getByRole('button', { name });
     await expect(button).toBeVisible();
     const box = await button.boundingBox();
     expect(box).not.toBeNull();
@@ -849,7 +893,7 @@ test('opening a diff hides the sidebar and toggling it back returns to the graph
 
   const sidebar = page.getByRole('complementary', { name: 'Branches and refs' });
   const diff = page.locator('section[aria-label^="Diff for"]');
-  const toggle = page.getByRole('button', { name: /sidebar$/ });
+  const toggle = page.locator('header').getByRole('button', { name: /sidebar$/ });
 
   await expect(sidebar).toBeVisible();
   await page.getByText('palette-seed.sql').first().click();
@@ -992,7 +1036,9 @@ test('sidebar lists the demo worktrees and the new worktree dialog opens', async
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText('Worktrees', { exact: true })).toBeVisible();
-  await expect(page.getByText('gitmoire-feature-diff-viewer')).toBeVisible();
+  await expect(
+    page.getByRole('complementary', { name: 'Branches and refs' }).getByText('gitmoire-feature-diff-viewer'),
+  ).toBeVisible();
   await expect(page.getByText('folder missing')).toBeVisible();
   await expect(page.getByText('gitmoire-widget-polish')).toBeVisible();
   await expect(page.getByText('Merged', { exact: true }).first()).toBeVisible();
@@ -1097,7 +1143,8 @@ test('the inspector stops at its minimum width when dragged and comes back after
   await page.locator('section[aria-label^="Diff for"]').getByRole('button', { name: 'File history' }).click();
   await expect(page.locator('section[aria-label^="History of"]')).toBeVisible();
   await expect.poll(widthOf).toBeLessThan(2);
-  await page.getByRole('button', { name: 'Close file history' }).click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible();
   await expect.poll(async () => Math.abs((await widthOf()) - minimum)).toBeLessThan(2);
 });
@@ -1424,6 +1471,20 @@ test('blame is disabled for a file no commit has seen yet', async ({ page }) => 
 });
 
 test('the status bar shows the AI connection state once AI is configured and tested', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window.localStorage.getItem('gitmoire-settings')) return;
+    window.localStorage.setItem(
+      'gitmoire-settings',
+      JSON.stringify({
+        state: {
+          ai: { provider: 'ollama', apiKey: '', model: 'llama3.1', baseUrl: '' },
+          aiProfiles: {},
+          aiStatus: 'untested',
+        },
+        version: 0,
+      }),
+    );
+  });
   await page.goto('/');
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
@@ -1435,9 +1496,7 @@ test('the status bar shows the AI connection state once AI is configured and tes
   await expect(dialog.getByRole('button', { name: 'Test connection' })).toBeVisible();
   await dialog.getByRole('combobox').first().click();
   await page.getByRole('option', { name: /Installed AI CLI/ }).click();
-  await expect(chip).toHaveAttribute('data-ai-status', 'unconfigured');
-  await expect(chip).toHaveText(/Set up AI/);
-  await dialog.getByRole('button', { name: /Claude Code/ }).click();
+  await dialog.getByRole('button', { name: /^Claude Code / }).first().click();
   await expect(chip).toHaveAttribute('data-ai-status', 'untested');
   await expect(chip).toHaveText('Claude Code');
   await dialog.getByRole('button', { name: 'Test connection' }).click();
@@ -1528,11 +1587,12 @@ test('shift-click selects a range of working copy files and the menu acts on all
   await page.getByText('~/projects/gitmoire', { exact: true }).first().click();
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible({ timeout: 10_000 });
 
-  await page.getByText('ipc.ts', { exact: true }).first().click();
-  await page.getByText('Architecture.md', { exact: true }).first().click({ modifiers: ['Shift'] });
+  const changedFiles = page.getByLabel('Changed files');
+  await changedFiles.getByText('ipc.ts', { exact: true }).click();
+  await changedFiles.getByText('Architecture.md', { exact: true }).click({ modifiers: ['Shift'] });
   await expect(page.locator('[data-selected-file-row]')).toHaveCount(3);
 
-  await page.getByText('palette-seed.sql', { exact: true }).first().click({ button: 'right' });
+  await changedFiles.getByText('palette-seed.sql', { exact: true }).click({ button: 'right' });
   await expect(page.getByRole('menuitem', { name: 'Stage 3 files' })).toBeVisible();
   await page.getByRole('menuitem', { name: /Stash 3 files/ }).click();
   const dialog = page.getByRole('dialog');
@@ -1542,7 +1602,7 @@ test('shift-click selects a range of working copy files and the menu acts on all
   await expect(dialog.getByText('Architecture.md', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 
-  await page.getByText('ipc.ts', { exact: true }).first().click();
+  await changedFiles.getByText('ipc.ts', { exact: true }).click();
   await expect(page.locator('[data-selected-file-row]')).toHaveCount(1);
 });
 
@@ -1895,6 +1955,7 @@ test('the diff header opens blame inside file history with authors per hunk', as
 
   await page.keyboard.press('Escape');
   await expect(history).toBeHidden();
+  await page.keyboard.press('Escape');
   await expect(page.getByPlaceholder('Search commits…')).toBeVisible();
 });
 

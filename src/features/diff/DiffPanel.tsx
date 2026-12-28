@@ -34,7 +34,7 @@ import { DiffViewer } from './DiffViewer';
 import { stableHunkId, wrapUnavailable } from './diffShared';
 import { useDiffFind } from './diffSearch';
 import { copyPathLine, pathLineRef, useDiffSelectAll } from './diffCopy';
-import { changeBlocks, DiffMinimap, scrollToFraction } from './DiffMinimap';
+import { changeBlocks, DiffMinimap } from './DiffMinimap';
 import { ChangeNavButtons, registerChangeJump, useChangeJump } from './changeNav';
 import { DiffViewControls, MenuNote } from './DiffViewControls';
 
@@ -217,25 +217,18 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
   useEffect(() => registerChangeJump((direction) => jumpChangeRef.current(direction)), []);
   const activeRows = activeChange !== null ? blocks[activeChange] : undefined;
 
-  const autoJumpKey = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    if (!diff || loading) return;
-    const key = `${path}|${target.path}|${target.oid ?? ''}|${target.staged ?? false}`;
-    if (autoJumpKey.current === key) return;
-    const el = scrollRef.current;
-    if (!el) return;
-    autoJumpKey.current = key;
-    const apply = () => {
-      if (blocks.length > 0) scrollToFraction(el, blocks[0].fraction, 'auto');
-      else el.scrollTo({ top: 0 });
+  const focusScroll = useMemo(() => {
+    if (!diff || loading || blocks.length === 0) return null;
+    return {
+      key: `${path}|${target.path}|${target.oid ?? ''}|${target.staged ?? false}`,
+      block: blocks[0],
     };
-    apply();
-    const applied = el.scrollTop;
-    requestAnimationFrame(() => {
-      if (autoJumpKey.current === key && applied > 0 && el.scrollTop === 0) apply();
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [diff, loading, blocks]);
+  }, [diff, loading, blocks, path, target.path, target.oid, target.staged]);
+  useLayoutEffect(() => {
+    if (!diff || loading || blocks.length > 0) return;
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: 0 });
+  }, [diff, loading, blocks.length, focusScroll?.key]);
 
   const statusEntry = isWorkingCopy
     ? status?.files.find((f) => f.path === target.path)
@@ -651,6 +644,7 @@ export function DiffPanel({ target }: { target: CenterDiffTarget }) {
             <DiffViewer
             diff={diff}
             scrollRef={scrollRef}
+            focusScroll={focusScroll}
             search={search}
             activeRows={activeRows}
             onLineContextMenu={(e, info) => {

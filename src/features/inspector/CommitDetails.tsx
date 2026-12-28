@@ -285,8 +285,14 @@ export function CommitDetails({
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       e.stopPropagation();
-      closeCenterDiff();
-      useUi.getState().focusGraph();
+      const ui = useUi.getState();
+      let diffTab = ui.centerTabs.find((t) => t.kind === 'diff');
+      while (diffTab) {
+        ui.closeCenterTab(diffTab.id);
+        diffTab = useUi.getState().centerTabs.find((t) => t.kind === 'diff');
+      }
+      ui.setActiveCenterTab('graph');
+      ui.focusGraph();
     }
   };
 
