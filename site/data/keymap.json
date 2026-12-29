@@ -5,8 +5,7 @@
     "group": "General",
     "scope": "app",
     "keys": [
-      "?",
-      "mod+k"
+      "?"
     ],
     "display": null,
     "reference": false
@@ -96,9 +95,13 @@
     "label": "Command palette",
     "group": "General",
     "keys": [
-      "mod+p"
+      "mod+p",
+      "mod+k"
     ],
-    "display": null,
+    "display": [
+      "mod",
+      "K"
+    ],
     "reference": false
   },
   {
@@ -591,7 +594,7 @@
     "group": "Git",
     "scope": "repo",
     "keys": [
-      "p"
+      "ctrl+p"
     ],
     "display": null,
     "reference": false
@@ -625,7 +628,7 @@
     "group": "Git",
     "scope": "repo",
     "keys": [
-      "a"
+      "ctrl+a"
     ],
     "display": null,
     "reference": false
@@ -716,6 +719,51 @@
     ],
     "display": null,
     "reference": false
+  },
+  {
+    "id": "git.resetHard",
+    "label": "Hard reset from a commit or branch context menu (R then H)",
+    "group": "Git",
+    "scope": "graph",
+    "keys": [
+      "r>h"
+    ],
+    "display": [
+      "R",
+      "›",
+      "H"
+    ],
+    "reference": true
+  },
+  {
+    "id": "git.resetSoft",
+    "label": "Soft reset from a commit or branch context menu (R then S)",
+    "group": "Git",
+    "scope": "graph",
+    "keys": [
+      "r>s"
+    ],
+    "display": [
+      "R",
+      "›",
+      "S"
+    ],
+    "reference": true
+  },
+  {
+    "id": "git.resetMixed",
+    "label": "Mixed reset from a commit or branch context menu (R then M)",
+    "group": "Git",
+    "scope": "graph",
+    "keys": [
+      "r>m"
+    ],
+    "display": [
+      "R",
+      "›",
+      "M"
+    ],
+    "reference": true
   },
   {
     "id": "git.mergeIntoCurrent",

@@ -1,5 +1,116 @@
 [
   {
+    "version": "1.3.0",
+    "date": "2026-12-28",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Improvements",
+        "title": "One Issues panel for Linear and TASKS.md",
+        "text": "A unified task adapter (DMS-583, slice 1) feeds a sidebar Tasks panel with search and status filtering."
+      },
+      {
+        "kind": "Improvements",
+        "title": "Linear write-back, opt-in",
+        "text": "With the new setting on, starting work from a Linear issue moves it to your team's in-progress state, the branch-to-issue mapping is remembered, and created pull request…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Gitea, Forgejo and Codeberg are first-class forges (DMS-574)",
+        "text": "Pull requests, issues, checks, avatars and inline review comments work against `codeberg.org`, hosted Forgejo/Gitea instances and self-hosted servers through the Gitea A…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Graph search digs deeper",
+        "text": "The graph find bar gains sliders for a path filter, a content (pickaxe) search over added/removed lines — plain text or regex — and a date range, on top of message and a…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Signed commits wear a shield",
+        "text": "Commits carrying a signature show a subtle shield on graph rows and a badge in the inspector; verification runs lazily, on demand, per commit, instead of spawning gpg/ss…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Pull request badges on branches",
+        "text": "Open PRs already cached by the forge session appear as `#n` badges on sidebar branch rows and graph ref chips, matched by head branch with no extra network calls."
+      },
+      {
+        "kind": "Improvements",
+        "title": "Squash merge, undoable",
+        "text": "Merge now offers squash from the merge picker and the graph drag menu: the combined tree is staged, the commit message is prefilled, no merge commit is created, and the…"
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 3
+    }
+  },
+  {
+    "version": "1.2.2",
+    "date": "2026-12-22",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Fixes",
+        "title": "Linux releases build again, and the AppImage runs for every user",
+        "text": "The release workflow's AppImage permission check measured directories after extracting with the AppImage's own runtime, which masks them to `0700` no matter what modes a…"
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 1
+    }
+  },
+  {
+    "version": "1.2.1",
+    "date": "2026-12-21",
+    "summary": "",
+    "highlights": [
+      {
+        "kind": "Improvements",
+        "title": "Keyboard: `Ctrl+A` stages all, `Ctrl+P` pushes, `R › H/S/M` resets from a context menu",
+        "text": "Stage-all moved from plain `A` to `Ctrl+A` and push from plain `P` to `Ctrl+P` (`Shift+P` still force-pushes); both now override the terminal, like `Alt+A` already did."
+      },
+      {
+        "kind": "Improvements",
+        "title": "Repo scripts in the right sidebar",
+        "text": "The inspector now has a collapsible Scripts section that detects runnable scripts in the open repository — `package.json` scripts (run through the detected package manag…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Amending HEAD can take its tags with it",
+        "text": "If HEAD carries tags, amending it — from the commit box or the Edit commit message dialog — now asks whether to recreate them on the amended commit instead of silently l…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Force-push a tag from its menu",
+        "text": "The tag context menu gains a destructive \"Force push to remote\" item beside Push, behind a confirmation naming the tag and remote, for moving a tag that already exists u…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "Ignored folders sit in the file tree",
+        "text": "With ignored files shown, folders such as `node_modules` now appear interleaved at their real depth among tracked files in the inspector's Files tree, dimmed and loaded…"
+      },
+      {
+        "kind": "Improvements",
+        "title": "More languages light up",
+        "text": "Syntax highlighting gains Lua, Dart, Scala, Elixir, Haskell, PowerShell, GraphQL, diffs and patches, R, Objective-C, Groovy, Protobuf, OCaml, F#, Erlang, Clojure, Julia,…"
+      },
+      {
+        "kind": "Fixes",
+        "title": "Linux release builds no longer fail on a missing launcher",
+        "text": "The packaging patch that makes the AppImage world-readable could exit 1 when `AppRun.wrapped` was absent, killing the build with \"failed to run linuxdeploy\"; it now alwa…"
+      }
+    ],
+    "counts": {
+      "features": 0,
+      "enhancements": 0,
+      "fixes": 1
+    }
+  },
+  {
     "version": "1.2.0",
     "date": "2026-12-21",
     "summary": "",
